@@ -1,0 +1,12 @@
+_commit: 72a28b9be899c6ccd39f06f8482d55e460556acd
+_src_path: ../templates/templates/python-web
+project_name: koach
+project_description: Personal fitness coaching that adapts to real life
+author_name: Matt McNaughton
+author_email: mattjmcnaughton@users.noreply.github.com
+license: Proprietary
+include_database: true
+database_type: postgres
+enable_otel: false
+include_product_docs: true
+include_technical_docs: true

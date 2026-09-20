@@ -1,0 +1,26 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.12.3"
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: pnpm/action-setup@v4
+        with:
+          version: "11.21.0"
+      - uses: extractions/setup-just@v3
+      - run: uv sync --dev --frozen
+      - run: pnpm --dir src/koach/web/frontend install --frozen-lockfile
+      - run: just gate-expensive
+      - run: docker build -t koach .

@@ -1,0 +1,18 @@
+# Frontend convenience commands; root justfile orchestrates both halves.
+fmt:
+    pnpm run fmt
+fmt-fix:
+    pnpm run fmt-fix
+lint:
+    pnpm run lint
+lint-fix:
+    pnpm run lint-fix
+typecheck:
+    pnpm run typecheck
+test-unit:
+    pnpm run test
+gate: fmt lint typecheck test-unit
+dev:
+    pnpm run dev
+build:
+    pnpm run build
