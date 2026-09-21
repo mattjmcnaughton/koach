@@ -43,6 +43,18 @@ class TemplateRepository:
             )
         )
 
+    async def get_for_update(
+        self, account_id: uuid.UUID, template_id: uuid.UUID
+    ) -> WorkoutTemplate | None:
+        return await self.session.scalar(
+            select(WorkoutTemplate)
+            .where(
+                WorkoutTemplate.account_id == account_id,
+                WorkoutTemplate.id == template_id,
+            )
+            .with_for_update()
+        )
+
     async def create(
         self,
         account_id: uuid.UUID,

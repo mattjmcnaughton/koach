@@ -1,6 +1,7 @@
 # ruff: noqa: F811 -- imported pytest fixtures are intentionally injected by name.
 from __future__ import annotations
 
+import asyncio
 import uuid
 from datetime import UTC, date, datetime
 
@@ -10,6 +11,7 @@ from sqlalchemy import select
 from koach import db
 from koach.config import settings
 from koach.models import Account, HealthSeason, PlannedWorkout, WorkoutTemplate
+from koach.repositories.templates import TemplateRepository
 from tests.integration.test_seasons_api import client, season_app, sign_in  # noqa: F401
 
 
@@ -115,6 +117,51 @@ async def test_create_list_edit_archive_round_trip(client, monkeypatch) -> None:
             "duration_minutes": 45,
             "distance": {"value": "12.250", "unit": "mi"},
         }
+
+
+@pytest.mark.anyio
+async def test_concurrent_archive_requests_return_one_stable_timestamp(
+    client, monkeypatch
+) -> None:
+    await sign_in(client, monkeypatch)
+    created = (await client.post("/api/v1/templates", json=strength())).json()
+    template_id = uuid.UUID(created["id"])
+    attempts = 0
+    both_attempted = asyncio.Event()
+    original_get_for_update = TemplateRepository.get_for_update
+
+    async def observed_get_for_update(self, account_id, locked_template_id):
+        nonlocal attempts
+        attempts += 1
+        if attempts == 2:
+            both_attempted.set()
+        return await original_get_for_update(self, account_id, locked_template_id)
+
+    monkeypatch.setattr(TemplateRepository, "get_for_update", observed_get_for_update)
+    async with db.async_session() as blocker:
+        locked = await blocker.scalar(
+            select(WorkoutTemplate)
+            .where(WorkoutTemplate.id == template_id)
+            .with_for_update()
+        )
+        assert locked is not None
+        requests = [
+            asyncio.create_task(client.post(f"/api/v1/templates/{template_id}/archive"))
+            for _ in range(2)
+        ]
+        await asyncio.wait_for(both_attempted.wait(), timeout=1)
+        assert all(not request.done() for request in requests)
+        await blocker.commit()
+        responses = await asyncio.gather(*requests)
+
+    assert [response.status_code for response in responses] == [200, 200]
+    timestamps = [response.json()["archived_at"] for response in responses]
+    assert timestamps[0] is not None and timestamps[0] == timestamps[1]
+    async with db.async_session() as session:
+        persisted = await session.get(WorkoutTemplate, template_id)
+        assert persisted is not None
+        assert persisted.archived_at is not None
+        assert persisted.archived_at.isoformat().replace("+00:00", "Z") == timestamps[0]
 
 
 @pytest.mark.anyio

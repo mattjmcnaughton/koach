@@ -1,9 +1,4 @@
-import type {
-  ActivityType,
-  OtherPrescription,
-  StrengthPrescription,
-  WorkoutTemplate,
-} from "../lib/templates";
+import type { ActivityType, WorkoutTemplate } from "../lib/templates";
 
 export interface SetDraft {
   id: number;
@@ -57,7 +52,7 @@ export function initialDraft(template?: WorkoutTemplate): TemplateDraft {
     };
   }
   if (template.activity_type === "strength") {
-    const prescription = template.prescription as StrengthPrescription;
+    const prescription = template.prescription;
     return {
       name: template.name,
       activityType: "strength",
@@ -77,7 +72,7 @@ export function initialDraft(template?: WorkoutTemplate): TemplateDraft {
       distanceUnit: "km",
     };
   }
-  const prescription = template.prescription as OtherPrescription;
+  const prescription = template.prescription;
   return {
     name: template.name,
     activityType: template.activity_type,
@@ -98,11 +93,11 @@ export function templateRequest(draft: TemplateDraft) {
         exercises: draft.exercises.map((exercise) => ({
           name: exercise.name,
           sets: exercise.sets.map((set) => ({
-            ...(set.reps ? { reps: Number.parseInt(set.reps, 10) } : {}),
+            ...(set.reps ? { reps: integer(set.reps, "Reps", 1000) } : {}),
             ...(set.load ? { load: { value: set.load, unit: set.unit, basis: set.basis } } : {}),
           })),
         })),
-        ...(draft.duration ? { duration_minutes: Number.parseInt(draft.duration, 10) } : {}),
+        ...(draft.duration ? { duration_minutes: integer(draft.duration, "Duration", 1440) } : {}),
       },
     };
   }
@@ -111,8 +106,24 @@ export function templateRequest(draft: TemplateDraft) {
     activity_type: draft.activityType,
     prescription: {
       schema_version: 1,
-      ...(draft.duration ? { duration_minutes: Number.parseInt(draft.duration, 10) } : {}),
+      ...(draft.duration ? { duration_minutes: integer(draft.duration, "Duration", 1440) } : {}),
       ...(draft.distance ? { distance: { value: draft.distance, unit: draft.distanceUnit } } : {}),
     },
   };
+}
+
+function integer(value: string, label: string, maximum: number): number {
+  const parsed = Number(value);
+  if (!/^\d+$/.test(value) || parsed < 1 || parsed > maximum) {
+    throw new Error(`${label} must be a whole number from 1 to ${maximum}`);
+  }
+  return parsed;
+}
+
+export function moveItem<T>(items: T[], index: number, direction: -1 | 1): T[] {
+  const target = index + direction;
+  if (target < 0 || target >= items.length) return items;
+  const reordered = [...items];
+  [reordered[index], reordered[target]] = [reordered[target], reordered[index]];
+  return reordered;
 }

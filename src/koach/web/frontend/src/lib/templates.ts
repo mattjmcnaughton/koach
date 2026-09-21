@@ -26,12 +26,36 @@ export interface OtherPrescription {
   distance?: { value: string; unit: "km" | "mi" };
 }
 
-export interface WorkoutTemplate {
+interface TemplateBase {
   id: string;
   name: string;
-  activity_type: ActivityType;
-  prescription: StrengthPrescription | OtherPrescription;
   archived_at: string | null;
+}
+
+export interface StrengthTemplate extends TemplateBase {
+  activity_type: "strength";
+  prescription: StrengthPrescription;
+}
+
+export interface OtherTemplate extends TemplateBase {
+  activity_type: Exclude<ActivityType, "strength">;
+  prescription: OtherPrescription;
+}
+
+export type WorkoutTemplate = StrengthTemplate | OtherTemplate;
+
+export function templateSummary(template: WorkoutTemplate): string {
+  if (template.activity_type === "strength") {
+    const count = template.prescription.exercises.length;
+    return `${count} exercise${count === 1 ? "" : "s"}`;
+  }
+  const parts = [
+    template.prescription.duration_minutes ? `${template.prescription.duration_minutes} min` : "",
+    template.prescription.distance
+      ? `${template.prescription.distance.value} ${template.prescription.distance.unit}`
+      : "",
+  ].filter(Boolean);
+  return parts.join(" · ") || "Targets set during planning";
 }
 
 export const templateKeys = {

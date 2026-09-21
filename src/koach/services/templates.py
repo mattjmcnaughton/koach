@@ -87,7 +87,9 @@ class TemplateService:
         self, account: Account, template_id: uuid.UUID
     ) -> WorkoutTemplate:
         try:
-            template = await self.get(account, template_id)
+            template = await self.templates.get_for_update(account.id, template_id)
+            if template is None:
+                raise TemplateNotFoundError
             archived = await self.templates.archive(template, datetime.now(UTC))
             await self.session.commit()
         except Exception:

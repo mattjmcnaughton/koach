@@ -1,5 +1,5 @@
 import type { ExerciseDraft, SetDraft, TemplateDraft } from "./template-draft";
-import { emptySet } from "./template-draft";
+import { emptySet, moveItem } from "./template-draft";
 
 export function StrengthFields({
   draft,
@@ -200,14 +200,6 @@ function SetFields({
       ) : null}
     </div>
   );
-}
-
-function moveItem<T>(items: T[], index: number, direction: -1 | 1): T[] {
-  const target = index + direction;
-  if (target < 0 || target >= items.length) return items;
-  const reordered = [...items];
-  [reordered[index], reordered[target]] = [reordered[target], reordered[index]];
-  return reordered;
 }
 
 export function CardioFields({

@@ -175,6 +175,29 @@ describe("TemplateEditor", () => {
       }),
     );
   });
+
+  it.each([
+    ["Exercise 1 set 1 reps", "5.5", "Reps must be a whole number from 1 to 1000"],
+    ["Exercise 1 set 1 reps", "5extra", "Reps must be a whole number from 1 to 1000"],
+    ["Duration in minutes (optional)", "45.5", "Duration must be a whole number from 1 to 1440"],
+    ["Duration in minutes (optional)", "45min", "Duration must be a whole number from 1 to 1440"],
+  ])("rejects and preserves malformed %s value %s", async (label, value, message) => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    renderWithQuery(<TemplateEditor onSaved={vi.fn()} onCancel={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText("Template name"), { target: { value: "Draft" } });
+    if (label.startsWith("Exercise")) {
+      fireEvent.change(screen.getByLabelText("Exercise 1 name"), { target: { value: "Squat" } });
+    } else {
+      fireEvent.change(screen.getByLabelText("Activity type"), { target: { value: "ride" } });
+    }
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    fireEvent.click(screen.getByRole("button", { name: "Save template" }));
+
+    expect((await screen.findByRole("alert")).textContent).toContain(message);
+    expect((screen.getByLabelText(label) as HTMLInputElement).value).toBe(value);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });
 
 describe("TemplateDetailPage", () => {

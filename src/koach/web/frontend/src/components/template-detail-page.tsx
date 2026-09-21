@@ -2,10 +2,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { apiFetch } from "../lib/api";
-import type { StrengthPrescription, WorkoutTemplate } from "../lib/templates";
-import { templateKeys, templateQueryOptions } from "../lib/templates";
+import type { WorkoutTemplate } from "../lib/templates";
+import { templateKeys, templateQueryOptions, templateSummary } from "../lib/templates";
 import { TemplateEditor } from "./template-editor";
-import { templateSummary } from "./template-list-page";
 
 export function TemplateDetailPage({ templateId }: { templateId: string }) {
   const queryClient = useQueryClient();
@@ -35,10 +34,7 @@ export function TemplateDetailPage({ templateId }: { templateId: string }) {
           <TemplateEditor
             template={template.data}
             onCancel={() => setEditing(false)}
-            onSaved={async () => {
-              setEditing(false);
-              await queryClient.invalidateQueries({ queryKey: templateKeys.all });
-            }}
+            onSaved={() => setEditing(false)}
           />
         ) : (
           <>
@@ -83,7 +79,7 @@ function PrescriptionView({ template }: { template: WorkoutTemplate }) {
     <section className="season-section">
       <h2>Exercises and sets</h2>
       <ol className="exercise-summary">
-        {(template.prescription as StrengthPrescription).exercises.map((exercise) => (
+        {template.prescription.exercises.map((exercise) => (
           <li key={exercise.name}>
             <strong>{exercise.name}</strong>
             <span>

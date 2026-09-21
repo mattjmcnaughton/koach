@@ -4,7 +4,7 @@ import { type FormEvent, useState } from "react";
 import { apiFetch } from "../lib/api";
 import { templateKeys } from "../lib/templates";
 import type { ActivityType, WorkoutTemplate } from "../lib/templates";
-import { emptyExercise, initialDraft, templateRequest } from "./template-draft";
+import { emptyExercise, initialDraft, moveItem, templateRequest } from "./template-draft";
 import type { ExerciseDraft } from "./template-draft";
 import { CardioFields, StrengthFields } from "./template-fields";
 
@@ -73,14 +73,10 @@ export function TemplateEditor({
     }));
   }
   function moveExercise(index: number, direction: -1 | 1) {
-    setDraft((current) => {
-      const exercises = [...current.exercises];
-      [exercises[index], exercises[index + direction]] = [
-        exercises[index + direction],
-        exercises[index],
-      ];
-      return { ...current, exercises };
-    });
+    setDraft((current) => ({
+      ...current,
+      exercises: moveItem(current.exercises, index, direction),
+    }));
   }
   return (
     <form

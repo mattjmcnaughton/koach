@@ -1,21 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
-import type { OtherPrescription, StrengthPrescription, WorkoutTemplate } from "../lib/templates";
-import { templatesQueryOptions } from "../lib/templates";
-
-export function templateSummary(template: WorkoutTemplate): string {
-  if (template.activity_type === "strength") {
-    const count = (template.prescription as StrengthPrescription).exercises.length;
-    return `${count} exercise${count === 1 ? "" : "s"}`;
-  }
-  const prescription = template.prescription as OtherPrescription;
-  const parts = [
-    prescription.duration_minutes ? `${prescription.duration_minutes} min` : "",
-    prescription.distance ? `${prescription.distance.value} ${prescription.distance.unit}` : "",
-  ].filter(Boolean);
-  return parts.join(" · ") || "Targets set during planning";
-}
+import { templateSummary, templatesQueryOptions } from "../lib/templates";
 
 export function TemplatesPage() {
   const [includeArchived, setIncludeArchived] = useState(false);
