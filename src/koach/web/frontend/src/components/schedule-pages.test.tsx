@@ -94,6 +94,18 @@ describe("TodayPage", () => {
                 outcome: null,
                 outcome_note: null,
               },
+              {
+                id: "open-plan",
+                season_id: "current",
+                season_name: "Current season",
+                template_id: null,
+                planned_on: "2026-09-20",
+                name: "Open ride",
+                activity_type: "ride",
+                prescription: { schema_version: 1 },
+                outcome: null,
+                outcome_note: null,
+              },
             ],
           },
         }),
@@ -110,6 +122,7 @@ describe("TodayPage", () => {
     expect(commitment?.textContent).toContain("Squat");
     expect(commitment?.textContent).toContain("Set 1: 5 reps · 100.500 lb · per hand");
     expect(commitment?.textContent).toContain("Set 2: 8 reps · 80.250 kg · total");
+    expect(screen.getByText("Targets left open")).not.toBeNull();
   });
 });
 

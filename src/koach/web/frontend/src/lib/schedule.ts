@@ -1,6 +1,7 @@
 import { queryOptions } from "@tanstack/react-query";
 import { apiFetch } from "./api";
 import type { SeasonDetail } from "./seasons";
+import { prescriptionSummary } from "./templates";
 import type { ActivityType, OtherPrescription, StrengthPrescription } from "./templates";
 
 interface PlannedWorkoutBase {
@@ -99,15 +100,5 @@ function daysInMonth(year: number, month: number): number {
 }
 
 export function planSummary(plan: PlannedWorkout): string {
-  if (plan.activity_type === "strength") {
-    const count = plan.prescription.exercises.length;
-    return `${count} exercise${count === 1 ? "" : "s"}`;
-  }
-  const parts = [
-    plan.prescription.duration_minutes ? `${plan.prescription.duration_minutes} min` : "",
-    plan.prescription.distance
-      ? `${plan.prescription.distance.value} ${plan.prescription.distance.unit}`
-      : "",
-  ].filter(Boolean);
-  return parts.join(" · ") || "Targets left open";
+  return prescriptionSummary(plan, "Targets left open");
 }

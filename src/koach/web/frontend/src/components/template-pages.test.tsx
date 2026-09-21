@@ -50,14 +50,22 @@ describe("TemplatesPage", () => {
       prescription: { schema_version: 1, distance: { value: "12.250", unit: "mi" } },
       archived_at: "2026-09-21T12:00:00Z",
     };
+    const open = {
+      id: "open",
+      name: "Open ride",
+      activity_type: "ride",
+      prescription: { schema_version: 1 },
+      archived_at: null,
+    };
     const fetchMock = vi
       .fn()
-      .mockResolvedValueOnce(jsonResponse([active]))
-      .mockResolvedValueOnce(jsonResponse([active, archived]));
+      .mockResolvedValueOnce(jsonResponse([active, open]))
+      .mockResolvedValueOnce(jsonResponse([active, open, archived]));
     vi.stubGlobal("fetch", fetchMock);
     renderWithQuery(<TemplatesPage />);
 
     expect(await screen.findByRole("link", { name: "Strength A" })).not.toBeNull();
+    expect(screen.getByText("Targets set during planning")).not.toBeNull();
     expect(screen.queryByText("Easy ride")).toBeNull();
     fireEvent.click(screen.getByLabelText("Include archived templates"));
     expect(await screen.findByRole("link", { name: "Easy ride" })).not.toBeNull();
