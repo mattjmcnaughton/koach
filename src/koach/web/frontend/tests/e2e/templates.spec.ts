@@ -6,7 +6,7 @@ async function signIn(page: Page): Promise<void> {
   await page.locator("#username").fill("owner");
   await page.locator("#password").fill("owner-dev");
   await page.locator("#kc-login").click();
-  await expect(page).toHaveURL(/\/seasons$/);
+  await expect(page).toHaveURL(/\/today$/);
 }
 
 async function expectNoHorizontalOverflow(page: Page): Promise<void> {

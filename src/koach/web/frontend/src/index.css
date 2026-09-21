@@ -725,6 +725,8 @@ h1 {
   .app-nav {
     order: 3;
     width: 100%;
+    flex-wrap: wrap;
+    gap: 0.7rem 1rem;
     margin: 0 0 0.7rem;
   }
 

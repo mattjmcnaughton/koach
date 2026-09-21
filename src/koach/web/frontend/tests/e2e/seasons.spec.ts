@@ -6,7 +6,7 @@ async function signIn(page: Page): Promise<void> {
   await page.locator("#username").fill("owner");
   await page.locator("#password").fill("owner-dev");
   await page.locator("#kc-login").click();
-  await expect(page).toHaveURL(/\/seasons$/);
+  await expect(page).toHaveURL(/\/today$/);
 }
 
 async function createSeason(page: Page, name: string, start: string, end = ""): Promise<string> {
@@ -57,7 +57,7 @@ test("owner creates, edits, switches, revisits, and reloads seasons", async ({
 }, testInfo) => {
   await signIn(page);
   await page.goto("/");
-  await expect(page).toHaveURL(/\/seasons$/);
+  await expect(page).toHaveURL(/\/today$/);
   await expect(page.getByRole("navigation", { name: "Main navigation" })).toBeVisible();
   await expectKeyboardFocus(page);
   await page.getByRole("link", { name: "Account" }).click();

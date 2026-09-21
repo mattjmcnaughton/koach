@@ -95,6 +95,11 @@ test-templates-e2e:
     cd {{fe_dir}} && pnpm run build
     uv run python -m tests.e2e.run_templates
 
+# Run the schedule journey plus authentication, season, and template regressions
+test-schedule-e2e:
+    cd {{fe_dir}} && pnpm run build
+    uv run python -m tests.e2e.run_schedule
+
 # Fast pre-push check (backend + frontend)
 gate: gate-be gate-fe
 

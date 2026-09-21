@@ -284,7 +284,7 @@ global exercise catalog, template versioning, or program generator.
 
 ## 01-06: Schedule training and show Today and Week
 
-Status: Draft
+Status: Complete
 
 Depends on: [01-04](#01-04-manage-seasons-goals-and-strategies), [01-05](#01-05-create-and-maintain-reusable-workout-templates)
 
@@ -307,16 +307,16 @@ their original targets and season context.
 
 ### Acceptance criteria
 
-- [ ] Scheduling copies template content; later template edits do not change the plan.
-- [ ] Multiple workouts may share a date. Rest and planned workouts cannot conflict,
+- [x] Scheduling copies template content; later template edits do not change the plan.
+- [x] Multiple workouts may share a date. Rest and planned workouts cannot conflict,
   including when competing requests or different seasons are involved.
-- [ ] Remove/recreate changes an unrecorded plan; recorded plans cannot be deleted
+- [x] Remove/recreate changes an unrecorded plan; recorded plans cannot be deleted
   by that path. Existing actual training is never removed when a rest marker changes.
-- [ ] Today uses the account's time zone near UTC midnight; Week includes the correct
+- [x] Today uses the account's time zone near UTC midnight; Week includes the correct
   date range and distinguishes workouts, planned rest, and empty days.
-- [ ] Switching the current season does not hide a previous season's workout due today.
-- [ ] An unanswered past workout remains unrecorded as time advances.
-- [ ] Every date-range and mutation route enforces owner isolation.
+- [x] Switching the current season does not hide a previous season's workout due today.
+- [x] An unanswered past workout remains unrecorded as time advances.
+- [x] Every date-range and mutation route enforces owner isolation.
 
 ### Verification
 

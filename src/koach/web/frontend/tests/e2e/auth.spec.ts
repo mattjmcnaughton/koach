@@ -20,7 +20,7 @@ test("owner signs in, keeps failed input, persists time zone, and signs out", as
   page,
 }, testInfo) => {
   await signIn(page, OWNER);
-  await expect(page).toHaveURL(/\/seasons$/);
+  await expect(page).toHaveURL(/\/today$/);
   await page.goto("/account");
   await expect(page.getByRole("heading", { name: "Ready when real life happens." })).toBeVisible();
 
