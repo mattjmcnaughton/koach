@@ -3,8 +3,8 @@ import type { ReactNode } from "react";
 import { useState } from "react";
 import { apiFetch } from "../lib/api";
 import { addDays, scheduleKeys, weekQueryOptions } from "../lib/schedule";
-import { PrescriptionView } from "./prescription-view";
 import { Planner } from "./schedule-planner";
+import { WorkoutRecord } from "./workout-record";
 
 export function WeekPage({ initialStart }: { initialStart?: string }) {
   const [startsOn, setStartsOn] = useState(initialStart);
@@ -76,11 +76,11 @@ export function WeekPage({ initialStart }: { initialStart?: string }) {
                     title={plan.name}
                     detail={
                       <>
-                        <PrescriptionView plan={plan} />
+                        <WorkoutRecord plan={plan} />
                         <span>{plan.season_name}</span>
                       </>
                     }
-                    removePath={`/api/v1/schedule/workouts/${plan.id}`}
+                    removePath={plan.outcome ? undefined : `/api/v1/schedule/workouts/${plan.id}`}
                     removeLabel={`Remove ${plan.name} ${day.date}`}
                   />
                 ))}
@@ -112,12 +112,12 @@ function ScheduleRow({
 }: {
   title: string;
   detail: ReactNode;
-  removePath: string;
+  removePath?: string;
   removeLabel: string;
 }) {
   const queryClient = useQueryClient();
   const remove = useMutation({
-    mutationFn: () => apiFetch<void>(removePath, { method: "DELETE" }),
+    mutationFn: () => apiFetch<void>(removePath ?? "", { method: "DELETE" }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: scheduleKeys.all }),
   });
   return (
@@ -126,15 +126,17 @@ function ScheduleRow({
         <strong>{title}</strong>
         {detail}
       </div>
-      <button
-        className="quiet-button danger-button"
-        type="button"
-        aria-label={removeLabel}
-        disabled={remove.isPending}
-        onClick={() => remove.mutate()}
-      >
-        Remove
-      </button>
+      {removePath ? (
+        <button
+          className="quiet-button danger-button"
+          type="button"
+          aria-label={removeLabel}
+          disabled={remove.isPending}
+          onClick={() => remove.mutate()}
+        >
+          Remove
+        </button>
+      ) : null}
       {remove.error ? (
         <p className="form-error" role="alert">
           {remove.error.message}

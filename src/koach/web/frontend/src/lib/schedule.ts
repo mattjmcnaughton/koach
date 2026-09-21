@@ -13,6 +13,21 @@ interface PlannedWorkoutBase {
   name: string;
   outcome: string | null;
   outcome_note: string | null;
+  actual_session: TrainingSession | null;
+}
+
+export interface TrainingSession {
+  id: string;
+  performed_on: string;
+  name: string;
+  activity_type: ActivityType;
+  performance: {
+    schema_version: 1;
+    duration_minutes?: number;
+    exercises?: Array<unknown>;
+    distance?: { value: string; unit: "km" | "mi" };
+  };
+  note: string | null;
 }
 
 export interface StrengthPlannedWorkout extends PlannedWorkoutBase {
