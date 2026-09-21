@@ -1,7 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { ReactNode } from "react";
 import { useState } from "react";
 import { apiFetch } from "../lib/api";
-import { addDays, planSummary, scheduleKeys, weekQueryOptions } from "../lib/schedule";
+import { addDays, scheduleKeys, weekQueryOptions } from "../lib/schedule";
+import { PrescriptionView } from "./prescription-view";
 import { Planner } from "./schedule-planner";
 
 export function WeekPage({ initialStart }: { initialStart?: string }) {
@@ -72,7 +74,12 @@ export function WeekPage({ initialStart }: { initialStart?: string }) {
                   <ScheduleRow
                     key={plan.id}
                     title={plan.name}
-                    detail={`${planSummary(plan)} · ${plan.season_name}`}
+                    detail={
+                      <>
+                        <PrescriptionView plan={plan} />
+                        <span>{plan.season_name}</span>
+                      </>
+                    }
                     removePath={`/api/v1/schedule/workouts/${plan.id}`}
                     removeLabel={`Remove ${plan.name} ${day.date}`}
                   />
@@ -104,7 +111,7 @@ function ScheduleRow({
   removeLabel,
 }: {
   title: string;
-  detail: string;
+  detail: ReactNode;
   removePath: string;
   removeLabel: string;
 }) {
@@ -117,7 +124,7 @@ function ScheduleRow({
     <div className="schedule-row">
       <div>
         <strong>{title}</strong>
-        <span>{detail}</span>
+        {detail}
       </div>
       <button
         className="quiet-button danger-button"

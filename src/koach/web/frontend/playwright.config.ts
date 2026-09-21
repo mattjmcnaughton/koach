@@ -11,6 +11,7 @@ export default defineConfig({
   outputDir: "test-results",
   use: {
     baseURL,
+    timezoneId: "America/Los_Angeles",
     trace: "retain-on-failure",
     video: "retain-on-failure",
   },

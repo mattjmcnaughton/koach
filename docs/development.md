@@ -96,9 +96,10 @@ DATABASE_URL=postgresql+asyncpg://postgres:postgres@127.0.0.1:55433/koach_test \
 ```
 
 The schedule runner rejects externally managed browser URLs before creating a
-database, then gives desktop and mobile separate disposable databases. It runs the
-real-Keycloak schedule journey after retained auth, season, and template regressions
-and drops each database without stopping the shared services.
+database. It runs retained auth, season, and template regressions together, then the
+self-provisioning schedule journey separately; every desktop/mobile invocation gets
+its own disposable database. Playwright uses `America/Los_Angeles` so date-only
+assertions run outside UTC. Each database is dropped without stopping shared services.
 
 The browser suite builds the frontend, serves it through FastAPI, signs the owner
 and denied fixture into real Keycloak, verifies time-zone failure/persistence,

@@ -70,9 +70,27 @@ describe("TodayPage", () => {
                 season_name: "Prior season",
                 template_id: null,
                 planned_on: "2026-09-20",
-                name: "Sunset ride",
-                activity_type: "ride",
-                prescription: { schema_version: 1, duration_minutes: 30 },
+                name: "Strength work",
+                activity_type: "strength",
+                prescription: {
+                  schema_version: 1,
+                  duration_minutes: 50,
+                  exercises: [
+                    {
+                      name: "Squat",
+                      sets: [
+                        {
+                          reps: 5,
+                          load: { value: "100.500", unit: "lb", basis: "per_hand" },
+                        },
+                        {
+                          reps: 8,
+                          load: { value: "80.250", unit: "kg", basis: "total" },
+                        },
+                      ],
+                    },
+                  ],
+                },
                 outcome: null,
                 outcome_note: null,
               },
@@ -86,7 +104,12 @@ describe("TodayPage", () => {
     expect(screen.getByText("2026-09-20")).not.toBeNull();
     expect(screen.getByText("Ride steadily")).not.toBeNull();
     expect(screen.getByText("Keep rides easy")).not.toBeNull();
-    expect(screen.getByText("Sunset ride").closest("li")?.textContent).toContain("Prior season");
+    const commitment = screen.getByText("Strength work").closest("li");
+    expect(commitment?.textContent).toContain("Prior season");
+    expect(commitment?.textContent).toContain("50 min");
+    expect(commitment?.textContent).toContain("Squat");
+    expect(commitment?.textContent).toContain("Set 1: 5 reps · 100.500 lb · per hand");
+    expect(commitment?.textContent).toContain("Set 2: 8 reps · 80.250 kg · total");
   });
 });
 
@@ -225,9 +248,23 @@ describe("WeekPage", () => {
                     season_name: "Current season",
                     template_id: null,
                     planned_on: "2026-09-20",
-                    name: "Ride",
-                    activity_type: "ride",
-                    prescription: { schema_version: 1 },
+                    name: "Strength work",
+                    activity_type: "strength",
+                    prescription: {
+                      schema_version: 1,
+                      duration_minutes: 40,
+                      exercises: [
+                        {
+                          name: "Bench",
+                          sets: [
+                            {
+                              reps: 6,
+                              load: { value: "75.125", unit: "kg", basis: "total" },
+                            },
+                          ],
+                        },
+                      ],
+                    },
                     outcome: null,
                     outcome_note: null,
                   },
@@ -252,7 +289,10 @@ describe("WeekPage", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
     renderWithQuery(<WeekPage initialStart="2026-09-20" />);
-    fireEvent.click(await screen.findByRole("button", { name: "Remove Ride 2026-09-20" }));
+    expect(
+      (await screen.findByText("Strength work")).closest(".schedule-row")?.textContent,
+    ).toContain("Set 1: 6 reps · 75.125 kg · total");
+    fireEvent.click(screen.getByRole("button", { name: "Remove Strength work 2026-09-20" }));
     await waitFor(() =>
       expect(fetchMock).toHaveBeenCalledWith(
         "/api/v1/schedule/workouts/plan-id",

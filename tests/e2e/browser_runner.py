@@ -29,19 +29,22 @@ def run_isolated_projects(feature: str, specs: tuple[str, ...]) -> None:
         )
         asyncio.run(create_database(database_url))
         try:
-            for spec in specs:
-                subprocess.run(
-                    [
-                        "pnpm",
-                        "exec",
-                        "playwright",
-                        "test",
-                        spec,
-                        f"--project={project}",
-                    ],
-                    cwd=FRONTEND,
-                    env={**os.environ, "DATABASE_URL": render_url(database_url)},
-                    check=True,
-                )
+            subprocess.run(
+                [
+                    "pnpm",
+                    "exec",
+                    "playwright",
+                    "test",
+                    *specs,
+                    f"--project={project}",
+                ],
+                cwd=FRONTEND,
+                env={
+                    **os.environ,
+                    "DATABASE_URL": render_url(database_url),
+                    "TZ": "America/Los_Angeles",
+                },
+                check=True,
+            )
         finally:
             asyncio.run(drop_database(database_url))

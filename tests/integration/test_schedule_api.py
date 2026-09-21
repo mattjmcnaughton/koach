@@ -1,25 +1,21 @@
 # ruff: noqa: F811 -- imported pytest fixtures are intentionally injected by name.
 from __future__ import annotations
 
-import asyncio
 import json
 import uuid
 from datetime import UTC, date, datetime
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import select
 
 from koach import db
-from koach.dtos.schedule import PlannedRestCreate, ScheduleWorkoutCreate
 from koach.models import (
     Account,
     HealthSeason,
-    PlannedRestDay,
     PlannedWorkout,
     TrainingSession,
     WorkoutTemplate,
 )
-from koach.services.schedule import ScheduleConflictError, ScheduleService
 from tests.integration.test_seasons_api import (  # noqa: F401
     client,
     create_season,
@@ -331,57 +327,3 @@ async def test_delete_guards_recorded_plan_and_rest_removal_preserves_actual(
             )
             == spontaneous_before
         )
-
-
-@pytest.mark.anyio
-async def test_competing_rest_and_workout_leave_one_valid_schedule(
-    client, monkeypatch
-) -> None:
-    await sign_in(client, monkeypatch)
-    season = await create_season(client, name="Race", starts_on="2026-01-01")
-    season_id = uuid.UUID(str(season["id"]))
-    async with db.async_session() as setup:
-        account_id = await setup.scalar(select(Account.id))
-        assert account_id is not None
-
-    async def create_workout():
-        async with db.async_session() as session:
-            account = await session.get(Account, account_id)
-            assert account is not None
-            return await ScheduleService(session).create_workout(
-                account,
-                ScheduleWorkoutCreate(
-                    season_id=season_id,
-                    planned_on="2026-09-22",
-                    name="Direct",
-                    activity_type="ride",
-                    prescription={"schema_version": 1},
-                ),
-            )
-
-    async def create_rest():
-        async with db.async_session() as session:
-            account = await session.get(Account, account_id)
-            assert account is not None
-            return await ScheduleService(session).create_rest(
-                account,
-                PlannedRestCreate(season_id=season_id, planned_on="2026-09-22"),
-            )
-
-    results = await asyncio.gather(
-        create_workout(), create_rest(), return_exceptions=True
-    )
-    assert sum(isinstance(result, ScheduleConflictError) for result in results) == 1
-    async with db.async_session() as session:
-        workouts = await session.scalar(
-            select(func.count())
-            .select_from(PlannedWorkout)
-            .where(PlannedWorkout.planned_on == date(2026, 9, 22))
-        )
-        rests = await session.scalar(
-            select(func.count())
-            .select_from(PlannedRestDay)
-            .where(PlannedRestDay.planned_on == date(2026, 9, 22))
-        )
-        assert workouts is not None and rests is not None
-        assert workouts + rests == 1

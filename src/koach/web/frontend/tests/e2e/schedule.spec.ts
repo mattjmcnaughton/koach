@@ -9,6 +9,72 @@ async function signIn(page: Page): Promise<void> {
   await expect(page).toHaveURL(/\/today$/);
 }
 
+async function provisionSchedulePrerequisites(page: Page): Promise<void> {
+  const seasonResponse = await page.request.post("/api/v1/seasons", {
+    data: { name: "W6 prior", starts_on: "2020-01-01", ends_on: null },
+  });
+  expect(seasonResponse.status()).toBe(201);
+  const season = (await seasonResponse.json()) as { id: string };
+  expect(
+    (
+      await page.request.post(`/api/v1/seasons/${season.id}/goals`, {
+        data: {
+          description: "Start cycling",
+          strategy: "Build consistency through short rides.",
+        },
+      })
+    ).status(),
+  ).toBe(201);
+  expect((await page.request.post(`/api/v1/seasons/${season.id}/select-current`)).status()).toBe(
+    200,
+  );
+
+  expect(
+    (
+      await page.request.post("/api/v1/templates", {
+        data: {
+          name: "Strength A",
+          activity_type: "strength",
+          prescription: {
+            schema_version: 1,
+            duration_minutes: 50,
+            exercises: [
+              {
+                name: "Squat",
+                sets: [
+                  {
+                    reps: 5,
+                    load: { value: "100.500", unit: "lb", basis: "per_hand" },
+                  },
+                  {
+                    reps: 8,
+                    load: { value: "80.250", unit: "kg", basis: "total" },
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      })
+    ).status(),
+  ).toBe(201);
+  expect(
+    (
+      await page.request.post("/api/v1/templates", {
+        data: {
+          name: "Easy ride",
+          activity_type: "ride",
+          prescription: {
+            schema_version: 1,
+            duration_minutes: 45,
+            distance: { value: "12.250", unit: "mi" },
+          },
+        },
+      })
+    ).status(),
+  ).toBe(201);
+}
+
 async function expectNoHorizontalOverflow(page: Page): Promise<void> {
   const widths = await page.evaluate(() => ({
     client: document.documentElement.clientWidth,
@@ -37,6 +103,10 @@ test("owner plans and removes template direct and rest entries across Today and 
   page,
 }, testInfo) => {
   await signIn(page);
+  expect(await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone)).toBe(
+    "America/Los_Angeles",
+  );
+  await provisionSchedulePrerequisites(page);
   await page.goto("/");
   await expect(page).toHaveURL(/\/today$/);
   await expect(page.getByRole("heading", { name: "Today" })).toBeVisible();
@@ -49,9 +119,7 @@ test("owner plans and removes template direct and rest entries across Today and 
   await expect(page).toHaveURL(/\/week$/);
   const weekResponse = await page.request.get("/api/v1/week");
   expect(weekResponse.status()).toBe(200);
-  const week = (await weekResponse.json()) as {
-    days: Array<{ date: string }>;
-  };
+  const week = (await weekResponse.json()) as { days: Array<{ date: string }> };
   expect(week.days).toHaveLength(7);
   const [firstDate, restDate, emptyDate] = week.days.map((day) => day.date);
   for (const day of week.days) {
@@ -66,11 +134,21 @@ test("owner plans and removes template direct and rest entries across Today and 
   await expectVisibleFocus(page.getByRole("button", { name: `Plan ${firstDate}` }));
 
   await openPlanner(page, firstDate);
+  await page.getByLabel("Workout template").selectOption({ label: "Strength A" });
+  await page.getByRole("button", { name: "Add to schedule" }).click();
+  const strengthRow = page.getByText("Strength A", { exact: true }).locator("..");
+  await expect(strengthRow).toContainText("50 min");
+  await expect(strengthRow).toContainText("Squat");
+  await expect(strengthRow).toContainText("Set 1: 5 reps · 100.500 lb · per hand");
+  await expect(strengthRow).toContainText("Set 2: 8 reps · 80.250 kg · total");
+  await expect(strengthRow).toContainText("W6 prior");
+
+  await openPlanner(page, firstDate);
   await page.getByLabel("Workout template").selectOption({ label: "Easy ride" });
   await page.getByRole("button", { name: "Add to schedule" }).click();
   const templateRow = page.getByText("Easy ride", { exact: true }).locator("..");
   await expect(templateRow).toContainText("45 min · 12.250 mi");
-  await expect(templateRow).toContainText("2026 Q3");
+  await expect(templateRow).toContainText("W6 prior");
 
   await openPlanner(page, firstDate);
   await page.getByLabel("Enter a workout directly").check();
@@ -122,6 +200,7 @@ test("owner plans and removes template direct and rest entries across Today and 
   await page.getByRole("button", { name: `Remove W6 direct ride ${firstDate}` }).click();
   await expect(page.getByText("W6 direct ride", { exact: true })).toHaveCount(0);
   await page.reload();
+  await expect(page.getByText("Strength A", { exact: true })).toBeVisible();
   await expect(page.getByText("Easy ride", { exact: true })).toBeVisible();
   await expect(page.getByText("Planned rest", { exact: true })).toBeVisible();
   await expectNoHorizontalOverflow(page);
@@ -141,9 +220,14 @@ test("owner plans and removes template direct and rest entries across Today and 
   await expect(page.getByRole("heading", { name: "Today" })).toBeVisible();
   await expect(page.getByText("Sleep consistently")).toBeVisible();
   await expect(page.getByText("Protect a steady bedtime.")).toBeVisible();
-  const todayPlan = page.getByText("Easy ride", { exact: true }).locator("..").locator("..");
-  await expect(todayPlan).toContainText("2026 Q3");
+  const todayStrength = page.getByText("Strength A", { exact: true }).locator("..").locator("..");
+  await expect(todayStrength).toContainText("100.500 lb · per hand");
+  await expect(todayStrength).toContainText("W6 prior");
+  await expect(
+    page.getByText("Easy ride", { exact: true }).locator("..").locator(".."),
+  ).toContainText("W6 prior");
   await page.reload();
+  await expect(page.getByText("Strength A", { exact: true })).toBeVisible();
   await expect(page.getByText("Easy ride", { exact: true })).toBeVisible();
   await expect(page.getByText("Sleep consistently")).toBeVisible();
   await expectNoHorizontalOverflow(page);
@@ -157,6 +241,7 @@ test("owner plans and removes template direct and rest entries across Today and 
   await page.getByLabel("Koach home").click();
   await expect(page).toHaveURL(/\/today$/);
   await page.getByRole("link", { name: "Week", exact: true }).click();
+  await expect(page.getByText("Strength A", { exact: true })).toBeVisible();
   await expect(page.getByText("Easy ride", { exact: true })).toBeVisible();
   await expect(page.getByText("Planned rest", { exact: true })).toBeVisible();
   await expect(

@@ -576,6 +576,24 @@ h1 {
   color: #486581;
 }
 
+.prescription-view,
+.strength-exercise {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.strength-exercise {
+  margin-top: 0.2rem;
+}
+
+.strength-exercise > strong {
+  font-size: 0.95rem;
+}
+
+.set-summary {
+  font-variant-numeric: tabular-nums;
+}
+
 .rest-note {
   display: flex;
   justify-content: space-between;

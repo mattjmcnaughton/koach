@@ -46,8 +46,18 @@ async def test_season_and_template_ownership_predicates_fail_independently(
     assert (
         await client.get("/api/v1/week?starts_on=2026-10-01T00:00:00Z")
     ).status_code == 422
+    assert (await client.get("/api/v1/week?starts_on=9999-12-25")).status_code == 200
+    assert (await client.get("/api/v1/week?starts_on=9999-12-26")).status_code == 422
     owner_season = await create_season(client, name="Owner", starts_on="2026-01-01")
     owner_template = (await client.post("/api/v1/templates", json=strength())).json()
+    owner_archived = (
+        await client.post(
+            "/api/v1/templates", json=strength("Owner archived", "90.000")
+        )
+    ).json()
+    assert (
+        await client.post(f"/api/v1/templates/{owner_archived['id']}/archive")
+    ).status_code == 200
     async with db.async_session() as session:
         foreign = Account(
             auth_issuer="https://predicates.example",
@@ -102,15 +112,31 @@ async def test_season_and_template_ownership_predicates_fail_independently(
     for payload in attempts:
         response = await client.post("/api/v1/schedule/workouts", json=payload)
         assert response.status_code == 404
+    rest = await client.post(
+        "/api/v1/schedule/rest",
+        json={"season_id": owner_season["id"], "planned_on": "2026-10-02"},
+    )
+    assert rest.status_code == 201
+    for inaccessible_template_id in (active.id, archived.id, owner_archived["id"]):
+        response = await client.post(
+            "/api/v1/schedule/workouts",
+            json={
+                "season_id": owner_season["id"],
+                "planned_on": "2026-10-02",
+                "template_id": str(inaccessible_template_id),
+            },
+        )
+        assert response.status_code == 404
     week = await client.get("/api/v1/week?starts_on=2026-10-01")
     assert week.status_code == 200
     assert week.json()["days"][0]["planned_workouts"] == []
+    assert week.json()["days"][1]["planned_rest"]["id"] == rest.json()["id"]
     async with db.async_session() as session:
         assert (
             await session.scalar(select(func.count()).select_from(PlannedWorkout)) == 0
         )
         assert (
-            await session.scalar(select(func.count()).select_from(PlannedRestDay)) == 0
+            await session.scalar(select(func.count()).select_from(PlannedRestDay)) == 1
         )
 
 
@@ -260,6 +286,80 @@ async def test_cross_season_race_blocks_on_account_and_leaves_one_row(
 
 
 @pytest.mark.anyio
+async def test_week_read_blocks_schedule_transition_until_both_queries_finish(
+    client, monkeypatch
+) -> None:
+    await sign_in(client, monkeypatch)
+    season = await create_season(client, name="Read lock", starts_on="2026-01-01")
+    plan = (
+        await client.post(
+            "/api/v1/schedule/workouts",
+            json={
+                "season_id": season["id"],
+                "planned_on": "2026-10-06",
+                "name": "Before transition",
+                "activity_type": "ride",
+                "prescription": {"schema_version": 1},
+            },
+        )
+    ).json()
+    async with db.async_session() as setup:
+        account_id = await setup.scalar(select(Account.id))
+        assert account_id is not None
+
+    workouts_read = asyncio.Event()
+    resume_read = asyncio.Event()
+    original_list_workouts = ScheduleRepository.list_workouts
+
+    async def pause_after_workout_read(self, *args, **kwargs):
+        rows = await original_list_workouts(self, *args, **kwargs)
+        workouts_read.set()
+        await resume_read.wait()
+        return rows
+
+    monkeypatch.setattr(ScheduleRepository, "list_workouts", pause_after_workout_read)
+    read_task = asyncio.create_task(client.get("/api/v1/week?starts_on=2026-10-06"))
+    await asyncio.wait_for(workouts_read.wait(), timeout=1)
+
+    writer_attempted = asyncio.Event()
+
+    async def replace_workout_with_rest() -> None:
+        async with db.async_session() as session:
+            writer_attempted.set()
+            locked = await session.scalar(
+                select(Account).where(Account.id == account_id).with_for_update()
+            )
+            assert locked is not None
+            saved = await session.get(PlannedWorkout, uuid.UUID(plan["id"]))
+            assert saved is not None
+            await session.delete(saved)
+            session.add(
+                PlannedRestDay(
+                    account_id=account_id,
+                    season_id=uuid.UUID(str(season["id"])),
+                    planned_on=date(2026, 10, 6),
+                )
+            )
+            await session.commit()
+
+    transition_task = asyncio.create_task(replace_workout_with_rest())
+    await asyncio.wait_for(writer_attempted.wait(), timeout=1)
+    await asyncio.sleep(0.05)
+    assert not transition_task.done()
+    resume_read.set()
+    response = await asyncio.wait_for(read_task, timeout=1)
+    assert response.status_code == 200
+    day = response.json()["days"][0]
+    assert [item["id"] for item in day["planned_workouts"]] == [plan["id"]]
+    assert day["planned_rest"] is None
+    await asyncio.wait_for(transition_task, timeout=1)
+
+    after = (await client.get("/api/v1/week?starts_on=2026-10-06")).json()["days"][0]
+    assert after["planned_workouts"] == []
+    assert after["planned_rest"]["season_id"] == season["id"]
+
+
+@pytest.mark.anyio
 async def test_late_insert_failure_rolls_back_without_schedule_residue(
     client, monkeypatch
 ) -> None:
@@ -293,6 +393,44 @@ async def test_late_insert_failure_rolls_back_without_schedule_residue(
     async with db.async_session() as fresh:
         assert await fresh.scalar(select(func.count()).select_from(PlannedWorkout)) == 0
         assert await fresh.scalar(select(func.count()).select_from(PlannedRestDay)) == 0
+
+
+@pytest.mark.anyio
+async def test_delete_rejects_skipped_plan_without_a_session(
+    client, monkeypatch
+) -> None:
+    await sign_in(client, monkeypatch)
+    season = await create_season(client, name="Skipped", starts_on="2026-01-01")
+    plan = (
+        await client.post(
+            "/api/v1/schedule/workouts",
+            json={
+                "season_id": season["id"],
+                "planned_on": "2026-10-07",
+                "name": "Skipped ride",
+                "activity_type": "ride",
+                "prescription": {"schema_version": 1},
+            },
+        )
+    ).json()
+    async with db.async_session() as session:
+        saved = await session.get(PlannedWorkout, uuid.UUID(plan["id"]))
+        assert saved is not None
+        saved.outcome = "skipped"
+        await session.commit()
+        assert (
+            await session.scalar(
+                select(func.count())
+                .select_from(TrainingSession)
+                .where(TrainingSession.planned_workout_id == saved.id)
+            )
+            == 0
+        )
+
+    response = await client.delete(f"/api/v1/schedule/workouts/{plan['id']}")
+    assert response.status_code == 409
+    async with db.async_session() as session:
+        assert await session.get(PlannedWorkout, uuid.UUID(plan["id"])) is not None
 
 
 @pytest.mark.anyio
@@ -584,15 +722,22 @@ async def test_week_combines_all_owner_seasons_current_goals_rest_and_empty_days
         )
         session.add(foreign_season)
         await session.flush()
-        session.add(
-            PlannedWorkout(
-                account_id=foreign.id,
-                season_id=foreign_season.id,
-                planned_on=date(2026, 11, 1),
-                name="Hidden ride",
-                activity_type="ride",
-                prescription={"schema_version": 1},
-            )
+        session.add_all(
+            [
+                PlannedWorkout(
+                    account_id=foreign.id,
+                    season_id=foreign_season.id,
+                    planned_on=date(2026, 11, 1),
+                    name="Hidden ride",
+                    activity_type="ride",
+                    prescription={"schema_version": 1},
+                ),
+                PlannedRestDay(
+                    account_id=foreign.id,
+                    season_id=foreign_season.id,
+                    planned_on=date(2026, 11, 3),
+                ),
+            ]
         )
         await session.commit()
 
@@ -614,6 +759,7 @@ async def test_week_combines_all_owner_seasons_current_goals_rest_and_empty_days
     assert week["days"][2]["planned_workouts"] == []
     assert week["days"][2]["planned_rest"] is None
     assert "Hidden ride" not in json.dumps(week)
+    assert "Hidden" not in json.dumps(week)
 
     await select_current(client, str(prior["id"]))
     switched = (await client.get("/api/v1/week?starts_on=2026-11-01")).json()

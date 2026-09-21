@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { planSummary, todayQueryOptions } from "../lib/schedule";
+import { todayQueryOptions } from "../lib/schedule";
+import { PrescriptionView } from "./prescription-view";
 
 export function TodayPage() {
   const today = useQuery(todayQueryOptions);
@@ -43,7 +44,7 @@ export function TodayPage() {
                 <li key={plan.id}>
                   <div>
                     <strong>{plan.name}</strong>
-                    <span>{planSummary(plan)}</span>
+                    <PrescriptionView plan={plan} />
                   </div>
                   <span>{plan.season_name}</span>
                 </li>

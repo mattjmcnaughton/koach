@@ -34,6 +34,15 @@ class ScheduleRepository:
             raise LookupError("account not found")
         return account
 
+    async def lock_account_for_read(self, account_id: uuid.UUID) -> None:
+        found = await self.session.scalar(
+            select(Account.id)
+            .where(Account.id == account_id)
+            .with_for_update(read=True)
+        )
+        if found is None:
+            raise LookupError("account not found")
+
     async def get_season(
         self, account_id: uuid.UUID, season_id: uuid.UUID
     ) -> HealthSeason | None:

@@ -3,18 +3,28 @@ import { apiFetch } from "./api";
 import type { SeasonDetail } from "./seasons";
 import type { ActivityType, OtherPrescription, StrengthPrescription } from "./templates";
 
-export interface PlannedWorkout {
+interface PlannedWorkoutBase {
   id: string;
   season_id: string;
   season_name: string;
   template_id: string | null;
   planned_on: string;
   name: string;
-  activity_type: ActivityType;
-  prescription: StrengthPrescription | OtherPrescription;
   outcome: string | null;
   outcome_note: string | null;
 }
+
+export interface StrengthPlannedWorkout extends PlannedWorkoutBase {
+  activity_type: "strength";
+  prescription: StrengthPrescription;
+}
+
+export interface OtherPlannedWorkout extends PlannedWorkoutBase {
+  activity_type: Exclude<ActivityType, "strength">;
+  prescription: OtherPrescription;
+}
+
+export type PlannedWorkout = StrengthPlannedWorkout | OtherPlannedWorkout;
 
 export interface PlannedRest {
   id: string;
@@ -89,15 +99,14 @@ function daysInMonth(year: number, month: number): number {
 }
 
 export function planSummary(plan: PlannedWorkout): string {
-  const prescription = plan.prescription;
-  if (plan.activity_type === "strength" && "exercises" in prescription) {
-    const count = prescription.exercises.length;
+  if (plan.activity_type === "strength") {
+    const count = plan.prescription.exercises.length;
     return `${count} exercise${count === 1 ? "" : "s"}`;
   }
   const parts = [
-    prescription.duration_minutes ? `${prescription.duration_minutes} min` : "",
-    "distance" in prescription && prescription.distance
-      ? `${prescription.distance.value} ${prescription.distance.unit}`
+    plan.prescription.duration_minutes ? `${plan.prescription.duration_minutes} min` : "",
+    plan.prescription.distance
+      ? `${plan.prescription.distance.value} ${plan.prescription.distance.unit}`
       : "",
   ].filter(Boolean);
   return parts.join(" · ") || "Targets left open";

@@ -17,7 +17,6 @@ from koach.dtos.schedule import (
     WeekDTO,
     WeekQuery,
 )
-from koach.models import PlannedWorkout
 from koach.services.schedule import (
     ScheduleConflictError,
     ScheduleNotFoundError,
@@ -35,21 +34,6 @@ def conflict(error: ScheduleConflictError) -> HTTPException:
     return HTTPException(status_code=409, detail=str(error))
 
 
-def workout_dto(plan: PlannedWorkout, season_name: str) -> PlannedWorkoutDTO:
-    return PlannedWorkoutDTO(
-        id=plan.id,
-        season_id=plan.season_id,
-        season_name=season_name,
-        template_id=plan.template_id,
-        planned_on=plan.planned_on,
-        name=plan.name,
-        activity_type=plan.activity_type,
-        prescription=plan.prescription,
-        outcome=plan.outcome,
-        outcome_note=plan.outcome_note,
-    )
-
-
 @router.post(
     "/schedule/workouts",
     response_model=PlannedWorkoutDTO,
@@ -62,10 +46,7 @@ async def create_workout(
 ) -> PlannedWorkoutDTO:
     service = ScheduleService(session)
     try:
-        plan = await service.create_workout(account, body)
-        season = await service.schedule.get_season(account.id, plan.season_id)
-        assert season is not None
-        return workout_dto(plan, season.name)
+        return await service.create_workout(account, body)
     except ScheduleNotFoundError as error:
         raise not_found() from error
     except ScheduleConflictError as error:
@@ -84,15 +65,7 @@ async def create_rest(
 ) -> PlannedRestDTO:
     service = ScheduleService(session)
     try:
-        rest = await service.create_rest(account, body)
-        season = await service.schedule.get_season(account.id, rest.season_id)
-        assert season is not None
-        return PlannedRestDTO(
-            id=rest.id,
-            season_id=rest.season_id,
-            season_name=season.name,
-            planned_on=rest.planned_on,
-        )
+        return await service.create_rest(account, body)
     except ScheduleNotFoundError as error:
         raise not_found() from error
     except ScheduleConflictError as error:

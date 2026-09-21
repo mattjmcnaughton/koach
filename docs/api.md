@@ -35,7 +35,7 @@
 | POST | `/api/v1/schedule/rest` | Owner | Mark a date as planned rest |
 | DELETE | `/api/v1/schedule/rest/{rest_id}` | Owner | Remove planned rest without changing actual sessions |
 | GET | `/api/v1/today` | Owner | Read the local date, current direction, and all due commitments |
-| GET | `/api/v1/week` | Owner | Read seven dates from Today or strict `?starts_on=YYYY-MM-DD` |
+| GET | `/api/v1/week` | Owner | Read seven dates from Today or bounded strict `?starts_on=YYYY-MM-DD` |
 
 Protected endpoints return 401 without a valid owner session. Account ownership
 always comes from the signed session's local Account UUID; request headers, query
@@ -68,5 +68,6 @@ be removed; missing and inaccessible plan/rest IDs return 404.
 Today derives its date on the server from the authenticated account's IANA time
 zone. Today and Week include commitments from all of the owner's seasons while
 identifying current-season goals and strategies separately. Week always returns
-seven literal business dates. Empty, planned-rest, and planned-workout states are
-distinct; time passing never changes a null outcome or creates an actual session.
+seven literal business dates, so an explicit start must be no later than
+`9999-12-25`. Empty, planned-rest, and planned-workout states are distinct; time
+passing never changes a null outcome or creates an actual session.

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 import uuid  # noqa: TC003
-from datetime import date  # noqa: TC003
+from datetime import date, timedelta
 from typing import Annotated, Any, Self
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
@@ -36,6 +36,16 @@ def _business_date(value: object) -> date:
 
 
 BusinessDate = Annotated[date, BeforeValidator(_business_date)]
+
+
+def _week_start(value: object) -> date:
+    parsed = _business_date(value)
+    if parsed > date.max - timedelta(days=6):
+        raise ValueError("week start must leave room for seven dates")
+    return parsed
+
+
+WeekStart = Annotated[date, BeforeValidator(_week_start)]
 
 
 class ClosedModel(BaseModel):
@@ -74,7 +84,7 @@ class PlannedRestCreate(ClosedModel):
 
 
 class WeekQuery(ClosedModel):
-    starts_on: BusinessDate | None = None
+    starts_on: WeekStart | None = None
 
 
 class PlannedWorkoutDTO(BaseModel):

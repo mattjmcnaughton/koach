@@ -50,16 +50,12 @@ class ScheduleService:
 
     async def create_workout(
         self, account: Account, body: ScheduleWorkoutCreate
-    ) -> PlannedWorkout:
+    ) -> PlannedWorkoutDTO:
         try:
             await self.schedule.lock_account(account.id)
             season = await self.schedule.get_season(account.id, body.season_id)
             if season is None:
                 raise ScheduleNotFoundError
-            if await self.schedule.get_rest_on(account.id, body.planned_on):
-                raise ScheduleConflictError(
-                    "remove planned rest before scheduling a workout"
-                )
             if body.template_id is not None:
                 template = await self.schedule.get_active_template(
                     account.id, body.template_id
@@ -78,6 +74,10 @@ class ScheduleService:
                 name = body.name
                 activity_type = body.activity_type.value
                 prescription = body.prescription
+            if await self.schedule.get_rest_on(account.id, body.planned_on):
+                raise ScheduleConflictError(
+                    "remove planned rest before scheduling a workout"
+                )
             plan = await self.schedule.create_workout(
                 account.id,
                 season_id=body.season_id,
@@ -87,18 +87,20 @@ class ScheduleService:
                 activity_type=activity_type,
                 prescription=prescription,
             )
+            result = self._workout_dto(plan, season.name)
             await self.session.commit()
         except Exception:
             await self.session.rollback()
             raise
-        return plan
+        return result
 
     async def create_rest(
         self, account: Account, body: PlannedRestCreate
-    ) -> PlannedRestDay:
+    ) -> PlannedRestDTO:
         try:
             await self.schedule.lock_account(account.id)
-            if await self.schedule.get_season(account.id, body.season_id) is None:
+            season = await self.schedule.get_season(account.id, body.season_id)
+            if season is None:
                 raise ScheduleNotFoundError
             existing = await self.schedule.get_rest_on(account.id, body.planned_on)
             if existing is not None:
@@ -106,8 +108,9 @@ class ScheduleService:
                     raise ScheduleConflictError(
                         "planned rest already belongs to a season"
                     )
+                result = self._rest_dto(existing, season.name)
                 await self.session.commit()
-                return existing
+                return result
             if await self.schedule.has_workout_on(account.id, body.planned_on):
                 raise ScheduleConflictError(
                     "remove planned workouts before marking planned rest"
@@ -115,11 +118,12 @@ class ScheduleService:
             rest = await self.schedule.create_rest(
                 account.id, body.season_id, body.planned_on
             )
+            result = self._rest_dto(rest, season.name)
             await self.session.commit()
         except Exception:
             await self.session.rollback()
             raise
-        return rest
+        return result
 
     async def delete_workout(self, account: Account, plan_id: uuid.UUID) -> None:
         try:
@@ -148,12 +152,14 @@ class ScheduleService:
             raise
 
     async def today(self, account: Account) -> TodayDTO:
+        await self.schedule.lock_account_for_read(account.id)
         local_date = self.clock().astimezone(ZoneInfo(account.time_zone)).date()
         current = await self._current_detail(account.id)
         days = await self._days(account.id, local_date, 1)
         return TodayDTO(local_date=local_date, current_season=current, day=days[0])
 
     async def week(self, account: Account, starts_on: date | None) -> WeekDTO:
+        await self.schedule.lock_account_for_read(account.id)
         start = starts_on or self.clock().astimezone(ZoneInfo(account.time_zone)).date()
         days = await self._days(account.id, start, 7)
         return WeekDTO(
@@ -182,26 +188,10 @@ class ScheduleService:
         workouts: dict[date, list[PlannedWorkoutDTO]] = {}
         for plan, season_name in workout_rows:
             workouts.setdefault(plan.planned_on, []).append(
-                PlannedWorkoutDTO(
-                    id=plan.id,
-                    season_id=plan.season_id,
-                    season_name=season_name,
-                    template_id=plan.template_id,
-                    planned_on=plan.planned_on,
-                    name=plan.name,
-                    activity_type=plan.activity_type,
-                    prescription=plan.prescription,
-                    outcome=plan.outcome,
-                    outcome_note=plan.outcome_note,
-                )
+                self._workout_dto(plan, season_name)
             )
         rests = {
-            rest.planned_on: PlannedRestDTO(
-                id=rest.id,
-                season_id=rest.season_id,
-                season_name=season_name,
-                planned_on=rest.planned_on,
-            )
+            rest.planned_on: self._rest_dto(rest, season_name)
             for rest, season_name in rest_rows
         }
         return [
@@ -213,3 +203,27 @@ class ScheduleService:
             for offset in range(count)
             for day in [starts_on + timedelta(days=offset)]
         ]
+
+    @staticmethod
+    def _workout_dto(plan: PlannedWorkout, season_name: str) -> PlannedWorkoutDTO:
+        return PlannedWorkoutDTO(
+            id=plan.id,
+            season_id=plan.season_id,
+            season_name=season_name,
+            template_id=plan.template_id,
+            planned_on=plan.planned_on,
+            name=plan.name,
+            activity_type=plan.activity_type,
+            prescription=plan.prescription,
+            outcome=plan.outcome,
+            outcome_note=plan.outcome_note,
+        )
+
+    @staticmethod
+    def _rest_dto(rest: PlannedRestDay, season_name: str) -> PlannedRestDTO:
+        return PlannedRestDTO(
+            id=rest.id,
+            season_id=rest.season_id,
+            season_name=season_name,
+            planned_on=rest.planned_on,
+        )

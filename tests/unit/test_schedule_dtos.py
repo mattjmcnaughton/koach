@@ -140,3 +140,21 @@ def test_direct_schedule_omits_unknown_optional_measurements() -> None:
         }
     )
     assert body.prescription == {"schema_version": 1}
+
+
+def test_week_start_is_bounded_without_narrowing_planned_dates() -> None:
+    plan = ScheduleWorkoutCreate.model_validate(
+        {
+            "season_id": str(uuid.uuid4()),
+            "planned_on": "9999-12-31",
+            "name": "Last-day ride",
+            "activity_type": "ride",
+            "prescription": {"schema_version": 1},
+        }
+    )
+    assert plan.planned_on == date.max
+    assert WeekQuery.model_validate({"starts_on": "9999-12-25"}).starts_on == date(
+        9999, 12, 25
+    )
+    with pytest.raises(ValidationError):
+        WeekQuery.model_validate({"starts_on": "9999-12-26"})
