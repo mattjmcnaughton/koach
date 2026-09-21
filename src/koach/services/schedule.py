@@ -6,6 +6,8 @@ from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
+from sqlalchemy.exc import IntegrityError
+
 from koach.dtos.schedule import (
     PlannedRestDTO,
     PlannedWorkoutDTO,
@@ -207,17 +209,24 @@ class ScheduleService:
                         is not None
                     ):
                         raise ScheduleConflictError("session ID is already in use")
-                    actual = await self.schedule.create_training_session(
-                        body.session_id,
-                        account.id,
-                        season_id=plan.season_id,
-                        planned_workout_id=plan.id,
-                        performed_on=body.performed_on,
-                        name=name,
-                        activity_type=activity_type,
-                        performance=performance,
-                        note=body.note,
-                    )
+                    try:
+                        actual = await self.schedule.create_training_session(
+                            body.session_id,
+                            account.id,
+                            season_id=plan.season_id,
+                            planned_workout_id=plan.id,
+                            performed_on=body.performed_on,
+                            name=name,
+                            activity_type=activity_type,
+                            performance=performance,
+                            note=body.note,
+                        )
+                    except IntegrityError as error:
+                        if self._constraint_name(error) != "training_session_pkey":
+                            raise
+                        raise ScheduleConflictError(
+                            "session ID is already in use"
+                        ) from error
                     await self.schedule.record_outcome(plan, body.outcome, None)
             season = await self.schedule.get_season(account.id, plan.season_id)
             if season is None:
@@ -328,6 +337,11 @@ class ScheduleService:
             and actual.performance == performance
             and actual.note == body.note
         )
+
+    @staticmethod
+    def _constraint_name(error: IntegrityError) -> str | None:
+        cause = getattr(error.orig, "__cause__", None)
+        return getattr(cause, "constraint_name", None)
 
     @staticmethod
     def _rest_dto(rest: PlannedRestDay, season_name: str) -> PlannedRestDTO:

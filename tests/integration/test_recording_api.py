@@ -113,6 +113,7 @@ async def create_plan(
             ),
         ),
     ],
+    ids=["completed", "partial", "skipped", "replaced"],
 )
 async def test_all_outcomes_preserve_plan_and_persist_only_explicit_actuals(
     client,
@@ -220,12 +221,55 @@ async def test_all_outcomes_preserve_plan_and_persist_only_explicit_actuals(
     assert week["days"][1]["planned_workouts"][0]["outcome"] is None
     assert week["days"][1]["planned_workouts"][0]["actual_session"] is None
     async with db.async_session() as session:
-        count = await session.scalar(
-            select(func.count())
-            .select_from(TrainingSession)
-            .where(TrainingSession.planned_workout_id == uuid.UUID(str(plan["id"])))
+        account_id = await session.scalar(select(Account.id))
+        assert account_id is not None
+        saved_plan = await session.get(PlannedWorkout, uuid.UUID(str(plan["id"])))
+        assert saved_plan is not None
+        assert (
+            saved_plan.template_id,
+            saved_plan.season_id,
+            saved_plan.planned_on,
+            saved_plan.name,
+            saved_plan.activity_type,
+            saved_plan.prescription,
+        ) == (
+            None,
+            uuid.UUID(str(season["id"])),
+            date(2026, 9, 21),
+            original["name"],
+            original["activity_type"],
+            original["prescription"],
         )
-        assert count == (0 if outcome == "skipped" else 1)
+        sessions = list(
+            await session.scalars(
+                select(TrainingSession).where(TrainingSession.account_id == account_id)
+            )
+        )
+        assert len(sessions) == (0 if outcome == "skipped" else 1)
+        if outcome != "skipped":
+            saved_actual = sessions[0]
+            actual_name, actual_type, performance, note = expected_actual
+            assert (
+                saved_actual.id,
+                saved_actual.account_id,
+                saved_actual.season_id,
+                saved_actual.planned_workout_id,
+                saved_actual.performed_on,
+                saved_actual.name,
+                saved_actual.activity_type,
+                saved_actual.performance,
+                saved_actual.note,
+            ) == (
+                uuid.UUID(str(payload["session_id"])),
+                account_id,
+                uuid.UUID(str(season["id"])),
+                uuid.UUID(str(plan["id"])),
+                date(2026, 9, 23),
+                actual_name,
+                actual_type,
+                performance,
+                note,
+            )
 
 
 @pytest.mark.anyio
@@ -257,6 +301,8 @@ async def test_identical_retry_returns_saved_result_and_conflicts_never_correct(
     for conflicting in [
         {**first_payload, "duration_minutes": 21},
         {**first_payload, "session_id": str(uuid.uuid4())},
+        {**first_payload, "performed_on": "2026-09-23"},
+        {**first_payload, "note": "Calm."},
         {**first_payload, "outcome": "completed"},
     ]:
         response = await client.post(
@@ -264,6 +310,12 @@ async def test_identical_retry_returns_saved_result_and_conflicts_never_correct(
         )
         assert response.status_code == 409
         assert "already recorded" in response.json()["detail"]
+    discard_attempt = await client.post(
+        f"/api/v1/schedule/workouts/{plan['id']}/record",
+        json={"outcome": "skipped", "reason": "Actually skipped"},
+    )
+    assert discard_attempt.status_code == 409
+    assert "already recorded" in discard_attempt.json()["detail"]
 
     another = await create_plan(
         client,
@@ -295,6 +347,75 @@ async def test_identical_retry_returns_saved_result_and_conflicts_never_correct(
         assert (
             await session.scalar(select(func.count()).select_from(TrainingSession)) == 1
         )
+
+
+@pytest.mark.anyio
+async def test_replacement_and_skip_conflicts_preserve_first_saved_tuple(
+    client, monkeypatch
+) -> None:
+    await sign_in(client, monkeypatch)
+    season = await create_season(client, name="Conflicts", starts_on="2026-01-01")
+    replacement_plan = await create_plan(client, season["id"])
+    replacement = {
+        "outcome": "replaced",
+        "session_id": str(uuid.uuid4()),
+        "performed_on": "2026-09-22",
+        "actual_name": "Easy ride",
+        "actual_activity_type": "ride",
+        "duration_minutes": 25,
+        "note": "Outside.",
+    }
+    saved_replacement = await client.post(
+        f"/api/v1/schedule/workouts/{replacement_plan['id']}/record",
+        json=replacement,
+    )
+    assert saved_replacement.status_code == 200
+    for changed in [
+        {**replacement, "actual_name": "Hard ride"},
+        {**replacement, "actual_activity_type": "walk"},
+    ]:
+        conflict = await client.post(
+            f"/api/v1/schedule/workouts/{replacement_plan['id']}/record",
+            json=changed,
+        )
+        assert conflict.status_code == 409
+        assert (await client.get("/api/v1/week?starts_on=2026-09-21")).json()["days"][
+            0
+        ]["planned_workouts"][0] == saved_replacement.json()
+
+    skipped_plan = await create_plan(
+        client,
+        season["id"],
+        planned_on="2026-09-23",
+        activity_type="ride",
+        name="Skip me",
+    )
+    saved_skip = await client.post(
+        f"/api/v1/schedule/workouts/{skipped_plan['id']}/record",
+        json={"outcome": "skipped", "reason": "Recovery"},
+    )
+    assert saved_skip.status_code == 200
+    assert (
+        await client.post(
+            f"/api/v1/schedule/workouts/{skipped_plan['id']}/record",
+            json={"outcome": "skipped", "reason": "Travel"},
+        )
+    ).status_code == 409
+    assert (
+        await client.post(
+            f"/api/v1/schedule/workouts/{skipped_plan['id']}/record",
+            json={
+                "outcome": "completed",
+                "session_id": str(uuid.uuid4()),
+                "performed_on": "2026-09-23",
+            },
+        )
+    ).status_code == 409
+    persisted_skip = (await client.get("/api/v1/week?starts_on=2026-09-23")).json()[
+        "days"
+    ][0]["planned_workouts"][0]
+    assert persisted_skip == saved_skip.json()
+    assert persisted_skip["actual_session"] is None
 
 
 @pytest.mark.anyio
@@ -337,6 +458,20 @@ async def test_record_route_is_private_and_owner_scoped(client, monkeypatch) -> 
             json={"outcome": "skipped", "reason": "No"},
         )
         assert response.status_code == 404
+    week = (await client.get("/api/v1/week?starts_on=2026-09-21")).json()
+    assert "Hidden" not in str(week)
+    async with db.async_session() as fresh:
+        unchanged = await fresh.get(PlannedWorkout, foreign_plan.id)
+        assert unchanged is not None
+        assert unchanged.outcome is None and unchanged.outcome_note is None
+        assert (
+            await fresh.scalar(
+                select(func.count())
+                .select_from(TrainingSession)
+                .where(TrainingSession.planned_workout_id == foreign_plan.id)
+            )
+            == 0
+        )
 
 
 @pytest.mark.anyio
@@ -396,6 +531,81 @@ async def test_plan_lock_serializes_competing_first_saves(client, monkeypatch) -
 
 
 @pytest.mark.anyio
+async def test_concurrent_cross_plan_session_id_collision_returns_conflict(
+    client, monkeypatch
+) -> None:
+    await sign_in(client, monkeypatch)
+    season = await create_season(client, name="ID race", starts_on="2026-01-01")
+    plans = [
+        await create_plan(
+            client,
+            season["id"],
+            planned_on=planned_on,
+            activity_type="ride",
+            name=name,
+        )
+        for planned_on, name in [
+            ("2026-09-21", "First ride"),
+            ("2026-09-22", "Second ride"),
+        ]
+    ]
+    shared_id = uuid.uuid4()
+    checks = 0
+    both_checked = asyncio.Event()
+    original_get = ScheduleRepository.get_training_session_by_id
+
+    async def synchronize_empty_checks(self, session_id):
+        nonlocal checks
+        found = await original_get(self, session_id)
+        checks += 1
+        if checks == 2:
+            both_checked.set()
+        await both_checked.wait()
+        return found
+
+    monkeypatch.setattr(
+        ScheduleRepository, "get_training_session_by_id", synchronize_empty_checks
+    )
+    responses = await asyncio.gather(
+        *[
+            client.post(
+                f"/api/v1/schedule/workouts/{plan['id']}/record",
+                json={
+                    "outcome": "completed",
+                    "session_id": str(shared_id),
+                    "performed_on": plan["planned_on"],
+                },
+            )
+            for plan in plans
+        ]
+    )
+    assert sorted(response.status_code for response in responses) == [200, 409]
+    assert (
+        next(response for response in responses if response.status_code == 409).json()[
+            "detail"
+        ]
+        == "session ID is already in use"
+    )
+
+    async with db.async_session() as fresh:
+        saved_plans = [
+            await fresh.get(PlannedWorkout, uuid.UUID(str(plan["id"])))
+            for plan in plans
+        ]
+        assert sorted(plan.outcome or "unrecorded" for plan in saved_plans if plan) == [
+            "completed",
+            "unrecorded",
+        ]
+        assert (
+            await fresh.scalar(select(func.count()).select_from(TrainingSession)) == 1
+        )
+        saved_session = await fresh.get(TrainingSession, shared_id)
+        assert saved_session is not None
+        loser = next(plan for plan in saved_plans if plan and plan.outcome is None)
+        assert saved_session.planned_workout_id != loser.id
+
+
+@pytest.mark.anyio
 async def test_late_session_failure_rolls_back_plan_and_session(
     client, monkeypatch
 ) -> None:
@@ -405,16 +615,13 @@ async def test_late_session_failure_rolls_back_plan_and_session(
     async with db.async_session() as setup:
         account_id = await setup.scalar(select(Account.id))
         assert account_id is not None
-    original_create = ScheduleRepository.create_training_session
+    original_record = ScheduleRepository.record_outcome
 
-    async def fail_after_insert(self, *args, **kwargs):
-        actual = await original_create(self, *args, **kwargs)
-        assert actual.id is not None
-        raise RuntimeError("synthetic failure after session insert")
+    async def fail_after_both_flushes(self, *args, **kwargs):
+        await original_record(self, *args, **kwargs)
+        raise RuntimeError("synthetic failure after both writes")
 
-    monkeypatch.setattr(
-        ScheduleRepository, "create_training_session", fail_after_insert
-    )
+    monkeypatch.setattr(ScheduleRepository, "record_outcome", fail_after_both_flushes)
     body = record_adapter.validate_python(
         {
             "outcome": "completed",
@@ -423,7 +630,7 @@ async def test_late_session_failure_rolls_back_plan_and_session(
             "duration_minutes": 30,
         }
     )
-    with pytest.raises(RuntimeError, match="synthetic failure after session insert"):
+    with pytest.raises(RuntimeError, match="synthetic failure after both writes"):
         async with db.async_session() as session:
             account = await session.get(Account, account_id)
             assert account is not None

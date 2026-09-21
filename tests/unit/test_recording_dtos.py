@@ -55,6 +55,23 @@ def test_replacement_requires_independent_actual_identity() -> None:
     assert body.actual_activity_type.value == "ride"
 
 
+def test_canonically_equivalent_optional_text_has_one_model_shape() -> None:
+    session_id = str(uuid.uuid4())
+    base = {
+        "outcome": "partial",
+        "session_id": session_id,
+        "performed_on": "2026-09-22",
+    }
+
+    padded = adapter.validate_python({**base, "note": "  Windy. "})
+    trimmed = adapter.validate_python({**base, "note": "Windy."})
+    blank = adapter.validate_python({**base, "note": "   "})
+    omitted = adapter.validate_python(base)
+
+    assert padded.model_dump() == trimmed.model_dump()
+    assert blank.model_dump() == omitted.model_dump()
+
+
 @pytest.mark.parametrize(
     "payload",
     [
@@ -71,6 +88,24 @@ def test_replacement_requires_independent_actual_identity() -> None:
             "duration_minutes": 0,
         },
         {
+            "outcome": "partial",
+            "session_id": str(uuid.uuid4()),
+            "performed_on": "2026-09-22",
+            "duration_minutes": True,
+        },
+        {
+            "outcome": "partial",
+            "session_id": str(uuid.uuid4()),
+            "performed_on": "2026-09-22",
+            "duration_minutes": 1.5,
+        },
+        {
+            "outcome": "partial",
+            "session_id": str(uuid.uuid4()),
+            "performed_on": "2026-09-22",
+            "note": "x" * 2001,
+        },
+        {
             "outcome": "replaced",
             "session_id": str(uuid.uuid4()),
             "performed_on": "2026-09-22",
@@ -81,6 +116,25 @@ def test_replacement_requires_independent_actual_identity() -> None:
             "outcome": "skipped",
             "reason": "No time",
             "session_id": str(uuid.uuid4()),
+        },
+        {"outcome": "skipped", "reason": "No", "actual_name": "Ride"},
+        {
+            "outcome": "completed",
+            "session_id": str(uuid.uuid4()),
+            "performed_on": "2026-09-22",
+            "performance": {"schema_version": 1},
+        },
+        {
+            "outcome": "completed",
+            "session_id": str(uuid.uuid4()),
+            "performed_on": "2026-09-22",
+            "prescription": {"schema_version": 1},
+        },
+        {
+            "outcome": "completed",
+            "session_id": str(uuid.uuid4()),
+            "performed_on": "2026-09-22",
+            "distance": {"value": "1.000", "unit": "mi"},
         },
         {"outcome": "unknown"},
     ],
