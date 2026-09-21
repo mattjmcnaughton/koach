@@ -20,3 +20,10 @@ def test_built_frontend_and_api_share_the_app():
             assert client.get(asset).status_code == 200
         assert client.get("/healthz").json() == {"status": "ok"}
         assert client.get("/api/missing").status_code == 404
+        for route in ("/login", "/account"):
+            deep_link = client.get(route)
+            assert deep_link.status_code == 200
+            assert '<div id="root">' in deep_link.text
+        for route in ("/api/v1/missing", "/auth/missing", "/assets/missing"):
+            assert client.get(route).status_code == 404
+        assert client.post("/account").status_code != 200

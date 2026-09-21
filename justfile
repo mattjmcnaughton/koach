@@ -73,20 +73,17 @@ test-unit-fe:
 test-integration: build-fe
     uv run pytest tests/integration
 
-# Start the dedicated local auth dependencies without touching unrelated containers
+# Start local Postgres and Keycloak for application development
 auth-deps-up:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    export POSTGRES_PORT="${POSTGRES_PORT:-55433}"
-    export POSTGRES_DB="${POSTGRES_DB:-koach_test}"
-    docker compose -p "${COMPOSE_PROJECT_NAME:-koach-season-training}" up -d --wait postgres keycloak
+    docker compose up -d --wait postgres keycloak
 
 # Run the focused real-Postgres and real-Keycloak auth integration checks
 test-auth-integration:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    export DATABASE_URL="${DATABASE_URL:-postgresql+asyncpg://postgres:postgres@127.0.0.1:55433/koach_test}"
     uv run pytest tests/integration/test_auth_api.py
+
+# Run real owner/denied browser login against built FastAPI + local Keycloak
+test-auth-e2e:
+    cd {{fe_dir}} && pnpm run test:e2e
 
 # Fast pre-push check (backend + frontend)
 gate: gate-be gate-fe
@@ -102,15 +99,16 @@ gate-expensive: gate test-integration
 
 # Start backend dev server
 dev-be:
-    uv run uvicorn koach.app:app --reload
+    uv run uvicorn koach.app:app --reload --no-access-log
 
 # Start frontend dev server
 dev-fe:
-    cd {{fe_dir}} && pnpm run dev
+    cd {{fe_dir}} && pnpm run dev --host 127.0.0.1
 
 # Start both dev servers
 dev:
     #!/usr/bin/env bash
+    export OIDC_CALLBACK_URL="${OIDC_CALLBACK_URL:-http://127.0.0.1:5173/auth/callback}"
     just dev-be &
     just dev-fe &
     wait
