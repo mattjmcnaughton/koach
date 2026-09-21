@@ -66,8 +66,10 @@ export function WeekPage({ initialStart }: { initialStart?: string }) {
                   <ScheduleRow
                     title="Planned rest"
                     detail={day.planned_rest.season_name}
-                    removePath={`/api/v1/schedule/rest/${day.planned_rest.id}`}
-                    removeLabel={`Remove planned rest ${day.date}`}
+                    removal={{
+                      path: `/api/v1/schedule/rest/${day.planned_rest.id}`,
+                      label: `Remove planned rest ${day.date}`,
+                    }}
                   />
                 ) : null}
                 {day.planned_workouts.map((plan) => (
@@ -80,8 +82,14 @@ export function WeekPage({ initialStart }: { initialStart?: string }) {
                         <span>{plan.season_name}</span>
                       </>
                     }
-                    removePath={plan.outcome ? undefined : `/api/v1/schedule/workouts/${plan.id}`}
-                    removeLabel={`Remove ${plan.name} ${day.date}`}
+                    removal={
+                      plan.outcome === null
+                        ? {
+                            path: `/api/v1/schedule/workouts/${plan.id}`,
+                            label: `Remove ${plan.name} ${day.date}`,
+                          }
+                        : undefined
+                    }
                   />
                 ))}
                 {!day.planned_rest && !day.planned_workouts.length ? (
@@ -107,41 +115,45 @@ export function WeekPage({ initialStart }: { initialStart?: string }) {
 function ScheduleRow({
   title,
   detail,
-  removePath,
-  removeLabel,
+  removal,
 }: {
   title: string;
   detail: ReactNode;
-  removePath?: string;
-  removeLabel: string;
+  removal?: { path: string; label: string };
 }) {
-  const queryClient = useQueryClient();
-  const remove = useMutation({
-    mutationFn: () => apiFetch<void>(removePath ?? "", { method: "DELETE" }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: scheduleKeys.all }),
-  });
   return (
     <div className="schedule-row">
       <div>
         <strong>{title}</strong>
         {detail}
       </div>
-      {removePath ? (
-        <button
-          className="quiet-button danger-button"
-          type="button"
-          aria-label={removeLabel}
-          disabled={remove.isPending}
-          onClick={() => remove.mutate()}
-        >
-          Remove
-        </button>
-      ) : null}
+      {removal ? <RemoveButton {...removal} /> : null}
+    </div>
+  );
+}
+
+function RemoveButton({ path, label }: { path: string; label: string }) {
+  const queryClient = useQueryClient();
+  const remove = useMutation({
+    mutationFn: () => apiFetch<void>(path, { method: "DELETE" }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: scheduleKeys.all }),
+  });
+  return (
+    <>
+      <button
+        className="quiet-button danger-button"
+        type="button"
+        aria-label={label}
+        disabled={remove.isPending}
+        onClick={() => remove.mutate()}
+      >
+        Remove
+      </button>
       {remove.error ? (
         <p className="form-error" role="alert">
           {remove.error.message}
         </p>
       ) : null}
-    </div>
+    </>
   );
 }

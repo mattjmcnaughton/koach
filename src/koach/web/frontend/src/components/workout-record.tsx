@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { apiFetch } from "../lib/api";
-import { type PlannedWorkout, scheduleKeys } from "../lib/schedule";
+import { type PlannedWorkout, type RecordedPlannedWorkout, scheduleKeys } from "../lib/schedule";
 import type { ActivityType } from "../lib/templates";
 import { PrescriptionView } from "./prescription-view";
 
@@ -97,7 +97,7 @@ export function WorkoutRecord({ plan }: { plan: PlannedWorkout }) {
         <span className="record-label">Original target</span>
         <PrescriptionView plan={plan} />
       </div>
-      {current.outcome ? (
+      {current.outcome !== null ? (
         <ActualSummary plan={current} />
       ) : editing ? (
         <form className="record-form" onSubmit={submit}>
@@ -214,26 +214,27 @@ export function WorkoutRecord({ plan }: { plan: PlannedWorkout }) {
   );
 }
 
-function ActualSummary({ plan }: { plan: PlannedWorkout }) {
-  const actual = plan.actual_session;
+function ActualSummary({ plan }: { plan: RecordedPlannedWorkout }) {
   return (
     <section className="actual-summary" aria-label={`Recorded ${plan.name}`}>
       <span className="record-label">Recorded actual</span>
-      <strong>{outcomeLabels[plan.outcome as Outcome]}</strong>
-      {actual ? (
+      <strong>{outcomeLabels[plan.outcome]}</strong>
+      {plan.outcome !== "skipped" ? (
         <>
           <span>
             Planned <time dateTime={plan.planned_on}>{plan.planned_on}</time> · Performed{" "}
-            <time dateTime={actual.performed_on}>{actual.performed_on}</time>
+            <time dateTime={plan.actual_session.performed_on}>
+              {plan.actual_session.performed_on}
+            </time>
           </span>
           <span>
-            {actual.name} · {actual.activity_type}
+            {plan.actual_session.name} · {plan.actual_session.activity_type}
           </span>
-          {actual.performance.duration_minutes ? (
-            <span>{actual.performance.duration_minutes} min</span>
+          {plan.actual_session.performance.duration_minutes ? (
+            <span>{plan.actual_session.performance.duration_minutes} min</span>
           ) : null}
           <span>Detailed measurements not recorded</span>
-          {actual.note ? <p>{actual.note}</p> : null}
+          {plan.actual_session.note ? <p>{plan.actual_session.note}</p> : null}
         </>
       ) : (
         <>

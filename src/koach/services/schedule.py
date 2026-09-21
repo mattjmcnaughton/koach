@@ -204,11 +204,6 @@ class ScheduleService:
                     ):
                         raise ScheduleConflictError("workout is already recorded")
                 else:
-                    if (
-                        await self.schedule.get_training_session_by_id(body.session_id)
-                        is not None
-                    ):
-                        raise ScheduleConflictError("session ID is already in use")
                     try:
                         actual = await self.schedule.create_training_session(
                             body.session_id,

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid  # noqa: TC003 - SQLAlchemy resolves annotations at runtime.
 from datetime import date, datetime  # noqa: TC003 - resolved by SQLAlchemy.
-from typing import Any
+from typing import Any, Literal
 
 from sqlalchemy import (
     Boolean,
@@ -26,6 +26,7 @@ from koach.db import Base
 from koach.models.base import UUIDAuditMixin
 
 ACTIVITY_CHECK = "activity_type IN ('strength', 'run', 'ride', 'ruck', 'walk', 'other')"
+WorkoutOutcome = Literal["completed", "partial", "skipped", "replaced"]
 TRIM_CHARS = (
     r"U&' \0009\000A\000B\000C\000D\001C\001D\001E\001F\0085\00A0\1680"
     r"\2000\2001\2002\2003\2004\2005\2006\2007\2008\2009\200A"
@@ -192,7 +193,7 @@ class PlannedWorkout(UUIDAuditMixin, Base):
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     activity_type: Mapped[str] = mapped_column(String(20), nullable=False)
     prescription: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
-    outcome: Mapped[str | None] = mapped_column(String(20))
+    outcome: Mapped[WorkoutOutcome | None] = mapped_column(String(20))
     outcome_note: Mapped[str | None] = mapped_column(String(2000))
 
 

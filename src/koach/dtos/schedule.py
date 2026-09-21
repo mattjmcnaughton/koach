@@ -9,6 +9,7 @@ from typing import Annotated, Any, Literal, Self
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
 
+from koach.dtos.common import OptionalLongText, trim_text
 from koach.dtos.seasons import SeasonDetail  # noqa: TC001 - Pydantic resolves it.
 from koach.dtos.training import (
     ActivityType,
@@ -16,25 +17,12 @@ from koach.dtos.training import (
     validate_prescription,
 )
 
-
-def _trim(value: object) -> object:
-    return value.strip() if isinstance(value, str) else value
-
-
-def _optional_text(value: object) -> object:
-    value = _trim(value)
-    return None if value == "" else value
-
-
 PlanName = Annotated[
     str,
-    BeforeValidator(_trim),
+    BeforeValidator(trim_text),
     Field(strict=True, min_length=1, max_length=120),
 ]
-OptionalNote = Annotated[
-    Annotated[str, Field(max_length=2000)] | None,
-    BeforeValidator(_optional_text),
-]
+OptionalNote = OptionalLongText
 
 DATE_PATTERN = re.compile(r"\d{4}-\d{2}-\d{2}")
 
@@ -154,9 +142,21 @@ class PlannedWorkoutDTO(BaseModel):
     name: str
     activity_type: ActivityType
     prescription: dict[str, Any]
-    outcome: str | None
+    outcome: Literal["completed", "partial", "skipped", "replaced"] | None
     outcome_note: str | None
     actual_session: TrainingSessionDTO | None = None
+
+    @model_validator(mode="after")
+    def valid_recorded_state(self) -> Self:
+        if self.outcome is None:
+            valid = self.outcome_note is None and self.actual_session is None
+        elif self.outcome == "skipped":
+            valid = self.actual_session is None
+        else:
+            valid = self.outcome_note is None and self.actual_session is not None
+        if not valid:
+            raise ValueError("outcome, reason, and actual session are inconsistent")
+        return self
 
 
 class PlannedRestDTO(BaseModel):

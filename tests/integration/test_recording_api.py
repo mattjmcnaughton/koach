@@ -21,8 +21,22 @@ from tests.integration.test_seasons_api import (  # noqa: F401
     season_app,
     sign_in,
 )
+from tests.integration.test_templates_api import strength
 
 record_adapter = TypeAdapter(RecordWorkoutBody)
+
+
+def immutable_plan_snapshot(plan: PlannedWorkout) -> tuple[object, ...]:
+    return (
+        plan.id,
+        plan.account_id,
+        plan.season_id,
+        plan.template_id,
+        plan.planned_on,
+        plan.name,
+        plan.activity_type,
+        copy.deepcopy(plan.prescription),
+    )
 
 
 async def create_plan(
@@ -273,6 +287,155 @@ async def test_all_outcomes_preserve_plan_and_persist_only_explicit_actuals(
 
 
 @pytest.mark.anyio
+async def test_quick_strength_omitted_duration_stores_only_empty_exercises(
+    client, monkeypatch
+) -> None:
+    await sign_in(client, monkeypatch)
+    season = await create_season(client, name="Strength", starts_on="2026-01-01")
+    plan = await create_plan(client, season["id"])
+    response = await client.post(
+        f"/api/v1/schedule/workouts/{plan['id']}/record",
+        json={
+            "outcome": "completed",
+            "session_id": str(uuid.uuid4()),
+            "performed_on": "2026-09-22",
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["actual_session"]["performance"] == {
+        "schema_version": 1,
+        "exercises": [],
+    }
+    async with db.async_session() as fresh:
+        actual = await fresh.scalar(
+            select(TrainingSession).where(
+                TrainingSession.planned_workout_id == uuid.UUID(str(plan["id"]))
+            )
+        )
+        assert actual is not None
+        assert actual.performance == {"schema_version": 1, "exercises": []}
+
+
+@pytest.mark.anyio
+async def test_ride_replaced_by_strength_does_not_copy_target_measurements(
+    client, monkeypatch
+) -> None:
+    await sign_in(client, monkeypatch)
+    season = await create_season(client, name="Replacement", starts_on="2026-01-01")
+    plan = await create_plan(
+        client, season["id"], activity_type="ride", name="Long ride"
+    )
+    response = await client.post(
+        f"/api/v1/schedule/workouts/{plan['id']}/record",
+        json={
+            "outcome": "replaced",
+            "session_id": str(uuid.uuid4()),
+            "performed_on": "2026-09-22",
+            "actual_name": "Gym circuit",
+            "actual_activity_type": "strength",
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["actual_session"] | {"id": "ignored"} == {
+        "id": "ignored",
+        "performed_on": "2026-09-22",
+        "name": "Gym circuit",
+        "activity_type": "strength",
+        "performance": {"schema_version": 1, "exercises": []},
+        "note": None,
+    }
+    async with db.async_session() as fresh:
+        actual = await fresh.scalar(
+            select(TrainingSession).where(
+                TrainingSession.planned_workout_id == uuid.UUID(str(plan["id"]))
+            )
+        )
+        assert actual is not None
+        assert actual.performance == {"schema_version": 1, "exercises": []}
+
+
+@pytest.mark.anyio
+async def test_template_plan_and_neighbors_keep_complete_snapshots_after_recording(
+    client, monkeypatch
+) -> None:
+    await sign_in(client, monkeypatch)
+    season = await create_season(client, name="Snapshots", starts_on="2026-01-01")
+    template = (await client.post("/api/v1/templates", json=strength())).json()
+    template_plan_response = await client.post(
+        "/api/v1/schedule/workouts",
+        json={
+            "season_id": season["id"],
+            "planned_on": "2026-09-21",
+            "template_id": template["id"],
+        },
+    )
+    assert template_plan_response.status_code == 201
+    template_plan = template_plan_response.json()
+    same_day = await create_plan(
+        client,
+        season["id"],
+        name="Same-day ride",
+        activity_type="ride",
+    )
+    tomorrow = await create_plan(
+        client,
+        season["id"],
+        planned_on="2026-09-22",
+        name="Tomorrow ride",
+        activity_type="ride",
+    )
+    ids = [uuid.UUID(str(item["id"])) for item in (template_plan, same_day, tomorrow)]
+    async with db.async_session() as before_session:
+        before_rows = [
+            await before_session.get(PlannedWorkout, plan_id) for plan_id in ids
+        ]
+        assert all(row is not None for row in before_rows)
+        before = [
+            immutable_plan_snapshot(row) for row in before_rows if row is not None
+        ]
+
+    edited = await client.patch(
+        f"/api/v1/templates/{template['id']}",
+        json=strength("Changed template", "120.000"),
+    )
+    assert edited.status_code == 200
+    recorded = await client.post(
+        f"/api/v1/schedule/workouts/{template_plan['id']}/record",
+        json={
+            "outcome": "completed",
+            "session_id": str(uuid.uuid4()),
+            "performed_on": "2026-09-23",
+        },
+    )
+    assert recorded.status_code == 200, recorded.text
+
+    async with db.async_session() as fresh:
+        after_rows = [await fresh.get(PlannedWorkout, plan_id) for plan_id in ids]
+        assert all(row is not None for row in after_rows)
+        assert [
+            immutable_plan_snapshot(row) for row in after_rows if row is not None
+        ] == before
+        recorded_row, same_day_row, tomorrow_row = after_rows
+        assert recorded_row is not None
+        assert recorded_row.template_id == uuid.UUID(template["id"])
+        assert recorded_row.name == "Strength A"
+        assert recorded_row.prescription == template["prescription"]
+        for neighbor in (same_day_row, tomorrow_row):
+            assert neighbor is not None
+            assert neighbor.outcome is None and neighbor.outcome_note is None
+            assert (
+                await fresh.scalar(
+                    select(func.count())
+                    .select_from(TrainingSession)
+                    .where(TrainingSession.planned_workout_id == neighbor.id)
+                )
+                == 0
+            )
+
+
+@pytest.mark.anyio
 async def test_identical_retry_returns_saved_result_and_conflicts_never_correct(
     client, monkeypatch
 ) -> None:
@@ -483,6 +646,7 @@ async def test_plan_lock_serializes_competing_first_saves(client, monkeypatch) -
     first_id, second_id = uuid.uuid4(), uuid.uuid4()
     attempts = 0
     both_attempted = asyncio.Event()
+    lock_returned = asyncio.Event()
     original_lock = ScheduleRepository.get_workout_for_update
 
     async def observed_lock(self, account_id, requested_plan_id):
@@ -490,7 +654,9 @@ async def test_plan_lock_serializes_competing_first_saves(client, monkeypatch) -
         attempts += 1
         if attempts == 2:
             both_attempted.set()
-        return await original_lock(self, account_id, requested_plan_id)
+        result = await original_lock(self, account_id, requested_plan_id)
+        lock_returned.set()
+        return result
 
     monkeypatch.setattr(ScheduleRepository, "get_workout_for_update", observed_lock)
     async with db.async_session() as blocker:
@@ -512,6 +678,8 @@ async def test_plan_lock_serializes_competing_first_saves(client, monkeypatch) -
             for session_id in (first_id, second_id)
         ]
         await asyncio.wait_for(both_attempted.wait(), timeout=1)
+        with pytest.raises(TimeoutError):
+            await asyncio.wait_for(lock_returned.wait(), timeout=0.2)
         assert all(not call.done() for call in calls)
         await blocker.commit()
         responses = await asyncio.gather(*calls)
@@ -550,21 +718,29 @@ async def test_concurrent_cross_plan_session_id_collision_returns_conflict(
         ]
     ]
     shared_id = uuid.uuid4()
-    checks = 0
-    both_checked = asyncio.Event()
-    original_get = ScheduleRepository.get_training_session_by_id
+    inserts = 0
+    both_inserting = asyncio.Event()
+    original_create = ScheduleRepository.create_training_session
 
-    async def synchronize_empty_checks(self, session_id):
-        nonlocal checks
-        found = await original_get(self, session_id)
-        checks += 1
-        if checks == 2:
-            both_checked.set()
-        await both_checked.wait()
-        return found
+    async def reject_preflight(*_args, **_kwargs):
+        raise AssertionError("session UUID authority must be the INSERT")
+
+    async def synchronize_inserts(self, *args, **kwargs):
+        nonlocal inserts
+        inserts += 1
+        if inserts == 2:
+            both_inserting.set()
+        await both_inserting.wait()
+        return await original_create(self, *args, **kwargs)
 
     monkeypatch.setattr(
-        ScheduleRepository, "get_training_session_by_id", synchronize_empty_checks
+        ScheduleRepository,
+        "get_training_session_by_id",
+        reject_preflight,
+        raising=False,
+    )
+    monkeypatch.setattr(
+        ScheduleRepository, "create_training_session", synchronize_inserts
     )
     responses = await asyncio.gather(
         *[

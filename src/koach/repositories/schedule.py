@@ -21,6 +21,8 @@ if TYPE_CHECKING:
 
     from sqlalchemy.ext.asyncio import AsyncSession
 
+    from koach.models.training import WorkoutOutcome
+
 
 class ScheduleRepository:
     def __init__(self, session: AsyncSession) -> None:
@@ -165,11 +167,6 @@ class ScheduleRepository:
             )
         )
 
-    async def get_training_session_by_id(
-        self, session_id: uuid.UUID
-    ) -> TrainingSession | None:
-        return await self.session.get(TrainingSession, session_id)
-
     async def create_training_session(
         self,
         session_id: uuid.UUID,
@@ -199,7 +196,7 @@ class ScheduleRepository:
         return actual
 
     async def record_outcome(
-        self, plan: PlannedWorkout, outcome: str, outcome_note: str | None
+        self, plan: PlannedWorkout, outcome: WorkoutOutcome, outcome_note: str | None
     ) -> None:
         plan.outcome = outcome
         plan.outcome_note = outcome_note

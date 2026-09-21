@@ -5,7 +5,7 @@ import uuid
 import pytest
 from pydantic import TypeAdapter, ValidationError
 
-from koach.dtos.schedule import RecordWorkoutBody
+from koach.dtos.schedule import PlannedWorkoutDTO, RecordWorkoutBody
 
 adapter = TypeAdapter(RecordWorkoutBody)
 
@@ -120,6 +120,18 @@ def test_canonically_equivalent_optional_text_has_one_model_shape() -> None:
         {"outcome": "skipped", "reason": "No", "actual_name": "Ride"},
         {
             "outcome": "completed",
+            "session_id": "not-a-uuid",
+            "performed_on": "2026-09-22",
+        },
+        {
+            "outcome": "replaced",
+            "session_id": str(uuid.uuid4()),
+            "performed_on": "2026-09-22",
+            "actual_name": "Ride",
+            "actual_activity_type": "swim",
+        },
+        {
+            "outcome": "completed",
             "session_id": str(uuid.uuid4()),
             "performed_on": "2026-09-22",
             "performance": {"schema_version": 1},
@@ -138,9 +150,82 @@ def test_canonically_equivalent_optional_text_has_one_model_shape() -> None:
         },
         {"outcome": "unknown"},
     ],
+    ids=[
+        "missing-session-id",
+        "datetime-not-literal-date",
+        "zero-duration",
+        "bool-duration",
+        "float-duration",
+        "overlong-note",
+        "blank-replacement-name",
+        "skipped-session-field",
+        "skipped-replacement-field",
+        "invalid-session-id",
+        "invalid-activity",
+        "detailed-performance-field",
+        "target-prescription-field",
+        "target-distance-field",
+        "unknown-outcome",
+    ],
 )
 def test_recording_contract_rejects_incomplete_extra_or_invalid_input(
     payload: dict[str, object],
 ) -> None:
     with pytest.raises(ValidationError):
         adapter.validate_python(payload)
+
+
+@pytest.mark.parametrize(
+    ("outcome", "outcome_note", "has_session"),
+    [
+        (None, None, True),
+        ("skipped", "Recovery", True),
+        ("completed", None, False),
+        ("partial", None, False),
+        ("replaced", None, False),
+        (None, "orphaned reason", False),
+        ("completed", "orphaned reason", False),
+    ],
+    ids=[
+        "unrecorded-with-session",
+        "skipped-with-session",
+        "completed-without-session",
+        "partial-without-session",
+        "replaced-without-session",
+        "unrecorded-with-reason",
+        "session-outcome-with-reason",
+    ],
+)
+def test_planned_workout_response_rejects_impossible_recorded_state(
+    outcome: str | None,
+    outcome_note: str | None,
+    has_session: bool,
+) -> None:
+    actual_session = (
+        {
+            "id": str(uuid.uuid4()),
+            "performed_on": "2026-09-21",
+            "name": "Ride",
+            "activity_type": "ride",
+            "performance": {"schema_version": 1},
+            "note": None,
+        }
+        if has_session
+        else None
+    )
+    payload = {
+        "id": str(uuid.uuid4()),
+        "season_id": str(uuid.uuid4()),
+        "season_name": "Focus",
+        "template_id": None,
+        "planned_on": "2026-09-21",
+        "name": "Ride",
+        "activity_type": "ride",
+        "prescription": {"schema_version": 1},
+        "outcome": outcome,
+        "outcome_note": outcome_note,
+        "actual_session": actual_session,
+    }
+
+    with pytest.raises(ValidationError):
+        PlannedWorkoutDTO.model_validate(payload)
