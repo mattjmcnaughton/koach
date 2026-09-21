@@ -1,7 +1,19 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { SeasonDetailPage, SeasonsPage } from "./season-pages";
+import { SeasonDetailPage } from "./season-detail-page";
+import { SeasonsPage } from "./season-list-page";
+
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({
+    to,
+    params,
+    ...props
+  }: React.AnchorHTMLAttributes<HTMLAnchorElement> & {
+    to: string;
+    params?: { seasonId: string };
+  }) => <a {...props} href={to.replace("$seasonId", params?.seasonId ?? "")} />,
+}));
 
 const account = { id: "owner-id", time_zone: "America/New_York" };
 
@@ -183,11 +195,11 @@ describe("SeasonDetailPage", () => {
         }),
       );
     vi.stubGlobal("fetch", fetchMock);
-    renderWithQuery(<SeasonDetailPage account={account} seasonId="season-1" />);
+    renderWithQuery(<SeasonDetailPage seasonId="season-1" />);
 
     fireEvent.click(await screen.findByRole("button", { name: "Edit Start cycling" }));
     const strategy = screen.getByLabelText("Strategy (optional)", {
-      selector: "#goal-strategy-goal-1",
+      selector: "#goal-goal-1-strategy",
     });
     fireEvent.change(strategy, { target: { value: "A strategy that should remain" } });
     fireEvent.click(screen.getByRole("button", { name: "Save goal" }));

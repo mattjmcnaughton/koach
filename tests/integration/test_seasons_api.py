@@ -276,7 +276,10 @@ async def test_current_switch_preserves_training_and_rolls_back_on_failure(
         await client.post(f"/api/v1/seasons/{second['id']}/select-current")
     ).status_code == 200
     async with db.async_session() as session:
-        assert await session.get(PlannedWorkout, plan_id) is not None
+        saved_plan = await session.get(PlannedWorkout, plan_id)
+        assert saved_plan is not None
+        assert str(saved_plan.season_id) == first["id"]
+        assert saved_plan.prescription == {"schema_version": 1}
         saved_training = await session.get(TrainingSession, training_id)
         assert saved_training is not None
         assert str(saved_training.season_id) == first["id"]

@@ -17,6 +17,7 @@ from koach.dtos.seasons import (
     SeasonDTO,
     SeasonUpdate,
 )
+from koach.models import HealthSeason
 from koach.services.seasons import (
     GoalNotFoundError,
     SeasonNotFoundError,
@@ -33,10 +34,9 @@ def not_found() -> HTTPException:
 
 
 async def detail(
-    service: SeasonService, account: CurrentAccount, season_id: uuid.UUID
+    service: SeasonService, account: CurrentAccount, season: HealthSeason
 ) -> SeasonDetail:
-    season = await service.get(account, season_id)
-    goals = await service.list_goals(account, season_id)
+    goals = await service.list_goals(account, season.id)
     return SeasonDetail(
         **SeasonDTO.model_validate(season).model_dump(),
         goals=[GoalDTO.model_validate(goal) for goal in goals],
@@ -71,7 +71,7 @@ async def get_current_season(
     season = await service.get_current(account)
     if season is None:
         return None
-    return await detail(service, account, season.id)
+    return await detail(service, account, season)
 
 
 @router.get("/{season_id}", response_model=SeasonDetail)
@@ -81,7 +81,9 @@ async def get_season(
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> SeasonDetail:
     try:
-        return await detail(SeasonService(session), account, season_id)
+        service = SeasonService(session)
+        season = await service.get(account, season_id)
+        return await detail(service, account, season)
     except SeasonNotFoundError as error:
         raise not_found() from error
 

@@ -90,11 +90,16 @@ class SeasonService:
             goal = await self.seasons.get_goal(account.id, season_id, goal_id)
             if goal is None:
                 raise GoalNotFoundError
+            fields = body.model_fields_set
+            description = (
+                body.description if "description" in fields else goal.description
+            )
+            assert description is not None
+            strategy = body.strategy if "strategy" in fields else goal.strategy
             updated = await self.seasons.update_goal(
                 goal,
-                description=body.description,
-                strategy=body.strategy,
-                fields=body.model_fields_set,
+                description=description,
+                strategy=strategy,
             )
             await self.session.commit()
         except Exception:

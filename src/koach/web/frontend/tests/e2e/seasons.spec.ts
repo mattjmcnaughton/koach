@@ -57,7 +57,7 @@ test("owner creates, edits, switches, revisits, and reloads seasons", async ({
   );
   await page.getByRole("button", { name: "Edit Start cycling" }).click();
   await page
-    .locator(`#goal-strategy-${cyclingId}`)
+    .locator(`#goal-${cyclingId}-strategy`)
     .fill("Build consistency through short rides and one weekend café ride.");
   await page.getByRole("button", { name: "Save goal" }).click();
   await expect(page.getByText("one weekend café ride", { exact: false })).toBeVisible();

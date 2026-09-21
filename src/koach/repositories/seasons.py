@@ -133,14 +133,10 @@ class SeasonRepository:
         self,
         goal: Goal,
         *,
-        description: str | None,
+        description: str,
         strategy: str | None,
-        fields: set[str],
     ) -> Goal:
-        if "description" in fields:
-            assert description is not None
-            goal.description = description
-        if "strategy" in fields:
-            goal.strategy = strategy
+        goal.description = description
+        goal.strategy = strategy
         await self.session.flush([goal])
         return goal

@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { logout } from "../lib/auth";
 
@@ -12,12 +13,12 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="app-shell">
       <header className="app-header">
-        <a className="wordmark" href="/seasons" aria-label="Koach home">
+        <Link className="wordmark" to="/seasons" aria-label="Koach home">
           koach
-        </a>
+        </Link>
         <nav className="app-nav" aria-label="Main navigation">
-          <a href="/seasons">Seasons</a>
-          <a href="/account">Account</a>
+          <Link to="/seasons">Seasons</Link>
+          <Link to="/account">Account</Link>
         </nav>
         <button
           className="quiet-button"
