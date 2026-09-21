@@ -9,11 +9,16 @@ from zoneinfo import ZoneInfo
 from koach.dtos.schedule import (
     PlannedRestDTO,
     PlannedWorkoutDTO,
+    RecordReplaced,
+    RecordSkipped,
+    RecordWorkoutBody,
     ScheduleDay,
     TodayDTO,
+    TrainingSessionDTO,
     WeekDTO,
 )
 from koach.dtos.seasons import GoalDTO, SeasonDetail, SeasonDTO
+from koach.dtos.training import validate_performance
 from koach.repositories.schedule import ScheduleRepository
 from koach.repositories.seasons import SeasonRepository
 
@@ -24,7 +29,7 @@ if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
 
     from koach.dtos.schedule import PlannedRestCreate, ScheduleWorkoutCreate
-    from koach.models import Account, PlannedRestDay, PlannedWorkout
+    from koach.models import Account, PlannedRestDay, PlannedWorkout, TrainingSession
 
 
 class ScheduleNotFoundError(LookupError):
@@ -151,6 +156,79 @@ class ScheduleService:
             await self.session.rollback()
             raise
 
+    async def record_workout(
+        self, account: Account, plan_id: uuid.UUID, body: RecordWorkoutBody
+    ) -> PlannedWorkoutDTO:
+        try:
+            plan = await self.schedule.get_workout_for_update(account.id, plan_id)
+            if plan is None:
+                raise ScheduleNotFoundError
+            actual = await self.schedule.get_training_session_for_plan(
+                account.id, plan.id
+            )
+            if isinstance(body, RecordSkipped):
+                if plan.outcome == body.outcome and plan.outcome_note == body.reason:
+                    if actual is not None:
+                        raise ScheduleConflictError("workout record is inconsistent")
+                elif plan.outcome is not None or actual is not None:
+                    raise ScheduleConflictError("workout is already recorded")
+                else:
+                    await self.schedule.record_outcome(plan, body.outcome, body.reason)
+            else:
+                activity_type = (
+                    body.actual_activity_type.value
+                    if isinstance(body, RecordReplaced)
+                    else plan.activity_type
+                )
+                name = (
+                    body.actual_name if isinstance(body, RecordReplaced) else plan.name
+                )
+                performance_data: dict[str, object] = {"schema_version": 1}
+                if activity_type == "strength":
+                    performance_data["exercises"] = []
+                if body.duration_minutes is not None:
+                    performance_data["duration_minutes"] = body.duration_minutes
+                performance = validate_performance(
+                    activity_type, performance_data
+                ).to_storage()
+                if plan.outcome is not None or actual is not None:
+                    if not self._matches_recording(
+                        plan,
+                        actual,
+                        body,
+                        name=name,
+                        activity_type=activity_type,
+                        performance=performance,
+                    ):
+                        raise ScheduleConflictError("workout is already recorded")
+                else:
+                    if (
+                        await self.schedule.get_training_session_by_id(body.session_id)
+                        is not None
+                    ):
+                        raise ScheduleConflictError("session ID is already in use")
+                    actual = await self.schedule.create_training_session(
+                        body.session_id,
+                        account.id,
+                        season_id=plan.season_id,
+                        planned_workout_id=plan.id,
+                        performed_on=body.performed_on,
+                        name=name,
+                        activity_type=activity_type,
+                        performance=performance,
+                        note=body.note,
+                    )
+                    await self.schedule.record_outcome(plan, body.outcome, None)
+            season = await self.schedule.get_season(account.id, plan.season_id)
+            if season is None:
+                raise ScheduleNotFoundError
+            result = self._workout_dto(plan, season.name, actual)
+            await self.session.commit()
+        except Exception:
+            await self.session.rollback()
+            raise
+        return result
+
     async def today(self, account: Account) -> TodayDTO:
         await self.schedule.lock_account_for_read(account.id)
         local_date = self.clock().astimezone(ZoneInfo(account.time_zone)).date()
@@ -186,9 +264,9 @@ class ScheduleService:
         workout_rows = await self.schedule.list_workouts(account_id, starts_on, ends_on)
         rest_rows = await self.schedule.list_rest(account_id, starts_on, ends_on)
         workouts: dict[date, list[PlannedWorkoutDTO]] = {}
-        for plan, season_name in workout_rows:
+        for plan, season_name, actual in workout_rows:
             workouts.setdefault(plan.planned_on, []).append(
-                self._workout_dto(plan, season_name)
+                self._workout_dto(plan, season_name, actual)
             )
         rests = {
             rest.planned_on: self._rest_dto(rest, season_name)
@@ -205,7 +283,11 @@ class ScheduleService:
         ]
 
     @staticmethod
-    def _workout_dto(plan: PlannedWorkout, season_name: str) -> PlannedWorkoutDTO:
+    def _workout_dto(
+        plan: PlannedWorkout,
+        season_name: str,
+        actual: TrainingSession | None = None,
+    ) -> PlannedWorkoutDTO:
         return PlannedWorkoutDTO(
             id=plan.id,
             season_id=plan.season_id,
@@ -217,6 +299,34 @@ class ScheduleService:
             prescription=plan.prescription,
             outcome=plan.outcome,
             outcome_note=plan.outcome_note,
+            actual_session=(
+                TrainingSessionDTO.model_validate(actual)
+                if actual is not None
+                else None
+            ),
+        )
+
+    @staticmethod
+    def _matches_recording(
+        plan: PlannedWorkout,
+        actual: TrainingSession | None,
+        body: RecordWorkoutBody,
+        *,
+        name: str,
+        activity_type: str,
+        performance: dict[str, object],
+    ) -> bool:
+        return (
+            actual is not None
+            and not isinstance(body, RecordSkipped)
+            and plan.outcome == body.outcome
+            and plan.outcome_note is None
+            and actual.id == body.session_id
+            and actual.performed_on == body.performed_on
+            and actual.name == name
+            and actual.activity_type == activity_type
+            and actual.performance == performance
+            and actual.note == body.note
         )
 
     @staticmethod

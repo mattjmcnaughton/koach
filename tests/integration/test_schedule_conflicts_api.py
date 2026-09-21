@@ -716,6 +716,7 @@ async def test_week_combines_all_owner_seasons_current_goals_rest_and_empty_days
             "prescription",
             "outcome",
             "outcome_note",
+            "actual_session",
         }
         assert body["template_id"] is None
         created.append(body)
