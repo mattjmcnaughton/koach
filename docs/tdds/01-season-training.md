@@ -1,6 +1,6 @@
 # TDD 01: Seasons, goals, and training data model
 
-Status: draft technical design, focused on persistence and domain rules.
+Status: accepted v1 technical design, focused on persistence and domain rules.
 
 References: [PRD 01](../prds/01-season-training.md), [ubiquitous language](../../CONTEXT.md),
 [existing architecture](../architecture.md), [implementation tickets](../tickets/01-season-training.md).
@@ -14,8 +14,7 @@ framework, event store, or separate services are needed.
 
 Strategy is a domain concept represented by optional text on Goal. Schedule and
 Training log are queries, not independent stored aggregates. Templates are reusable
-across seasons. The schema below implements the PRD's proposed defaults; it does
-not claim the unresolved product choices have already been approved.
+across seasons. The schema below implements the accepted v1 product decisions.
 
 ## Relationships
 
@@ -59,13 +58,47 @@ many-to-many attribution system.
 | Field | Type / rule |
 | ----- | ----------- |
 | `id` | UUID PK |
-| `auth_subject` | Unique non-null text; stable identifier from the chosen authentication mechanism |
+| `auth_issuer`, `auth_subject` | Non-null text with a unique pair; stable OIDC issuer and subject |
 | `time_zone` | Non-null valid IANA time zone name |
 
 This is the ownership boundary, not a public signup feature. Provision one owner
-initially. Authentication selection is unresolved; subject mapping must be defined
-before enabling endpoints. Do not add passwords or provider credentials to this
-domain schema.
+from the configured exact `(issuer, subject)` pair; do not serialize the pair into
+one key or use email as identity. Do not add passwords or provider credentials to
+this domain schema.
+
+### Authentication and session contract
+
+Copy Aleph's provider-neutral OIDC relying-party pattern. Authlib discovers the
+provider from `OIDC_ISSUER` (with an optional metadata URL override) and implements
+`/auth/login` and `/auth/callback`. Local development and CI use a Koach Keycloak
+realm/client on port 18081; hosted production uses Auth0 later through the same
+contract. The requested scopes are `openid profile email`, but only required `iss`
+and `sub` claims identify the owner. An explicitly unverified email is ignored.
+
+`OWNER_OIDC_ISSUER` and `OWNER_OIDC_SUBJECT` define the one identity allowed to
+provision or reuse the owner Account. The callback compares both values exactly,
+creates the Account transactionally on that identity's first login if needed, and
+denies every other otherwise-valid identity without creating a row or session.
+Concurrent first logins converge on the unique identity pair. Local and CI use a
+checked-in synthetic Keycloak owner; production owner values are configured only
+when Auth0 and Fly are provisioned after v1. There is no public signup or generic
+first-login provisioning.
+
+After callback, a first-party signed session cookie contains only the local Account
+UUID. It is HttpOnly and SameSite=Lax, and production forces Secure. The server
+loads that Account on every protected request; browser-supplied account IDs and
+identity headers are ignored. `GET /api/v1/auth/session` returns an anonymous shape
+with HTTP 200 for the SPA login gate, protected API dependencies return 401 without
+a valid owner session, and inaccessible ownership-scoped records return 404. A
+valid but unprovisioned OIDC identity returns to login with a generic access-denied
+result. `POST /auth/logout` clears only Koach's local session.
+
+Use Aleph's production guards: `ENV` is a closed development/test/production value;
+production startup rejects missing OIDC issuer/client credentials, missing owner
+identity, and an empty or checked-in development session secret, and forces Secure
+cookies. Keycloak defaults and a development session secret are allowed only outside
+production. OIDC provider secrets and the session key become Fly secrets when Fly
+deployment is configured after v1; this feature does not provision or deploy Fly.
 
 ### `health_season`
 
@@ -83,7 +116,7 @@ the account row. An account may have no current season during setup.
 
 Current is an explicit user selection, not computed from the clock. An end date does
 not automatically close a season. Dates describe its intended time frame; historical
-date overlap is allowed in this draft and does not create multiple current seasons.
+date overlap is allowed and does not create multiple current seasons.
 Season ranges do not reject a late session linked to an earlier season's plan.
 
 ### `goal`
@@ -182,6 +215,12 @@ Both document types have `schema_version: 1`. Reject unknown fields and unsuppor
 versions. Activity type determines which fields are valid. Future schema changes
 need explicit migrations; avoid building a generic versioning framework now.
 
+Apply the same bounds in frontend forms and backend DTOs. Lengths count trimmed
+Unicode characters: season/template/session/exercise names are 1–120, goal
+descriptions are 1–500, and strategy plus plan/session notes or reasons are
+1–2000. Optional blank text normalizes to null. A workout document contains at
+most 30 exercises, 50 sets per exercise, and 300 sets total.
+
 | Document | Fields |
 | -------- | ------ |
 | Strength prescription | Ordered `exercises`: each has nonblank `name` and ordered `sets` containing optional positive integer `reps` and optional `load`. Optional positive integer `duration_minutes` for the whole workout. |
@@ -194,7 +233,15 @@ and `basis` (`total` or `per_hand`). `distance` has a positive decimal-string `v
 and `unit` (`km` or `mi`). Decimal strings preserve exact entered decimal values
 through JSON transport; parse them as decimals for validation and calculation.
 
-Omit unknown measurements rather than writing zero. If a measurement object is
+Duration is an integer from 1 through 1440 minutes and reps are integers from 1
+through 1000. Load is from 0 through 100000 and distance is greater than 0 through
+100000; each decimal string permits at most three fractional digits and rejects
+exponents and non-finite values. Business dates use ISO dates, season end must be
+on or after its start, and v1 adds no arbitrary date horizon or requirement that a
+planned/performed date fall within its season range.
+
+Omit unknown measurements rather than writing zero. Null optional measurement
+input normalizes to omission before JSONB storage. If a measurement object is
 present, its value, unit, and convention are required. An entered actual set must
 contain reps or load; do not persist blank placeholder rows. Reps count per side
 for unilateral exercises must be made explicit in the exercise name
@@ -237,7 +284,7 @@ on failure. The unique plan link prevents two sessions for one plan under races.
 
 For completed/partial, session activity type must match the plan's type; exercises
 and measurements can differ. For replaced, actual type may match or differ. An
-unplanned session has no plan outcome. These are draft product defaults.
+unplanned session has no plan outcome. These are the accepted v1 product rules.
 
 Support the following operations without separate event/command tables:
 
@@ -287,7 +334,8 @@ goal, or season into actual training.
 
 Edits update current records and `updated_at`; this design does not retain complete
 goal/strategy or measurement revision history. Original planned snapshots remain
-preserved for recorded workouts. An event-sourced audit trail is deferred.
+preserved for recorded workouts. Deleting an unplanned session is unspecified and
+deferred. An event-sourced audit trail is deferred.
 
 ## Implementation and verification
 
@@ -296,9 +344,10 @@ metadata. Add these models under the existing layout, register them for Alembic,
 and create an initial domain migration. Avoid new module layers or generic
 repository abstractions. Seed only synthetic development examples.
 
-Resolve the identity provider and highlighted draft defaults before implementation.
-Then implement schema/DTO validation, transactional operations, and views in that
-order. Keep API design and frontend component details out of this data-model TDD.
+Implement schema/DTO validation, the Keycloak/OIDC owner boundary, transactional
+operations, and views in that order. Keep detailed API and frontend component design
+in their implementation tickets. Reuse Aleph's auth conventions rather than
+inventing a second local identity stack.
 
 Verification should demonstrate:
 

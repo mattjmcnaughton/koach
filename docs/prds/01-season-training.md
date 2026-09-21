@@ -1,6 +1,6 @@
 # PRD 01: Today's training in the context of a health season
 
-Status: draft for review. No product implementation is implied by this document.
+Status: accepted for v1 implementation.
 
 References: [ubiquitous language](../../CONTEXT.md), [product brief](../product/brief.md),
 [TDD 01](../tdds/01-season-training.md), [implementation tickets](../tickets/01-season-training.md).
@@ -36,7 +36,7 @@ The goals come from the product discussion; these strategies are illustrative.
 Neither goal requires a numeric success threshold. "Start cycling" can inform an
 easy ride on Tuesday, while "cut out alcohol" remains meaningful without a workout.
 
-## Agreed direction and draft assumptions
+## V1 decisions
 
 Agreed direction:
 
@@ -47,9 +47,9 @@ Agreed direction:
 - Workout templates can be reused across seasons.
 - Planned training and actual training are distinct concepts.
 
-Proposed defaults to review before implementation:
+Accepted defaults:
 
-| Decision | Draft default |
+| Decision | V1 behavior |
 | -------- | ------------- |
 | Strategy representation | One optional text field per goal; editing it does not create a new goal. |
 | Season selection | At most one explicitly current season; changing current season is a deliberate action. |
@@ -70,7 +70,9 @@ the current wording; detailed revision history is deferred.
 Select a current season. Previous seasons and their training remain accessible.
 Starting a new season does not automatically copy, delete, or move previous goals
 or training. The Today view shows the current season and gives access to its goals
-and strategies. When there is no current season, offer season setup.
+and strategies. When there is no current season, offer season setup. Season date
+ranges may overlap; dates describe the intended period and do not select or close
+a season automatically.
 
 ### 2. Make a manageable training schedule
 
@@ -126,7 +128,10 @@ workout remains unrecorded; absence of a record does not mean skipped.
 Allow corrections to outcomes, dates, notes, and measurements. Saving a correction
 updates the existing record rather than creating a duplicate. If a correction
 would discard actual session details, make that effect explicit before saving.
-Full edit history and general-purpose undo are deferred.
+Goals and strategies are edited in place. Referenced templates are archived rather
+than deleted; only unrecorded planned workouts and planned-rest rows can be deleted.
+Seasons have no hard-delete workflow. Deleting unplanned sessions is unspecified
+and deferred. Full edit history and general-purpose undo are deferred.
 
 ## Acceptance criteria
 
@@ -167,12 +172,16 @@ questions, not a requirement to add analytics or a numerical coaching score.
 - Sharing, public signup, coach accounts, and social features.
 - General data export and full plan-change audit history from the broader brief.
 
-## Dependencies and remaining decisions
+## Private access and deployment
 
-Private authenticated access is required before entering real personal data. The
-authentication mechanism and deployment setup need an implementation decision;
-they are not already supplied by the bootstrap.
+Private authenticated access is required before entering real personal data. V1
+copies Aleph's provider-neutral OpenID Connect pattern: local and CI use Keycloak;
+hosted production will use Auth0 after v1. Only an explicitly provisioned owner
+identity may receive a Koach account/session; there is no public signup or automatic
+first-login provisioning. The stable ownership key is the provider's issuer and
+subject, never email, a browser-supplied account ID, or an unverified header.
 
-Review the proposed replacement and session-linking defaults before migrations.
-The [TDD](../tdds/01-season-training.md) makes these choices concrete so they can be evaluated. The
-interactive mock is illustrative; it does not define cardinalities or acceptance.
+Fly provisioning and deployment happen after v1 and will reuse Aleph's production
+configuration, secret, migration-release, and HTTPS patterns. The [TDD](../tdds/01-season-training.md)
+defines the accepted auth/session contract and validation bounds. The interactive
+mock remains illustrative; it does not define cardinalities or acceptance.
