@@ -232,6 +232,85 @@ describe("WorkoutRecord", () => {
     expect(invalidate).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps every replacement field and UUID across failure and retry", async () => {
+    const sessionId = "00000000-0000-4000-8000-000000000010";
+    const randomUUID = vi.fn(() => sessionId);
+    vi.stubGlobal("crypto", { randomUUID });
+    const bodies: string[] = [];
+    const fetchMock = vi.fn(async (_path: string, init?: RequestInit) => {
+      bodies.push(String(init?.body));
+      if (bodies.length === 1) return response({ detail: "connection interrupted" }, 503);
+      return response({
+        ...plan,
+        outcome: "replaced",
+        actual_session: {
+          id: sessionId,
+          performed_on: "2026-09-24",
+          name: "Lunch ride",
+          activity_type: "ride",
+          performance: { schema_version: 1, duration_minutes: 25 },
+          note: "Outside instead.",
+        },
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const invalidate = renderRecord();
+
+    fireEvent.click(screen.getByRole("button", { name: "Record Strength A" }));
+    fireEvent.click(screen.getByLabelText("Replaced"));
+    fireEvent.change(screen.getByLabelText("Actual workout name"), {
+      target: { value: "  Lunch ride  " },
+    });
+    fireEvent.change(screen.getByLabelText("Actual activity type"), {
+      target: { value: "ride" },
+    });
+    fireEvent.change(screen.getByLabelText("Performed date"), {
+      target: { value: "2026-09-24" },
+    });
+    fireEvent.change(screen.getByLabelText("Duration in minutes (optional)"), {
+      target: { value: "25" },
+    });
+    fireEvent.change(screen.getByLabelText("Note (optional)"), {
+      target: { value: "  Outside instead.  " },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save record" }));
+
+    expect((await screen.findByRole("alert")).textContent).toContain("connection interrupted");
+    expect((screen.getByLabelText("Replaced") as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByLabelText("Actual workout name") as HTMLInputElement).value).toBe(
+      "  Lunch ride  ",
+    );
+    expect((screen.getByLabelText("Actual activity type") as HTMLSelectElement).value).toBe("ride");
+    expect((screen.getByLabelText("Performed date") as HTMLInputElement).value).toBe("2026-09-24");
+    expect(
+      (screen.getByLabelText("Duration in minutes (optional)") as HTMLInputElement).value,
+    ).toBe("25");
+    expect((screen.getByLabelText("Note (optional)") as HTMLTextAreaElement).value).toBe(
+      "  Outside instead.  ",
+    );
+    expect(invalidate).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Save record" }));
+    expect(await screen.findByText("Recorded actual")).not.toBeNull();
+    expect(screen.getByText("Lunch ride · ride")).not.toBeNull();
+    expect(screen.getByText("Outside instead.")).not.toBeNull();
+    expect(bodies).toHaveLength(2);
+    expect(bodies[0]).toBe(
+      JSON.stringify({
+        outcome: "replaced",
+        session_id: sessionId,
+        performed_on: "2026-09-24",
+        duration_minutes: 25,
+        note: "  Outside instead.  ",
+        actual_name: "  Lunch ride  ",
+        actual_activity_type: "ride",
+      }),
+    );
+    expect(bodies[1]).toBe(bodies[0]);
+    expect(randomUUID).toHaveBeenCalledTimes(1);
+    expect(invalidate).toHaveBeenCalledTimes(1);
+  });
+
   it("cancels an unsaved replacement without a request or invalidation", () => {
     vi.stubGlobal("crypto", { randomUUID: vi.fn(() => uuid) });
     const fetchMock = vi.fn();
