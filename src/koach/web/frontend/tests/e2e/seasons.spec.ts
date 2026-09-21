@@ -36,14 +36,47 @@ async function addGoal(page: Page, description: string, strategy: string): Promi
   return (await (await responsePromise).json()).id as string;
 }
 
+async function expectNoHorizontalOverflow(page: Page): Promise<void> {
+  const widths = await page.evaluate(() => ({
+    client: document.documentElement.clientWidth,
+    scroll: document.documentElement.scrollWidth,
+  }));
+  expect(widths.scroll).toBeLessThanOrEqual(widths.client);
+}
+
+async function expectKeyboardFocus(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  });
+  await page.keyboard.press("Tab");
+  await expect(page.getByLabel("Koach home")).toBeFocused();
+}
+
 test("owner creates, edits, switches, revisits, and reloads seasons", async ({
   page,
 }, testInfo) => {
   await signIn(page);
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/seasons$/);
+  await expect(page.getByRole("navigation", { name: "Main navigation" })).toBeVisible();
+  await expectKeyboardFocus(page);
+  await page.getByRole("link", { name: "Account" }).click();
+  await expect(page).toHaveURL(/\/account$/);
+  await page.getByRole("link", { name: "Seasons" }).click();
+  await expect(page).toHaveURL(/\/seasons$/);
+  await expect(page.getByRole("heading", { name: "Set the season you’re in." })).toBeVisible();
+  await expect(page.getByText("No seasons yet.")).toBeVisible();
+  await expect(page.getByLabel("Season name")).toBeVisible();
+  await expect(page.getByLabel("Start date")).toBeVisible();
+  await expect(page.getByLabel("End date (optional)")).toBeVisible();
+  await expectNoHorizontalOverflow(page);
 
   const q3Id = await createSeason(page, "2026 Q3", "2026-07-01", "2026-09-30");
   await page.goto(`/seasons/${q3Id}`);
   await expect(page.getByRole("heading", { name: "2026 Q3" })).toBeVisible();
+  await expect(page.getByLabel("Goal", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Strategy (optional)")).toBeVisible();
+  await expectNoHorizontalOverflow(page);
 
   await addGoal(
     page,
@@ -79,12 +112,14 @@ test("owner creates, edits, switches, revisits, and reloads seasons", async ({
   await expect(page.getByText("Previous season")).toBeVisible();
   await expect(page.getByText("Cut out alcohol")).toBeVisible();
   await expect(page.getByText("one weekend café ride", { exact: false })).toBeVisible();
+  await expectNoHorizontalOverflow(page);
   await page.getByRole("button", { name: "Make current" }).click();
 
   await page.goto("/seasons");
   await expect(page.getByText("Current season", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "2026 Q3" })).toBeVisible();
   await expect(page.getByRole("link", { name: "2026 Q4" }).first()).toBeVisible();
+  await expectNoHorizontalOverflow(page);
 
   if (process.env.KOACH_SCREENSHOT_DIR) {
     await page.screenshot({
