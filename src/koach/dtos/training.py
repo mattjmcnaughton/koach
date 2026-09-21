@@ -61,7 +61,7 @@ class VersionedDocument(DocumentModel):
 
 
 class DecimalMeasurement(DocumentModel):
-    value: str = Field(strict=True)
+    value: str = Field(strict=True, max_length=32)
 
     @field_validator("value")
     @classmethod

@@ -19,6 +19,16 @@ down_revision: str | Sequence[str] | None = None
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
+TRIM_CHARS = (
+    r"U&' \0009\000A\000B\000C\000D\0085\00A0\1680"
+    r"\2000\2001\2002\2003\2004\2005\2006\2007\2008\2009\200A"
+    r"\2028\2029\202F\205F\3000'"
+)
+
+
+def nonblank(column: str) -> str:
+    return f"btrim({column}, {TRIM_CHARS}) <> ''"
+
 
 def upgrade() -> None:
     """Upgrade schema."""
@@ -41,9 +51,9 @@ def upgrade() -> None:
             server_default=sa.text("now()"),
             nullable=False,
         ),
-        sa.CheckConstraint("btrim(auth_issuer) <> ''", name="ck_account_auth_issuer"),
-        sa.CheckConstraint("btrim(auth_subject) <> ''", name="ck_account_auth_subject"),
-        sa.CheckConstraint("btrim(time_zone) <> ''", name="ck_account_time_zone"),
+        sa.CheckConstraint(nonblank("auth_issuer"), name="ck_account_auth_issuer"),
+        sa.CheckConstraint(nonblank("auth_subject"), name="ck_account_auth_subject"),
+        sa.CheckConstraint(nonblank("time_zone"), name="ck_account_time_zone"),
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint(
             "auth_issuer", "auth_subject", name="uq_account_auth_identity"
@@ -69,7 +79,7 @@ def upgrade() -> None:
             server_default=sa.text("now()"),
             nullable=False,
         ),
-        sa.CheckConstraint("btrim(name) <> ''", name="ck_health_season_name"),
+        sa.CheckConstraint(nonblank("name"), name="ck_health_season_name"),
         sa.CheckConstraint(
             "ends_on IS NULL OR ends_on >= starts_on",
             name="ck_health_season_date_range",
@@ -116,7 +126,7 @@ def upgrade() -> None:
             "activity_type IN ('strength', 'run', 'ride', 'ruck', 'walk', 'other')",
             name="ck_workout_template_activity_type",
         ),
-        sa.CheckConstraint("btrim(name) <> ''", name="ck_workout_template_name"),
+        sa.CheckConstraint(nonblank("name"), name="ck_workout_template_name"),
         sa.ForeignKeyConstraint(
             ["account_id"],
             ["account.id"],
@@ -147,9 +157,9 @@ def upgrade() -> None:
             server_default=sa.text("now()"),
             nullable=False,
         ),
-        sa.CheckConstraint("btrim(description) <> ''", name="ck_goal_description"),
+        sa.CheckConstraint(nonblank("description"), name="ck_goal_description"),
         sa.CheckConstraint(
-            "strategy IS NULL OR btrim(strategy) <> ''", name="ck_goal_strategy"
+            f"strategy IS NULL OR {nonblank('strategy')}", name="ck_goal_strategy"
         ),
         sa.ForeignKeyConstraint(
             ["account_id", "season_id"],
@@ -240,14 +250,14 @@ def upgrade() -> None:
             "activity_type IN ('strength', 'run', 'ride', 'ruck', 'walk', 'other')",
             name="ck_planned_workout_activity_type",
         ),
-        sa.CheckConstraint("btrim(name) <> ''", name="ck_planned_workout_name"),
+        sa.CheckConstraint(nonblank("name"), name="ck_planned_workout_name"),
         sa.CheckConstraint(
             "outcome IS NULL OR outcome IN "
             "('completed', 'partial', 'skipped', 'replaced')",
             name="ck_planned_workout_outcome",
         ),
         sa.CheckConstraint(
-            "outcome_note IS NULL OR btrim(outcome_note) <> ''",
+            f"outcome_note IS NULL OR {nonblank('outcome_note')}",
             name="ck_planned_workout_outcome_note",
         ),
         sa.ForeignKeyConstraint(
@@ -317,9 +327,9 @@ def upgrade() -> None:
             "activity_type IN ('strength', 'run', 'ride', 'ruck', 'walk', 'other')",
             name="ck_training_session_activity_type",
         ),
-        sa.CheckConstraint("btrim(name) <> ''", name="ck_training_session_name"),
+        sa.CheckConstraint(nonblank("name"), name="ck_training_session_name"),
         sa.CheckConstraint(
-            "note IS NULL OR btrim(note) <> ''", name="ck_training_session_note"
+            f"note IS NULL OR {nonblank('note')}", name="ck_training_session_note"
         ),
         sa.ForeignKeyConstraint(
             ["account_id", "season_id", "planned_workout_id"],

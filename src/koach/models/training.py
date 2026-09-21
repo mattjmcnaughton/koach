@@ -26,6 +26,16 @@ from koach.db import Base
 from koach.models.base import UUIDAuditMixin
 
 ACTIVITY_CHECK = "activity_type IN ('strength', 'run', 'ride', 'ruck', 'walk', 'other')"
+TRIM_CHARS = (
+    r"U&' \0009\000A\000B\000C\000D\0085\00A0\1680"
+    r"\2000\2001\2002\2003\2004\2005\2006\2007\2008\2009\200A"
+    r"\2028\2029\202F\205F\3000'"
+)
+
+
+def nonblank(column: str) -> str:
+    """Postgres check expression matching Python's Unicode-aware strip."""
+    return f"btrim({column}, {TRIM_CHARS}) <> ''"
 
 
 class Account(UUIDAuditMixin, Base):
@@ -36,9 +46,9 @@ class Account(UUIDAuditMixin, Base):
         UniqueConstraint(
             "auth_issuer", "auth_subject", name="uq_account_auth_identity"
         ),
-        CheckConstraint("btrim(auth_issuer) <> ''", name="ck_account_auth_issuer"),
-        CheckConstraint("btrim(auth_subject) <> ''", name="ck_account_auth_subject"),
-        CheckConstraint("btrim(time_zone) <> ''", name="ck_account_time_zone"),
+        CheckConstraint(nonblank("auth_issuer"), name="ck_account_auth_issuer"),
+        CheckConstraint(nonblank("auth_subject"), name="ck_account_auth_subject"),
+        CheckConstraint(nonblank("time_zone"), name="ck_account_time_zone"),
     )
 
     auth_issuer: Mapped[str] = mapped_column(Text, nullable=False)
@@ -58,7 +68,7 @@ class HealthSeason(UUIDAuditMixin, Base):
             name="fk_season_account",
         ),
         UniqueConstraint("account_id", "id", name="uq_health_season_account_id_id"),
-        CheckConstraint("btrim(name) <> ''", name="ck_health_season_name"),
+        CheckConstraint(nonblank("name"), name="ck_health_season_name"),
         CheckConstraint(
             "ends_on IS NULL OR ends_on >= starts_on",
             name="ck_health_season_date_range",
@@ -95,9 +105,9 @@ class Goal(UUIDAuditMixin, Base):
             name="fk_goal_season_owner",
         ),
         UniqueConstraint("account_id", "id", name="uq_goal_account_id_id"),
-        CheckConstraint("btrim(description) <> ''", name="ck_goal_description"),
+        CheckConstraint(nonblank("description"), name="ck_goal_description"),
         CheckConstraint(
-            "strategy IS NULL OR btrim(strategy) <> ''", name="ck_goal_strategy"
+            f"strategy IS NULL OR {nonblank('strategy')}", name="ck_goal_strategy"
         ),
         Index("ix_goal_account_season", "account_id", "season_id"),
     )
@@ -120,7 +130,7 @@ class WorkoutTemplate(UUIDAuditMixin, Base):
             name="fk_workout_template_account",
         ),
         UniqueConstraint("account_id", "id", name="uq_workout_template_account_id_id"),
-        CheckConstraint("btrim(name) <> ''", name="ck_workout_template_name"),
+        CheckConstraint(nonblank("name"), name="ck_workout_template_name"),
         CheckConstraint(ACTIVITY_CHECK, name="ck_workout_template_activity_type"),
     )
 
@@ -161,7 +171,7 @@ class PlannedWorkout(UUIDAuditMixin, Base):
             "id",
             name="uq_planned_workout_account_season_id",
         ),
-        CheckConstraint("btrim(name) <> ''", name="ck_planned_workout_name"),
+        CheckConstraint(nonblank("name"), name="ck_planned_workout_name"),
         CheckConstraint(ACTIVITY_CHECK, name="ck_planned_workout_activity_type"),
         CheckConstraint(
             "outcome IS NULL OR outcome IN "
@@ -169,7 +179,7 @@ class PlannedWorkout(UUIDAuditMixin, Base):
             name="ck_planned_workout_outcome",
         ),
         CheckConstraint(
-            "outcome_note IS NULL OR btrim(outcome_note) <> ''",
+            f"outcome_note IS NULL OR {nonblank('outcome_note')}",
             name="ck_planned_workout_outcome_note",
         ),
         Index("ix_planned_workout_account_date", "account_id", "planned_on"),
@@ -247,10 +257,10 @@ class TrainingSession(UUIDAuditMixin, Base):
         UniqueConstraint(
             "planned_workout_id", name="uq_training_session_planned_workout"
         ),
-        CheckConstraint("btrim(name) <> ''", name="ck_training_session_name"),
+        CheckConstraint(nonblank("name"), name="ck_training_session_name"),
         CheckConstraint(ACTIVITY_CHECK, name="ck_training_session_activity_type"),
         CheckConstraint(
-            "note IS NULL OR btrim(note) <> ''", name="ck_training_session_note"
+            f"note IS NULL OR {nonblank('note')}", name="ck_training_session_note"
         ),
         Index("ix_training_session_account_date", "account_id", "performed_on"),
         Index("ix_training_session_account_season", "account_id", "season_id"),

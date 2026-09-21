@@ -235,10 +235,12 @@ through JSON transport; parse them as decimals for validation and calculation.
 
 Duration is an integer from 1 through 1440 minutes and reps are integers from 1
 through 1000. Load is from 0 through 100000 and distance is greater than 0 through
-100000; each decimal string permits at most three fractional digits and rejects
-exponents and non-finite values. Business dates use ISO dates, season end must be
-on or after its start, and v1 adds no arbitrary date horizon or requirement that a
-planned/performed date fall within its season range.
+100000; each decimal string permits at most three fractional digits, has a maximum
+lexical length of 32 characters, and rejects exponents and non-finite values. The
+lexical limit prevents numerically valid values padded with unbounded leading
+zeroes while preserving the entered string. Business dates use ISO dates, season
+end must be on or after its start, and v1 adds no arbitrary date horizon or
+requirement that a planned/performed date fall within its season range.
 
 Omit unknown measurements rather than writing zero. Null optional measurement
 input normalizes to omission before JSONB storage. If a measurement object is

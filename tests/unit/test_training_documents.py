@@ -266,3 +266,73 @@ def test_document_accepts_exact_numeric_limits() -> None:
 
     assert strength.duration_minutes == 1440
     assert cardio.to_storage()["distance"] == {"value": "100000", "unit": "mi"}
+
+
+def test_decimal_strings_accept_32_characters_and_preserve_leading_zeroes() -> None:
+    value = "0" * 26 + "100000"
+    assert len(value) == 32
+
+    strength = StrengthPrescription.model_validate(
+        {
+            "schema_version": 1,
+            "exercises": [
+                {
+                    "name": "Squat",
+                    "sets": [
+                        {
+                            "load": {
+                                "value": value,
+                                "unit": "kg",
+                                "basis": "total",
+                            }
+                        }
+                    ],
+                }
+            ],
+        }
+    )
+    cardio = validate_performance(
+        "ride",
+        {
+            "schema_version": 1,
+            "distance": {"value": value, "unit": "km"},
+        },
+    )
+
+    assert strength.exercises[0].sets[0].load is not None
+    assert strength.exercises[0].sets[0].load.value == value
+    assert cardio.to_storage()["distance"] == {"value": value, "unit": "km"}
+
+
+@pytest.mark.parametrize("measurement", ["load", "distance"])
+def test_decimal_strings_reject_more_than_32_characters(measurement: str) -> None:
+    value = "0" * 32 + "1"
+    if measurement == "load":
+        payload = {
+            "schema_version": 1,
+            "exercises": [
+                {
+                    "name": "Squat",
+                    "sets": [
+                        {
+                            "load": {
+                                "value": value,
+                                "unit": "kg",
+                                "basis": "total",
+                            }
+                        }
+                    ],
+                }
+            ],
+        }
+        with pytest.raises(ValidationError):
+            StrengthPrescription.model_validate(payload)
+    else:
+        with pytest.raises(ValidationError):
+            validate_performance(
+                "ride",
+                {
+                    "schema_version": 1,
+                    "distance": {"value": value, "unit": "km"},
+                },
+            )
