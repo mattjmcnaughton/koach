@@ -26,6 +26,13 @@ function renderWithQuery(ui: React.ReactNode) {
   return queryClient;
 }
 
+function jsonResponse(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -35,45 +42,32 @@ describe("SeasonsPage", () => {
   it("shows setup, preserves a failed creation, and refreshes season queries", async () => {
     const fetchMock = vi
       .fn()
-      .mockResolvedValueOnce(new Response("null", { status: 200 }))
+      .mockResolvedValueOnce(jsonResponse(null))
+      .mockResolvedValueOnce(jsonResponse([]))
+      .mockResolvedValueOnce(jsonResponse({ detail: [{ msg: "name is too long" }] }, 422))
       .mockResolvedValueOnce(
-        new Response("[]", {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        }),
-      )
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify({ detail: [{ msg: "name is too long" }] }), {
-          status: 422,
-          headers: { "Content-Type": "application/json" },
-        }),
-      )
-      .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({
+        jsonResponse(
+          {
             id: "season-1",
             name: "2026 Q3",
             starts_on: "2026-07-01",
             ends_on: "2026-09-30",
             is_current: false,
-          }),
-          { status: 201, headers: { "Content-Type": "application/json" } },
+          },
+          201,
         ),
       )
-      .mockResolvedValueOnce(new Response("null", { status: 200 }))
+      .mockResolvedValueOnce(jsonResponse(null))
       .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify([
-            {
-              id: "season-1",
-              name: "2026 Q3",
-              starts_on: "2026-07-01",
-              ends_on: "2026-09-30",
-              is_current: false,
-            },
-          ]),
-          { status: 200, headers: { "Content-Type": "application/json" } },
-        ),
+        jsonResponse([
+          {
+            id: "season-1",
+            name: "2026 Q3",
+            starts_on: "2026-07-01",
+            ends_on: "2026-09-30",
+            is_current: false,
+          },
+        ]),
       );
     vi.stubGlobal("fetch", fetchMock);
     const queryClient = renderWithQuery(<SeasonsPage account={account} />);
@@ -112,58 +106,98 @@ describe("SeasonsPage", () => {
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: seasonKeys.all });
   });
 
-  it("renders a compact current summary and previous season access", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn((path: string) =>
-        Promise.resolve(
-          new Response(
-            JSON.stringify(
-              path.endsWith("/current")
-                ? {
-                    id: "current",
-                    name: "2026 Q3",
-                    starts_on: "2026-07-01",
-                    ends_on: null,
-                    is_current: true,
-                    goals: [
-                      {
-                        id: "goal",
-                        season_id: "current",
-                        description: "Start cycling",
-                        strategy: "Short rides",
-                      },
-                    ],
-                  }
-                : [
+  it("selects the listed season and refetches the current summary and list", async () => {
+    let selectedPrevious = false;
+    const fetchMock = vi.fn((path: string, _init?: RequestInit) => {
+      if (path === "/api/v1/seasons/previous/select-current") {
+        selectedPrevious = true;
+        return Promise.resolve(
+          jsonResponse({
+            id: "previous",
+            name: "2026 Q2",
+            starts_on: "2026-04-01",
+            ends_on: "2026-06-30",
+            is_current: true,
+          }),
+        );
+      }
+      if (path.endsWith("/current")) {
+        return Promise.resolve(
+          jsonResponse(
+            selectedPrevious
+              ? {
+                  id: "previous",
+                  name: "2026 Q2",
+                  starts_on: "2026-04-01",
+                  ends_on: "2026-06-30",
+                  is_current: true,
+                  goals: [],
+                }
+              : {
+                  id: "current",
+                  name: "2026 Q3",
+                  starts_on: "2026-07-01",
+                  ends_on: null,
+                  is_current: true,
+                  goals: [
                     {
-                      id: "current",
-                      name: "2026 Q3",
-                      starts_on: "2026-07-01",
-                      ends_on: null,
-                      is_current: true,
-                    },
-                    {
-                      id: "previous",
-                      name: "2026 Q2",
-                      starts_on: "2026-04-01",
-                      ends_on: "2026-06-30",
-                      is_current: false,
+                      id: "goal",
+                      season_id: "current",
+                      description: "Start cycling",
+                      strategy: "Short rides",
                     },
                   ],
-            ),
-            { status: 200, headers: { "Content-Type": "application/json" } },
+                },
           ),
-        ),
-      ),
-    );
-    renderWithQuery(<SeasonsPage account={account} />);
+        );
+      }
+      return Promise.resolve(
+        jsonResponse([
+          {
+            id: "current",
+            name: "2026 Q3",
+            starts_on: "2026-07-01",
+            ends_on: null,
+            is_current: !selectedPrevious,
+          },
+          {
+            id: "previous",
+            name: "2026 Q2",
+            starts_on: "2026-04-01",
+            ends_on: "2026-06-30",
+            is_current: selectedPrevious,
+          },
+        ]),
+      );
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const queryClient = renderWithQuery(<SeasonsPage account={account} />);
+    const invalidateQueries = vi.spyOn(queryClient, "invalidateQueries");
 
     expect(await screen.findByRole("heading", { name: "2026 Q3" })).not.toBeNull();
     expect(screen.getByText("Start cycling")).not.toBeNull();
     expect(screen.getByRole("link", { name: "2026 Q2" }).getAttribute("href")).toBe(
       "/seasons/previous",
     );
+    fireEvent.click(screen.getByRole("button", { name: "Make current" }));
+
+    expect(await screen.findByRole("heading", { name: "2026 Q2" })).not.toBeNull();
+    expect(screen.getByRole("link", { name: "2026 Q2" }).closest("li")?.textContent).toContain(
+      "Current",
+    );
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/v1/seasons/previous/select-current",
+      expect.objectContaining({ method: "POST" }),
+    );
+    expect(
+      fetchMock.mock.calls.filter(([path]) => path === "/api/v1/seasons/current"),
+    ).toHaveLength(2);
+    expect(
+      fetchMock.mock.calls.filter(
+        ([path, init]) => path === "/api/v1/seasons" && init === undefined,
+      ),
+    ).toHaveLength(2);
+    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: seasonKeys.all });
   });
 });
 
@@ -187,30 +221,10 @@ describe("SeasonDetailPage", () => {
     const updatedSeason = { ...season, name: "2026 summer", ends_on: "2026-10-01" };
     const fetchMock = vi
       .fn()
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify(season), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        }),
-      )
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify({ detail: [{ msg: "end date is invalid" }] }), {
-          status: 422,
-          headers: { "Content-Type": "application/json" },
-        }),
-      )
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify(updatedSeason), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        }),
-      )
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify(updatedSeason), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        }),
-      );
+      .mockResolvedValueOnce(jsonResponse(season))
+      .mockResolvedValueOnce(jsonResponse({ detail: [{ msg: "end date is invalid" }] }, 422))
+      .mockResolvedValueOnce(jsonResponse(updatedSeason))
+      .mockResolvedValueOnce(jsonResponse(updatedSeason));
     vi.stubGlobal("fetch", fetchMock);
     const queryClient = renderWithQuery(<SeasonDetailPage seasonId="season-1" />);
     const invalidateQueries = vi.spyOn(queryClient, "invalidateQueries");
@@ -280,30 +294,10 @@ describe("SeasonDetailPage", () => {
     };
     const fetchMock = vi
       .fn()
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify(season), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        }),
-      )
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify({ detail: [{ msg: "strategy is too long" }] }), {
-          status: 422,
-          headers: { "Content-Type": "application/json" },
-        }),
-      )
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify(savedSeason.goals[0]), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        }),
-      )
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify(savedSeason), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        }),
-      );
+      .mockResolvedValueOnce(jsonResponse(season))
+      .mockResolvedValueOnce(jsonResponse({ detail: [{ msg: "strategy is too long" }] }, 422))
+      .mockResolvedValueOnce(jsonResponse(savedSeason.goals[0]))
+      .mockResolvedValueOnce(jsonResponse(savedSeason));
     vi.stubGlobal("fetch", fetchMock);
     const queryClient = renderWithQuery(<SeasonDetailPage seasonId="season-1" />);
     const invalidateQueries = vi.spyOn(queryClient, "invalidateQueries");

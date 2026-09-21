@@ -299,8 +299,6 @@ async def test_authentication_and_owner_scoping_return_404(
         )
         session.add(other)
         await session.flush()
-        from koach.models import Goal
-
         session.add(
             HealthSeason(
                 id=other_season_id,

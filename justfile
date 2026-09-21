@@ -87,7 +87,8 @@ test-auth-e2e:
 
 # Run the focused season journey plus its existing authentication regression
 test-seasons-e2e:
-    cd {{fe_dir}} && pnpm run build && pnpm exec playwright test tests/e2e/seasons.spec.ts tests/e2e/auth.spec.ts
+    cd {{fe_dir}} && pnpm run build
+    uv run python -m tests.e2e.run_seasons
 
 # Fast pre-push check (backend + frontend)
 gate: gate-be gate-fe
