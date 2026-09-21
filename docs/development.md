@@ -71,6 +71,19 @@ The browser journey uses only the checked-in synthetic owner. It creates the
 example 2026 Q3 goals, switches current seasons, reloads prior-season detail, and
 captures desktop/mobile screenshots when `KOACH_SCREENSHOT_DIR` is set.
 
+Reusable templates have the same focused API and production-browser coverage:
+
+```sh
+DATABASE_URL=postgresql+asyncpg://postgres:postgres@127.0.0.1:55433/koach_test \
+  uv run pytest tests/integration/test_templates_api.py
+DATABASE_URL=postgresql+asyncpg://postgres:postgres@127.0.0.1:55433/koach_test \
+  KOACH_SCREENSHOT_DIR=/tmp/koach-w5-screenshots just test-templates-e2e
+```
+
+The template runner gives each desktop/mobile project a disposable database and
+also retains the season and private-access browser regressions. It preserves the
+shared PostgreSQL and Keycloak services.
+
 The browser suite builds the frontend, serves it through FastAPI, signs the owner
 and denied fixture into real Keycloak, verifies time-zone failure/persistence,
 reloads `/account` directly, and checks 204 logout behavior. Browser traces,
@@ -84,8 +97,8 @@ frontend serving and real-provider flows. Start PostgreSQL and Keycloak before
 running it; `just gate` needs neither live dependency.
 Readiness behavior is unit tested with available/unavailable database sessions.
 The initial domain migration, constraints, account access, and season transaction
-flows have real-Postgres integration coverage. The focused auth and season browser
-suites exercise the real local provider; later training workflows will add their
+flows have real-Postgres integration coverage. The focused auth, season, and template
+browser suites exercise the real local provider; later training workflows will add their
 own end-to-end tests.
 
 Backend tests live in `tests/`; frontend tests are colocated in `src/`.

@@ -102,10 +102,19 @@ async def test_create_list_edit_archive_round_trip(client, monkeypatch) -> None:
     assert (await client.get(f"/api/v1/templates/{template['id']}")).status_code == 200
     async with db.async_session() as session:
         persisted = await session.get(WorkoutTemplate, uuid.UUID(template["id"]))
+        persisted_ride = await session.get(
+            WorkoutTemplate, uuid.UUID(ride.json()["id"])
+        )
         assert persisted is not None
+        assert persisted_ride is not None
         assert (
             persisted.prescription == strength("Strength B", "102.250")["prescription"]
         )
+        assert persisted_ride.prescription == {
+            "schema_version": 1,
+            "duration_minutes": 45,
+            "distance": {"value": "12.250", "unit": "mi"},
+        }
 
 
 @pytest.mark.anyio
@@ -271,14 +280,16 @@ async def test_foreign_templates_are_not_exposed_or_mutated(
         session.add(archived)
         await session.commit()
         foreign_id = template.id
-    for method, body in [("get", None), ("patch", {"name": "Stolen"})]:
-        response = await client.request(
-            method, f"/api/v1/templates/{foreign_id}", json=body
-        )
-        assert response.status_code == 404
-    assert (
-        await client.post(f"/api/v1/templates/{foreign_id}/archive")
-    ).status_code == 404
+        archived_id = archived.id
+    for inaccessible_id in (foreign_id, archived_id):
+        for method, body in [("get", None), ("patch", {"name": "Stolen"})]:
+            response = await client.request(
+                method, f"/api/v1/templates/{inaccessible_id}", json=body
+            )
+            assert response.status_code == 404
+        assert (
+            await client.post(f"/api/v1/templates/{inaccessible_id}/archive")
+        ).status_code == 404
     assert (await client.get("/api/v1/templates?include_archived=true")).json() == []
     forged = await client.post(
         "/api/v1/templates", json=strength() | {"account_id": str(foreign.id)}
@@ -286,9 +297,11 @@ async def test_foreign_templates_are_not_exposed_or_mutated(
     assert forged.status_code == 422
     async with db.async_session() as session:
         saved = await session.get(WorkoutTemplate, foreign_id)
+        saved_archived = await session.get(WorkoutTemplate, archived_id)
         assert (
             saved is not None and saved.name == "Private" and saved.archived_at is None
         )
+        assert saved_archived is not None and saved_archived.name == "Archived private"
 
 
 @pytest.mark.anyio

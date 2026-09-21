@@ -1,7 +1,8 @@
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import { apiFetch } from "../lib/api";
+import { templateKeys } from "../lib/templates";
 import type { ActivityType, WorkoutTemplate } from "../lib/templates";
 import { emptyExercise, initialDraft, templateRequest } from "./template-draft";
 import type { ExerciseDraft } from "./template-draft";
@@ -37,6 +38,7 @@ export function TemplateEditor({
   onCancel: () => void;
 }) {
   const [draft, setDraft] = useState(() => initialDraft(template));
+  const queryClient = useQueryClient();
   const save = useMutation({
     mutationFn: () =>
       apiFetch<WorkoutTemplate>(
@@ -47,7 +49,10 @@ export function TemplateEditor({
           body: JSON.stringify(templateRequest(draft)),
         },
       ),
-    onSuccess: onSaved,
+    onSuccess: async (saved) => {
+      await queryClient.invalidateQueries({ queryKey: templateKeys.all });
+      onSaved(saved);
+    },
   });
   function replaceActivity(activityType: ActivityType) {
     setDraft((current) => ({

@@ -73,7 +73,8 @@ describe("TemplateEditor", () => {
       .mockResolvedValueOnce(jsonResponse({ detail: [{ msg: "load is invalid" }] }, 422))
       .mockResolvedValueOnce(jsonResponse({ id: "template" }, 201));
     vi.stubGlobal("fetch", fetchMock);
-    renderWithQuery(<TemplateEditor onSaved={saved} onCancel={vi.fn()} />);
+    const queryClient = renderWithQuery(<TemplateEditor onSaved={saved} onCancel={vi.fn()} />);
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
 
     fireEvent.change(screen.getByLabelText("Template name"), { target: { value: "Strength A" } });
     fireEvent.change(screen.getByLabelText("Exercise 1 name"), { target: { value: "Squat" } });
@@ -109,6 +110,7 @@ describe("TemplateEditor", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Save template" }));
     await waitFor(() => expect(saved).toHaveBeenCalled());
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["templates"] });
     expect(fetchMock).toHaveBeenLastCalledWith(
       "/api/v1/templates",
       expect.objectContaining({
