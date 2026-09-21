@@ -13,7 +13,7 @@ export const Route = createRootRouteWithContext<RouterContext>()({
       throw redirect({ to: "/login" });
     }
     if (session.authenticated && location.pathname === "/login") {
-      throw redirect({ to: "/account" });
+      throw redirect({ to: "/seasons" });
     }
   },
   component: Outlet,

@@ -83,7 +83,12 @@ test-auth-integration:
 
 # Run real owner/denied browser login against built FastAPI + local Keycloak
 test-auth-e2e:
-    cd {{fe_dir}} && pnpm run test:e2e
+    cd {{fe_dir}} && pnpm run build && pnpm exec playwright test tests/e2e/auth.spec.ts
+
+# Run the focused season journey plus its existing authentication regression
+test-seasons-e2e:
+    cd {{fe_dir}} && pnpm run build
+    uv run python -m tests.e2e.run_seasons
 
 # Fast pre-push check (backend + frontend)
 gate: gate-be gate-fe

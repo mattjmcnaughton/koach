@@ -4,6 +4,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { sessionQueryKey } from "../lib/auth";
 import { AccountShell } from "./account-shell";
 
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({ to, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { to: string }) => (
+    <a {...props} href={to} />
+  ),
+}));
+
 afterEach(() => vi.unstubAllGlobals());
 
 describe("AccountShell", () => {

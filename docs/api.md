@@ -17,8 +17,19 @@
 | GET | `/api/v1/auth/session` | Optional | Return `{authenticated: false, account: null}` or the current owner account; always returns 200 |
 | GET | `/api/v1/account` | Owner | Read the owner account and IANA time zone |
 | PATCH | `/api/v1/account` | Owner | Validate and save `{ "time_zone": "America/New_York" }` |
+| GET | `/api/v1/seasons` | Owner | List the owner's seasons, newest start date first |
+| POST | `/api/v1/seasons` | Owner | Create a season with a name, start date, and optional end date |
+| GET | `/api/v1/seasons/current` | Owner | Read the current season and goals, or `null` when none is selected |
+| GET | `/api/v1/seasons/{season_id}` | Owner | Read one season and its goals |
+| PATCH | `/api/v1/seasons/{season_id}` | Owner | Edit a season's name and dates |
+| POST | `/api/v1/seasons/{season_id}/select-current` | Owner | Atomically select the current season |
+| POST | `/api/v1/seasons/{season_id}/goals` | Owner | Add a goal with optional strategy text |
+| PATCH | `/api/v1/seasons/{season_id}/goals/{goal_id}` | Owner | Edit a goal or optional strategy in place |
 
 Protected endpoints return 401 without a valid owner session. Account ownership
 always comes from the signed session's local Account UUID; request headers, query
 parameters, and submitted account IDs do not select an account. Missing resources
-inside later owner-scoped collections return 404 rather than exposing other owners.
+inside owner-scoped collections return 404 rather than exposing other owners. Season
+names are 1–120 trimmed characters, goal descriptions are 1–500, and strategies are
+optional with a 2,000-character maximum. Blank optional strategies normalize to
+`null`; an end date must be on or after its start date.
