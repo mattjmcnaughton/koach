@@ -1,10 +1,10 @@
 # Season training implementation tickets
 
-These are local planning documents, not published tracker issues. All tickets
-below are drafts; creating them does not resolve the PRD's open decisions or
-authorize implementation. Update status and link implementation evidence as work
-progresses. Dependencies mean prerequisites for completing a ticket, not a demand
-to defer all design or preparation until then.
+These are local planning documents, not published tracker issues. Ticket 01-01 has
+resolved the v1 product decisions; later tickets remain drafts until implemented.
+Update status and link implementation evidence as work progresses. Dependencies
+mean prerequisites for completing a ticket, not a demand to defer all design or
+preparation until then.
 
 ## Dependency overview
 
@@ -68,7 +68,7 @@ own verification; no acceptance criterion is assigned only to a final test pass.
 
 ## 01-01: Confirm domain defaults and private access approach
 
-Status: Draft
+Status: Complete
 
 Depends on: None
 
@@ -98,17 +98,17 @@ existing documents, not another planning layer or application code.
 
 ### Acceptance criteria
 
-- [ ] Every implementation-affecting draft default is marked accepted or replaced
-  in the PRD/TDD; unresolved items identify exactly which subsequent work they affect.
-- [ ] Replacement, rest-day activity, two sessions on a date, and late completion
+- [x] Every implementation-affecting draft default is marked accepted or replaced
+  in the PRD/TDD; unplanned-session deletion is explicitly deferred.
+- [x] Replacement, rest-day activity, two sessions on a date, and late completion
   each have an unambiguous expected plan/outcome/session representation.
-- [ ] The access approach defines a trustworthy account identity without assuming
+- [x] The access approach defines a trustworthy account identity without assuming
   that a browser-supplied account ID or unverified header proves ownership.
-- [ ] PRD, TDD, CONTEXT, and affected tickets use consistent decisions and links.
+- [x] PRD, TDD, CONTEXT, and affected tickets use consistent decisions and links.
 
 ### Verification
 
-Walk through the example cases against the proposed schema and outcome matrix.
+Walk through the example cases against the accepted schema and outcome matrix.
 Check that the chosen access mechanism fits the existing deployment architecture.
 No implementation tests, provider installation, or provisioning are required here.
 
@@ -134,7 +134,8 @@ rest, and actual training while rejecting invalid associations.
   ownership-scoped foreign keys, checks, unique constraints, indexes, and restrictive
   deletion behavior from the resolved TDD. Store Strategy as Goal text.
 - Add separate validated Pydantic prescription/performance documents, including
-  activity-specific fields, units, decimal handling, and unknown measurements.
+  activity-specific fields, units, decimal handling, accepted collection/numeric/
+  text bounds, and unknown-measurement normalization from the TDD.
 - Add the minimum reusable real-Postgres test setup needed for migrations and
   constraints. Keep service transactions in the feature tickets that use them.
 
@@ -174,13 +175,14 @@ authenticated account context. Real health data is not required to verify access
 
 ### Work
 
-- Implement the access mechanism selected in 01-01, its identity validation, and
-  explicit owner provisioning. Add the minimal frontend access/unauthenticated flow.
+- Copy Aleph's discovery-based Authlib flow with Koach Keycloak for local/CI.
+  Validate `(issuer, subject)` and provision only the exact configured owner;
+  unknown identities never create an account. Add the minimal frontend session gate.
 - Resolve authenticated identity to Account server-side. Provide the account
   dependency used by feature routes; reject unknown or unauthenticated identities.
 - Support reading/updating the owner's IANA time zone for Today and date defaults.
-- Document local development and deployment configuration without committing
-  credentials. Keep sensitive request bodies and health details out of routine logs.
+- Add production config guards matching Aleph, but defer Auth0, Fly provisioning,
+  and deployment until after v1. Never commit credentials or log health details.
 
 ### Acceptance criteria
 

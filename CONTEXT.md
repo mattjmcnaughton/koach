@@ -4,7 +4,7 @@ This is the shared reference for Koach's ubiquitous language: the terms used in
 product discussions, PRDs, interfaces, code, and tests. Keep it focused on domain
 meaning and rules. The [product brief](docs/product/brief.md) describes the broader
 vision; the [PRD](docs/prds/01-season-training.md) defines the first feature and the [TDD](docs/tdds/01-season-training.md)
-proposes its data model. [Architecture](docs/architecture.md) describes the existing
+defines its data model. [Architecture](docs/architecture.md) describes the existing
 technical structure.
 
 ## Current scope and decision status
@@ -21,11 +21,11 @@ The agreed direction is one overarching current season, with a start date, an
 optional end date, and several goals that can evolve within it. Strategy captures
 the approach to a goal; initially it is optional text on that goal.
 
-Other vocabulary and rules below remain proposals under discussion. The PRD and
-TDD label concrete defaults for unresolved questions so they can be reviewed before
-implementation. Do not infer cardinalities or storage design from the mock.
+The vocabulary and v1 rules below are accepted for season-training implementation.
+The PRD and TDD are authoritative for behavior, cardinalities, validation bounds,
+and storage design. Do not infer them from the mock.
 
-## Proposed ubiquitous language
+## Ubiquitous language
 
 | Term | Meaning | Example |
 | ---- | ------- | ------- |
@@ -40,7 +40,7 @@ implementation. Do not infer cardinalities or storage design from the mock.
 | Exercise | A named movement that can be prescribed or performed within a session. | Squat or bench press. |
 | Target | An intended amount of work. A target is not evidence that the work occurred. | Three sets of five reps, or a 30-minute run. |
 | Recorded set | An actual set performed for an exercise, with whatever details the user recorded. | Five squat reps at 135 lb. |
-| Workout outcome | The user's assessment of what happened to a planned workout. Initially proposed: completed, partially completed, skipped. Replacement semantics remain open. | Strength A was partially completed. |
+| Workout outcome | The user's assessment of what happened to a planned workout: completed, partially completed, skipped, or replaced. | Strength A was partially completed. |
 | Planned rest | An explicit intention to leave room for recovery. It is distinct from having no plan for a date. | Wednesday is a rest day. |
 | Training log | A history showing actual sessions alongside relevant plans and outcomes. This is a view of domain information. | Last week's training history. |
 
@@ -72,13 +72,13 @@ the same while the strategy changes: weekday rides might give way to weekend rid
 An optional text field on the goal captures this distinction initially; a separate
 strategy identity, multiple strategies per goal, and strategy history are deferred.
 
-A season sits above workout planning conceptually. The proposed model keeps
+A season sits above workout planning conceptually. The v1 model keeps
 workout templates reusable across seasons, rather than making each template
-belong exclusively to one season. A workout can support more than one goal, and
-a goal need not have a workout associated with it. Exact relationships remain
-to be settled before the data model.
+belong exclusively to one season. Season context is sufficient attribution in v1:
+workouts do not link directly to goals or strategies. A workout can support more
+than one goal, and a goal need not have a workout associated with it.
 
-## Proposed domain rules
+## Domain rules
 
 - A season can include both training and non-training goals. Every goal need not
   have a numeric success threshold.
@@ -103,34 +103,34 @@ to be settled before the data model.
 
 ## Examples driving the data model
 
-The PRD and TDD propose defaults for these cases. Unresolved defaults still need
-review before implementation; this list records the questions behind them.
+The PRD and TDD resolve these cases as follows.
 
 1. **Replacement:** Strength A was planned, but a bike ride happened instead.
-   Is the planned workout replaced, skipped with an unrelated ride, or adapted
-   into a new plan? Does deciding before versus after training change the meaning?
+   The original plan receives a `replaced` outcome and links to one actual ride
+   session. No replacement plan is invented, and future plans do not change.
 2. **Session boundaries:** A morning lift and an evening walk occur on the same
-   date. Are these two sessions? Can a planned workout be fulfilled by multiple
-   sessions? Can one session fulfill multiple planned workouts?
+   date. They are two sessions. A planned workout links to at most one session,
+   and a session links to at most one planned workout in v1.
 3. **Partial completion:** A person performs all exercises with lower loads, or
-   does two of three exercises. Does the person decide whether the workout was
-   completed, or should Koach derive that assessment from targets?
+   does two of three exercises. The person chooses completed or partial; Koach
+   does not derive the outcome from targets or measurements.
 4. **Rescheduling:** Monday's workout happens Tuesday. Was the same planned
-   workout moved, was it performed late, or was a new workout planned? How is
-   Tuesday's existing plan treated?
+   workout is completed late: its planned date remains Monday and its linked
+   session's performed date is Tuesday. Tuesday's existing plan is unchanged.
 5. **Recording detail:** Must the first version support per-set measurements,
-   or is an outcome plus optional duration and notes sufficient? Recorded sets
-   belong in the vocabulary without automatically belonging in the first PRD.
+   or is an outcome plus optional duration and notes sufficient? V1 supports
+   both quick outcomes with unknown measurements and optional detailed sets or
+   cardio measurements; targets are never copied into actuals.
 6. **Season boundaries:** One overarching season is current at a time and can be
-   open-ended. Editing a goal need not begin a new season. The draft proposes an
-   explicit current-season selection rather than automatic date-based switching.
+   open-ended. Current selection is explicit rather than date-driven. Season date
+   ranges may overlap and do not prevent late sessions or change current selection.
 7. **Goals across seasons:** If "start cycling" becomes "build cycling
-   endurance" next season, is that a new goal, or the evolution of an existing
-   goal? What history should remain visible?
+   endurance" next season, it is a new goal in the new season. The previous goal
+   and its season remain visible; goal genealogy is deferred.
 
 ## Data model follow-up
 
-The [TDD](docs/tdds/01-season-training.md) proposes identities, relationships, and consistency rules
+The [TDD](docs/tdds/01-season-training.md) defines identities, relationships, and consistency rules
 against these examples. Not every term needs a table or an independent service.
 Start with training as one domain; Today, Week, and History are views into it.
 Seasons and goals provide broader health context. Whether they warrant a separate
