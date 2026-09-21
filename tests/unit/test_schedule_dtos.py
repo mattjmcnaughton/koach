@@ -4,7 +4,7 @@ from datetime import date
 import pytest
 from pydantic import ValidationError
 
-from koach.dtos.schedule import ScheduleWorkoutCreate
+from koach.dtos.schedule import PlannedRestCreate, ScheduleWorkoutCreate, WeekQuery
 
 
 def test_template_schedule_accepts_only_template_fields() -> None:
@@ -64,3 +64,79 @@ def test_schedule_rejects_mixed_incomplete_or_invalid_modes(payload) -> None:
                 **payload,
             }
         )
+
+
+@pytest.mark.parametrize(
+    "model,payload",
+    [
+        (
+            PlannedRestCreate,
+            {"season_id": str(uuid.uuid4()), "planned_on": "2026-09-21", "extra": True},
+        ),
+        (WeekQuery, {"starts_on": "2026-09-21", "future": "no"}),
+        (WeekQuery, {"starts_on": "2026-09-21T00:00:00Z"}),
+        (
+            PlannedRestCreate,
+            {"season_id": str(uuid.uuid4()), "planned_on": "2026-09-21T00:00:00Z"},
+        ),
+        (
+            PlannedRestCreate,
+            {"season_id": str(uuid.uuid4()), "planned_on": date(2026, 9, 21)},
+        ),
+        (
+            ScheduleWorkoutCreate,
+            {
+                "season_id": str(uuid.uuid4()),
+                "planned_on": "2026-09-21",
+                "name": "Ride",
+                "activity_type": "ride",
+                "prescription": {"schema_version": True},
+            },
+        ),
+        (
+            ScheduleWorkoutCreate,
+            {
+                "season_id": str(uuid.uuid4()),
+                "planned_on": "2026-09-21",
+                "name": "Ride",
+                "activity_type": "ride",
+                "prescription": {"schema_version": 1, "duration_minutes": 10.5},
+            },
+        ),
+        (
+            ScheduleWorkoutCreate,
+            {
+                "season_id": str(uuid.uuid4()),
+                "planned_on": "2026-09-21",
+                "name": "Ride",
+                "activity_type": "ride",
+                "prescription": {
+                    "schema_version": 1,
+                    "distance": {"value": "NaN", "unit": "km"},
+                },
+            },
+        ),
+    ],
+)
+def test_schedule_boundaries_reject_extra_nonliteral_and_nonfinite_values(
+    model, payload
+) -> None:
+    with pytest.raises(ValidationError):
+        model.model_validate(payload)
+
+
+def test_direct_schedule_omits_unknown_optional_measurements() -> None:
+    body = ScheduleWorkoutCreate.model_validate(
+        {
+            "season_id": str(uuid.uuid4()),
+            "planned_on": "2026-09-21",
+            "name": "Ride",
+            "activity_type": "ride",
+            "prescription": {
+                "schema_version": 1,
+                "duration_minutes": None,
+                "distance": None,
+            },
+        }
+    )
+    assert body.prescription == {"schema_version": 1}

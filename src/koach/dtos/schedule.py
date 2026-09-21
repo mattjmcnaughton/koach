@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import uuid  # noqa: TC003
 from datetime import date  # noqa: TC003
 from typing import Annotated, Any, Self
@@ -22,6 +23,20 @@ PlanName = Annotated[
     Field(strict=True, min_length=1, max_length=120),
 ]
 
+DATE_PATTERN = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+
+def _business_date(value: object) -> date:
+    if not isinstance(value, str) or DATE_PATTERN.fullmatch(value) is None:
+        raise ValueError("date must be a literal ISO date (YYYY-MM-DD)")
+    try:
+        return date.fromisoformat(value)
+    except ValueError as error:
+        raise ValueError("date must be a valid calendar date") from error
+
+
+BusinessDate = Annotated[date, BeforeValidator(_business_date)]
+
 
 class ClosedModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -29,7 +44,7 @@ class ClosedModel(BaseModel):
 
 class ScheduleWorkoutCreate(ClosedModel):
     season_id: uuid.UUID
-    planned_on: date
+    planned_on: BusinessDate
     template_id: uuid.UUID | None = None
     name: PlanName | None = None
     activity_type: ActivityType | None = None
@@ -55,7 +70,11 @@ class ScheduleWorkoutCreate(ClosedModel):
 
 class PlannedRestCreate(ClosedModel):
     season_id: uuid.UUID
-    planned_on: date
+    planned_on: BusinessDate
+
+
+class WeekQuery(ClosedModel):
+    starts_on: BusinessDate | None = None
 
 
 class PlannedWorkoutDTO(BaseModel):

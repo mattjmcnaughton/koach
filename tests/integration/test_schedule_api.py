@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import uuid
 from datetime import UTC, date, datetime
 
@@ -131,6 +132,7 @@ async def test_archived_foreign_resources_and_all_routes_are_private(
     unauthenticated_calls = [
         ("GET", "/api/v1/today", None),
         ("GET", "/api/v1/week", None),
+        ("GET", "/api/v1/week?starts_on=2026-09-21", None),
         ("POST", "/api/v1/schedule/workouts", {}),
         ("POST", "/api/v1/schedule/rest", {}),
         ("DELETE", f"/api/v1/schedule/workouts/{uuid.uuid4()}", None),
@@ -287,17 +289,48 @@ async def test_delete_guards_recorded_plan_and_rest_removal_preserves_actual(
             performed_on=date(2026, 9, 21),
             name="Walk",
             activity_type="walk",
-            performance={"schema_version": 1},
+            performance={
+                "schema_version": 1,
+                "duration_minutes": 37,
+                "distance": {"value": "2.750", "unit": "mi"},
+            },
+            note="Stayed easy",
         )
         session.add(spontaneous)
         await session.commit()
         spontaneous_id = spontaneous.id
+        spontaneous_before = json.dumps(
+            {
+                "performed_on": spontaneous.performed_on.isoformat(),
+                "name": spontaneous.name,
+                "activity_type": spontaneous.activity_type,
+                "performance": spontaneous.performance,
+                "note": spontaneous.note,
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+        )
     assert (
         await client.delete(f"/api/v1/schedule/rest/{rest['id']}")
     ).status_code == 204
     async with db.async_session() as session:
         assert await session.get(TrainingSession, actual_id) is not None
-        assert await session.get(TrainingSession, spontaneous_id) is not None
+        saved_spontaneous = await session.get(TrainingSession, spontaneous_id)
+        assert saved_spontaneous is not None
+        assert (
+            json.dumps(
+                {
+                    "performed_on": saved_spontaneous.performed_on.isoformat(),
+                    "name": saved_spontaneous.name,
+                    "activity_type": saved_spontaneous.activity_type,
+                    "performance": saved_spontaneous.performance,
+                    "note": saved_spontaneous.note,
+                },
+                sort_keys=True,
+                separators=(",", ":"),
+            )
+            == spontaneous_before
+        )
 
 
 @pytest.mark.anyio
@@ -319,7 +352,7 @@ async def test_competing_rest_and_workout_leave_one_valid_schedule(
                 account,
                 ScheduleWorkoutCreate(
                     season_id=season_id,
-                    planned_on=date(2026, 9, 22),
+                    planned_on="2026-09-22",
                     name="Direct",
                     activity_type="ride",
                     prescription={"schema_version": 1},
@@ -332,7 +365,7 @@ async def test_competing_rest_and_workout_leave_one_valid_schedule(
             assert account is not None
             return await ScheduleService(session).create_rest(
                 account,
-                PlannedRestCreate(season_id=season_id, planned_on=date(2026, 9, 22)),
+                PlannedRestCreate(season_id=season_id, planned_on="2026-09-22"),
             )
 
     results = await asyncio.gather(

@@ -1,7 +1,6 @@
 """Authenticated owner routes for schedule commands and Today/Week views."""
 
 import uuid  # noqa: TC003
-from datetime import date  # noqa: TC003
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
@@ -16,6 +15,7 @@ from koach.dtos.schedule import (
     ScheduleWorkoutCreate,
     TodayDTO,
     WeekDTO,
+    WeekQuery,
 )
 from koach.models import PlannedWorkout
 from koach.services.schedule import (
@@ -139,6 +139,6 @@ async def get_today(
 async def get_week(
     account: CurrentAccount,
     session: Annotated[AsyncSession, Depends(get_session)],
-    starts_on: Annotated[date | None, Query()] = None,
+    query: Annotated[WeekQuery, Query()],
 ) -> WeekDTO:
-    return await ScheduleService(session).week(account, starts_on)
+    return await ScheduleService(session).week(account, query.starts_on)
