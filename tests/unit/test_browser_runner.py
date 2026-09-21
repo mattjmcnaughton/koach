@@ -1,7 +1,7 @@
 import pytest
 from sqlalchemy.engine import URL
 
-from tests.e2e import browser_runner, run_templates
+from tests.e2e import browser_runner
 
 
 def test_runner_rejects_external_base_url_before_database_creation(
@@ -16,4 +16,4 @@ def test_runner_rejects_external_base_url_before_database_creation(
     monkeypatch.setattr(browser_runner, "create_database", unexpected_create)
 
     with pytest.raises(SystemExit, match="BASE_URL"):
-        run_templates.main()
+        browser_runner.run_isolated_projects("test", ())
