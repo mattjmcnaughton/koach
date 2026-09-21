@@ -235,10 +235,12 @@ through JSON transport; parse them as decimals for validation and calculation.
 
 Duration is an integer from 1 through 1440 minutes and reps are integers from 1
 through 1000. Load is from 0 through 100000 and distance is greater than 0 through
-100000; each decimal string permits at most three fractional digits and rejects
-exponents and non-finite values. Business dates use ISO dates, season end must be
-on or after its start, and v1 adds no arbitrary date horizon or requirement that a
-planned/performed date fall within its season range.
+100000; each decimal string permits at most three fractional digits, has a maximum
+lexical length of 32 characters, and rejects exponents and non-finite values. The
+lexical limit prevents numerically valid values padded with unbounded leading
+zeroes while preserving the entered string. Business dates use ISO dates, season
+end must be on or after its start, and v1 adds no arbitrary date horizon or
+requirement that a planned/performed date fall within its season range.
 
 Omit unknown measurements rather than writing zero. Null optional measurement
 input normalizes to omission before JSONB storage. If a measurement object is
@@ -316,9 +318,10 @@ plan's date or season date range.
   Unrecorded past plans remain visible in the schedule as unrecorded.
 - Season view: query its goals, strategies, planned workouts, rest, and sessions.
 - Initial indexes: `(account_id, planned_on)` on plans, `(account_id, performed_on)`
-  on sessions, and `(account_id, season_id)` on season-owned tables. Unique keys
-  already cover current season, rest dates, and linked sessions. No JSONB indexes
-  until a real query requires them.
+  on sessions, and `(account_id, season_id)` access paths on season-owned tables.
+  The plan's unique `(account_id, season_id, id)` key supplies that leftmost prefix,
+  so it needs no duplicate index. Unique keys also cover current season, rest dates,
+  and linked sessions. No JSONB indexes until a real query requires them.
 
 ## Ownership, corrections, and deletion
 
