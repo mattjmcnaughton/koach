@@ -1,7 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { apiFetch } from "../lib/api";
-import { type Account, type Session, logout, sessionQueryKey } from "../lib/auth";
+import { type Account, type Session, sessionQueryKey } from "../lib/auth";
+import { AppShell } from "./app-shell";
 
 interface AccountShellProps {
   account: Account;
@@ -24,32 +25,13 @@ export function AccountShell({ account }: AccountShellProps) {
       });
     },
   });
-  const signOut = useMutation({
-    mutationFn: () => logout(queryClient),
-    onSuccess: () => window.location.assign("/login"),
-  });
-
   function save(event: FormEvent) {
     event.preventDefault();
     update.mutate();
   }
 
   return (
-    <div className="app-shell">
-      <header className="app-header">
-        <a className="wordmark" href="/account" aria-label="Koach home">
-          koach
-        </a>
-        <button
-          className="quiet-button"
-          type="button"
-          disabled={signOut.isPending}
-          onClick={() => signOut.mutate()}
-        >
-          {signOut.isPending ? "Signing out…" : "Sign out"}
-        </button>
-      </header>
-
+    <AppShell>
       <main className="journal-page">
         <section className="today-note" aria-labelledby="account-heading">
           <p className="date-line">Your training journal</p>
@@ -81,6 +63,6 @@ export function AccountShell({ account }: AccountShellProps) {
           </form>
         </section>
       </main>
-    </div>
+    </AppShell>
   );
 }
