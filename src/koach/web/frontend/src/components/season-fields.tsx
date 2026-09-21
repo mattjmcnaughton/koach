@@ -4,6 +4,14 @@ export interface SeasonFormValue {
   ends_on: string;
 }
 
+export function seasonRequest(value: SeasonFormValue) {
+  return {
+    name: value.name,
+    starts_on: value.starts_on,
+    ends_on: value.ends_on || null,
+  };
+}
+
 export interface GoalFormValue {
   description: string;
   strategy: string;

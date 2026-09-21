@@ -12,10 +12,9 @@ from koach.dtos.seasons import (
     GoalCreate,
     GoalDTO,
     GoalUpdate,
-    SeasonCreate,
     SeasonDetail,
     SeasonDTO,
-    SeasonUpdate,
+    SeasonWrite,
 )
 from koach.models import HealthSeason
 from koach.services.seasons import (
@@ -54,7 +53,7 @@ async def list_seasons(
 
 @router.post("", response_model=SeasonDTO, status_code=status.HTTP_201_CREATED)
 async def create_season(
-    body: SeasonCreate,
+    body: SeasonWrite,
     account: CurrentAccount,
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> SeasonDTO:
@@ -91,7 +90,7 @@ async def get_season(
 @router.patch("/{season_id}", response_model=SeasonDTO)
 async def update_season(
     season_id: uuid.UUID,
-    body: SeasonUpdate,
+    body: SeasonWrite,
     account: CurrentAccount,
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> SeasonDTO:

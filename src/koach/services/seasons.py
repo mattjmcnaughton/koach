@@ -11,7 +11,7 @@ if TYPE_CHECKING:
 
     from sqlalchemy.ext.asyncio import AsyncSession
 
-    from koach.dtos.seasons import GoalCreate, GoalUpdate, SeasonCreate, SeasonUpdate
+    from koach.dtos.seasons import GoalCreate, GoalUpdate, SeasonWrite
     from koach.models import Account, Goal, HealthSeason
 
 
@@ -43,7 +43,7 @@ class SeasonService:
     async def list_goals(self, account: Account, season_id: uuid.UUID) -> list[Goal]:
         return await self.seasons.list_goals(account.id, season_id)
 
-    async def create(self, account: Account, body: SeasonCreate) -> HealthSeason:
+    async def create(self, account: Account, body: SeasonWrite) -> HealthSeason:
         try:
             season = await self.seasons.create(account.id, **body.model_dump())
             await self.session.commit()
@@ -53,7 +53,7 @@ class SeasonService:
         return season
 
     async def update(
-        self, account: Account, season_id: uuid.UUID, body: SeasonUpdate
+        self, account: Account, season_id: uuid.UUID, body: SeasonWrite
     ) -> HealthSeason:
         try:
             season = await self.get(account, season_id)

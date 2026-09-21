@@ -56,14 +56,6 @@ class SeasonWrite(ClosedModel):
         return self
 
 
-class SeasonCreate(SeasonWrite):
-    pass
-
-
-class SeasonUpdate(SeasonWrite):
-    pass
-
-
 class GoalCreate(ClosedModel):
     description: GoalDescription
     strategy: Strategy = None

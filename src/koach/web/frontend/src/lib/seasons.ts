@@ -20,6 +20,10 @@ export interface SeasonDetail extends Season {
   goals: Goal[];
 }
 
+export function dateRange(season: Season): string {
+  return season.ends_on ? `${season.starts_on} to ${season.ends_on}` : `${season.starts_on} onward`;
+}
+
 export const seasonKeys = {
   all: ["seasons"] as const,
   list: ["seasons", "list"] as const,

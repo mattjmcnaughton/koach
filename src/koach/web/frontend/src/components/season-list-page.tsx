@@ -6,10 +6,11 @@ import type { Account } from "../lib/auth";
 import {
   type Season,
   currentSeasonQueryOptions,
+  dateRange,
   seasonKeys,
   seasonsQueryOptions,
 } from "../lib/seasons";
-import { SeasonFields, type SeasonFormValue } from "./season-fields";
+import { SeasonFields, type SeasonFormValue, seasonRequest } from "./season-fields";
 
 function localDate(timeZone: string): string {
   const parts = new Intl.DateTimeFormat("en-US", {
@@ -20,10 +21,6 @@ function localDate(timeZone: string): string {
   }).formatToParts(new Date());
   const value = Object.fromEntries(parts.map((part) => [part.type, part.value]));
   return `${value.year}-${value.month}-${value.day}`;
-}
-
-function dateRange(season: Season): string {
-  return season.ends_on ? `${season.starts_on} to ${season.ends_on}` : `${season.starts_on} onward`;
 }
 
 export function SeasonsPage({ account }: { account: Account }) {
@@ -40,11 +37,7 @@ export function SeasonsPage({ account }: { account: Account }) {
       apiFetch<Season>("/api/v1/seasons", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: form.name,
-          starts_on: form.starts_on,
-          ends_on: form.ends_on || null,
-        }),
+        body: JSON.stringify(seasonRequest(form)),
       }),
     onSuccess: async () => {
       setForm({ name: "", starts_on: form.starts_on, ends_on: "" });

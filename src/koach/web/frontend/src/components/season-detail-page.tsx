@@ -6,6 +6,7 @@ import {
   type Goal,
   type Season,
   type SeasonDetail,
+  dateRange,
   seasonKeys,
   seasonQueryOptions,
 } from "../lib/seasons";
@@ -14,11 +15,8 @@ import {
   type GoalFormValue,
   SeasonFields,
   type SeasonFormValue,
+  seasonRequest,
 } from "./season-fields";
-
-function dateRange(season: Season): string {
-  return season.ends_on ? `${season.starts_on} to ${season.ends_on}` : `${season.starts_on} onward`;
-}
 
 export function SeasonDetailPage({ seasonId }: { seasonId: string }) {
   const queryClient = useQueryClient();
@@ -43,11 +41,7 @@ export function SeasonDetailPage({ seasonId }: { seasonId: string }) {
       apiFetch<Season>(`/api/v1/seasons/${seasonId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: form.name,
-          starts_on: form.starts_on,
-          ends_on: form.ends_on || null,
-        }),
+        body: JSON.stringify(seasonRequest(form)),
       }),
     onSuccess: async () => {
       setEditing(false);
