@@ -280,6 +280,20 @@ describe("WeekPage", () => {
                     },
                     outcome: null,
                     outcome_note: null,
+                    actual_session: null,
+                  },
+                  {
+                    id: "recorded-plan-id",
+                    season_id: "current",
+                    season_name: "Current season",
+                    template_id: null,
+                    planned_on: "2026-09-20",
+                    name: "Recorded ride",
+                    activity_type: "ride",
+                    prescription: { schema_version: 1, duration_minutes: 30 },
+                    outcome: "skipped",
+                    outcome_note: "Recovery",
+                    actual_session: null,
                   },
                 ],
               },
@@ -305,6 +319,8 @@ describe("WeekPage", () => {
     expect(
       (await screen.findByText("Strength work")).closest(".schedule-row")?.textContent,
     ).toContain("Set 1: 6 reps · 75.125 kg · total");
+    expect(screen.getByText("Recorded ride")).not.toBeNull();
+    expect(screen.queryByRole("button", { name: "Remove Recorded ride 2026-09-20" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Remove Strength work 2026-09-20" }));
     await waitFor(() =>
       expect(fetchMock).toHaveBeenCalledWith(

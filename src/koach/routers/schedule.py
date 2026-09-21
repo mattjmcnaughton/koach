@@ -12,6 +12,7 @@ from koach.dtos.schedule import (
     PlannedRestCreate,
     PlannedRestDTO,
     PlannedWorkoutDTO,
+    RecordWorkoutBody,
     ScheduleWorkoutCreate,
     TodayDTO,
     WeekDTO,
@@ -47,6 +48,24 @@ async def create_workout(
     service = ScheduleService(session)
     try:
         return await service.create_workout(account, body)
+    except ScheduleNotFoundError as error:
+        raise not_found() from error
+    except ScheduleConflictError as error:
+        raise conflict(error) from error
+
+
+@router.post(
+    "/schedule/workouts/{plan_id}/record",
+    response_model=PlannedWorkoutDTO,
+)
+async def record_workout(
+    plan_id: uuid.UUID,
+    body: RecordWorkoutBody,
+    account: CurrentAccount,
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> PlannedWorkoutDTO:
+    try:
+        return await ScheduleService(session).record_workout(account, plan_id, body)
     except ScheduleNotFoundError as error:
         raise not_found() from error
     except ScheduleConflictError as error:

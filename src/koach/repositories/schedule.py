@@ -21,6 +21,8 @@ if TYPE_CHECKING:
 
     from sqlalchemy.ext.asyncio import AsyncSession
 
+    from koach.models.training import WorkoutOutcome
+
 
 class ScheduleRepository:
     def __init__(self, session: AsyncSession) -> None:
@@ -155,19 +157,69 @@ class ScheduleRepository:
             is not None
         )
 
+    async def get_training_session_for_plan(
+        self, account_id: uuid.UUID, plan_id: uuid.UUID
+    ) -> TrainingSession | None:
+        return await self.session.scalar(
+            select(TrainingSession).where(
+                TrainingSession.account_id == account_id,
+                TrainingSession.planned_workout_id == plan_id,
+            )
+        )
+
+    async def create_training_session(
+        self,
+        session_id: uuid.UUID,
+        account_id: uuid.UUID,
+        *,
+        season_id: uuid.UUID,
+        planned_workout_id: uuid.UUID,
+        performed_on: date,
+        name: str,
+        activity_type: str,
+        performance: dict[str, Any],
+        note: str | None,
+    ) -> TrainingSession:
+        actual = TrainingSession(
+            id=session_id,
+            account_id=account_id,
+            season_id=season_id,
+            planned_workout_id=planned_workout_id,
+            performed_on=performed_on,
+            name=name,
+            activity_type=activity_type,
+            performance=performance,
+            note=note,
+        )
+        self.session.add(actual)
+        await self.session.flush()
+        return actual
+
+    async def record_outcome(
+        self, plan: PlannedWorkout, outcome: WorkoutOutcome, outcome_note: str | None
+    ) -> None:
+        plan.outcome = outcome
+        plan.outcome_note = outcome_note
+        await self.session.flush([plan])
+
     async def delete(self, row: PlannedWorkout | PlannedRestDay) -> None:
         await self.session.delete(row)
         await self.session.flush()
 
     async def list_workouts(
         self, account_id: uuid.UUID, starts_on: date, ends_on: date
-    ) -> list[tuple[PlannedWorkout, str]]:
+    ) -> list[tuple[PlannedWorkout, str, TrainingSession | None]]:
         rows = await self.session.execute(
-            select(PlannedWorkout, HealthSeason.name)
+            select(PlannedWorkout, HealthSeason.name, TrainingSession)
             .join(
                 HealthSeason,
                 (HealthSeason.account_id == PlannedWorkout.account_id)
                 & (HealthSeason.id == PlannedWorkout.season_id),
+            )
+            .outerjoin(
+                TrainingSession,
+                (TrainingSession.account_id == PlannedWorkout.account_id)
+                & (TrainingSession.planned_workout_id == PlannedWorkout.id),
             )
             .where(
                 PlannedWorkout.account_id == account_id,

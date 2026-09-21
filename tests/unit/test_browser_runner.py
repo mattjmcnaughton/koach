@@ -1,7 +1,7 @@
 import pytest
 from sqlalchemy.engine import URL
 
-from tests.e2e import browser_runner
+from tests.e2e import browser_runner, run_recording
 
 
 def test_runner_rejects_external_base_url_before_database_creation(
@@ -58,3 +58,30 @@ def test_runner_uses_one_non_utc_playwright_invocation_per_isolated_project(
     ]
     assert [call[0][-1] for call in calls] == ["--project=desktop", "--project=mobile"]
     assert all(call[1]["TZ"] == "America/Los_Angeles" for call in calls)
+
+
+def test_recording_runner_isolates_retained_and_recording_suites(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[tuple[str, tuple[str, ...]]] = []
+
+    monkeypatch.setattr(
+        run_recording,
+        "run_isolated_projects",
+        lambda label, specs: calls.append((label, specs)),
+    )
+
+    run_recording.main()
+
+    assert calls == [
+        (
+            "w7reg",
+            (
+                "tests/e2e/auth.spec.ts",
+                "tests/e2e/seasons.spec.ts",
+                "tests/e2e/templates.spec.ts",
+            ),
+        ),
+        ("w7sched", ("tests/e2e/schedule.spec.ts",)),
+        ("w7", ("tests/e2e/recording.spec.ts",)),
+    ]

@@ -4,28 +4,73 @@ import type { SeasonDetail } from "./seasons";
 import { prescriptionSummary } from "./templates";
 import type { ActivityType, OtherPrescription, StrengthPrescription } from "./templates";
 
-interface PlannedWorkoutBase {
+interface PlannedWorkoutIdentity {
   id: string;
   season_id: string;
   season_name: string;
   template_id: string | null;
   planned_on: string;
   name: string;
-  outcome: string | null;
-  outcome_note: string | null;
 }
 
-export interface StrengthPlannedWorkout extends PlannedWorkoutBase {
+interface TrainingSessionBase {
+  id: string;
+  performed_on: string;
+  name: string;
+  note: string | null;
+}
+
+interface StrengthTrainingSession extends TrainingSessionBase {
+  activity_type: "strength";
+  performance: {
+    schema_version: 1;
+    exercises: [];
+    duration_minutes?: number;
+  };
+}
+
+interface OtherTrainingSession extends TrainingSessionBase {
+  activity_type: Exclude<ActivityType, "strength">;
+  performance: {
+    schema_version: 1;
+    duration_minutes?: number;
+  };
+}
+
+export type TrainingSession = StrengthTrainingSession | OtherTrainingSession;
+
+export interface StrengthPlannedWorkout extends PlannedWorkoutIdentity {
   activity_type: "strength";
   prescription: StrengthPrescription;
 }
 
-export interface OtherPlannedWorkout extends PlannedWorkoutBase {
+export interface OtherPlannedWorkout extends PlannedWorkoutIdentity {
   activity_type: Exclude<ActivityType, "strength">;
   prescription: OtherPrescription;
 }
 
-export type PlannedWorkout = StrengthPlannedWorkout | OtherPlannedWorkout;
+type UnrecordedState = {
+  outcome: null;
+  outcome_note: null;
+  actual_session: null;
+};
+
+type SkippedState = {
+  outcome: "skipped";
+  outcome_note: string | null;
+  actual_session: null;
+};
+
+type SessionRecordedState = {
+  outcome: "completed" | "partial" | "replaced";
+  outcome_note: null;
+  actual_session: TrainingSession;
+};
+
+type WorkoutPlan = StrengthPlannedWorkout | OtherPlannedWorkout;
+export type RecordedWorkoutState = SkippedState | SessionRecordedState;
+export type PlannedWorkout = WorkoutPlan & (UnrecordedState | RecordedWorkoutState);
+export type RecordedPlannedWorkout = WorkoutPlan & RecordedWorkoutState;
 
 export interface PlannedRest {
   id: string;

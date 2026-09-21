@@ -14,30 +14,19 @@ from pydantic import (
     model_validator,
 )
 
-
-def _trim(value: object) -> object:
-    return value.strip() if isinstance(value, str) else value
-
-
-def _optional_text(value: object) -> object:
-    value = _trim(value)
-    return None if value == "" else value
-
+from koach.dtos.common import OptionalLongText, trim_text
 
 SeasonName = Annotated[
     str,
-    BeforeValidator(_trim),
+    BeforeValidator(trim_text),
     Field(strict=True, min_length=1, max_length=120),
 ]
 GoalDescription = Annotated[
     str,
-    BeforeValidator(_trim),
+    BeforeValidator(trim_text),
     Field(strict=True, min_length=1, max_length=500),
 ]
-Strategy = Annotated[
-    Annotated[str, Field(max_length=2000)] | None,
-    BeforeValidator(_optional_text),
-]
+Strategy = OptionalLongText
 
 
 class ClosedModel(BaseModel):

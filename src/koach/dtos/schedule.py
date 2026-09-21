@@ -5,23 +5,24 @@ from __future__ import annotations
 import re
 import uuid  # noqa: TC003
 from datetime import date, timedelta
-from typing import Annotated, Any, Self
+from typing import Annotated, Any, Literal, Self
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
 
+from koach.dtos.common import OptionalLongText, trim_text
 from koach.dtos.seasons import SeasonDetail  # noqa: TC001 - Pydantic resolves it.
-from koach.dtos.training import ActivityType, validate_prescription
-
-
-def _trim(value: object) -> object:
-    return value.strip() if isinstance(value, str) else value
-
+from koach.dtos.training import (
+    ActivityType,
+    DurationMinutes,
+    validate_prescription,
+)
 
 PlanName = Annotated[
     str,
-    BeforeValidator(_trim),
+    BeforeValidator(trim_text),
     Field(strict=True, min_length=1, max_length=120),
 ]
+OptionalNote = OptionalLongText
 
 DATE_PATTERN = re.compile(r"\d{4}-\d{2}-\d{2}")
 
@@ -87,6 +88,49 @@ class WeekQuery(ClosedModel):
     starts_on: WeekStart | None = None
 
 
+class RecordSkipped(ClosedModel):
+    outcome: Literal["skipped"]
+    reason: OptionalNote = None
+
+
+class RecordSession(ClosedModel):
+    session_id: uuid.UUID
+    performed_on: BusinessDate
+    duration_minutes: DurationMinutes | None = None
+    note: OptionalNote = None
+
+
+class RecordCompleted(RecordSession):
+    outcome: Literal["completed"]
+
+
+class RecordPartial(RecordSession):
+    outcome: Literal["partial"]
+
+
+class RecordReplaced(RecordSession):
+    outcome: Literal["replaced"]
+    actual_name: PlanName
+    actual_activity_type: ActivityType
+
+
+RecordWorkoutBody = Annotated[
+    RecordCompleted | RecordPartial | RecordSkipped | RecordReplaced,
+    Field(discriminator="outcome"),
+]
+
+
+class TrainingSessionDTO(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    performed_on: date
+    name: str
+    activity_type: ActivityType
+    performance: dict[str, Any]
+    note: str | None
+
+
 class PlannedWorkoutDTO(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -98,8 +142,21 @@ class PlannedWorkoutDTO(BaseModel):
     name: str
     activity_type: ActivityType
     prescription: dict[str, Any]
-    outcome: str | None
+    outcome: Literal["completed", "partial", "skipped", "replaced"] | None
     outcome_note: str | None
+    actual_session: TrainingSessionDTO | None = None
+
+    @model_validator(mode="after")
+    def valid_recorded_state(self) -> Self:
+        if self.outcome is None:
+            valid = self.outcome_note is None and self.actual_session is None
+        elif self.outcome == "skipped":
+            valid = self.actual_session is None
+        else:
+            valid = self.outcome_note is None and self.actual_session is not None
+        if not valid:
+            raise ValueError("outcome, reason, and actual session are inconsistent")
+        return self
 
 
 class PlannedRestDTO(BaseModel):
