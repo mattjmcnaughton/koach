@@ -7,7 +7,7 @@ import uuid
 from datetime import UTC, date, datetime
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 
 from koach import db
 from koach.dtos.schedule import ScheduleWorkoutCreate
@@ -321,11 +321,13 @@ async def test_week_read_blocks_schedule_transition_until_both_queries_finish(
     read_task = asyncio.create_task(client.get("/api/v1/week?starts_on=2026-10-06"))
     await asyncio.wait_for(workouts_read.wait(), timeout=1)
 
-    writer_attempted = asyncio.Event()
+    writer_pid = asyncio.get_running_loop().create_future()
 
     async def replace_workout_with_rest() -> None:
         async with db.async_session() as session:
-            writer_attempted.set()
+            pid = await session.scalar(text("SELECT pg_backend_pid()"))
+            assert pid is not None
+            writer_pid.set_result(pid)
             locked = await session.scalar(
                 select(Account).where(Account.id == account_id).with_for_update()
             )
@@ -342,18 +344,42 @@ async def test_week_read_blocks_schedule_transition_until_both_queries_finish(
             )
             await session.commit()
 
+    async def observe_writer_lock_wait(pid: int) -> bool:
+        for _ in range(100):
+            async with db.async_session() as observer:
+                row = (
+                    await observer.execute(
+                        text(
+                            """
+                            SELECT wait_event_type, pg_blocking_pids(pid)
+                            FROM pg_stat_activity
+                            WHERE pid = :pid
+                            """
+                        ),
+                        {"pid": pid},
+                    )
+                ).one_or_none()
+            if (
+                row is not None
+                and row.wait_event_type == "Lock"
+                and row.pg_blocking_pids
+            ):
+                return True
+            await asyncio.sleep(0.01)
+        return False
+
     transition_task = asyncio.create_task(replace_workout_with_rest())
-    await asyncio.wait_for(writer_attempted.wait(), timeout=1)
-    await asyncio.sleep(0.05)
-    assert not transition_task.done()
+    blocked = await observe_writer_lock_wait(
+        await asyncio.wait_for(writer_pid, timeout=1)
+    )
     resume_read.set()
     response = await asyncio.wait_for(read_task, timeout=1)
+    await asyncio.wait_for(transition_task, timeout=1)
+    assert blocked
     assert response.status_code == 200
     day = response.json()["days"][0]
     assert [item["id"] for item in day["planned_workouts"]] == [plan["id"]]
     assert day["planned_rest"] is None
-    await asyncio.wait_for(transition_task, timeout=1)
-
     after = (await client.get("/api/v1/week?starts_on=2026-10-06")).json()["days"][0]
     assert after["planned_workouts"] == []
     assert after["planned_rest"]["season_id"] == season["id"]
