@@ -16,12 +16,18 @@ describe("apiFetch", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue(
-        new Response("unavailable", {
+        new Response('{"detail":"Database is unavailable"}', {
           status: 503,
           statusText: "Service Unavailable",
+          headers: { "Content-Type": "application/json" },
         }),
       ),
     );
-    await expect(apiFetch("/readyz")).rejects.toThrow("API error: 503 Service Unavailable");
+    await expect(apiFetch("/readyz")).rejects.toThrow("Database is unavailable");
+  });
+
+  it("returns undefined for a successful no-content response", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 204 })));
+    await expect(apiFetch<void>("/auth/logout", { method: "POST" })).resolves.toBeUndefined();
   });
 });

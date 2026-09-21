@@ -45,6 +45,9 @@ docker-compose.override.yml
 node_modules/
 *.tsbuildinfo
 src/koach/web/frontend/src/routeTree.gen.ts
+src/koach/web/frontend/playwright-report/
+src/koach/web/frontend/test-results/
+src/koach/web/frontend/tests/e2e/.auth/
 .ruff_cache/
 .env.*
 !.env.example

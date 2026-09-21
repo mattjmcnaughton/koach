@@ -16,6 +16,13 @@
     }
   },
   "files": {
-    "ignore": ["node_modules", "dist", "src/routeTree.gen.ts", "*.tsbuildinfo"]
+    "ignore": [
+      "node_modules",
+      "dist",
+      "playwright-report",
+      "test-results",
+      "src/routeTree.gen.ts",
+      "*.tsbuildinfo"
+    ]
   }
 }

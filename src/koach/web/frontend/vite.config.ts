@@ -16,9 +16,9 @@ export default defineConfig({
   },
   server: {
     proxy: {
-      "^/(api|healthz|readyz)": {
+      "^/(api|auth|healthz|readyz)": {
         target: "http://localhost:8000",
-        changeOrigin: true,
+        changeOrigin: false,
       },
     },
   },

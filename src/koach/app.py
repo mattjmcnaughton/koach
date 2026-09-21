@@ -3,9 +3,12 @@
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from starlette.middleware.sessions import SessionMiddleware
 
+from koach.auth import register_provider
+from koach.config import settings
 from koach.logging import configure_logging
-from koach.routers import health
+from koach.routers import accounts, auth, health
 from koach.web.serve import mount_frontend
 
 
@@ -25,7 +28,17 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
 
+    app.add_middleware(
+        SessionMiddleware,
+        secret_key=settings.session_secret_key,
+        same_site="lax",
+        https_only=settings.session_cookie_secure,
+    )
+    register_provider(settings)
+
     app.include_router(health.router)
+    app.include_router(auth.router)
+    app.include_router(accounts.router)
 
     # Mount frontend static files (only serves if dist/ exists)
     mount_frontend(app)

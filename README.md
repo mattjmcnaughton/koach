@@ -9,21 +9,24 @@ chat are not implemented yet. See [the product brief](docs/product/brief.md).
 
 ## Development
 
-Requires Python 3.12+, uv, Node 22+, pnpm 11.21.0, just, and Docker for Postgres.
+Requires Python 3.12+, uv, Node 22+, pnpm 11.21.0, just, and Docker for Postgres
+and Keycloak.
 From this directory:
 
 ```sh
 uv sync --dev --frozen
 pnpm --dir src/koach/web/frontend install --frozen-lockfile
 cp .env.example .env
-docker compose up -d
+just auth-deps-up
 uv run alembic upgrade head
 just dev
 ```
 
-React runs at http://localhost:5173 and proxies `/api`, `/healthz`, and `/readyz`
-to FastAPI at http://localhost:8000. API docs are at http://localhost:8000/docs.
-The sample database credentials are for the local Compose database.
+React runs at http://127.0.0.1:5173 and proxies `/api`, `/auth`, `/healthz`, and
+`/readyz` to FastAPI at http://127.0.0.1:8000. Use the `127.0.0.1` URL so the
+OIDC state cookie matches its callback. API docs are at
+http://127.0.0.1:8000/docs. The sample database and Keycloak credentials are
+synthetic local-only values documented in [development](docs/development.md).
 
 ```sh
 just gate            # Formatting, lint, types, unit tests (both halves)
@@ -42,9 +45,9 @@ Set `DATABASE_URL` to a Postgres URL reachable from the container, using the
 `postgresql+asyncpg://` scheme. One process serves the built React app and API on
 port 8000. `/healthz` checks liveness; `/readyz` also checks the database.
 
-Fly.io is the deployment target. No Fly app, database, secrets, or deployment
-has been provisioned by this bootstrap. Authentication and access configuration
-will be addressed before storing personal health data.
+Fly.io is the eventual deployment target. No Fly app, database, secrets, Auth0
+tenant, or deployment has been provisioned. Production configuration fails at
+startup if checked-in development authentication values are used.
 
 ## Template provenance
 
