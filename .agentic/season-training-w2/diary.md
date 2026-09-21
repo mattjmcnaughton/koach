@@ -4,7 +4,7 @@
 **Started**: 2026-09-21
 **Checkpoints**: yes
 **TDD**: yes
-**Current step**: final
+**Current step**: done
 
 ---
 
@@ -33,9 +33,9 @@
 **Deviations**: none
 
 ## Final step: Validation and verification
-**Status**: in_progress
-**Commit**: pending
-**Files**: pending
-**What**: Run the final gate and focused real-Postgres verification, then inspect repository state.
+**Status**: completed
+**Commit**: validation record commit
+**Files**: `.agentic/season-training-w2/diary.md`
+**What**: `just gate` passed with 44 backend unit tests and 2 frontend tests. `DATABASE_URL=postgresql+asyncpg://postgres:postgres@127.0.0.1:55433/koach_test just test-integration` built the frontend and passed all 8 integration tests. The focused database suite passed 7 tests, including migration repetition/reversal and metadata parity. `POSTGRES_PORT=55433 docker compose config`, Ruff, and ty also passed.
 **Why**: Confirm every acceptance criterion on the committed implementation.
 **Deviations**: none
