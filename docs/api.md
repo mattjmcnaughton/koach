@@ -25,6 +25,11 @@
 | POST | `/api/v1/seasons/{season_id}/select-current` | Owner | Atomically select the current season |
 | POST | `/api/v1/seasons/{season_id}/goals` | Owner | Add a goal with optional strategy text |
 | PATCH | `/api/v1/seasons/{season_id}/goals/{goal_id}` | Owner | Edit a goal or optional strategy in place |
+| GET | `/api/v1/templates` | Owner | List active workout templates; add `?include_archived=true` for history |
+| POST | `/api/v1/templates` | Owner | Create a reusable workout template |
+| GET | `/api/v1/templates/{template_id}` | Owner | Read an active or archived template |
+| PATCH | `/api/v1/templates/{template_id}` | Owner | Edit a template in place |
+| POST | `/api/v1/templates/{template_id}/archive` | Owner | Idempotently archive a template without deleting provenance |
 
 Protected endpoints return 401 without a valid owner session. Account ownership
 always comes from the signed session's local Account UUID; request headers, query
@@ -33,3 +38,10 @@ inside owner-scoped collections return 404 rather than exposing other owners. Se
 names are 1–120 trimmed characters, goal descriptions are 1–500, and strategies are
 optional with a 2,000-character maximum. Blank optional strategies normalize to
 `null`; an end date must be on or after its start date.
+
+Template names are 1–120 trimmed characters. Each template uses one activity type
+and its matching versioned prescription document. Strength prescriptions preserve
+exercise and set order; other activities accept optional integer duration and
+decimal-string distance. Loads and distances remain exact strings with explicit
+units. Blank optional targets are omitted. Archived templates are excluded from
+the default list but remain readable and available through the archived list.

@@ -244,7 +244,7 @@ scores, and strategy history are deferred.
 
 ## 01-05: Create and maintain reusable workout templates
 
-Status: Draft
+Status: Complete
 
 Depends on: [01-03](#01-03-establish-private-owner-access-and-account-context)
 
@@ -267,13 +267,13 @@ when scheduling across seasons.
 
 ### Acceptance criteria
 
-- [ ] Create and reload a strength and a cardio template with their intended work.
-- [ ] Edit exercise order, sets, and measurements using explicit units and conventions.
-- [ ] Unknown targets can remain unspecified; malformed fields fail with usable
+- [x] Create and reload a strength and a cardio template with their intended work.
+- [x] Edit exercise order, sets, and measurements using explicit units and conventions.
+- [x] Unknown targets can remain unspecified; malformed fields fail with usable
   validation and do not partially save.
-- [ ] Templates can be used across seasons without duplication or reassignment.
-- [ ] Archiving a referenced template preserves its existing planned workouts.
-- [ ] Another account's templates cannot be listed, edited, archived, or selected.
+- [x] Templates can be used across seasons without duplication or reassignment.
+- [x] Archiving a referenced template preserves its existing planned workouts.
+- [x] Another account's templates cannot be listed, edited, archived, or selected.
 
 ### Verification
 

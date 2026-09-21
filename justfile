@@ -90,6 +90,11 @@ test-seasons-e2e:
     cd {{fe_dir}} && pnpm run build
     uv run python -m tests.e2e.run_seasons
 
+# Run the template journey plus authentication and season regressions
+test-templates-e2e:
+    cd {{fe_dir}} && pnpm run build
+    uv run python -m tests.e2e.run_templates
+
 # Fast pre-push check (backend + frontend)
 gate: gate-be gate-fe
 
