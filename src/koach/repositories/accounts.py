@@ -40,3 +40,8 @@ class AccountRepository:
         self.session.add(account)
         await self.session.flush()
         return account
+
+    async def update_time_zone(self, account: Account, time_zone: str) -> Account:
+        account.time_zone = time_zone
+        await self.session.flush()
+        return account

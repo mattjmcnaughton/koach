@@ -9,6 +9,19 @@ from koach.config import (
 )
 
 
+def production_settings(**overrides: object) -> dict[str, object]:
+    return {
+        "env": "production",
+        "oidc_issuer": "https://issuer.example",
+        "oidc_client_id": "koach-production",
+        "oidc_client_secret": "production-client-secret",
+        "owner_oidc_issuer": "https://issuer.example",
+        "owner_oidc_subject": "production-owner-subject",
+        "session_secret_key": "production-session-secret",
+        "oidc_callback_url": "https://koach.example/auth/callback",
+    } | overrides
+
+
 def test_env_is_closed() -> None:
     with pytest.raises(ValidationError):
         Settings.model_validate({"env": "prod"})
@@ -20,16 +33,6 @@ def test_production_rejects_checked_in_auth_defaults() -> None:
 
 
 def test_production_requires_every_auth_value() -> None:
-    base = {
-        "env": "production",
-        "oidc_issuer": "https://issuer.example",
-        "oidc_client_id": "koach-production",
-        "oidc_client_secret": "production-client-secret",
-        "owner_oidc_issuer": "https://issuer.example",
-        "owner_oidc_subject": "production-owner-subject",
-        "session_secret_key": "production-session-secret",
-        "oidc_callback_url": "https://koach.example/auth/callback",
-    }
     for name in (
         "oidc_issuer",
         "oidc_client_id",
@@ -39,23 +42,40 @@ def test_production_requires_every_auth_value() -> None:
         "session_secret_key",
         "oidc_callback_url",
     ):
-        values = base | {name: ""}
         with pytest.raises(ValidationError, match=name):
-            Settings.model_validate(values)
+            Settings.model_validate(production_settings(**{name: ""}))
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("oidc_issuer", "http://issuer.example"),
+        ("oidc_callback_url", "http://koach.example/auth/callback"),
+        ("owner_oidc_issuer", "http://issuer.example"),
+        (
+            "oidc_metadata_url",
+            "http://metadata.example/.well-known/openid-configuration",
+        ),
+        ("oidc_issuer", "https:///missing-host"),
+    ],
+)
+def test_production_requires_https_auth_urls_with_hosts(name: str, value: str) -> None:
+    with pytest.raises(ValidationError, match=name):
+        Settings.model_validate(production_settings(**{name: value}))
+
+
+def test_production_accepts_https_metadata_override() -> None:
+    configured = Settings.model_validate(
+        production_settings(
+            oidc_metadata_url="https://metadata.example/.well-known/openid-configuration"
+        )
+    )
+    assert configured.oidc_metadata_url.startswith("https://metadata.example/")
 
 
 def test_production_forces_secure_cookie() -> None:
-    configured = Settings(
-        _env_file=None,
-        env="production",
-        oidc_issuer="https://issuer.example",
-        oidc_client_id="koach-production",
-        oidc_client_secret="production-client-secret",
-        owner_oidc_issuer="https://issuer.example",
-        owner_oidc_subject="production-owner-subject",
-        session_secret_key="production-session-secret",
-        oidc_callback_url="https://koach.example/auth/callback",
-        session_cookie_secure=False,
+    configured = Settings.model_validate(
+        production_settings(session_cookie_secure=False)
     )
     assert configured.session_cookie_secure is True
 

@@ -8,9 +8,9 @@ from uuid import UUID
 from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession  # noqa: TC002
 
-from koach.config import settings
 from koach.db import get_session
 from koach.models import Account  # noqa: TC001
+from koach.services.auth import AuthService
 
 
 async def get_optional_current_account(
@@ -26,11 +26,8 @@ async def get_optional_current_account(
         request.session.clear()
         return None
 
-    account = await session.get(Account, account_id)
-    if account is None or (
-        account.auth_issuer != settings.owner_oidc_issuer
-        or account.auth_subject != settings.owner_oidc_subject
-    ):
+    account = await AuthService(session).resolve_owner(account_id)
+    if account is None:
         request.session.clear()
         return None
     return account

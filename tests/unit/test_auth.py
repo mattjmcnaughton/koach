@@ -38,8 +38,20 @@ def test_fetch_identity_rejects_missing_verified_claims(
 
 def test_account_update_accepts_iana_zone() -> None:
     assert AccountUpdate(time_zone="America/New_York").time_zone == "America/New_York"
+    assert AccountUpdate(time_zone="UTC").time_zone == "UTC"
 
 
-def test_account_update_rejects_invalid_zone() -> None:
+@pytest.mark.parametrize(
+    "time_zone",
+    [
+        "Not/A_Real_Zone",
+        "localtime",
+        "Factory",
+        "posixrules",
+        "posix/UTC",
+        "right/UTC",
+    ],
+)
+def test_account_update_rejects_invalid_or_nonportable_zone(time_zone: str) -> None:
     with pytest.raises(ValidationError, match="valid IANA time zone"):
-        AccountUpdate(time_zone="Not/A_Real_Zone")
+        AccountUpdate(time_zone=time_zone)

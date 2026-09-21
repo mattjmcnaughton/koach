@@ -20,6 +20,7 @@ jobs:
         with:
           version: "11.21.0"
       - uses: extractions/setup-just@v3
+      - run: uv run --no-dev --frozen python -c "import koach.app"
       - run: uv sync --dev --frozen
       - run: pnpm --dir src/koach/web/frontend install --frozen-lockfile
       - run: POSTGRES_DB=koach_test docker compose up -d --wait postgres

@@ -21,6 +21,7 @@ dependencies = [
     "alembic>=1.13",
     "asyncpg>=0.29",
     "authlib>=1.8.0",
+    "httpx>=0.28",
     "itsdangerous>=2.2.0",
 ]
 
@@ -33,7 +34,6 @@ exclude-newer = "1 week"
 [dependency-groups]
 dev = [
     "pytest>=8.0",
-    "httpx>=0.28",
     "ruff>=0.8",
     "ty>=0.0.78",
 ]

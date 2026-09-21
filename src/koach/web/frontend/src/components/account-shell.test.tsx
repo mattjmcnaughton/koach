@@ -28,7 +28,7 @@ describe("AccountShell", () => {
     });
     render(
       <QueryClientProvider client={queryClient}>
-        <AccountShell />
+        <AccountShell account={{ id: "owner-id", time_zone: "UTC" }} />
       </QueryClientProvider>,
     );
 

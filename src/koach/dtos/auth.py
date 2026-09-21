@@ -3,9 +3,15 @@
 from __future__ import annotations
 
 import uuid  # noqa: TC003 - Pydantic resolves the annotation at runtime.
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from zoneinfo import available_timezones
 
 from pydantic import BaseModel, ConfigDict, field_validator
+
+PORTABLE_IANA_TIME_ZONES = available_timezones() - {
+    "Factory",
+    "localtime",
+    "posixrules",
+}
 
 
 class AccountDTO(BaseModel):
@@ -28,8 +34,10 @@ class AccountUpdate(BaseModel):
     @field_validator("time_zone")
     @classmethod
     def valid_iana_zone(cls, value: str) -> str:
-        try:
-            ZoneInfo(value)
-        except (ZoneInfoNotFoundError, ValueError) as exc:
-            raise ValueError("time_zone must be a valid IANA time zone") from exc
+        if (
+            value not in PORTABLE_IANA_TIME_ZONES
+            or value.startswith("posix/")
+            or value.startswith("right/")
+        ):
+            raise ValueError("time_zone must be a valid IANA time zone")
         return value

@@ -1,10 +1,15 @@
 import { QueryClient } from "@tanstack/react-query";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { type Session, loadSession, logout, sessionQueryKey } from "./auth";
+import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
+import { type Account, type Session, logout, sessionQueryKey, sessionQueryOptions } from "./auth";
 
 afterEach(() => vi.unstubAllGlobals());
 
 describe("session cache", () => {
+  it("models authenticated and anonymous sessions without contradictory account states", () => {
+    expectTypeOf<Extract<Session, { authenticated: true }>["account"]>().toEqualTypeOf<Account>();
+    expectTypeOf<Extract<Session, { authenticated: false }>["account"]>().toEqualTypeOf<null>();
+  });
+
   it("shares one session request and refreshes the canonical value on logout", async () => {
     const fetch = vi
       .fn()
@@ -21,8 +26,8 @@ describe("session cache", () => {
     const queryClient = new QueryClient();
 
     const [rootSession, accountSession] = await Promise.all([
-      loadSession(queryClient),
-      loadSession(queryClient),
+      queryClient.ensureQueryData(sessionQueryOptions),
+      queryClient.ensureQueryData(sessionQueryOptions),
     ]);
     expect(rootSession.authenticated).toBe(true);
     expect(accountSession).toEqual(rootSession);

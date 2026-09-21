@@ -9,12 +9,19 @@ if TYPE_CHECKING:
 
     from koach.models import Account
 
+from koach.repositories.accounts import AccountRepository
+
 
 class AccountService:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
+        self.accounts = AccountRepository(session)
 
     async def update_time_zone(self, account: Account, time_zone: str) -> Account:
-        account.time_zone = time_zone
-        await self.session.commit()
-        return account
+        try:
+            updated = await self.accounts.update_time_zone(account, time_zone)
+            await self.session.commit()
+        except Exception:
+            await self.session.rollback()
+            raise
+        return updated

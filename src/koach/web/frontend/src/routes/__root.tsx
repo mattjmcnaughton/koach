@@ -1,6 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { Outlet, createRootRouteWithContext, redirect } from "@tanstack/react-router";
-import { loadSession } from "../lib/auth";
+import { sessionQueryOptions } from "../lib/auth";
 
 export interface RouterContext {
   queryClient: QueryClient;
@@ -8,7 +8,7 @@ export interface RouterContext {
 
 export const Route = createRootRouteWithContext<RouterContext>()({
   beforeLoad: async ({ context, location }) => {
-    const session = await loadSession(context.queryClient);
+    const session = await context.queryClient.ensureQueryData(sessionQueryOptions);
     if (!session.authenticated && location.pathname !== "/login") {
       throw redirect({ to: "/login" });
     }

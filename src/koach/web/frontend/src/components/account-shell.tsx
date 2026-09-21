@@ -1,18 +1,15 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { apiFetch } from "../lib/api";
-import {
-  type Account,
-  type Session,
-  logout,
-  sessionQueryKey,
-  sessionQueryOptions,
-} from "../lib/auth";
+import { type Account, type Session, logout, sessionQueryKey } from "../lib/auth";
 
-export function AccountShell() {
+interface AccountShellProps {
+  account: Account;
+}
+
+export function AccountShell({ account }: AccountShellProps) {
   const queryClient = useQueryClient();
-  const { data: session } = useQuery(sessionQueryOptions);
-  const [timeZone, setTimeZone] = useState(session?.account?.time_zone ?? "UTC");
+  const [timeZone, setTimeZone] = useState(account.time_zone);
   const update = useMutation({
     mutationFn: () =>
       apiFetch<Account>("/api/v1/account", {
