@@ -318,9 +318,10 @@ plan's date or season date range.
   Unrecorded past plans remain visible in the schedule as unrecorded.
 - Season view: query its goals, strategies, planned workouts, rest, and sessions.
 - Initial indexes: `(account_id, planned_on)` on plans, `(account_id, performed_on)`
-  on sessions, and `(account_id, season_id)` on season-owned tables. Unique keys
-  already cover current season, rest dates, and linked sessions. No JSONB indexes
-  until a real query requires them.
+  on sessions, and `(account_id, season_id)` access paths on season-owned tables.
+  The plan's unique `(account_id, season_id, id)` key supplies that leftmost prefix,
+  so it needs no duplicate index. Unique keys also cover current season, rest dates,
+  and linked sessions. No JSONB indexes until a real query requires them.
 
 ## Ownership, corrections, and deletion
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import os
 import uuid
+from contextlib import contextmanager
 from typing import TYPE_CHECKING
 
 import asyncpg
@@ -103,38 +104,28 @@ async def _drop_database(database_url: URL) -> None:
 
 
 def run_alembic(database_url: str, revision: str, *, downgrade: bool = False) -> None:
-    previous_env_url = os.environ.get("DATABASE_URL")
-    previous_settings_url = settings.database_url
-    os.environ["DATABASE_URL"] = database_url
-    settings.database_url = database_url
-    try:
-        config = Config("alembic.ini")
+    with _alembic_config(database_url) as config:
         if downgrade:
             command.downgrade(config, revision)
         else:
             command.upgrade(config, revision)
-    finally:
-        settings.database_url = previous_settings_url
-        if previous_env_url is None:
-            os.environ.pop("DATABASE_URL", None)
-        else:
-            os.environ["DATABASE_URL"] = previous_env_url
 
 
 def check_alembic(database_url: str) -> None:
     """Assert that registered SQLAlchemy metadata matches the migrated database."""
-    previous_env_url = os.environ.get("DATABASE_URL")
+    with _alembic_config(database_url) as config:
+        command.check(config)
+
+
+@contextmanager
+def _alembic_config(database_url: str) -> Generator[Config]:
+    """Point Alembic at one isolated database for a single command."""
     previous_settings_url = settings.database_url
-    os.environ["DATABASE_URL"] = database_url
     settings.database_url = database_url
     try:
-        command.check(Config("alembic.ini"))
+        yield Config("alembic.ini")
     finally:
         settings.database_url = previous_settings_url
-        if previous_env_url is None:
-            os.environ.pop("DATABASE_URL", None)
-        else:
-            os.environ["DATABASE_URL"] = previous_env_url
 
 
 def _database_name(url: URL) -> str:

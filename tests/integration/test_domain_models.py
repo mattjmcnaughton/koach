@@ -305,156 +305,95 @@ def test_dates_text_and_checked_values_are_enforced(isolated_database: str) -> N
     asyncio.run(exercise())
 
 
-@pytest.mark.parametrize(
-    ("field", "whitespace"),
-    [
-        ("account.auth_issuer", "\t"),
-        ("account.auth_subject", "\n"),
-        ("account.time_zone", "\N{NO-BREAK SPACE}"),
-        ("health_season.name", "\t\n"),
-        ("goal.description", "\N{NO-BREAK SPACE}"),
-        ("goal.strategy", "\t"),
-        ("workout_template.name", "\n"),
-        ("planned_workout.name", "\N{NO-BREAK SPACE}"),
-        ("planned_workout.outcome_note", "\t\n"),
-        ("training_session.name", "\n"),
-        ("training_session.note", "\N{NO-BREAK SPACE}"),
-    ],
-)
-def test_text_checks_reject_all_supported_whitespace(
-    isolated_database: str, field: str, whitespace: str
-) -> None:
+def test_text_checks_match_python_whitespace(isolated_database: str) -> None:
     async def exercise() -> None:
         account, _, season, _, _ = await _seed_accounts_and_seasons(isolated_database)
         connection = await connect(isolated_database)
+        goal_id, template_id, plan_id, session_id = (uuid.uuid4() for _ in range(4))
         try:
-            statements: dict[str, tuple[str, tuple[object, ...]]] = {
-                "account.auth_issuer": (
-                    """
-                    INSERT INTO account
-                        (id, auth_issuer, auth_subject, time_zone)
-                    VALUES ($1, $2, 'subject', 'UTC')
-                    """,
-                    (uuid.uuid4(), whitespace),
-                ),
-                "account.auth_subject": (
-                    """
-                    INSERT INTO account
-                        (id, auth_issuer, auth_subject, time_zone)
-                    VALUES ($1, 'https://other.example', $2, 'UTC')
-                    """,
-                    (uuid.uuid4(), whitespace),
-                ),
-                "account.time_zone": (
-                    """
-                    INSERT INTO account
-                        (id, auth_issuer, auth_subject, time_zone)
-                    VALUES ($1, 'https://other.example', 'subject', $2)
-                    """,
-                    (uuid.uuid4(), whitespace),
-                ),
-                "health_season.name": (
-                    """
-                    INSERT INTO health_season
-                        (id, account_id, name, starts_on)
-                    VALUES ($1, $2, $3, $4)
-                    """,
-                    (uuid.uuid4(), account, whitespace, date(2026, 3, 1)),
-                ),
-                "goal.description": (
-                    """
-                    INSERT INTO goal
-                        (id, account_id, season_id, description)
-                    VALUES ($1, $2, $3, $4)
-                    """,
-                    (uuid.uuid4(), account, season, whitespace),
-                ),
-                "goal.strategy": (
-                    """
-                    INSERT INTO goal
-                        (id, account_id, season_id, description, strategy)
-                    VALUES ($1, $2, $3, 'Goal', $4)
-                    """,
-                    (uuid.uuid4(), account, season, whitespace),
-                ),
-                "workout_template.name": (
-                    """
-                    INSERT INTO workout_template
-                        (id, account_id, name, activity_type, prescription)
-                    VALUES ($1, $2, $3, 'strength', $4::jsonb)
-                    """,
-                    (uuid.uuid4(), account, whitespace, EMPTY_STRENGTH),
-                ),
-                "planned_workout.name": (
-                    """
-                    INSERT INTO planned_workout
-                        (id, account_id, season_id, planned_on, name,
-                         activity_type, prescription)
-                    VALUES ($1, $2, $3, $4, $5, 'strength', $6::jsonb)
-                    """,
-                    (
-                        uuid.uuid4(),
-                        account,
-                        season,
-                        date(2026, 1, 5),
+            await connection.execute(
+                """
+                INSERT INTO goal
+                    (id, account_id, season_id, description, strategy)
+                VALUES ($1, $2, $3, 'Goal', 'Strategy')
+                """,
+                goal_id,
+                account,
+                season,
+            )
+            await connection.execute(
+                """
+                INSERT INTO workout_template
+                    (id, account_id, name, activity_type, prescription)
+                VALUES ($1, $2, 'Template', 'strength', $3::jsonb)
+                """,
+                template_id,
+                account,
+                EMPTY_STRENGTH,
+            )
+            await connection.execute(
+                """
+                INSERT INTO planned_workout
+                    (id, account_id, season_id, planned_on, name,
+                     activity_type, prescription, outcome_note)
+                VALUES ($1, $2, $3, $4, 'Plan', 'strength', $5::jsonb, 'Note')
+                """,
+                plan_id,
+                account,
+                season,
+                date(2026, 1, 5),
+                EMPTY_STRENGTH,
+            )
+            await connection.execute(
+                """
+                INSERT INTO training_session
+                    (id, account_id, season_id, performed_on, name,
+                     activity_type, performance, note)
+                VALUES ($1, $2, $3, $4, 'Session', 'strength',
+                        $5::jsonb, 'Note')
+                """,
+                session_id,
+                account,
+                season,
+                date(2026, 1, 5),
+                EMPTY_STRENGTH,
+            )
+
+            whitespace = "".join(
+                chr(codepoint)
+                for codepoint in range(0x110000)
+                if chr(codepoint).isspace()
+            )
+            assert {
+                "\t",
+                "\n",
+                "\N{NO-BREAK SPACE}",
+                *map(chr, range(0x1C, 0x20)),
+            } <= set(whitespace)
+            checked_fields = [
+                ("account", "auth_issuer", account),
+                ("account", "auth_subject", account),
+                ("account", "time_zone", account),
+                ("health_season", "name", season),
+                ("goal", "description", goal_id),
+                ("goal", "strategy", goal_id),
+                ("workout_template", "name", template_id),
+                ("planned_workout", "name", plan_id),
+                ("planned_workout", "outcome_note", plan_id),
+                ("training_session", "name", session_id),
+                ("training_session", "note", session_id),
+            ]
+            for table, column, row_id in checked_fields:
+                try:
+                    await connection.execute(
+                        f'UPDATE "{table}" SET "{column}" = $1 WHERE id = $2',
                         whitespace,
-                        EMPTY_STRENGTH,
-                    ),
-                ),
-                "planned_workout.outcome_note": (
-                    """
-                    INSERT INTO planned_workout
-                        (id, account_id, season_id, planned_on, name,
-                         activity_type, prescription, outcome_note)
-                    VALUES ($1, $2, $3, $4, 'Strength', 'strength',
-                            $5::jsonb, $6)
-                    """,
-                    (
-                        uuid.uuid4(),
-                        account,
-                        season,
-                        date(2026, 1, 5),
-                        EMPTY_STRENGTH,
-                        whitespace,
-                    ),
-                ),
-                "training_session.name": (
-                    """
-                    INSERT INTO training_session
-                        (id, account_id, season_id, performed_on, name,
-                         activity_type, performance)
-                    VALUES ($1, $2, $3, $4, $5, 'strength', $6::jsonb)
-                    """,
-                    (
-                        uuid.uuid4(),
-                        account,
-                        season,
-                        date(2026, 1, 5),
-                        whitespace,
-                        EMPTY_STRENGTH,
-                    ),
-                ),
-                "training_session.note": (
-                    """
-                    INSERT INTO training_session
-                        (id, account_id, season_id, performed_on, name,
-                         activity_type, performance, note)
-                    VALUES ($1, $2, $3, $4, 'Strength', 'strength',
-                            $5::jsonb, $6)
-                    """,
-                    (
-                        uuid.uuid4(),
-                        account,
-                        season,
-                        date(2026, 1, 5),
-                        EMPTY_STRENGTH,
-                        whitespace,
-                    ),
-                ),
-            }
-            statement, arguments = statements[field]
-            with pytest.raises(asyncpg.CheckViolationError):
-                await connection.execute(statement, *arguments)
+                        row_id,
+                    )
+                except asyncpg.CheckViolationError:
+                    pass
+                else:
+                    pytest.fail(f"{table}.{column} accepted whitespace-only text")
         finally:
             await connection.close()
 

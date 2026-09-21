@@ -20,7 +20,7 @@ branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
 TRIM_CHARS = (
-    r"U&' \0009\000A\000B\000C\000D\0085\00A0\1680"
+    r"U&' \0009\000A\000B\000C\000D\001C\001D\001E\001F\0085\00A0\1680"
     r"\2000\2001\2002\2003\2004\2005\2006\2007\2008\2009\200A"
     r"\2028\2029\202F\205F\3000'"
 )
@@ -292,12 +292,6 @@ def upgrade() -> None:
         ["account_id", "planned_on"],
         unique=False,
     )
-    op.create_index(
-        "ix_planned_workout_account_season",
-        "planned_workout",
-        ["account_id", "season_id"],
-        unique=False,
-    )
     op.create_table(
         "training_session",
         sa.Column("account_id", sa.Uuid(), nullable=False),
@@ -382,7 +376,6 @@ def downgrade() -> None:
     op.drop_index("ix_training_session_account_season", table_name="training_session")
     op.drop_index("ix_training_session_account_date", table_name="training_session")
     op.drop_table("training_session")
-    op.drop_index("ix_planned_workout_account_season", table_name="planned_workout")
     op.drop_index("ix_planned_workout_account_date", table_name="planned_workout")
     op.drop_table("planned_workout")
     op.drop_index("ix_planned_rest_day_account_season", table_name="planned_rest_day")

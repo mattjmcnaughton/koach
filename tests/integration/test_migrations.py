@@ -103,6 +103,7 @@ def test_initial_migration_creates_documented_constraints_and_indexes(
         "ix_planned_workout_account_date",
         "ix_training_session_account_date",
     } <= indexes.keys()
+    assert "ix_planned_workout_account_season" not in indexes
     assert "WHERE (is_current = true)" in indexes["uq_health_season_current_account"]
 
     foreign_keys = [value for value in constraints.values() if value[0] == "f"]
