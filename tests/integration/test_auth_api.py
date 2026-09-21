@@ -2,10 +2,13 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import html
 import json
+import re
 import uuid
 from typing import TYPE_CHECKING
 
+import httpx
 import pytest
 from httpx import ASGITransport, AsyncClient
 from itsdangerous import TimestampSigner
@@ -25,6 +28,11 @@ if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Generator
 
     from fastapi import FastAPI
+
+APP_BASE_URL = "http://127.0.0.1:8000"
+LOGIN_FORM_ACTION = re.compile(
+    r'<form[^>]*id="kc-form-login"[^>]*action="([^"]+)"', re.IGNORECASE
+)
 
 
 class StubOAuthClient:
@@ -47,8 +55,14 @@ def auth_app(
 async def client(auth_app: FastAPI) -> AsyncGenerator[AsyncClient]:
     async with AsyncClient(
         transport=ASGITransport(app=auth_app),
-        base_url="http://127.0.0.1:8000",
+        base_url=APP_BASE_URL,
     ) as value:
+        yield value
+
+
+@pytest.fixture
+async def keycloak_client() -> AsyncGenerator[AsyncClient]:
+    async with AsyncClient(follow_redirects=False) as value:
         yield value
 
 
@@ -73,6 +87,38 @@ async def sign_in(
     monkeypatch.setattr("koach.routers.auth.fetch_identity", lambda _token: identity)
     response = await client.get("/auth/callback", follow_redirects=False)
     assert response.status_code == 303
+
+
+def cookie_header(client: AsyncClient) -> str:
+    return "; ".join(f"{name}={value}" for name, value in client.cookies.items())
+
+
+async def run_real_code_flow(
+    client: AsyncClient,
+    keycloak_client: AsyncClient,
+    *,
+    username: str,
+    password: str,
+) -> httpx.Response:
+    login = await client.get("/auth/login", follow_redirects=False)
+    assert login.status_code == 302
+    authorize_url = login.headers["location"]
+    assert authorize_url.startswith(settings.oidc_issuer)
+
+    form_page = await keycloak_client.get(authorize_url, follow_redirects=True)
+    assert form_page.status_code == 200
+    match = LOGIN_FORM_ACTION.search(form_page.text)
+    assert match is not None
+
+    submitted = await keycloak_client.post(
+        html.unescape(match.group(1)),
+        data={"username": username, "password": password},
+        headers={"cookie": cookie_header(keycloak_client)},
+    )
+    assert submitted.status_code in (302, 303)
+    callback_url = submitted.headers["location"]
+    assert callback_url.startswith(f"{APP_BASE_URL}/auth/callback")
+    return await client.get(callback_url, follow_redirects=False)
 
 
 @pytest.mark.anyio
@@ -219,3 +265,44 @@ async def test_concurrent_first_logins_converge(
     async with db.async_session() as database_session:
         count = await database_session.scalar(select(func.count(Account.id)))
     assert count == 1
+
+
+@pytest.mark.anyio
+async def test_real_keycloak_owner_code_flow_provisions_session(
+    client: AsyncClient, keycloak_client: AsyncClient
+) -> None:
+    callback = await run_real_code_flow(
+        client,
+        keycloak_client,
+        username="owner",
+        password="owner-dev",
+    )
+    assert callback.status_code == 303
+    assert callback.headers["location"] == "/"
+    assert set(decoded_session(client)) == {"account_id"}
+
+    account_response = await client.get("/api/v1/account")
+    assert account_response.status_code == 200
+    async with db.async_session() as database_session:
+        account = await database_session.scalar(select(Account))
+    assert account is not None
+    assert account.auth_issuer == settings.owner_oidc_issuer
+    assert account.auth_subject == settings.owner_oidc_subject
+
+
+@pytest.mark.anyio
+async def test_real_keycloak_denied_identity_gets_no_account_or_session(
+    client: AsyncClient, keycloak_client: AsyncClient
+) -> None:
+    callback = await run_real_code_flow(
+        client,
+        keycloak_client,
+        username="denied",
+        password="denied-dev",
+    )
+    assert callback.status_code == 303
+    assert callback.headers["location"] == "/login?error=access_denied"
+    assert client.cookies.get("session") is None
+    async with db.async_session() as database_session:
+        count = await database_session.scalar(select(func.count(Account.id)))
+    assert count == 0

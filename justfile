@@ -73,6 +73,21 @@ test-unit-fe:
 test-integration: build-fe
     uv run pytest tests/integration
 
+# Start the dedicated local auth dependencies without touching unrelated containers
+auth-deps-up:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    export POSTGRES_PORT="${POSTGRES_PORT:-55433}"
+    export POSTGRES_DB="${POSTGRES_DB:-koach_test}"
+    docker compose -p "${COMPOSE_PROJECT_NAME:-koach-season-training}" up -d --wait postgres keycloak
+
+# Run the focused real-Postgres and real-Keycloak auth integration checks
+test-auth-integration:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    export DATABASE_URL="${DATABASE_URL:-postgresql+asyncpg://postgres:postgres@127.0.0.1:55433/koach_test}"
+    uv run pytest tests/integration/test_auth_api.py
+
 # Fast pre-push check (backend + frontend)
 gate: gate-be gate-fe
 
