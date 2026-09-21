@@ -17,6 +17,8 @@ from koach.dtos.schedule import (
     ScheduleDay,
     TodayDTO,
     TrainingSessionDTO,
+    UnplannedSessionCreate,
+    UnplannedTrainingSessionDTO,
     WeekDTO,
 )
 from koach.dtos.seasons import GoalDTO, SeasonDetail, SeasonDTO
@@ -39,6 +41,10 @@ class ScheduleNotFoundError(LookupError):
 
 
 class ScheduleConflictError(ValueError):
+    pass
+
+
+class ScheduleInvalidError(ValueError):
     pass
 
 
@@ -185,14 +191,7 @@ class ScheduleService:
                 name = (
                     body.actual_name if isinstance(body, RecordReplaced) else plan.name
                 )
-                performance_data: dict[str, object] = {"schema_version": 1}
-                if activity_type == "strength":
-                    performance_data["exercises"] = []
-                if body.duration_minutes is not None:
-                    performance_data["duration_minutes"] = body.duration_minutes
-                performance = validate_performance(
-                    activity_type, performance_data
-                ).to_storage()
+                performance = self._performance(activity_type, body.performance)
                 if plan.outcome is not None or actual is not None:
                     if not self._matches_recording(
                         plan,
@@ -233,6 +232,47 @@ class ScheduleService:
             raise
         return result
 
+    async def create_unplanned_session(
+        self, account: Account, body: UnplannedSessionCreate
+    ) -> UnplannedTrainingSessionDTO:
+        try:
+            await self.schedule.lock_account(account.id)
+            season = await self.schedule.get_season(account.id, body.season_id)
+            if season is None:
+                raise ScheduleNotFoundError
+            performance = self._performance(body.activity_type.value, body.performance)
+            existing = await self.schedule.get_training_session(
+                account.id, body.session_id
+            )
+            if existing is not None:
+                if not self._matches_unplanned(existing, body, performance):
+                    raise ScheduleConflictError("session ID is already in use")
+                result = self._unplanned_dto(existing, season.name)
+                await self.session.commit()
+                return result
+            try:
+                actual = await self.schedule.create_training_session(
+                    body.session_id,
+                    account.id,
+                    season_id=body.season_id,
+                    planned_workout_id=None,
+                    performed_on=body.performed_on,
+                    name=body.name,
+                    activity_type=body.activity_type.value,
+                    performance=performance,
+                    note=body.note,
+                )
+            except IntegrityError as error:
+                if self._constraint_name(error) != "training_session_pkey":
+                    raise
+                raise ScheduleConflictError("session ID is already in use") from error
+            result = self._unplanned_dto(actual, season.name)
+            await self.session.commit()
+        except Exception:
+            await self.session.rollback()
+            raise
+        return result
+
     async def today(self, account: Account) -> TodayDTO:
         await self.schedule.lock_account_for_read(account.id)
         local_date = self.clock().astimezone(ZoneInfo(account.time_zone)).date()
@@ -267,6 +307,9 @@ class ScheduleService:
         ends_on = starts_on + timedelta(days=count - 1)
         workout_rows = await self.schedule.list_workouts(account_id, starts_on, ends_on)
         rest_rows = await self.schedule.list_rest(account_id, starts_on, ends_on)
+        unplanned_rows = await self.schedule.list_unplanned_sessions(
+            account_id, starts_on, ends_on
+        )
         workouts: dict[date, list[PlannedWorkoutDTO]] = {}
         for plan, season_name, actual in workout_rows:
             workouts.setdefault(plan.planned_on, []).append(
@@ -276,11 +319,17 @@ class ScheduleService:
             rest.planned_on: self._rest_dto(rest, season_name)
             for rest, season_name in rest_rows
         }
+        unplanned: dict[date, list[UnplannedTrainingSessionDTO]] = {}
+        for actual, season_name in unplanned_rows:
+            unplanned.setdefault(actual.performed_on, []).append(
+                self._unplanned_dto(actual, season_name)
+            )
         return [
             ScheduleDay(
                 date=day,
                 planned_workouts=workouts.get(day, []),
                 planned_rest=rests.get(day),
+                unplanned_sessions=unplanned.get(day, []),
             )
             for offset in range(count)
             for day in [starts_on + timedelta(days=offset)]
@@ -337,6 +386,46 @@ class ScheduleService:
     def _constraint_name(error: IntegrityError) -> str | None:
         cause = getattr(error.orig, "__cause__", None)
         return getattr(cause, "constraint_name", None)
+
+    @staticmethod
+    def _performance(
+        activity_type: str, performance: dict[str, object] | None
+    ) -> dict[str, object]:
+        data = performance
+        if data is None:
+            data = {"schema_version": 1}
+            if activity_type == "strength":
+                data["exercises"] = []
+        try:
+            return validate_performance(activity_type, data).to_storage()
+        except ValueError as error:
+            raise ScheduleInvalidError(str(error)) from error
+
+    @staticmethod
+    def _matches_unplanned(
+        actual: TrainingSession,
+        body: UnplannedSessionCreate,
+        performance: dict[str, object],
+    ) -> bool:
+        return (
+            actual.planned_workout_id is None
+            and actual.season_id == body.season_id
+            and actual.performed_on == body.performed_on
+            and actual.name == body.name
+            and actual.activity_type == body.activity_type.value
+            and actual.performance == performance
+            and actual.note == body.note
+        )
+
+    @staticmethod
+    def _unplanned_dto(
+        actual: TrainingSession, season_name: str
+    ) -> UnplannedTrainingSessionDTO:
+        return UnplannedTrainingSessionDTO(
+            **TrainingSessionDTO.model_validate(actual).model_dump(),
+            season_id=actual.season_id,
+            season_name=season_name,
+        )
 
     @staticmethod
     def _rest_dto(rest: PlannedRestDay, season_name: str) -> PlannedRestDTO:

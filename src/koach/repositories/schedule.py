@@ -173,7 +173,7 @@ class ScheduleRepository:
         account_id: uuid.UUID,
         *,
         season_id: uuid.UUID,
-        planned_workout_id: uuid.UUID,
+        planned_workout_id: uuid.UUID | None,
         performed_on: date,
         name: str,
         activity_type: str,
@@ -194,6 +194,16 @@ class ScheduleRepository:
         self.session.add(actual)
         await self.session.flush()
         return actual
+
+    async def get_training_session(
+        self, account_id: uuid.UUID, session_id: uuid.UUID
+    ) -> TrainingSession | None:
+        return await self.session.scalar(
+            select(TrainingSession).where(
+                TrainingSession.account_id == account_id,
+                TrainingSession.id == session_id,
+            )
+        )
 
     async def record_outcome(
         self, plan: PlannedWorkout, outcome: WorkoutOutcome, outcome_note: str | None
@@ -246,5 +256,29 @@ class ScheduleRepository:
                 PlannedRestDay.planned_on <= ends_on,
             )
             .order_by(PlannedRestDay.planned_on)
+        )
+        return list(rows.tuples())
+
+    async def list_unplanned_sessions(
+        self, account_id: uuid.UUID, starts_on: date, ends_on: date
+    ) -> list[tuple[TrainingSession, str]]:
+        rows = await self.session.execute(
+            select(TrainingSession, HealthSeason.name)
+            .join(
+                HealthSeason,
+                (HealthSeason.account_id == TrainingSession.account_id)
+                & (HealthSeason.id == TrainingSession.season_id),
+            )
+            .where(
+                TrainingSession.account_id == account_id,
+                TrainingSession.planned_workout_id.is_(None),
+                TrainingSession.performed_on >= starts_on,
+                TrainingSession.performed_on <= ends_on,
+            )
+            .order_by(
+                TrainingSession.performed_on,
+                TrainingSession.created_at,
+                TrainingSession.id,
+            )
         )
         return list(rows.tuples())

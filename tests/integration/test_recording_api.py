@@ -95,7 +95,14 @@ async def create_plan(
         (
             "completed",
             "strength",
-            {"duration_minutes": 35, "note": "  Felt controlled.  "},
+            {
+                "performance": {
+                    "schema_version": 1,
+                    "exercises": [],
+                    "duration_minutes": 35,
+                },
+                "note": "  Felt controlled.  ",
+            },
             (
                 "Strength A",
                 "strength",
@@ -116,7 +123,7 @@ async def create_plan(
             {
                 "actual_name": "  Lunch ride ",
                 "actual_activity_type": "ride",
-                "duration_minutes": 25,
+                "performance": {"schema_version": 1, "duration_minutes": 25},
                 "note": "Outside instead.",
             },
             (
@@ -447,7 +454,7 @@ async def test_identical_retry_returns_saved_result_and_conflicts_never_correct(
         "outcome": "partial",
         "session_id": session_id,
         "performed_on": "2026-09-22",
-        "duration_minutes": 20,
+        "performance": {"schema_version": 1, "duration_minutes": 20},
         "note": "  Windy. ",
     }
     first = await client.post(
@@ -462,7 +469,10 @@ async def test_identical_retry_returns_saved_result_and_conflicts_never_correct(
     assert identical.json() == first.json()
 
     for conflicting in [
-        {**first_payload, "duration_minutes": 21},
+        {
+            **first_payload,
+            "performance": {"schema_version": 1, "duration_minutes": 21},
+        },
         {**first_payload, "session_id": str(uuid.uuid4())},
         {**first_payload, "performed_on": "2026-09-23"},
         {**first_payload, "note": "Calm."},
@@ -525,7 +535,7 @@ async def test_replacement_and_skip_conflicts_preserve_first_saved_tuple(
         "performed_on": "2026-09-22",
         "actual_name": "Easy ride",
         "actual_activity_type": "ride",
-        "duration_minutes": 25,
+        "performance": {"schema_version": 1, "duration_minutes": 25},
         "note": "Outside.",
     }
     saved_replacement = await client.post(
@@ -803,7 +813,7 @@ async def test_late_session_failure_rolls_back_plan_and_session(
             "outcome": "completed",
             "session_id": str(uuid.uuid4()),
             "performed_on": "2026-09-21",
-            "duration_minutes": 30,
+            "performance": {"schema_version": 1, "duration_minutes": 30},
         }
     )
     with pytest.raises(RuntimeError, match="synthetic failure after both writes"):

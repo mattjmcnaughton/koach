@@ -5,7 +5,11 @@ import uuid
 import pytest
 from pydantic import TypeAdapter, ValidationError
 
-from koach.dtos.schedule import PlannedWorkoutDTO, RecordWorkoutBody
+from koach.dtos.schedule import (
+    PlannedWorkoutDTO,
+    RecordWorkoutBody,
+    UnplannedSessionCreate,
+)
 
 adapter = TypeAdapter(RecordWorkoutBody)
 
@@ -19,14 +23,14 @@ def test_inherited_outcomes_normalize_optional_actual_fields(outcome: str) -> No
             "outcome": outcome,
             "session_id": str(session_id),
             "performed_on": "2026-09-22",
-            "duration_minutes": 35,
+            "performance": {"schema_version": 1, "duration_minutes": 35},
             "note": "  Felt controlled.  ",
         }
     )
 
     assert body.session_id == session_id
     assert body.performed_on.isoformat() == "2026-09-22"
-    assert body.duration_minutes == 35
+    assert body.performance == {"schema_version": 1, "duration_minutes": 35}
     assert body.note == "Felt controlled."
     assert not hasattr(body, "actual_name")
 
@@ -46,13 +50,71 @@ def test_replacement_requires_independent_actual_identity() -> None:
             "performed_on": "2026-09-23",
             "actual_name": "  Easy ride  ",
             "actual_activity_type": "ride",
-            "duration_minutes": None,
+            "performance": None,
             "note": None,
         }
     )
 
     assert body.actual_name == "Easy ride"
     assert body.actual_activity_type.value == "ride"
+
+
+def test_planned_record_keeps_detailed_performance_for_server_resolution() -> None:
+    performance = {
+        "schema_version": 1,
+        "duration_minutes": 37,
+        "exercises": [
+            {
+                "name": " Front squat ",
+                "sets": [
+                    {
+                        "reps": 4,
+                        "load": {
+                            "value": "80.250",
+                            "unit": "kg",
+                            "basis": "total",
+                        },
+                    }
+                ],
+            }
+        ],
+    }
+    body = adapter.validate_python(
+        {
+            "outcome": "partial",
+            "session_id": str(uuid.uuid4()),
+            "performed_on": "2026-09-22",
+            "performance": performance,
+        }
+    )
+
+    assert body.performance == performance
+
+
+def test_unplanned_contract_normalizes_identity_but_defers_performance_type() -> None:
+    body = UnplannedSessionCreate.model_validate(
+        {
+            "session_id": str(uuid.uuid4()),
+            "season_id": str(uuid.uuid4()),
+            "performed_on": "2025-01-02",
+            "name": "  Morning ride  ",
+            "activity_type": "ride",
+            "performance": {
+                "schema_version": 1,
+                "duration_minutes": 25,
+                "distance": {"value": "6.500", "unit": "km"},
+            },
+            "note": "  Cold start. ",
+        }
+    )
+
+    assert body.name == "Morning ride"
+    assert body.note == "Cold start."
+    assert body.performance == {
+        "schema_version": 1,
+        "duration_minutes": 25,
+        "distance": {"value": "6.500", "unit": "km"},
+    }
 
 
 def test_canonically_equivalent_optional_text_has_one_model_shape() -> None:
@@ -85,7 +147,7 @@ def test_canonically_equivalent_optional_text_has_one_model_shape() -> None:
             "outcome": "partial",
             "session_id": str(uuid.uuid4()),
             "performed_on": "2026-09-22",
-            "duration_minutes": 0,
+            "duration_minutes": 35,
         },
         {
             "outcome": "partial",
@@ -134,12 +196,6 @@ def test_canonically_equivalent_optional_text_has_one_model_shape() -> None:
             "outcome": "completed",
             "session_id": str(uuid.uuid4()),
             "performed_on": "2026-09-22",
-            "performance": {"schema_version": 1},
-        },
-        {
-            "outcome": "completed",
-            "session_id": str(uuid.uuid4()),
-            "performed_on": "2026-09-22",
             "prescription": {"schema_version": 1},
         },
         {
@@ -153,7 +209,7 @@ def test_canonically_equivalent_optional_text_has_one_model_shape() -> None:
     ids=[
         "missing-session-id",
         "datetime-not-literal-date",
-        "zero-duration",
+        "legacy-top-level-duration",
         "bool-duration",
         "float-duration",
         "overlong-note",
@@ -162,7 +218,6 @@ def test_canonically_equivalent_optional_text_has_one_model_shape() -> None:
         "skipped-replacement-field",
         "invalid-session-id",
         "invalid-activity",
-        "detailed-performance-field",
         "target-prescription-field",
         "target-distance-field",
         "unknown-outcome",
