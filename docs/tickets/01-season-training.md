@@ -327,7 +327,7 @@ automatic rearrangement, or workout recording in this ticket.
 
 ## 01-07: Record completion, partial completion, skips, and replacements
 
-Status: Draft
+Status: Complete
 
 Depends on: [01-06](#01-06-schedule-training-and-show-today-and-week)
 
@@ -353,18 +353,18 @@ saved result alongside its original plan.
 
 ### Acceptance criteria
 
-- [ ] Quick completed/partial logging creates exactly one session with unknown
+- [x] Quick completed/partial logging creates exactly one session with unknown
   measurements; no target sets, weights, or duration are invented.
-- [ ] Skipping saves a reason if provided and creates no session.
-- [ ] Replacing Strength A with a ride preserves Strength A's snapshot and creates
+- [x] Skipping saves a reason if provided and creates no session.
+- [x] Replacing Strength A with a ride preserves Strength A's snapshot and creates
   the linked ride using the approved replacement semantics.
-- [ ] Completion may occur after the planned date; both dates and inherited season
+- [x] Completion may occur after the planned date; both dates and inherited season
   remain accurate. Recording does not change tomorrow's plan.
-- [ ] Identical retried saves return the saved result without duplication; conflicting
+- [x] Identical retried saves return the saved result without duplication; conflicting
   creation attempts fail clearly and do not act as silent corrections.
-- [ ] Failure rolls back outcome and session together, and concurrent requests cannot
+- [x] Failure rolls back outcome and session together, and concurrent requests cannot
   create an inconsistent matrix or two sessions for one plan.
-- [ ] Cancelling an unsaved recording changes no persisted state; all routes are scoped.
+- [x] Cancelling an unsaved recording changes no persisted state; all routes are scoped.
 
 ### Verification
 
