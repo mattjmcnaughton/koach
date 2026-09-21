@@ -22,9 +22,30 @@ def production_settings(**overrides: object) -> dict[str, object]:
     } | overrides
 
 
+def settings_for_env(env: str, **overrides: object) -> dict[str, object]:
+    if env == "production":
+        return production_settings(**overrides)
+    return {"env": env} | overrides
+
+
 def test_env_is_closed() -> None:
     with pytest.raises(ValidationError):
         Settings.model_validate({"env": "prod"})
+
+
+@pytest.mark.parametrize("env", ["development", "test", "production"])
+def test_oidc_scopes_normalize_whitespace_in_every_env(env: str) -> None:
+    configured = Settings.model_validate(
+        settings_for_env(env, oidc_scopes="  openid\nprofile\t email  ")
+    )
+    assert configured.oidc_scopes == "openid profile email"
+
+
+@pytest.mark.parametrize("env", ["development", "test", "production"])
+@pytest.mark.parametrize("scopes", ["", "profile email", "notopenid profile"])
+def test_oidc_scopes_require_exact_openid_membership(env: str, scopes: str) -> None:
+    with pytest.raises(ValidationError, match="openid"):
+        Settings.model_validate(settings_for_env(env, oidc_scopes=scopes))
 
 
 def test_production_rejects_checked_in_auth_defaults() -> None:

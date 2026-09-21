@@ -3,7 +3,13 @@
 from typing import Literal, Self
 from urllib.parse import urlsplit
 
-from pydantic import AnyHttpUrl, TypeAdapter, ValidationError, model_validator
+from pydantic import (
+    AnyHttpUrl,
+    TypeAdapter,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 from pydantic_settings import BaseSettings
 
 DEV_OIDC_ISSUER = "http://127.0.0.1:18081/realms/koach"
@@ -57,6 +63,14 @@ class Settings(BaseSettings):
     session_cookie_secure: bool = False
 
     model_config = {"env_file": ".env", "env_file_encoding": "utf-8"}
+
+    @field_validator("oidc_scopes")
+    @classmethod
+    def normalize_oidc_scopes(cls, value: str) -> str:
+        scopes = value.split()
+        if "openid" not in scopes:
+            raise ValueError("OIDC scopes must include openid")
+        return " ".join(scopes)
 
     @model_validator(mode="after")
     def enforce_production_auth(self) -> Self:

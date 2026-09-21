@@ -268,6 +268,7 @@ async def test_concurrent_first_logins_converge(
 
 
 @pytest.mark.anyio
+@pytest.mark.external
 async def test_real_keycloak_owner_code_flow_provisions_session(
     client: AsyncClient, keycloak_client: AsyncClient
 ) -> None:
@@ -291,6 +292,7 @@ async def test_real_keycloak_owner_code_flow_provisions_session(
 
 
 @pytest.mark.anyio
+@pytest.mark.external
 async def test_real_keycloak_denied_identity_gets_no_account_or_session(
     client: AsyncClient, keycloak_client: AsyncClient
 ) -> None:

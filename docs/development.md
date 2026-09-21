@@ -37,32 +37,23 @@ Hosted provider and deployment configuration remain deferred until after v1.
 Uvicorn access logs are disabled because callback URLs contain short-lived OIDC
 codes and state; application logs must not record tokens, claims, or provider errors.
 
-Override Compose's project, database, and port explicitly when another checkout
-already owns the standard development database:
+Integration tests require a disposable local PostgreSQL server whose configured
+user can create databases, plus the local Keycloak provider. The fixtures migrate
+one template database per worker and clone it for each test; they never use or drop
+the database named in `DATABASE_URL` itself. Run them against both Compose
+dependencies with:
 
 ```sh
-COMPOSE_PROJECT_NAME=koach-season-training POSTGRES_PORT=55433 POSTGRES_DB=koach_test \
-  docker compose up -d --wait postgres keycloak
-```
-
-Database integration tests require a disposable local PostgreSQL server whose
-configured user can create databases. The fixtures migrate one template database
-per worker and clone it for each test; they never use or drop the database named in
-`DATABASE_URL` itself. Run them against the Compose dependency with:
-
-```sh
-POSTGRES_PORT=55433 docker compose up -d --wait postgres
-DATABASE_URL=postgresql+asyncpg://postgres:postgres@127.0.0.1:55433/koach_test \
-  just test-integration
+docker compose up -d --wait postgres keycloak
+export DATABASE_URL=postgresql+asyncpg://postgres:postgres@127.0.0.1:5432/koach
+just test-integration
 ```
 
 Focused private-access verification uses the same real dependencies:
 
 ```sh
-DATABASE_URL=postgresql+asyncpg://postgres:postgres@127.0.0.1:55433/koach_test \
-  just test-auth-integration
-DATABASE_URL=postgresql+asyncpg://postgres:postgres@127.0.0.1:55433/koach_test \
-  just test-auth-e2e
+just test-auth-integration
+just test-auth-e2e
 ```
 
 The browser suite builds the frontend, serves it through FastAPI, signs the owner
@@ -73,8 +64,9 @@ videos, reports, and any saved auth state are ignored.
 ## Checks
 
 `just gate` checks formatting, lint, types, and unit tests in both halves.
-`just gate-expensive` also builds the frontend and tests that FastAPI serves
-its HTML and assets alongside API routes. These checks need no live database.
+`just gate-expensive` also runs the full integration suite, including production
+frontend serving and real-provider flows. Start PostgreSQL and Keycloak before
+running it; `just gate` needs neither live dependency.
 Readiness behavior is unit tested with available/unavailable database sessions.
 The initial domain migration, constraints, and account access flows have
 real-Postgres integration coverage. The focused auth browser suite exercises the
