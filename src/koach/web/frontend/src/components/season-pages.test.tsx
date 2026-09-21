@@ -107,38 +107,33 @@ describe("SeasonsPage", () => {
   });
 
   it("selects the listed season and refetches the current summary and list", async () => {
+    const current = {
+      id: "current",
+      name: "2026 Q3",
+      starts_on: "2026-07-01",
+      ends_on: null,
+      is_current: true,
+    };
+    const previous = {
+      id: "previous",
+      name: "2026 Q2",
+      starts_on: "2026-04-01",
+      ends_on: "2026-06-30",
+      is_current: false,
+    };
     let selectedPrevious = false;
     const fetchMock = vi.fn((path: string, _init?: RequestInit) => {
       if (path === "/api/v1/seasons/previous/select-current") {
         selectedPrevious = true;
-        return Promise.resolve(
-          jsonResponse({
-            id: "previous",
-            name: "2026 Q2",
-            starts_on: "2026-04-01",
-            ends_on: "2026-06-30",
-            is_current: true,
-          }),
-        );
+        return Promise.resolve(jsonResponse({ ...previous, is_current: true }));
       }
       if (path.endsWith("/current")) {
         return Promise.resolve(
           jsonResponse(
             selectedPrevious
-              ? {
-                  id: "previous",
-                  name: "2026 Q2",
-                  starts_on: "2026-04-01",
-                  ends_on: "2026-06-30",
-                  is_current: true,
-                  goals: [],
-                }
+              ? { ...previous, is_current: true, goals: [] }
               : {
-                  id: "current",
-                  name: "2026 Q3",
-                  starts_on: "2026-07-01",
-                  ends_on: null,
-                  is_current: true,
+                  ...current,
                   goals: [
                     {
                       id: "goal",
@@ -153,20 +148,8 @@ describe("SeasonsPage", () => {
       }
       return Promise.resolve(
         jsonResponse([
-          {
-            id: "current",
-            name: "2026 Q3",
-            starts_on: "2026-07-01",
-            ends_on: null,
-            is_current: !selectedPrevious,
-          },
-          {
-            id: "previous",
-            name: "2026 Q2",
-            starts_on: "2026-04-01",
-            ends_on: "2026-06-30",
-            is_current: selectedPrevious,
-          },
+          { ...current, is_current: !selectedPrevious },
+          { ...previous, is_current: selectedPrevious },
         ]),
       );
     });

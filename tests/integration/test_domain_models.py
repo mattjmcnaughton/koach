@@ -10,7 +10,7 @@ from datetime import date
 import asyncpg
 import pytest
 
-from .conftest import connect
+from tests.postgres import connect
 
 EMPTY_STRENGTH = json.dumps({"schema_version": 1, "exercises": []})
 

@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import asyncio
 
-from .conftest import check_alembic, connect, run_alembic
+from tests.postgres import connect
+
+from .conftest import check_alembic, run_alembic
 
 DOMAIN_TABLES = {
     "account",
