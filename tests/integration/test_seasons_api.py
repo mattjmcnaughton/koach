@@ -150,6 +150,7 @@ async def test_authentication_and_owner_scoping_return_404(
                 account_id=other.id,
                 name="hidden",
                 starts_on=date(2026, 1, 1),
+                is_current=True,
             )
         )
         await session.flush()
@@ -163,6 +164,11 @@ async def test_authentication_and_owner_scoping_return_404(
         )
         await session.commit()
 
+    assert (await client.get("/api/v1/seasons/current")).json() is None
+    assert all(
+        season["id"] != str(other_season_id)
+        for season in (await client.get("/api/v1/seasons")).json()
+    )
     assert (await client.get(f"/api/v1/seasons/{other_season_id}")).status_code == 404
     assert (
         await client.patch(
@@ -170,6 +176,16 @@ async def test_authentication_and_owner_scoping_return_404(
             json={"name": "stolen", "starts_on": "2026-01-01"},
         )
     ).status_code == 404
+    assert (
+        await client.post(
+            "/api/v1/seasons",
+            json={
+                "account_id": str(other.id),
+                "name": "injected",
+                "starts_on": "2026-01-01",
+            },
+        )
+    ).status_code == 422
     assert (
         await client.post(f"/api/v1/seasons/{other_season_id}/select-current")
     ).status_code == 404
@@ -224,6 +240,16 @@ async def test_current_switch_preserves_training_and_rolls_back_on_failure(
         await session.commit()
         plan_id, training_id = plan.id, training.id
 
+    edited = await client.patch(
+        f"/api/v1/seasons/{first['id']}",
+        json={
+            "name": "first edited",
+            "starts_on": "2025-12-01",
+            "ends_on": "2026-12-31",
+        },
+    )
+    assert edited.status_code == 200
+
     original_flush = db.async_session.class_.flush
 
     async def fail_target_flush(self, objects=None):
@@ -246,6 +272,9 @@ async def test_current_switch_preserves_training_and_rolls_back_on_failure(
 
     current = (await client.get("/api/v1/seasons/current")).json()
     assert current["id"] == first["id"]
+    assert (
+        await client.post(f"/api/v1/seasons/{second['id']}/select-current")
+    ).status_code == 200
     async with db.async_session() as session:
         assert await session.get(PlannedWorkout, plan_id) is not None
         saved_training = await session.get(TrainingSession, training_id)
@@ -281,3 +310,40 @@ async def test_competing_current_switches_leave_exactly_one_current(
             )
         ).all()
     assert len(current) == 1
+
+
+@pytest.mark.anyio
+async def test_current_switch_waits_for_account_row_lock(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await sign_in(client, monkeypatch)
+    first = await create_season(client, name="first", starts_on="2026-01-01")
+    second = await create_season(client, name="second", starts_on="2026-02-01")
+    assert (
+        await client.post(f"/api/v1/seasons/{first['id']}/select-current")
+    ).status_code == 200
+    async with db.async_session() as session:
+        account_id = await session.scalar(select(Account.id))
+    assert account_id is not None
+
+    async with db.async_session() as blocker:
+        locked = await blocker.scalar(
+            select(Account).where(Account.id == account_id).with_for_update()
+        )
+        assert locked is not None
+
+        async def switch() -> None:
+            async with db.async_session() as session:
+                account = await session.get(Account, account_id)
+                assert account is not None
+                await SeasonService(session).select_current(
+                    account, uuid.UUID(str(second["id"]))
+                )
+
+        switch_task = asyncio.create_task(switch())
+        done, _ = await asyncio.wait({switch_task}, timeout=0.2)
+        assert not done, "switch bypassed the locked account row"
+        await blocker.commit()
+        await switch_task
+
+    assert (await client.get("/api/v1/seasons/current")).json()["id"] == second["id"]

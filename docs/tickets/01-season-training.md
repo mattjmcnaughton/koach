@@ -204,7 +204,7 @@ Public registration and actual production deployment are not part of this ticket
 
 ## 01-04: Manage seasons, goals, and strategies
 
-Status: Draft
+Status: Complete
 
 Depends on: [01-03](#01-03-establish-private-owner-access-and-account-context)
 
@@ -226,14 +226,14 @@ want to make and the approaches they intend to use.
 
 ### Acceptance criteria
 
-- [ ] Create a sample season with both training and non-training goals, save optional
+- [x] Create a sample season with both training and non-training goals, save optional
   strategies, reload, and see the original values.
-- [ ] Edit a goal or strategy without creating another season or deleting training.
-- [ ] An optional end date works; invalid ranges and blank required text fail clearly.
-- [ ] Switching current season leaves previous seasons/goals available and changes
+- [x] Edit a goal or strategy without creating another season or deleting training.
+- [x] An optional end date works; invalid ranges and blank required text fail clearly.
+- [x] Switching current season leaves previous seasons/goals available and changes
   no existing training associations. Concurrent switches leave at most one current.
-- [ ] Starting another season does not silently copy previous goals or training.
-- [ ] Owner isolation applies to every read, edit, and selection operation.
+- [x] Starting another season does not silently copy previous goals or training.
+- [x] Owner isolation applies to every read, edit, and selection operation.
 
 ### Verification
 
