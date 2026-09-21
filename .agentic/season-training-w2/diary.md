@@ -4,7 +4,7 @@
 **Started**: 2026-09-21
 **Checkpoints**: yes
 **TDD**: yes
-**Current step**: 3
+**Current step**: final
 
 ---
 
@@ -25,9 +25,17 @@
 **Deviations**: none
 
 ## Step 3: Compose configuration and developer contract
+**Status**: completed
+**Commit**: checkpoint commit for this entry
+**Files**: `docker-compose.yml`, `.env.example`, `docs/development.md`, `.github/workflows/ci.yml`, `tests/integration/conftest.py`, `tests/integration/test_migrations.py`
+**What**: Added a loopback-only configurable PostgreSQL port and healthcheck, documented the migration/integration workflow, started Compose in CI before integration checks, and added Alembic metadata-drift verification. `docker compose config`, the metadata check, and the complete built-frontend plus PostgreSQL integration suite passed.
+**Why**: Keep one Compose-based dependency workflow for development and CI.
+**Deviations**: none
+
+## Final step: Validation and verification
 **Status**: in_progress
 **Commit**: pending
 **Files**: pending
-**What**: Make local PostgreSQL configuration explicit and document the real-database test path.
-**Why**: Keep one Compose-based dependency workflow for development and CI.
+**What**: Run the final gate and focused real-Postgres verification, then inspect repository state.
+**Why**: Confirm every acceptance criterion on the committed implementation.
 **Deviations**: none

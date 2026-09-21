@@ -121,6 +121,22 @@ def run_alembic(database_url: str, revision: str, *, downgrade: bool = False) ->
             os.environ["DATABASE_URL"] = previous_env_url
 
 
+def check_alembic(database_url: str) -> None:
+    """Assert that registered SQLAlchemy metadata matches the migrated database."""
+    previous_env_url = os.environ.get("DATABASE_URL")
+    previous_settings_url = settings.database_url
+    os.environ["DATABASE_URL"] = database_url
+    settings.database_url = database_url
+    try:
+        command.check(Config("alembic.ini"))
+    finally:
+        settings.database_url = previous_settings_url
+        if previous_env_url is None:
+            os.environ.pop("DATABASE_URL", None)
+        else:
+            os.environ["DATABASE_URL"] = previous_env_url
+
+
 def _database_name(url: URL) -> str:
     if url.database is None:
         raise RuntimeError("database URL must include a database name")

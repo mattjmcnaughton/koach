@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 
-from .conftest import connect, run_alembic
+from .conftest import check_alembic, connect, run_alembic
 
 DOMAIN_TABLES = {
     "account",
@@ -78,6 +78,7 @@ def test_initial_migration_downgrades_reapplies_and_repeats(
 
     run_alembic(isolated_database, "head")
     run_alembic(isolated_database, "head")
+    check_alembic(isolated_database)
     assert asyncio.run(_tables(isolated_database)) >= DOMAIN_TABLES
     assert asyncio.run(_account_count(isolated_database)) == 0
 
