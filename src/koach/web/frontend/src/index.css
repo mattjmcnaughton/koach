@@ -27,7 +27,8 @@ body {
 
 button,
 input,
-textarea {
+textarea,
+select {
   font: inherit;
 }
 
@@ -42,6 +43,10 @@ a:focus-visible,
 button:focus-visible,
 input:focus-visible,
 textarea:focus-visible {
+  outline: 3px solid #0f8b8d;
+}
+
+select:focus-visible {
   outline: 3px solid #0f8b8d;
 }
 
@@ -369,6 +374,152 @@ h1 {
   font-weight: 650;
 }
 
+.template-heading {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 2rem;
+  padding-bottom: 2rem;
+  border-bottom: 1px solid #9fb3c8;
+}
+
+.archive-filter {
+  display: flex;
+  min-height: 3rem;
+  align-items: center;
+  gap: 0.65rem;
+  width: fit-content;
+  color: #334e68;
+  font-weight: 700;
+}
+
+.archive-filter input {
+  width: 1.2rem;
+  height: 1.2rem;
+}
+
+.template-list,
+.exercise-summary {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.template-list li,
+.exercise-summary li {
+  display: flex;
+  min-height: 5rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  border-top: 1px solid #c8d9e8;
+}
+
+.template-list li > div,
+.exercise-summary li {
+  display: flex;
+  align-items: baseline;
+  gap: 1rem;
+}
+
+.template-list a {
+  color: #102a43;
+  font-size: 1.08rem;
+  font-weight: 750;
+  text-underline-offset: 0.25rem;
+}
+
+.template-list span,
+.exercise-summary span {
+  color: #486581;
+}
+
+.archive-mark,
+.danger-button {
+  color: #a32828;
+  font-weight: 700;
+}
+
+.template-form {
+  max-width: none;
+  margin-top: 2.5rem;
+}
+
+.template-form input,
+.template-form select {
+  width: 100%;
+  min-height: 3rem;
+  border: 1px solid #829ab1;
+  border-radius: 0.35rem;
+  padding: 0.7rem 0.8rem;
+  color: #102a43;
+  background: #ffffff;
+}
+
+.exercise-sheet,
+.target-sheet {
+  display: grid;
+  gap: 1.5rem;
+  margin: 1rem 0 0;
+  border: 0;
+  border-top: 1px solid #9fb3c8;
+  padding: 1.5rem 0 0;
+}
+
+.exercise-sheet legend,
+.target-sheet legend {
+  padding-right: 1rem;
+  color: #102a43;
+  font-size: 1.3rem;
+  font-weight: 750;
+}
+
+.exercise-block {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1.25rem;
+  border-left: 0.2rem solid #6dc5c1;
+  background: rgb(255 255 255 / 72%);
+}
+
+.exercise-block label,
+.target-sheet label {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.reorder-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.set-row {
+  display: grid;
+  grid-template-columns: 0.75fr 1.1fr 0.8fr 1fr auto;
+  align-items: end;
+  gap: 0.6rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid #d9e2ec;
+}
+
+.set-row label,
+.distance-fields label {
+  display: grid;
+  gap: 0.4rem;
+  font-size: 0.9rem;
+}
+
+.sheet-action {
+  width: fit-content;
+}
+
+.distance-fields {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 0.75rem;
+}
+
 @media (max-width: 520px) {
   body {
     background: linear-gradient(
@@ -401,10 +552,17 @@ h1 {
   }
 
   .season-list li,
-  .goal-list > li {
+  .goal-list > li,
+  .template-list li,
+  .template-heading {
     align-items: flex-start;
     flex-direction: column;
     padding-bottom: 0.75rem;
+  }
+
+  .set-row,
+  .distance-fields {
+    grid-template-columns: 1fr;
   }
 
   .login-note {
