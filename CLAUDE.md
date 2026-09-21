@@ -60,6 +60,9 @@ tests/
 
 ## More Information
 
+- [CONTEXT.md](CONTEXT.md) — read before product or domain modeling work; use its shared vocabulary and preserve the distinction between proposals and agreed decisions
+- [PRD 01](docs/prds/01-season-training.md) and [TDD 01](docs/tdds/01-season-training.md) — draft feature requirements and data model; review their assumptions before implementing
+- [docs/tickets/README.md](docs/tickets/README.md) — implementation tickets, dependencies, and acceptance coverage; PRDs, TDDs, and ticket documents use matching `NN-slug.md` names; individual ticket IDs use `NN-TT`
 - `docs/architecture.md` — read before adding new modules or changing project structure
 - `docs/development.md` — read for environment setup, debugging, or common tasks
 - `docs/api.md` — API endpoint reference

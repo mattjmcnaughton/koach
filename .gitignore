@@ -48,3 +48,6 @@ src/koach/web/frontend/src/routeTree.gen.ts
 .ruff_cache/
 .env.*
 !.env.example
+
+# Local agent delivery state
+.agentic/
