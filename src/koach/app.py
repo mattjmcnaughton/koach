@@ -8,7 +8,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from koach.auth import register_provider
 from koach.config import settings
 from koach.logging import configure_logging
-from koach.routers import accounts, auth, health, seasons
+from koach.routers import accounts, auth, health, seasons, templates
 from koach.web.serve import mount_frontend
 
 
@@ -40,6 +40,7 @@ def create_app() -> FastAPI:
     app.include_router(auth.router)
     app.include_router(accounts.router)
     app.include_router(seasons.router)
+    app.include_router(templates.router)
 
     # Mount frontend static files (only serves if dist/ exists)
     mount_frontend(app)
