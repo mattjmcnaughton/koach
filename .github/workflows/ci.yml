@@ -22,5 +22,10 @@ jobs:
       - uses: extractions/setup-just@v3
       - run: uv sync --dev --frozen
       - run: pnpm --dir src/koach/web/frontend install --frozen-lockfile
+      - run: POSTGRES_DB=koach_test docker compose up -d --wait postgres
       - run: just gate-expensive
+        env:
+          DATABASE_URL: postgresql+asyncpg://postgres:postgres@127.0.0.1:5432/koach_test
       - run: docker build -t koach .
+      - if: always()
+        run: docker compose down -v
