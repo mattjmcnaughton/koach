@@ -44,18 +44,30 @@ export interface OtherTemplate extends TemplateBase {
 
 export type WorkoutTemplate = StrengthTemplate | OtherTemplate;
 
-export function templateSummary(template: WorkoutTemplate): string {
-  if (template.activity_type === "strength") {
-    const count = template.prescription.exercises.length;
+export function prescriptionSummary(
+  item:
+    | { activity_type: "strength"; prescription: StrengthPrescription }
+    | {
+        activity_type: Exclude<ActivityType, "strength">;
+        prescription: OtherPrescription;
+      },
+  fallback: string,
+): string {
+  if (item.activity_type === "strength") {
+    const count = item.prescription.exercises.length;
     return `${count} exercise${count === 1 ? "" : "s"}`;
   }
   const parts = [
-    template.prescription.duration_minutes ? `${template.prescription.duration_minutes} min` : "",
-    template.prescription.distance
-      ? `${template.prescription.distance.value} ${template.prescription.distance.unit}`
+    item.prescription.duration_minutes ? `${item.prescription.duration_minutes} min` : "",
+    item.prescription.distance
+      ? `${item.prescription.distance.value} ${item.prescription.distance.unit}`
       : "",
   ].filter(Boolean);
-  return parts.join(" · ") || "Targets set during planning";
+  return parts.join(" · ") || fallback;
+}
+
+export function templateSummary(template: WorkoutTemplate): string {
+  return prescriptionSummary(template, "Targets set during planning");
 }
 
 export const templateKeys = {

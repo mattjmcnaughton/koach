@@ -520,6 +520,205 @@ h1 {
   gap: 0.75rem;
 }
 
+.today-sheet,
+.week-ledger {
+  width: min(100%, 62rem);
+  margin: 0 auto;
+}
+
+.today-heading,
+.week-heading {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 2rem;
+  padding-bottom: 2.25rem;
+}
+
+.today-heading .date-line,
+.week-heading .date-line {
+  font-variant-numeric: tabular-nums;
+}
+
+.current-season-name {
+  font-size: 1.15rem;
+}
+
+.commitment-list,
+.week-days {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.commitment-list li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1.5rem;
+  padding: 1.1rem 0;
+  border-bottom: 1px solid #c8d9e8;
+}
+
+.commitment-list li:first-child {
+  border-top: 1px solid #c8d9e8;
+}
+
+.commitment-list li > div,
+.schedule-row > div {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.commitment-list span,
+.schedule-row span,
+.rest-note span {
+  color: #486581;
+}
+
+.prescription-view,
+.strength-exercise {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.strength-exercise {
+  margin-top: 0.2rem;
+}
+
+.strength-exercise > strong {
+  font-size: 0.95rem;
+}
+
+.set-summary {
+  font-variant-numeric: tabular-nums;
+}
+
+.rest-note {
+  display: flex;
+  justify-content: space-between;
+  padding: 1rem 0;
+  border-block: 1px solid #c8d9e8;
+  font-weight: 750;
+}
+
+.week-nav {
+  display: flex;
+  gap: 1.25rem;
+}
+
+.week-day {
+  display: grid;
+  grid-template-columns: minmax(9rem, 0.85fr) minmax(16rem, 2fr);
+  gap: 1.5rem;
+  padding: 1.5rem 0;
+  border-top: 1px solid #9fb3c8;
+}
+
+.week-day:last-child {
+  border-bottom: 1px solid #9fb3c8;
+}
+
+.day-date {
+  display: grid;
+  align-content: start;
+  gap: 0.5rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 750;
+}
+
+.day-date .quiet-button {
+  width: fit-content;
+  text-align: left;
+}
+
+.day-commitments {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.empty-day {
+  color: #627d98;
+  font-style: italic;
+}
+
+.schedule-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  padding-bottom: 0.65rem;
+  border-bottom: 1px solid #d9e2ec;
+}
+
+.schedule-row .form-error {
+  grid-column: 1 / -1;
+}
+
+.planner-form {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 0.9rem;
+  padding: 1.5rem;
+  border-left: 0.25rem solid #087f7c;
+  background: #ffffff;
+}
+
+.planner-form h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.35rem;
+}
+
+.planner-form > label,
+.direct-workout-fields > label {
+  display: grid;
+  gap: 0.45rem;
+  font-weight: 720;
+}
+
+.planner-form input,
+.planner-form select {
+  width: 100%;
+  min-height: 3rem;
+  border: 1px solid #829ab1;
+  border-radius: 0.35rem;
+  padding: 0.65rem 0.75rem;
+  color: #102a43;
+  background: #ffffff;
+}
+
+.mode-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.5rem;
+  margin: 0;
+  border: 0;
+  padding: 0.5rem 0;
+}
+
+.mode-picker legend {
+  width: 100%;
+  margin-bottom: 0.5rem;
+  font-weight: 750;
+}
+
+.mode-picker label {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.mode-picker input {
+  width: 1.15rem;
+  min-height: auto;
+  height: 1.15rem;
+}
+
+.direct-workout-fields {
+  display: grid;
+  gap: 0.9rem;
+}
+
 @media (max-width: 520px) {
   body {
     background: linear-gradient(
@@ -544,6 +743,8 @@ h1 {
   .app-nav {
     order: 3;
     width: 100%;
+    flex-wrap: wrap;
+    gap: 0.7rem 1rem;
     margin: 0 0 0.7rem;
   }
 
@@ -563,6 +764,26 @@ h1 {
   .set-row,
   .distance-fields {
     grid-template-columns: 1fr;
+  }
+
+  .today-heading,
+  .week-heading,
+  .commitment-list li {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .week-day {
+    grid-template-columns: 1fr;
+    gap: 1rem;
+  }
+
+  .planner-form {
+    grid-column: 1;
+  }
+
+  .week-nav {
+    flex-wrap: wrap;
   }
 
   .login-note {

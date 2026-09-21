@@ -30,6 +30,12 @@
 | GET | `/api/v1/templates/{template_id}` | Owner | Read an active or archived template |
 | PATCH | `/api/v1/templates/{template_id}` | Owner | Edit a template in place |
 | POST | `/api/v1/templates/{template_id}/archive` | Owner | Idempotently archive a template without deleting provenance |
+| POST | `/api/v1/schedule/workouts` | Owner | Schedule an immutable template snapshot or direct prescription |
+| DELETE | `/api/v1/schedule/workouts/{plan_id}` | Owner | Remove an unrecorded planned workout |
+| POST | `/api/v1/schedule/rest` | Owner | Mark a date as planned rest |
+| DELETE | `/api/v1/schedule/rest/{rest_id}` | Owner | Remove planned rest without changing actual sessions |
+| GET | `/api/v1/today` | Owner | Read the local date, current direction, and all due commitments |
+| GET | `/api/v1/week` | Owner | Read seven dates from Today or bounded strict `?starts_on=YYYY-MM-DD` |
 
 Protected endpoints return 401 without a valid owner session. Account ownership
 always comes from the signed session's local Account UUID; request headers, query
@@ -45,3 +51,23 @@ exercise and set order; other activities accept optional integer duration and
 decimal-string distance. Loads and distances remain exact strings with explicit
 units. Blank optional targets are omitted. Archived templates are excluded from
 the default list but remain readable and available through the archived list.
+
+Schedule creation accepts exactly one of two shapes. Template scheduling supplies
+`season_id`, literal `planned_on`, and an active `template_id`; the server copies
+the template name, type, and prescription while retaining its ID as provenance.
+Direct scheduling replaces `template_id` with `name`, `activity_type`, and the
+matching prescription. Both preserve exact decimal strings. Archived, missing, or
+unowned templates and seasons return 404.
+
+Multiple workouts may share an account/date. Planned rest is one explicit marker
+and cannot share that account/date with a planned workout, even when the entries
+name different seasons. Conflicts return 409. Plan/rest mutations serialize on the
+owner account and commit atomically. A plan with an outcome or linked session cannot
+be removed; missing and inaccessible plan/rest IDs return 404.
+
+Today derives its date on the server from the authenticated account's IANA time
+zone. Today and Week include commitments from all of the owner's seasons while
+identifying current-season goals and strategies separately. Week always returns
+seven literal business dates, so an explicit start must be no later than
+`9999-12-25`. Empty, planned-rest, and planned-workout states are distinct; time
+passing never changes a null outcome or creates an actual session.

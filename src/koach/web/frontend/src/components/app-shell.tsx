@@ -13,10 +13,12 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="app-shell">
       <header className="app-header">
-        <Link className="wordmark" to="/seasons" aria-label="Koach home">
+        <Link className="wordmark" to="/today" aria-label="Koach home">
           koach
         </Link>
         <nav className="app-nav" aria-label="Main navigation">
+          <Link to="/today">Today</Link>
+          <Link to="/week">Week</Link>
           <Link to="/seasons">Seasons</Link>
           <Link to="/templates">Templates</Link>
           <Link to="/account">Account</Link>

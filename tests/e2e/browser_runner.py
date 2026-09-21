@@ -39,7 +39,11 @@ def run_isolated_projects(feature: str, specs: tuple[str, ...]) -> None:
                     f"--project={project}",
                 ],
                 cwd=FRONTEND,
-                env={**os.environ, "DATABASE_URL": render_url(database_url)},
+                env={
+                    **os.environ,
+                    "DATABASE_URL": render_url(database_url),
+                    "TZ": "America/Los_Angeles",
+                },
                 check=True,
             )
         finally:

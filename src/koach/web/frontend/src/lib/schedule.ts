@@ -1,0 +1,104 @@
+import { queryOptions } from "@tanstack/react-query";
+import { apiFetch } from "./api";
+import type { SeasonDetail } from "./seasons";
+import { prescriptionSummary } from "./templates";
+import type { ActivityType, OtherPrescription, StrengthPrescription } from "./templates";
+
+interface PlannedWorkoutBase {
+  id: string;
+  season_id: string;
+  season_name: string;
+  template_id: string | null;
+  planned_on: string;
+  name: string;
+  outcome: string | null;
+  outcome_note: string | null;
+}
+
+export interface StrengthPlannedWorkout extends PlannedWorkoutBase {
+  activity_type: "strength";
+  prescription: StrengthPrescription;
+}
+
+export interface OtherPlannedWorkout extends PlannedWorkoutBase {
+  activity_type: Exclude<ActivityType, "strength">;
+  prescription: OtherPrescription;
+}
+
+export type PlannedWorkout = StrengthPlannedWorkout | OtherPlannedWorkout;
+
+export interface PlannedRest {
+  id: string;
+  season_id: string;
+  season_name: string;
+  planned_on: string;
+}
+
+export interface ScheduleDay {
+  date: string;
+  planned_workouts: PlannedWorkout[];
+  planned_rest: PlannedRest | null;
+}
+
+export interface Today {
+  local_date: string;
+  current_season: SeasonDetail | null;
+  day: ScheduleDay;
+}
+
+export interface Week {
+  starts_on: string;
+  ends_on: string;
+  current_season: SeasonDetail | null;
+  days: ScheduleDay[];
+}
+
+export const scheduleKeys = {
+  all: ["schedule"] as const,
+  today: ["schedule", "today"] as const,
+  week: (startsOn?: string) => ["schedule", "week", startsOn ?? "local-today"] as const,
+};
+
+export const todayQueryOptions = queryOptions({
+  queryKey: scheduleKeys.today,
+  queryFn: () => apiFetch<Today>("/api/v1/today"),
+});
+
+export function weekQueryOptions(startsOn?: string) {
+  const query = startsOn ? `?starts_on=${startsOn}` : "";
+  return queryOptions({
+    queryKey: scheduleKeys.week(startsOn),
+    queryFn: () => apiFetch<Week>(`/api/v1/week${query}`),
+  });
+}
+
+export function addDays(isoDate: string, amount: number): string {
+  let [year, month, day] = isoDate.split("-").map(Number);
+  day += amount;
+  while (day > daysInMonth(year, month)) {
+    day -= daysInMonth(year, month);
+    month += 1;
+    if (month === 13) {
+      month = 1;
+      year += 1;
+    }
+  }
+  while (day < 1) {
+    month -= 1;
+    if (month === 0) {
+      month = 12;
+      year -= 1;
+    }
+    day += daysInMonth(year, month);
+  }
+  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+function daysInMonth(year: number, month: number): number {
+  if (month === 2) return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0) ? 29 : 28;
+  return [4, 6, 9, 11].includes(month) ? 30 : 31;
+}
+
+export function planSummary(plan: PlannedWorkout): string {
+  return prescriptionSummary(plan, "Targets left open");
+}
