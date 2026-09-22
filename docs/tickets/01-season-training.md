@@ -421,7 +421,7 @@ comparison analytics, and habit tracking out of scope.
 
 ## 01-09: Review history and safely correct training records
 
-Status: Draft
+Status: Complete
 
 Depends on: [01-08](#01-08-record-actual-details-and-unplanned-training)
 
@@ -448,17 +448,17 @@ without losing the original intention or creating duplicate sessions.
 
 ### Acceptance criteria
 
-- [ ] History accurately displays completed, partial, skipped, replaced, and
+- [x] History accurately displays completed, partial, skipped, replaced, and
   unplanned records without duplicate activities or invented measurements.
-- [ ] Original targets remain available after template changes and record corrections.
-- [ ] Late completion shows both dates; previous seasons retain their training after
+- [x] Original targets remain available after template changes and record corrections.
+- [x] Late completion shows both dates; previous seasons retain their training after
   current-season switching. Untouched past plans remain unrecorded.
-- [ ] Save corrections updates the existing session when retained. Transitioning to
+- [x] Save corrections updates the existing session when retained. Transitioning to
   skipped/unrecorded removes a session only after explicit acknowledgement and
   leaves the matrix consistent. Transitioning back creates the required session.
-- [ ] Cancel changes nothing. Failed saves roll back fully; unsafe state transitions
+- [x] Cancel changes nothing. Failed saves roll back fully; unsafe state transitions
   and cross-account edits are rejected.
-- [ ] History sorting uses actual dates for sessions and planned dates for skips,
+- [x] History sorting uses actual dates for sessions and planned dates for skips,
   rather than creation timestamps.
 
 ### Verification

@@ -1,3 +1,4 @@
+import type { TrainingSession } from "../lib/schedule";
 import type { ActivityType } from "../lib/templates";
 
 export interface ActualSetDraft {
@@ -23,6 +24,33 @@ export interface PerformanceDraft {
 
 export function emptyPerformance(): PerformanceDraft {
   return { duration: "", distance: "", distanceUnit: "km", exercises: [] };
+}
+
+export function performanceDraft(session: TrainingSession): PerformanceDraft {
+  if (session.activity_type === "strength") {
+    return {
+      duration: session.performance.duration_minutes?.toString() ?? "",
+      distance: "",
+      distanceUnit: "km",
+      exercises: session.performance.exercises.map((exercise) => ({
+        id: crypto.randomUUID(),
+        name: exercise.name,
+        sets: exercise.sets.map((set) => ({
+          id: crypto.randomUUID(),
+          reps: set.reps?.toString() ?? "",
+          load: set.load?.value ?? "",
+          unit: set.load?.unit ?? "kg",
+          basis: set.load?.basis ?? "total",
+        })),
+      })),
+    };
+  }
+  return {
+    duration: session.performance.duration_minutes?.toString() ?? "",
+    distance: session.performance.distance?.value ?? "",
+    distanceUnit: session.performance.distance?.unit ?? "km",
+    exercises: [],
+  };
 }
 
 export function emptyActualSet(): ActualSetDraft {

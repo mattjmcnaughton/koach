@@ -19,6 +19,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <nav className="app-nav" aria-label="Main navigation">
           <Link to="/today">Today</Link>
           <Link to="/week">Week</Link>
+          <Link to="/history">History</Link>
           <Link to="/seasons">Seasons</Link>
           <Link to="/templates">Templates</Link>
           <Link to="/account">Account</Link>

@@ -110,6 +110,11 @@ test-detailed-recording-e2e:
     cd {{fe_dir}} && pnpm run build
     uv run python -m tests.e2e.run_detailed_recording
 
+# Run History/corrections plus all retained browser journeys
+test-history-e2e:
+    cd {{fe_dir}} && pnpm run build
+    uv run python -m tests.e2e.run_history
+
 # Fast pre-push check (backend + frontend)
 gate: gate-be gate-fe
 

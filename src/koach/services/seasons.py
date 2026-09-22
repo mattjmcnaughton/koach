@@ -56,6 +56,7 @@ class SeasonService:
         self, account: Account, season_id: uuid.UUID, body: SeasonWrite
     ) -> HealthSeason:
         try:
+            await self.seasons.lock_account(account.id)
             season = await self.get(account, season_id)
             updated = await self.seasons.update(season, **body.model_dump())
             await self.session.commit()

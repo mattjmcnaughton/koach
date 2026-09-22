@@ -167,6 +167,18 @@ class ScheduleRepository:
             )
         )
 
+    async def get_training_session_for_plan_for_update(
+        self, account_id: uuid.UUID, plan_id: uuid.UUID
+    ) -> TrainingSession | None:
+        return await self.session.scalar(
+            select(TrainingSession)
+            .where(
+                TrainingSession.account_id == account_id,
+                TrainingSession.planned_workout_id == plan_id,
+            )
+            .with_for_update()
+        )
+
     async def create_training_session(
         self,
         session_id: uuid.UUID,
@@ -205,12 +217,50 @@ class ScheduleRepository:
             )
         )
 
+    async def get_unplanned_session_for_update(
+        self, account_id: uuid.UUID, session_id: uuid.UUID
+    ) -> TrainingSession | None:
+        return await self.session.scalar(
+            select(TrainingSession)
+            .where(
+                TrainingSession.account_id == account_id,
+                TrainingSession.id == session_id,
+                TrainingSession.planned_workout_id.is_(None),
+            )
+            .with_for_update()
+        )
+
     async def record_outcome(
-        self, plan: PlannedWorkout, outcome: WorkoutOutcome, outcome_note: str | None
+        self,
+        plan: PlannedWorkout,
+        outcome: WorkoutOutcome | None,
+        outcome_note: str | None,
     ) -> None:
         plan.outcome = outcome
         plan.outcome_note = outcome_note
         await self.session.flush([plan])
+
+    async def update_training_session(
+        self,
+        actual: TrainingSession,
+        *,
+        performed_on: date,
+        name: str,
+        activity_type: str,
+        performance: dict[str, Any],
+        note: str | None,
+    ) -> TrainingSession:
+        actual.performed_on = performed_on
+        actual.name = name
+        actual.activity_type = activity_type
+        actual.performance = performance
+        actual.note = note
+        await self.session.flush([actual])
+        return actual
+
+    async def delete_training_session(self, actual: TrainingSession) -> None:
+        await self.session.delete(actual)
+        await self.session.flush()
 
     async def delete(self, row: PlannedWorkout | PlannedRestDay) -> None:
         await self.session.delete(row)
@@ -281,4 +331,46 @@ class ScheduleRepository:
                 TrainingSession.id,
             )
         )
+        return list(rows.tuples())
+
+    async def list_history_sessions(
+        self, account_id: uuid.UUID, season_id: uuid.UUID | None
+    ) -> list[tuple[TrainingSession, str, PlannedWorkout | None]]:
+        query = (
+            select(TrainingSession, HealthSeason.name, PlannedWorkout)
+            .join(
+                HealthSeason,
+                (HealthSeason.account_id == TrainingSession.account_id)
+                & (HealthSeason.id == TrainingSession.season_id),
+            )
+            .outerjoin(
+                PlannedWorkout,
+                (PlannedWorkout.account_id == TrainingSession.account_id)
+                & (PlannedWorkout.id == TrainingSession.planned_workout_id),
+            )
+            .where(TrainingSession.account_id == account_id)
+        )
+        if season_id is not None:
+            query = query.where(TrainingSession.season_id == season_id)
+        rows = await self.session.execute(query)
+        return list(rows.tuples())
+
+    async def list_history_skips(
+        self, account_id: uuid.UUID, season_id: uuid.UUID | None
+    ) -> list[tuple[PlannedWorkout, str]]:
+        query = (
+            select(PlannedWorkout, HealthSeason.name)
+            .join(
+                HealthSeason,
+                (HealthSeason.account_id == PlannedWorkout.account_id)
+                & (HealthSeason.id == PlannedWorkout.season_id),
+            )
+            .where(
+                PlannedWorkout.account_id == account_id,
+                PlannedWorkout.outcome == "skipped",
+            )
+        )
+        if season_id is not None:
+            query = query.where(PlannedWorkout.season_id == season_id)
+        rows = await self.session.execute(query)
         return list(rows.tuples())

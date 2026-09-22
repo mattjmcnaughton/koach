@@ -7,8 +7,13 @@ import type { ActivityType } from "../lib/templates";
 import { type PerformanceDraft, emptyPerformance, performancePayload } from "./performance-draft";
 import { PerformanceFields } from "./performance-fields";
 import { PerformanceView } from "./performance-view";
-
-const activityTypes: ActivityType[] = ["strength", "run", "ride", "ruck", "walk", "other"];
+import {
+  ActivityIdentityFields,
+  PerformedDateField,
+  SessionFormActions,
+  SessionNoteField,
+  performanceAfterTypeChange,
+} from "./session-form";
 
 interface Draft {
   seasonId: string;
@@ -134,47 +139,26 @@ export function UnplannedTraining({
                   ))}
                 </select>
               </label>
-              <label>
-                Performed date
-                <input
-                  required
-                  type="date"
-                  value={draft.performedOn}
-                  onChange={(event) => setDraft({ ...draft, performedOn: event.target.value })}
-                />
-              </label>
-              <label>
-                Activity name
-                <input
-                  required
-                  maxLength={120}
-                  value={draft.name}
-                  onChange={(event) => setDraft({ ...draft, name: event.target.value })}
-                />
-              </label>
-              <label>
-                Activity type
-                <select
-                  value={draft.activityType}
-                  onChange={(event) => {
-                    const activityType = event.target.value as ActivityType;
-                    setDraft({
-                      ...draft,
+              <PerformedDateField
+                value={draft.performedOn}
+                onChange={(performedOn) => setDraft({ ...draft, performedOn })}
+              />
+              <ActivityIdentityFields
+                name={draft.name}
+                activityType={draft.activityType}
+                onName={(name) => setDraft({ ...draft, name })}
+                onType={(activityType) =>
+                  setDraft({
+                    ...draft,
+                    activityType,
+                    performance: performanceAfterTypeChange(
+                      draft.activityType,
                       activityType,
-                      performance:
-                        (draft.activityType === "strength") === (activityType === "strength")
-                          ? draft.performance
-                          : emptyPerformance(),
-                    });
-                  }}
-                >
-                  {activityTypes.map((activityType) => (
-                    <option key={activityType} value={activityType}>
-                      {activityType}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                      draft.performance,
+                    ),
+                  })
+                }
+              />
             </div>
           )}
           <PerformanceFields
@@ -182,14 +166,7 @@ export function UnplannedTraining({
             draft={draft.performance}
             onChange={(performance) => setDraft({ ...draft, performance })}
           />
-          <label className="record-note">
-            Note (optional)
-            <textarea
-              maxLength={2000}
-              value={draft.note}
-              onChange={(event) => setDraft({ ...draft, note: event.target.value })}
-            />
-          </label>
+          <SessionNoteField value={draft.note} onChange={(note) => setDraft({ ...draft, note })} />
           {!currentSeasonId ? (
             <p className="form-hint">Choose the season this training belongs to.</p>
           ) : null}
@@ -198,18 +175,13 @@ export function UnplannedTraining({
               {validationError ?? create.error?.message}
             </p>
           ) : null}
-          <div className="inline-actions record-actions">
-            <button
-              className="primary-button"
-              type="submit"
-              disabled={create.isPending || seasons.isPending || !seasons.data?.length}
-            >
-              {create.isPending ? "Saving…" : "Save activity"}
-            </button>
-            <button className="quiet-button" type="button" onClick={cancel}>
-              Cancel activity
-            </button>
-          </div>
+          <SessionFormActions
+            pending={create.isPending}
+            disabled={seasons.isPending || !seasons.data?.length}
+            saveLabel="Save activity"
+            cancelLabel="Cancel activity"
+            onCancel={cancel}
+          />
         </form>
       ) : (
         <button className="quiet-button record-button" type="button" onClick={open}>

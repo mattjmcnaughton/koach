@@ -7,6 +7,13 @@ import { type PerformanceDraft, emptyPerformance, performancePayload } from "./p
 import { PerformanceFields } from "./performance-fields";
 import { PerformanceView } from "./performance-view";
 import { PrescriptionView } from "./prescription-view";
+import {
+  ActivityIdentityFields,
+  PerformedDateField,
+  SessionFormActions,
+  SessionNoteField,
+  performanceAfterTypeChange,
+} from "./session-form";
 
 type Outcome = "completed" | "partial" | "skipped" | "replaced";
 
@@ -25,8 +32,6 @@ const outcomeLabels: Record<Outcome, string> = {
   skipped: "Skipped",
   replaced: "Replaced",
 };
-
-const activityTypes: ActivityType[] = ["strength", "run", "ride", "ruck", "walk", "other"];
 
 function initialDraft(plan: PlannedWorkout): Draft {
   return {
@@ -132,62 +137,39 @@ export function WorkoutRecord({ plan }: { plan: PlannedWorkout }) {
           </fieldset>
           {draft.outcome === "replaced" ? (
             <div className="record-fields two-column-fields">
-              <label>
-                Actual workout name
-                <input
-                  required
-                  maxLength={120}
-                  value={draft.actualName}
-                  onChange={(event) => setDraft({ ...draft, actualName: event.target.value })}
-                />
-              </label>
-              <label>
-                Actual activity type
-                <select
-                  value={draft.actualActivityType}
-                  onChange={(event) => {
-                    const actualActivityType = event.target.value as ActivityType;
-                    setDraft({
-                      ...draft,
+              <ActivityIdentityFields
+                name={draft.actualName}
+                activityType={draft.actualActivityType}
+                nameLabel="Actual workout name"
+                typeLabel="Actual activity type"
+                onName={(actualName) => setDraft({ ...draft, actualName })}
+                onType={(actualActivityType) =>
+                  setDraft({
+                    ...draft,
+                    actualActivityType,
+                    performance: performanceAfterTypeChange(
+                      draft.actualActivityType,
                       actualActivityType,
-                      performance:
-                        (draft.actualActivityType === "strength") ===
-                        (actualActivityType === "strength")
-                          ? draft.performance
-                          : emptyPerformance(),
-                    });
-                  }}
-                >
-                  {activityTypes.map((activity) => (
-                    <option key={activity} value={activity}>
-                      {activity}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                      draft.performance,
+                    ),
+                  })
+                }
+              />
             </div>
           ) : null}
           {draft.outcome === "skipped" ? (
-            <label className="record-note">
-              Reason (optional)
-              <textarea
-                maxLength={2000}
-                value={draft.note}
-                onChange={(event) => setDraft({ ...draft, note: event.target.value })}
-              />
-            </label>
+            <SessionNoteField
+              label="Reason (optional)"
+              value={draft.note}
+              onChange={(note) => setDraft({ ...draft, note })}
+            />
           ) : (
             <>
               <div className="record-fields">
-                <label>
-                  Performed date
-                  <input
-                    required
-                    type="date"
-                    value={draft.performedOn}
-                    onChange={(event) => setDraft({ ...draft, performedOn: event.target.value })}
-                  />
-                </label>
+                <PerformedDateField
+                  value={draft.performedOn}
+                  onChange={(performedOn) => setDraft({ ...draft, performedOn })}
+                />
               </div>
               <PerformanceFields
                 activityType={
@@ -196,14 +178,10 @@ export function WorkoutRecord({ plan }: { plan: PlannedWorkout }) {
                 draft={draft.performance}
                 onChange={(performance) => setDraft({ ...draft, performance })}
               />
-              <label className="record-note">
-                Note (optional)
-                <textarea
-                  maxLength={2000}
-                  value={draft.note}
-                  onChange={(event) => setDraft({ ...draft, note: event.target.value })}
-                />
-              </label>
+              <SessionNoteField
+                value={draft.note}
+                onChange={(note) => setDraft({ ...draft, note })}
+              />
             </>
           )}
           {validationError || record.error ? (
@@ -211,14 +189,12 @@ export function WorkoutRecord({ plan }: { plan: PlannedWorkout }) {
               {validationError ?? record.error?.message}
             </p>
           ) : null}
-          <div className="inline-actions record-actions">
-            <button className="primary-button" type="submit" disabled={record.isPending}>
-              {record.isPending ? "Saving…" : "Save record"}
-            </button>
-            <button className="quiet-button" type="button" onClick={cancel}>
-              Cancel recording
-            </button>
-          </div>
+          <SessionFormActions
+            pending={record.isPending}
+            saveLabel="Save record"
+            cancelLabel="Cancel recording"
+            onCancel={cancel}
+          />
         </form>
       ) : (
         <button className="quiet-button record-button" type="button" onClick={open}>

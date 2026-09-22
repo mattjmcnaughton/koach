@@ -656,23 +656,30 @@ async def test_plan_lock_serializes_competing_first_saves(client, monkeypatch) -
     first_id, second_id = uuid.uuid4(), uuid.uuid4()
     attempts = 0
     both_attempted = asyncio.Event()
-    lock_returned = asyncio.Event()
-    original_lock = ScheduleRepository.get_workout_for_update
+    account_lock_returned = asyncio.Event()
+    plan_lock_attempted = asyncio.Event()
+    original_account_lock = ScheduleRepository.lock_account
+    original_plan_lock = ScheduleRepository.get_workout_for_update
 
-    async def observed_lock(self, account_id, requested_plan_id):
+    async def observed_account_lock(self, account_id):
         nonlocal attempts
         attempts += 1
         if attempts == 2:
             both_attempted.set()
-        result = await original_lock(self, account_id, requested_plan_id)
-        lock_returned.set()
+        result = await original_account_lock(self, account_id)
+        account_lock_returned.set()
         return result
 
-    monkeypatch.setattr(ScheduleRepository, "get_workout_for_update", observed_lock)
+    async def observed_plan_lock(self, account_id, requested_plan_id):
+        plan_lock_attempted.set()
+        return await original_plan_lock(self, account_id, requested_plan_id)
+
+    monkeypatch.setattr(ScheduleRepository, "lock_account", observed_account_lock)
+    monkeypatch.setattr(
+        ScheduleRepository, "get_workout_for_update", observed_plan_lock
+    )
     async with db.async_session() as blocker:
-        locked = await blocker.scalar(
-            select(PlannedWorkout).where(PlannedWorkout.id == plan_id).with_for_update()
-        )
+        locked = await blocker.scalar(select(Account).with_for_update())
         assert locked is not None
         calls = [
             asyncio.create_task(
@@ -689,8 +696,9 @@ async def test_plan_lock_serializes_competing_first_saves(client, monkeypatch) -
         ]
         await asyncio.wait_for(both_attempted.wait(), timeout=1)
         with pytest.raises(TimeoutError):
-            await asyncio.wait_for(lock_returned.wait(), timeout=0.2)
+            await asyncio.wait_for(account_lock_returned.wait(), timeout=0.2)
         assert all(not call.done() for call in calls)
+        assert not plan_lock_attempted.is_set()
         await blocker.commit()
         responses = await asyncio.gather(*calls)
 
@@ -729,18 +737,14 @@ async def test_concurrent_cross_plan_session_id_collision_returns_conflict(
     ]
     shared_id = uuid.uuid4()
     inserts = 0
-    both_inserting = asyncio.Event()
     original_create = ScheduleRepository.create_training_session
 
     async def reject_preflight(*_args, **_kwargs):
         raise AssertionError("session UUID authority must be the INSERT")
 
-    async def synchronize_inserts(self, *args, **kwargs):
+    async def observe_inserts(self, *args, **kwargs):
         nonlocal inserts
         inserts += 1
-        if inserts == 2:
-            both_inserting.set()
-        await both_inserting.wait()
         return await original_create(self, *args, **kwargs)
 
     monkeypatch.setattr(
@@ -749,9 +753,7 @@ async def test_concurrent_cross_plan_session_id_collision_returns_conflict(
         reject_preflight,
         raising=False,
     )
-    monkeypatch.setattr(
-        ScheduleRepository, "create_training_session", synchronize_inserts
-    )
+    monkeypatch.setattr(ScheduleRepository, "create_training_session", observe_inserts)
     responses = await asyncio.gather(
         *[
             client.post(
@@ -766,6 +768,7 @@ async def test_concurrent_cross_plan_session_id_collision_returns_conflict(
         ]
     )
     assert sorted(response.status_code for response in responses) == [200, 409]
+    assert inserts == 2
     assert (
         next(response for response in responses if response.status_code == 409).json()[
             "detail"

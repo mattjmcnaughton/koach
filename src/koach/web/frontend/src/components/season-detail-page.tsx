@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { apiFetch } from "../lib/api";
+import { scheduleKeys } from "../lib/schedule";
 import {
   type Goal,
   type Season,
@@ -10,6 +11,7 @@ import {
   seasonKeys,
   seasonQueryOptions,
 } from "../lib/seasons";
+import { HistoryPage } from "./history-page";
 import {
   GoalFields,
   type GoalFormValue,
@@ -46,6 +48,7 @@ export function SeasonDetailPage({ seasonId }: { seasonId: string }) {
     onSuccess: async () => {
       setEditing(false);
       await queryClient.invalidateQueries({ queryKey: seasonKeys.all });
+      await queryClient.invalidateQueries({ queryKey: scheduleKeys.all });
     },
   });
   const select = useMutation({
@@ -130,6 +133,7 @@ export function SeasonDetailPage({ seasonId }: { seasonId: string }) {
         ) : null}
 
         <GoalSection season={season.data} />
+        <HistoryPage seasonId={season.data.id} />
       </div>
     </main>
   );

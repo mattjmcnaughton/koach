@@ -5,6 +5,7 @@ from tests.e2e import (
     browser_runner,
     recording_suites,
     run_detailed_recording,
+    run_history,
     run_recording,
 )
 
@@ -65,6 +66,43 @@ def test_runner_uses_one_non_utc_playwright_invocation_per_isolated_project(
     assert all(call[1]["TZ"] == "America/Los_Angeles" for call in calls)
 
 
+def test_runner_failure_drops_only_its_created_database_and_stops(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    created: list[URL] = []
+    dropped: list[URL] = []
+    subprocess_calls = 0
+
+    async def create(database_url: URL, *, template: str = "template0") -> None:
+        assert template == "template0"
+        created.append(database_url)
+
+    async def drop(database_url: URL) -> None:
+        dropped.append(database_url)
+
+    def fail(_command, *, cwd, env, check) -> None:
+        nonlocal subprocess_calls
+        subprocess_calls += 1
+        assert cwd == browser_runner.FRONTEND
+        assert check is True
+        assert env["DATABASE_URL"].endswith(created[0].database or "")
+        raise browser_runner.subprocess.CalledProcessError(1, "playwright")
+
+    monkeypatch.delenv("BASE_URL", raising=False)
+    monkeypatch.setattr(browser_runner, "create_database", create)
+    monkeypatch.setattr(browser_runner, "drop_database", drop)
+    monkeypatch.setattr(browser_runner.subprocess, "run", fail)
+
+    with pytest.raises(browser_runner.subprocess.CalledProcessError):
+        browser_runner.run_isolated_projects("history", ("history.spec.ts",))
+
+    assert subprocess_calls == 1
+    assert len(created) == 1
+    assert dropped == created
+    assert created[0].database is not None
+    assert created[0].database.startswith("koach_e2e_history_desktop_")
+
+
 def test_recording_runner_isolates_retained_and_recording_suites(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -120,4 +158,37 @@ def test_detailed_runner_isolates_each_retained_and_w8_suite(
         ("w8_sched", ("tests/e2e/schedule.spec.ts",)),
         ("w8_quick", ("tests/e2e/recording.spec.ts",)),
         ("w8_detail", ("tests/e2e/detailed-recording.spec.ts",)),
+    ]
+
+
+def test_history_runner_isolates_every_retained_and_w9_suite(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[tuple[str, tuple[str, ...]]] = []
+    monkeypatch.setattr(
+        recording_suites,
+        "run_isolated_projects",
+        lambda label, specs: calls.append((label, specs)),
+    )
+    monkeypatch.setattr(
+        run_history,
+        "run_isolated_projects",
+        lambda label, specs: calls.append((label, specs)),
+    )
+
+    run_history.main()
+
+    assert calls == [
+        (
+            "w9_reg",
+            (
+                "tests/e2e/auth.spec.ts",
+                "tests/e2e/seasons.spec.ts",
+                "tests/e2e/templates.spec.ts",
+            ),
+        ),
+        ("w9_sched", ("tests/e2e/schedule.spec.ts",)),
+        ("w9_quick", ("tests/e2e/recording.spec.ts",)),
+        ("w9_detail", ("tests/e2e/detailed-recording.spec.ts",)),
+        ("w9_history", ("tests/e2e/history-corrections.spec.ts",)),
     ]

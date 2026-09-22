@@ -32,12 +32,15 @@
 | POST | `/api/v1/templates/{template_id}/archive` | Owner | Idempotently archive a template without deleting provenance |
 | POST | `/api/v1/schedule/workouts` | Owner | Schedule an immutable template snapshot or direct prescription |
 | POST | `/api/v1/schedule/workouts/{plan_id}/record` | Owner | Record a first completed, partial, skipped, or replaced outcome |
+| PATCH | `/api/v1/schedule/workouts/{plan_id}/record` | Owner | Correct a planned outcome and its linked actual atomically |
 | POST | `/api/v1/training/sessions` | Owner | Record an unplanned training session with a stable client UUID |
+| PATCH | `/api/v1/training/sessions/{session_id}` | Owner | Correct an unplanned session in place without changing identity or season |
 | DELETE | `/api/v1/schedule/workouts/{plan_id}` | Owner | Remove an unrecorded planned workout |
 | POST | `/api/v1/schedule/rest` | Owner | Mark a date as planned rest |
 | DELETE | `/api/v1/schedule/rest/{rest_id}` | Owner | Remove planned rest without changing actual sessions |
 | GET | `/api/v1/today` | Owner | Read the local date, current direction, and all due commitments |
 | GET | `/api/v1/week` | Owner | Read seven dates from Today or bounded strict `?starts_on=YYYY-MM-DD` |
+| GET | `/api/v1/history` | Owner | List actual sessions and skips newest-first; optionally filter by owner-scoped `?season_id=` |
 
 Protected endpoints return 401 without a valid owner session. Account ownership
 always comes from the signed session's local Account UUID; request headers, query
@@ -106,3 +109,30 @@ strings, units, and load basis round-trip unchanged. Today and Week list only
 sessions whose `planned_workout_id` is null under `unplanned_sessions` on their
 performed date, in stable creation order. Linked sessions remain beside their plan,
 and actual activity can coexist with planned rest.
+
+History returns every linked or unplanned session exactly once and every reported
+skip exactly once. Untouched plans are omitted. Session entries sort by literal
+`performed_on`, skips by `planned_on`, newest first with deterministic ties. A
+planned entry includes the immutable plan snapshot beside its actual; unknown
+actual measurements remain absent rather than copying targets. An optional
+`season_id` filters both kinds, and a missing or inaccessible season returns the
+same 404.
+
+Planned correction accepts the complete desired state. Completed and partial use
+the plan's immutable name, type, and season; replaced supplies its actual name and
+type. A retained linked session keeps its existing ID even while its outcome,
+date, note, or matching performance changes. Creating a session from skipped or
+unrecorded uses the submitted stable `session_id`. Literal `outcome: "unrecorded"`
+is request-only and returns the ordinary null outcome. Changing an existing actual
+to skipped or unrecorded requires `discard_actual: true`; the server rejects a
+missing acknowledgement before deleting the linked session. The plan snapshot is
+never rewritten.
+
+Unplanned correction supplies the full actual `performed_on`, `name`,
+`activity_type`, optional matching `performance`, and optional `note`. The path ID
+and stored season are retained; body identity or season fields are rejected and no
+unplanned deletion endpoint is exposed. Both correction paths lock the account
+before the owner-scoped resource, commit as one transaction, return generic
+owner-safe errors for inaccessible records or UUID collisions, and roll back the
+entire old state on failure. Audit history, general undo, automatic rescheduling,
+season reassignment, and retrospective plan rewriting remain out of scope.

@@ -9,6 +9,8 @@ from sqlalchemy.ext.asyncio import AsyncSession  # noqa: TC002
 from koach.db import get_session
 from koach.dependencies import CurrentAccount
 from koach.dtos.schedule import (
+    CorrectWorkoutBody,
+    HistoryDTO,
     PlannedRestCreate,
     PlannedRestDTO,
     PlannedWorkoutDTO,
@@ -16,6 +18,7 @@ from koach.dtos.schedule import (
     ScheduleWorkoutCreate,
     TodayDTO,
     UnplannedSessionCreate,
+    UnplannedSessionUpdate,
     UnplannedTrainingSessionDTO,
     WeekDTO,
     WeekQuery,
@@ -81,6 +84,26 @@ async def create_unplanned_session(
         raise invalid(error) from error
 
 
+@router.patch(
+    "/training/sessions/{session_id}",
+    response_model=UnplannedTrainingSessionDTO,
+)
+async def correct_unplanned_session(
+    session_id: uuid.UUID,
+    body: UnplannedSessionUpdate,
+    account: CurrentAccount,
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> UnplannedTrainingSessionDTO:
+    try:
+        return await ScheduleService(session).correct_unplanned_session(
+            account, session_id, body
+        )
+    except ScheduleNotFoundError as error:
+        raise not_found() from error
+    except ScheduleInvalidError as error:
+        raise invalid(error) from error
+
+
 @router.post(
     "/schedule/workouts/{plan_id}/record",
     response_model=PlannedWorkoutDTO,
@@ -93,6 +116,26 @@ async def record_workout(
 ) -> PlannedWorkoutDTO:
     try:
         return await ScheduleService(session).record_workout(account, plan_id, body)
+    except ScheduleNotFoundError as error:
+        raise not_found() from error
+    except ScheduleConflictError as error:
+        raise conflict(error) from error
+    except ScheduleInvalidError as error:
+        raise invalid(error) from error
+
+
+@router.patch(
+    "/schedule/workouts/{plan_id}/record",
+    response_model=PlannedWorkoutDTO,
+)
+async def correct_workout(
+    plan_id: uuid.UUID,
+    body: CorrectWorkoutBody,
+    account: CurrentAccount,
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> PlannedWorkoutDTO:
+    try:
+        return await ScheduleService(session).correct_workout(account, plan_id, body)
     except ScheduleNotFoundError as error:
         raise not_found() from error
     except ScheduleConflictError as error:
@@ -163,3 +206,15 @@ async def get_week(
     query: Annotated[WeekQuery, Query()],
 ) -> WeekDTO:
     return await ScheduleService(session).week(account, query.starts_on)
+
+
+@router.get("/history", response_model=HistoryDTO)
+async def get_history(
+    account: CurrentAccount,
+    session: Annotated[AsyncSession, Depends(get_session)],
+    season_id: uuid.UUID | None = None,
+) -> HistoryDTO:
+    try:
+        return await ScheduleService(session).history(account, season_id)
+    except ScheduleNotFoundError as error:
+        raise not_found() from error

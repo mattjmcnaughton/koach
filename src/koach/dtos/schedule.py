@@ -128,9 +128,46 @@ RecordWorkoutBody = Annotated[
 ]
 
 
+class CorrectUnrecorded(ClosedModel):
+    outcome: Literal["unrecorded"]
+    discard_actual: bool = False
+
+
+class CorrectSkipped(ClosedModel):
+    outcome: Literal["skipped"]
+    reason: OptionalNote = None
+    discard_actual: bool = False
+
+
+CorrectWorkoutBody = Annotated[
+    RecordCompleted
+    | RecordPartial
+    | CorrectSkipped
+    | RecordReplaced
+    | CorrectUnrecorded,
+    Field(discriminator="outcome"),
+]
+
+
 class UnplannedSessionCreate(ClosedModel):
     session_id: uuid.UUID
     season_id: uuid.UUID
+    performed_on: BusinessDate
+    name: PlanName
+    activity_type: ActivityType
+    performance: dict[str, Any] | None = None
+    note: OptionalNote = None
+
+    @model_validator(mode="after")
+    def normalize_performance(self) -> Self:
+        if self.performance is not None:
+            self.performance = validate_performance(
+                self.activity_type, self.performance
+            ).to_storage()
+        return self
+
+
+class UnplannedSessionUpdate(ClosedModel):
     performed_on: BusinessDate
     name: PlanName
     activity_type: ActivityType
@@ -217,3 +254,22 @@ class WeekDTO(BaseModel):
     ends_on: date
     current_season: SeasonDetail | None
     days: list[ScheduleDay]
+
+
+class PlannedHistoryEntry(BaseModel):
+    kind: Literal["planned"] = "planned"
+    effective_on: date
+    workout: PlannedWorkoutDTO
+
+
+class UnplannedHistoryEntry(BaseModel):
+    kind: Literal["unplanned"] = "unplanned"
+    effective_on: date
+    session: UnplannedTrainingSessionDTO
+
+
+HistoryEntry = PlannedHistoryEntry | UnplannedHistoryEntry
+
+
+class HistoryDTO(BaseModel):
+    entries: list[HistoryEntry]
