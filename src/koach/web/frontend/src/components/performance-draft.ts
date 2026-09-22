@@ -67,8 +67,9 @@ export function performancePayload(
   let totalSets = 0;
   const exercises = [];
   for (const [exerciseIndex, exercise] of draft.exercises.entries()) {
-    if (!exercise.name.trim()) return { error: `Exercise ${exerciseIndex + 1} needs a name.` };
-    if (exercise.name.trim().length > 120) {
+    const name = exercise.name.trim();
+    if (!name) return { error: `Exercise ${exerciseIndex + 1} needs a name.` };
+    if (Array.from(name).length > 120) {
       return { error: `Exercise ${exerciseIndex + 1} name must be at most 120 characters.` };
     }
     if (exercise.sets.length > 50) {
@@ -91,7 +92,7 @@ export function performancePayload(
         ...(set.load ? { load: { value: set.load, unit: set.unit, basis: set.basis } } : {}),
       });
     }
-    exercises.push({ name: exercise.name.trim(), sets });
+    exercises.push({ name, sets });
   }
   if (totalSets > 300) return { error: "Actual work may contain at most 300 sets." };
   return {

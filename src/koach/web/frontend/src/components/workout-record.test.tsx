@@ -407,17 +407,53 @@ describe("WorkoutRecord", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("limits actual exercise names and explains overlong drafts", async () => {
+  it("counts actual exercise name limits in Unicode code points", async () => {
     vi.stubGlobal("crypto", { randomUUID: vi.fn(() => uuid) });
-    const fetchMock = vi.fn();
+    const fetchMock = vi.fn(async (_path: string, init?: RequestInit) => {
+      const sent = JSON.parse(String(init?.body));
+      return response({
+        ...plan,
+        outcome: "partial",
+        actual_session: {
+          id: sent.session_id,
+          performed_on: sent.performed_on,
+          name: plan.name,
+          activity_type: "strength",
+          performance: sent.performance,
+          note: null,
+        },
+      });
+    });
     vi.stubGlobal("fetch", fetchMock);
     renderRecord();
 
     fireEvent.click(screen.getByRole("button", { name: "Record Strength A" }));
+    fireEvent.click(screen.getByLabelText("Partly completed"));
     fireEvent.click(screen.getByRole("button", { name: "Add actual exercise" }));
     const exerciseName = screen.getByLabelText("Actual exercise 1 name");
-    expect(exerciseName.getAttribute("maxlength")).toBe("120");
-    fireEvent.change(exerciseName, { target: { value: "x".repeat(121) } });
+    expect(exerciseName.getAttribute("maxlength")).toBeNull();
+    const astralName = "😀".repeat(61);
+    expect(astralName).toHaveLength(122);
+    expect(Array.from(astralName)).toHaveLength(61);
+    fireEvent.change(exerciseName, { target: { value: astralName } });
+    fireEvent.change(screen.getByLabelText("Actual exercise 1 set 1 reps"), {
+      target: { value: "5" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save record" }));
+
+    expect(await screen.findByText("Recorded actual")).not.toBeNull();
+    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toMatchObject({
+      performance: { exercises: [{ name: astralName }] },
+    });
+
+    cleanup();
+    renderRecord();
+    fireEvent.click(screen.getByRole("button", { name: "Record Strength A" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add actual exercise" }));
+    const overlongName = "😀".repeat(121);
+    fireEvent.change(screen.getByLabelText("Actual exercise 1 name"), {
+      target: { value: overlongName },
+    });
     fireEvent.change(screen.getByLabelText("Actual exercise 1 set 1 reps"), {
       target: { value: "5" },
     });
@@ -426,8 +462,10 @@ describe("WorkoutRecord", () => {
     expect((await screen.findByRole("alert")).textContent).toContain(
       "Exercise 1 name must be at most 120 characters",
     );
-    expect((exerciseName as HTMLInputElement).value).toBe("x".repeat(121));
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect((screen.getByLabelText("Actual exercise 1 name") as HTMLInputElement).value).toBe(
+      overlongName,
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
 
