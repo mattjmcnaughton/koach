@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession  # noqa: TC002
 from koach.auth import fetch_identity, oauth
 from koach.config import settings
 from koach.db import get_session
-from koach.dependencies import get_optional_current_account
+from koach.dependencies import get_optional_current_account, require_same_origin
 from koach.dtos.auth import AccountDTO, SessionDTO
 from koach.services.auth import AuthService, OwnerAccessDeniedError
 
@@ -51,7 +51,12 @@ async def auth_callback(
 
 
 @router.post("/auth/logout", status_code=204)
-async def logout(request: Request) -> Response:
+async def logout(
+    request: Request,
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> Response:
+    if await get_optional_current_account(request, session) is not None:
+        require_same_origin(request)
     request.session.clear()
     response = Response(status_code=204)
     response.delete_cookie("session", path="/")

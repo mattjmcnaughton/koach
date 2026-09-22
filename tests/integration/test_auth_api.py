@@ -56,6 +56,7 @@ async def client(auth_app: FastAPI) -> AsyncGenerator[AsyncClient]:
     async with AsyncClient(
         transport=ASGITransport(app=auth_app),
         base_url=APP_BASE_URL,
+        headers={"Origin": APP_BASE_URL},
     ) as value:
         yield value
 
@@ -240,6 +241,88 @@ async def test_logout_clears_local_session(
 ) -> None:
     await sign_in(client, monkeypatch, owner_identity())
     assert (await client.post("/auth/logout")).status_code == 204
+    assert (await client.get("/api/v1/account")).status_code == 401
+
+
+@pytest.mark.anyio
+async def test_cookie_authenticated_mutations_require_exact_same_origin(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await sign_in(client, monkeypatch, owner_identity())
+
+    client.headers.pop("Origin")
+    missing = await client.patch(
+        "/api/v1/account", json={"time_zone": "America/New_York"}
+    )
+    null = await client.patch(
+        "/api/v1/account",
+        headers={"Origin": "null"},
+        json={"time_zone": "America/New_York"},
+    )
+    rejected_origins = (
+        "https://attacker.example",
+        "null",
+        f"{APP_BASE_URL} https://attacker.example",
+        f"{APP_BASE_URL}, https://attacker.example",
+        "http://127.0.0.1:80",
+        f"{APP_BASE_URL}/path",
+    )
+    rejected = [
+        await client.patch(
+            "/api/v1/account",
+            headers={"Origin": origin},
+            json={"time_zone": "America/New_York"},
+        )
+        for origin in rejected_origins
+    ]
+
+    assert missing.status_code == null.status_code == 403
+    assert {response.status_code for response in rejected} == {403}
+    assert (await client.get("/api/v1/account")).json()["time_zone"] == "UTC"
+
+    accepted = await client.patch(
+        "/api/v1/account",
+        headers={"Origin": APP_BASE_URL},
+        json={"time_zone": "America/New_York"},
+    )
+    assert accepted.status_code == 200
+
+
+@pytest.mark.anyio
+async def test_csrf_guard_preserves_safe_reads_and_anonymous_api_401(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client.headers.pop("Origin")
+    anonymous = await client.patch(
+        "/api/v1/account", json={"time_zone": "America/New_York"}
+    )
+    assert anonymous.status_code == 401
+
+    await sign_in(client, monkeypatch, owner_identity())
+    assert (await client.get("/api/v1/account")).status_code == 200
+
+
+@pytest.mark.anyio
+async def test_authenticated_logout_requires_same_origin(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client.headers.pop("Origin")
+    assert (await client.post("/auth/logout")).status_code == 204
+
+    await sign_in(client, monkeypatch, owner_identity())
+
+    assert (await client.post("/auth/logout")).status_code == 403
+    assert (await client.get("/api/v1/account")).status_code == 200
+    assert (
+        await client.post(
+            "/auth/logout", headers={"Origin": "https://attacker.example"}
+        )
+    ).status_code == 403
+    assert (await client.get("/api/v1/account")).status_code == 200
+
+    assert (
+        await client.post("/auth/logout", headers={"Origin": APP_BASE_URL})
+    ).status_code == 204
     assert (await client.get("/api/v1/account")).status_code == 401
 
 
