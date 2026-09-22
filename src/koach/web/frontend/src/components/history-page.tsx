@@ -20,6 +20,13 @@ import {
 import { PerformanceFields } from "./performance-fields";
 import { PerformanceView } from "./performance-view";
 import { PrescriptionView } from "./prescription-view";
+import {
+  ActivityIdentityFields,
+  PerformedDateField,
+  SessionFormActions,
+  SessionNoteField,
+  performanceAfterTypeChange,
+} from "./session-form";
 
 type CorrectionOutcome = "completed" | "partial" | "skipped" | "replaced" | "unrecorded";
 
@@ -40,7 +47,6 @@ interface UnplannedDraft {
   note: string;
 }
 
-const activityTypes: ActivityType[] = ["strength", "run", "ride", "ruck", "walk", "other"];
 const sessionOutcomes = new Set<CorrectionOutcome>(["completed", "partial", "replaced"]);
 const outcomeLabels: Record<CorrectionOutcome, string> = {
   completed: "Completed",
@@ -100,9 +106,7 @@ function plannedDraft(plan: RecordedPlannedWorkout): PlannedDraft {
 
 function PlannedHistoryRecord({ entry }: { entry: PlannedHistoryEntry }) {
   const queryClient = useQueryClient();
-  const [saved, setSaved] = useState<RecordedPlannedWorkout | null>(null);
-  const [removed, setRemoved] = useState(false);
-  const plan = saved ?? entry.workout;
+  const plan = entry.workout;
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(() => plannedDraft(plan));
   const [sessionId, setSessionId] = useState<string | null>(null);
@@ -115,11 +119,9 @@ function PlannedHistoryRecord({ entry }: { entry: PlannedHistoryEntry }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       }),
-    onSuccess: async (persisted) => {
-      if (persisted.outcome === null) setRemoved(true);
-      else setSaved(persisted);
-      setEditing(false);
+    onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: scheduleKeys.all });
+      setEditing(false);
     },
   });
 
@@ -147,10 +149,9 @@ function PlannedHistoryRecord({ entry }: { entry: PlannedHistoryEntry }) {
     setDraft({
       ...draft,
       outcome,
-      performance:
-        sessionOutcomes.has(outcome) && (oldType === "strength") === (nextType === "strength")
-          ? draft.performance
-          : emptyPerformance(),
+      performance: sessionOutcomes.has(outcome)
+        ? performanceAfterTypeChange(oldType, nextType, draft.performance)
+        : emptyPerformance(),
     });
     setValidationError(null);
   }
@@ -195,8 +196,6 @@ function PlannedHistoryRecord({ entry }: { entry: PlannedHistoryEntry }) {
     correction.mutate(body);
   }
 
-  if (removed) return null;
-
   return (
     <li className="history-record">
       <HistoryDate effectiveOn={entry.effective_on} seasonName={plan.season_name} />
@@ -231,42 +230,49 @@ function PlannedHistoryRecord({ entry }: { entry: PlannedHistoryEntry }) {
             {sessionOutcomes.has(draft.outcome) ? (
               <>
                 {draft.outcome === "replaced" ? (
-                  <ActualIdentityFields draft={draft} onChange={setDraft} />
+                  <div className="record-fields two-column-fields">
+                    <ActivityIdentityFields
+                      name={draft.actualName}
+                      activityType={draft.actualActivityType}
+                      nameLabel="Actual workout name"
+                      typeLabel="Actual activity type"
+                      onName={(actualName) => setDraft({ ...draft, actualName })}
+                      onType={(actualActivityType) =>
+                        setDraft({
+                          ...draft,
+                          actualActivityType,
+                          performance: performanceAfterTypeChange(
+                            draft.actualActivityType,
+                            actualActivityType,
+                            draft.performance,
+                          ),
+                        })
+                      }
+                    />
+                  </div>
                 ) : null}
                 <div className="record-fields">
-                  <label>
-                    Performed date
-                    <input
-                      required
-                      type="date"
-                      value={draft.performedOn}
-                      onChange={(event) => setDraft({ ...draft, performedOn: event.target.value })}
-                    />
-                  </label>
+                  <PerformedDateField
+                    value={draft.performedOn}
+                    onChange={(performedOn) => setDraft({ ...draft, performedOn })}
+                  />
                 </div>
                 <PerformanceFields
                   activityType={actualType(plan, draft)}
                   draft={draft.performance}
                   onChange={(performance) => setDraft({ ...draft, performance })}
                 />
-                <label className="record-note">
-                  Note (optional)
-                  <textarea
-                    maxLength={2000}
-                    value={draft.note}
-                    onChange={(event) => setDraft({ ...draft, note: event.target.value })}
-                  />
-                </label>
+                <SessionNoteField
+                  value={draft.note}
+                  onChange={(note) => setDraft({ ...draft, note })}
+                />
               </>
             ) : draft.outcome === "skipped" ? (
-              <label className="record-note">
-                Reason (optional)
-                <textarea
-                  maxLength={2000}
-                  value={draft.note}
-                  onChange={(event) => setDraft({ ...draft, note: event.target.value })}
-                />
-              </label>
+              <SessionNoteField
+                label="Reason (optional)"
+                value={draft.note}
+                onChange={(note) => setDraft({ ...draft, note })}
+              />
             ) : (
               <p className="form-hint">This returns the plan to unanswered.</p>
             )}
@@ -285,7 +291,12 @@ function PlannedHistoryRecord({ entry }: { entry: PlannedHistoryEntry }) {
                 {validationError ?? correction.error?.message}
               </p>
             ) : null}
-            <CorrectionActions pending={correction.isPending} onCancel={cancel} />
+            <SessionFormActions
+              pending={correction.isPending}
+              saveLabel="Save correction"
+              cancelLabel="Cancel correction"
+              onCancel={cancel}
+            />
           </form>
         ) : (
           <button className="quiet-button record-button" type="button" onClick={open}>
@@ -299,51 +310,6 @@ function PlannedHistoryRecord({ entry }: { entry: PlannedHistoryEntry }) {
 
 function actualType(plan: RecordedPlannedWorkout, draft: PlannedDraft): ActivityType {
   return draft.outcome === "replaced" ? draft.actualActivityType : plan.activity_type;
-}
-
-function ActualIdentityFields({
-  draft,
-  onChange,
-}: {
-  draft: PlannedDraft;
-  onChange: (value: PlannedDraft) => void;
-}) {
-  return (
-    <div className="record-fields two-column-fields">
-      <label>
-        Actual workout name
-        <input
-          required
-          maxLength={120}
-          value={draft.actualName}
-          onChange={(event) => onChange({ ...draft, actualName: event.target.value })}
-        />
-      </label>
-      <label>
-        Actual activity type
-        <select
-          value={draft.actualActivityType}
-          onChange={(event) => {
-            const activityType = event.target.value as ActivityType;
-            onChange({
-              ...draft,
-              actualActivityType: activityType,
-              performance:
-                (draft.actualActivityType === "strength") === (activityType === "strength")
-                  ? draft.performance
-                  : emptyPerformance(),
-            });
-          }}
-        >
-          {activityTypes.map((activityType) => (
-            <option key={activityType} value={activityType}>
-              {activityType}
-            </option>
-          ))}
-        </select>
-      </label>
-    </div>
-  );
 }
 
 function PlannedActual({ plan }: { plan: RecordedPlannedWorkout }) {
@@ -376,8 +342,7 @@ function PlannedActual({ plan }: { plan: RecordedPlannedWorkout }) {
 
 function UnplannedHistoryRecord({ entry }: { entry: UnplannedHistoryEntry }) {
   const queryClient = useQueryClient();
-  const [saved, setSaved] = useState<UnplannedTrainingSession | null>(null);
-  const session = saved ?? entry.session;
+  const session = entry.session;
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<UnplannedDraft>(() => unplannedDraft(session));
   const [validationError, setValidationError] = useState<string | null>(null);
@@ -388,10 +353,9 @@ function UnplannedHistoryRecord({ entry }: { entry: UnplannedHistoryEntry }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       }),
-    onSuccess: async (persisted) => {
-      setSaved(persisted);
-      setEditing(false);
+    onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: scheduleKeys.all });
+      setEditing(false);
     },
   });
 
@@ -436,67 +400,47 @@ function UnplannedHistoryRecord({ entry }: { entry: UnplannedHistoryEntry }) {
         {editing ? (
           <form className="record-form history-edit-form" onSubmit={submit}>
             <div className="record-fields two-column-fields">
-              <label>
-                Performed date
-                <input
-                  required
-                  type="date"
-                  value={draft.performedOn}
-                  onChange={(event) => setDraft({ ...draft, performedOn: event.target.value })}
-                />
-              </label>
-              <label>
-                Activity name
-                <input
-                  required
-                  maxLength={120}
-                  value={draft.name}
-                  onChange={(event) => setDraft({ ...draft, name: event.target.value })}
-                />
-              </label>
-              <label>
-                Activity type
-                <select
-                  value={draft.activityType}
-                  onChange={(event) => {
-                    const activityType = event.target.value as ActivityType;
-                    setDraft({
-                      ...draft,
+              <PerformedDateField
+                value={draft.performedOn}
+                onChange={(performedOn) => setDraft({ ...draft, performedOn })}
+              />
+              <ActivityIdentityFields
+                name={draft.name}
+                activityType={draft.activityType}
+                onName={(name) => setDraft({ ...draft, name })}
+                onType={(activityType) =>
+                  setDraft({
+                    ...draft,
+                    activityType,
+                    performance: performanceAfterTypeChange(
+                      draft.activityType,
                       activityType,
-                      performance:
-                        (draft.activityType === "strength") === (activityType === "strength")
-                          ? draft.performance
-                          : emptyPerformance(),
-                    });
-                  }}
-                >
-                  {activityTypes.map((activityType) => (
-                    <option key={activityType} value={activityType}>
-                      {activityType}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                      draft.performance,
+                    ),
+                  })
+                }
+              />
             </div>
             <PerformanceFields
               activityType={draft.activityType}
               draft={draft.performance}
               onChange={(performance) => setDraft({ ...draft, performance })}
             />
-            <label className="record-note">
-              Note (optional)
-              <textarea
-                maxLength={2000}
-                value={draft.note}
-                onChange={(event) => setDraft({ ...draft, note: event.target.value })}
-              />
-            </label>
+            <SessionNoteField
+              value={draft.note}
+              onChange={(note) => setDraft({ ...draft, note })}
+            />
             {validationError || correction.error ? (
               <p className="form-error" role="alert">
                 {validationError ?? correction.error?.message}
               </p>
             ) : null}
-            <CorrectionActions pending={correction.isPending} onCancel={cancel} />
+            <SessionFormActions
+              pending={correction.isPending}
+              saveLabel="Save correction"
+              cancelLabel="Cancel correction"
+              onCancel={cancel}
+            />
           </form>
         ) : (
           <button
@@ -532,19 +476,6 @@ function HistoryDate({ effectiveOn, seasonName }: { effectiveOn: string; seasonN
     <div className="history-date">
       <time dateTime={effectiveOn}>{effectiveOn}</time>
       <span>{seasonName}</span>
-    </div>
-  );
-}
-
-function CorrectionActions({ pending, onCancel }: { pending: boolean; onCancel: () => void }) {
-  return (
-    <div className="inline-actions record-actions">
-      <button className="primary-button" type="submit" disabled={pending}>
-        {pending ? "Saving…" : "Save correction"}
-      </button>
-      <button className="quiet-button" type="button" onClick={onCancel}>
-        Cancel correction
-      </button>
     </div>
   );
 }

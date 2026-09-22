@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { apiFetch } from "../lib/api";
+import { scheduleKeys } from "../lib/schedule";
 import {
   type Goal,
   type Season,
@@ -47,6 +48,7 @@ export function SeasonDetailPage({ seasonId }: { seasonId: string }) {
     onSuccess: async () => {
       setEditing(false);
       await queryClient.invalidateQueries({ queryKey: seasonKeys.all });
+      await queryClient.invalidateQueries({ queryKey: scheduleKeys.all });
     },
   });
   const select = useMutation({

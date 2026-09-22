@@ -140,6 +140,32 @@ test("owner reviews history and safely corrects training", async ({ page }, test
     "Original actual note",
   );
 
+  const replacementPlanId = await createPlan(
+    page,
+    currentId,
+    "2026-09-16",
+    "W9 replacement target",
+  );
+  const replacementSessionId = crypto.randomUUID();
+  expect(
+    (
+      await page.request.post(`/api/v1/schedule/workouts/${replacementPlanId}/record`, {
+        data: {
+          outcome: "replaced",
+          session_id: replacementSessionId,
+          performed_on: "2026-09-23",
+          actual_name: "W9 replacement ride",
+          actual_activity_type: "ride",
+          performance: {
+            schema_version: 1,
+            distance: { value: "9.750", unit: "mi" },
+          },
+          note: "Replacement actual",
+        },
+      })
+    ).status(),
+  ).toBe(200);
+
   const discardPlanId = await createPlan(page, currentId, "2026-09-18", "W9 discard target");
   const discardSessionId = crypto.randomUUID();
   await recordStrength(
@@ -205,13 +231,15 @@ test("owner reviews history and safely corrects training", async ({ page }, test
   await page.goto("/history");
   await expect(page.getByRole("heading", { name: "Training history" })).toBeVisible();
   const records = page.locator("ol.history-list > li");
-  await expect(records).toHaveCount(5);
-  await expect(records.nth(0)).toContainText("W9 history ride");
-  await expect(records.nth(1)).toContainText("W9 correction target");
-  await expect(records.nth(2)).toContainText("W9 discard target");
-  await expect(records.nth(3)).toContainText("W9 recovery target");
-  await expect(records.nth(4)).toContainText("W9 previous ride");
+  await expect(records).toHaveCount(6);
+  await expect(records.nth(0)).toContainText("W9 replacement target");
+  await expect(records.nth(1)).toContainText("W9 history ride");
+  await expect(records.nth(2)).toContainText("W9 correction target");
+  await expect(records.nth(3)).toContainText("W9 discard target");
+  await expect(records.nth(4)).toContainText("W9 recovery target");
+  await expect(records.nth(5)).toContainText("W9 previous ride");
   for (const name of [
+    "W9 replacement target",
     "W9 history ride",
     "W9 correction target",
     "W9 discard target",
@@ -227,6 +255,11 @@ test("owner reviews history and safely corrects training", async ({ page }, test
   await expect(correction).toContainText("Performed 2026-09-21");
   await expect(correction).toContainText("100.500 lb · per hand");
   await expect(correction).toContainText("70.500 kg · total");
+  const replacement = plannedRecord(page, "W9 replacement target");
+  await expect(replacement).toContainText("Original target");
+  await expect(replacement).toContainText("Replaced");
+  await expect(replacement).toContainText("W9 replacement ride · ride");
+  await expect(replacement).toContainText("9.750 mi");
   await expect(plannedRecord(page, "W9 discard target")).toContainText(
     "Detailed measurements not recorded",
   );
@@ -308,7 +341,41 @@ test("owner reviews history and safely corrects training", async ({ page }, test
   expect(corrected?.id).toBe(correctionSessionId);
   expect(corrected?.performance.exercises[0].sets[0].load.value).toBe("72.750");
 
+  let unplannedRequests = 0;
+  await page.route(`**/api/v1/training/sessions/${unplannedSessionId}`, async (route) => {
+    unplannedRequests += 1;
+    await route.continue();
+  });
+  const historyBeforeCancel = (await (await page.request.get("/api/v1/history")).json()) as {
+    entries: Array<{ kind: string; session?: object & { id: string } }>;
+  };
+  const unplannedBeforeCancel = historyBeforeCancel.entries.find(
+    (entry) => entry.kind === "unplanned" && entry.session?.id === unplannedSessionId,
+  )?.session;
+  expect(unplannedBeforeCancel).toBeDefined();
+
   let ride = unplannedRecord(page, "W9 history ride");
+  await ride.getByRole("button", { name: "Edit W9 history ride" }).click();
+  await ride.getByLabel("Performed date").fill("2026-09-17");
+  await ride.getByLabel("Activity name").fill("Unsaved ride");
+  await ride.getByLabel("Actual distance").fill("99.999");
+  await ride.getByLabel("Note (optional)").fill("Unsaved note");
+  await ride.getByRole("button", { name: "Cancel correction" }).click();
+  expect(unplannedRequests).toBe(0);
+  await expect(ride).toContainText("W9 history ride");
+  await expect(ride).toContainText("7.500 mi");
+  const historyAfterCancel = (await (await page.request.get("/api/v1/history")).json()) as {
+    entries: Array<{ kind: string; session?: object & { id: string } }>;
+  };
+  expect(
+    historyAfterCancel.entries.find(
+      (entry) => entry.kind === "unplanned" && entry.session?.id === unplannedSessionId,
+    )?.session,
+  ).toEqual(unplannedBeforeCancel);
+  await page.reload();
+  await expect(unplannedRecord(page, "W9 history ride")).toContainText("7.500 mi");
+
+  ride = unplannedRecord(page, "W9 history ride");
   await ride.getByRole("button", { name: "Edit W9 history ride" }).click();
   await ride.getByLabel("Performed date").fill("2026-09-18");
   await ride.getByLabel("Activity name").fill("W9 corrected ride");
@@ -317,6 +384,7 @@ test("owner reviews history and safely corrects training", async ({ page }, test
   await expectNoElementOverflow(ride.locator("form"));
   await expectNoHorizontalOverflow(page);
   await ride.getByRole("button", { name: "Save correction" }).click();
+  expect(unplannedRequests).toBe(1);
   await expect(page.getByText("W9 corrected ride", { exact: true })).toBeVisible();
   await page.reload();
   ride = unplannedRecord(page, "W9 corrected ride");
@@ -373,7 +441,7 @@ test("owner reviews history and safely corrects training", async ({ page }, test
   )?.workout;
   expect(discarded?.outcome).toBe("skipped");
   expect(discarded?.actual_session).toBeNull();
-  expect(finalEntries).toHaveLength(5);
+  expect(finalEntries).toHaveLength(6);
   await expectNoHorizontalOverflow(page);
 
   if (process.env.KOACH_SCREENSHOT_DIR) {

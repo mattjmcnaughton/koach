@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { scheduleKeys } from "../lib/schedule";
 import { seasonKeys } from "../lib/seasons";
 import { SeasonDetailPage } from "./season-detail-page";
 import { SeasonsPage } from "./season-list-page";
@@ -204,12 +205,38 @@ describe("SeasonDetailPage", () => {
     const updatedSeason = { ...season, name: "2026 summer", ends_on: "2026-10-01" };
     let detailReads = 0;
     let patchAttempts = 0;
+    let saved = false;
+    let historyReads = 0;
     const fetchMock = vi.fn((path: string, init?: RequestInit) => {
       if (path.startsWith("/api/v1/history?season_id=")) {
-        return Promise.resolve(jsonResponse({ entries: [] }));
+        historyReads += 1;
+        return Promise.resolve(
+          jsonResponse({
+            entries: [
+              {
+                kind: "planned",
+                effective_on: "2026-09-20",
+                workout: {
+                  id: "history-plan",
+                  season_id: season.id,
+                  season_name: saved ? updatedSeason.name : season.name,
+                  template_id: null,
+                  planned_on: "2026-09-20",
+                  name: "History walk",
+                  activity_type: "walk",
+                  prescription: { schema_version: 1 },
+                  outcome: "skipped",
+                  outcome_note: null,
+                  actual_session: null,
+                },
+              },
+            ],
+          }),
+        );
       }
       if (init?.method === "PATCH") {
         patchAttempts += 1;
+        if (patchAttempts === 2) saved = true;
         return Promise.resolve(
           patchAttempts === 1
             ? jsonResponse({ detail: [{ msg: "end date is invalid" }] }, 422)
@@ -247,6 +274,10 @@ describe("SeasonDetailPage", () => {
 
     expect(await screen.findByRole("heading", { name: "2026 summer" })).not.toBeNull();
     expect(screen.getByText("2026-07-01 to 2026-10-01")).not.toBeNull();
+    await waitFor(() =>
+      expect(document.querySelector(".history-date")?.textContent).toContain("2026 summer"),
+    );
+    expect(historyReads).toBe(2);
     expect(
       fetchMock.mock.calls.filter(
         ([path, init]) => path === "/api/v1/seasons/season-1" && init === undefined,
@@ -264,6 +295,7 @@ describe("SeasonDetailPage", () => {
       }),
     );
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: seasonKeys.all });
+    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: scheduleKeys.all });
   });
 
   it("cancels a goal edit, preserves a failed draft, then saves and refetches detail", async () => {

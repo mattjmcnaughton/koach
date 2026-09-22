@@ -9,7 +9,6 @@ from zoneinfo import ZoneInfo
 from sqlalchemy.exc import IntegrityError
 
 from koach.dtos.schedule import (
-    CorrectReplaced,
     CorrectSkipped,
     CorrectUnrecorded,
     CorrectWorkoutBody,
@@ -19,6 +18,7 @@ from koach.dtos.schedule import (
     PlannedRestDTO,
     PlannedWorkoutDTO,
     RecordReplaced,
+    RecordSession,
     RecordSkipped,
     RecordWorkoutBody,
     ScheduleDay,
@@ -177,6 +177,7 @@ class ScheduleService:
         self, account: Account, plan_id: uuid.UUID, body: RecordWorkoutBody
     ) -> PlannedWorkoutDTO:
         try:
+            await self.schedule.lock_account(account.id)
             plan = await self.schedule.get_workout_for_update(account.id, plan_id)
             if plan is None:
                 raise ScheduleNotFoundError
@@ -192,15 +193,7 @@ class ScheduleService:
                 else:
                     await self.schedule.record_outcome(plan, body.outcome, body.reason)
             else:
-                activity_type = (
-                    body.actual_activity_type.value
-                    if isinstance(body, RecordReplaced)
-                    else plan.activity_type
-                )
-                name = (
-                    body.actual_name if isinstance(body, RecordReplaced) else plan.name
-                )
-                performance = self._performance(activity_type, body.performance)
+                name, activity_type, performance = self._planned_actual(plan, body)
                 if plan.outcome is not None or actual is not None:
                     if not self._matches_recording(
                         plan,
@@ -212,24 +205,9 @@ class ScheduleService:
                     ):
                         raise ScheduleConflictError("workout is already recorded")
                 else:
-                    try:
-                        actual = await self.schedule.create_training_session(
-                            body.session_id,
-                            account.id,
-                            season_id=plan.season_id,
-                            planned_workout_id=plan.id,
-                            performed_on=body.performed_on,
-                            name=name,
-                            activity_type=activity_type,
-                            performance=performance,
-                            note=body.note,
-                        )
-                    except IntegrityError as error:
-                        if self._constraint_name(error) != "training_session_pkey":
-                            raise
-                        raise ScheduleConflictError(
-                            "session ID is already in use"
-                        ) from error
+                    actual = await self._create_linked_actual(
+                        account, plan, body, name, activity_type, performance
+                    )
                     await self.schedule.record_outcome(plan, body.outcome, None)
             season = await self.schedule.get_season(account.id, plan.season_id)
             if season is None:
@@ -305,15 +283,7 @@ class ScheduleService:
                 reason = body.reason if isinstance(body, CorrectSkipped) else None
                 await self.schedule.record_outcome(plan, outcome, reason)
             else:
-                activity_type = (
-                    body.actual_activity_type.value
-                    if isinstance(body, CorrectReplaced)
-                    else plan.activity_type
-                )
-                name = (
-                    body.actual_name if isinstance(body, CorrectReplaced) else plan.name
-                )
-                performance = self._performance(activity_type, body.performance)
+                name, activity_type, performance = self._planned_actual(plan, body)
                 if actual is not None:
                     if body.session_id != actual.id:
                         raise ScheduleConflictError(
@@ -328,24 +298,9 @@ class ScheduleService:
                         note=body.note,
                     )
                 else:
-                    try:
-                        actual = await self.schedule.create_training_session(
-                            body.session_id,
-                            account.id,
-                            season_id=plan.season_id,
-                            planned_workout_id=plan.id,
-                            performed_on=body.performed_on,
-                            name=name,
-                            activity_type=activity_type,
-                            performance=performance,
-                            note=body.note,
-                        )
-                    except IntegrityError as error:
-                        if self._constraint_name(error) != "training_session_pkey":
-                            raise
-                        raise ScheduleConflictError(
-                            "session ID is already in use"
-                        ) from error
+                    actual = await self._create_linked_actual(
+                        account, plan, body, name, activity_type, performance
+                    )
                 await self.schedule.record_outcome(plan, body.outcome, None)
             season = await self.schedule.get_season(account.id, plan.season_id)
             if season is None:
@@ -536,6 +491,43 @@ class ScheduleService:
     def _constraint_name(error: IntegrityError) -> str | None:
         cause = getattr(error.orig, "__cause__", None)
         return getattr(cause, "constraint_name", None)
+
+    def _planned_actual(
+        self, plan: PlannedWorkout, body: RecordSession
+    ) -> tuple[str, str, dict[str, object]]:
+        if isinstance(body, RecordReplaced):
+            name = body.actual_name
+            activity_type = body.actual_activity_type.value
+        else:
+            name = plan.name
+            activity_type = plan.activity_type
+        return name, activity_type, self._performance(activity_type, body.performance)
+
+    async def _create_linked_actual(
+        self,
+        account: Account,
+        plan: PlannedWorkout,
+        body: RecordSession,
+        name: str,
+        activity_type: str,
+        performance: dict[str, object],
+    ) -> TrainingSession:
+        try:
+            return await self.schedule.create_training_session(
+                body.session_id,
+                account.id,
+                season_id=plan.season_id,
+                planned_workout_id=plan.id,
+                performed_on=body.performed_on,
+                name=name,
+                activity_type=activity_type,
+                performance=performance,
+                note=body.note,
+            )
+        except IntegrityError as error:
+            if self._constraint_name(error) != "training_session_pkey":
+                raise
+            raise ScheduleConflictError("session ID is already in use") from error
 
     @staticmethod
     def _performance(

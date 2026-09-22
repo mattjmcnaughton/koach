@@ -139,37 +139,11 @@ class CorrectSkipped(ClosedModel):
     discard_actual: bool = False
 
 
-class CorrectSession(RecordSession):
-    pass
-
-
-class CorrectCompleted(CorrectSession):
-    outcome: Literal["completed"]
-
-
-class CorrectPartial(CorrectSession):
-    outcome: Literal["partial"]
-
-
-class CorrectReplaced(CorrectSession):
-    outcome: Literal["replaced"]
-    actual_name: PlanName
-    actual_activity_type: ActivityType
-
-    @model_validator(mode="after")
-    def normalize_performance(self) -> Self:
-        if self.performance is not None:
-            self.performance = validate_performance(
-                self.actual_activity_type, self.performance
-            ).to_storage()
-        return self
-
-
 CorrectWorkoutBody = Annotated[
-    CorrectCompleted
-    | CorrectPartial
+    RecordCompleted
+    | RecordPartial
     | CorrectSkipped
-    | CorrectReplaced
+    | RecordReplaced
     | CorrectUnrecorded,
     Field(discriminator="outcome"),
 ]
