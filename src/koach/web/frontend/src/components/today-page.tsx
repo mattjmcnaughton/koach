@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { todayQueryOptions } from "../lib/schedule";
+import { UnplannedTraining } from "./unplanned-training";
 import { WorkoutRecord } from "./workout-record";
 
 export function TodayPage() {
@@ -53,6 +54,11 @@ export function TodayPage() {
           ) : !day.planned_rest ? (
             <p className="empty-note">Nothing planned. Leave the space open or shape the week.</p>
           ) : null}
+          <UnplannedTraining
+            sessions={day.unplanned_sessions}
+            defaultDate={day.date}
+            currentSeasonId={season?.id}
+          />
         </section>
 
         <section className="season-section" aria-labelledby="direction-heading">

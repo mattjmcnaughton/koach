@@ -30,6 +30,7 @@ const emptyDays = Array.from({ length: 7 }, (_, index) => ({
   date: `2026-09-${String(20 + index).padStart(2, "0")}`,
   planned_workouts: [],
   planned_rest: null,
+  unplanned_sessions: [],
 }));
 
 function jsonResponse(body: unknown, status = 200) {
@@ -63,6 +64,7 @@ describe("TodayPage", () => {
           day: {
             date: "2026-09-20",
             planned_rest: null,
+            unplanned_sessions: [],
             planned_workouts: [
               {
                 id: "plan",
@@ -305,6 +307,7 @@ describe("WeekPage", () => {
                   season_name: "Current season",
                   planned_on: "2026-09-21",
                 },
+                unplanned_sessions: [],
               },
               ...emptyDays.slice(2),
             ],

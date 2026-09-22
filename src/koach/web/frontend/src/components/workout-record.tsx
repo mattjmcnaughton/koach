@@ -3,6 +3,9 @@ import { type FormEvent, useState } from "react";
 import { apiFetch } from "../lib/api";
 import { type PlannedWorkout, type RecordedPlannedWorkout, scheduleKeys } from "../lib/schedule";
 import type { ActivityType } from "../lib/templates";
+import { type PerformanceDraft, emptyPerformance, performancePayload } from "./performance-draft";
+import { PerformanceFields } from "./performance-fields";
+import { PerformanceView } from "./performance-view";
 import { PrescriptionView } from "./prescription-view";
 
 type Outcome = "completed" | "partial" | "skipped" | "replaced";
@@ -10,7 +13,7 @@ type Outcome = "completed" | "partial" | "skipped" | "replaced";
 interface Draft {
   outcome: Outcome;
   performedOn: string;
-  duration: string;
+  performance: PerformanceDraft;
   note: string;
   actualName: string;
   actualActivityType: ActivityType;
@@ -29,7 +32,7 @@ function initialDraft(plan: PlannedWorkout): Draft {
   return {
     outcome: "completed",
     performedOn: plan.planned_on,
-    duration: "",
+    performance: emptyPerformance(),
     note: "",
     actualName: "",
     actualActivityType: "other",
@@ -42,6 +45,7 @@ export function WorkoutRecord({ plan }: { plan: PlannedWorkout }) {
   const [draft, setDraft] = useState(() => initialDraft(plan));
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [saved, setSaved] = useState<PlannedWorkout | null>(null);
+  const [validationError, setValidationError] = useState<string | null>(null);
   const current = saved ?? plan;
   const record = useMutation({
     mutationFn: (body: object) =>
@@ -62,6 +66,7 @@ export function WorkoutRecord({ plan }: { plan: PlannedWorkout }) {
     setSessionId(crypto.randomUUID());
     setEditing(true);
     record.reset();
+    setValidationError(null);
   }
 
   function cancel() {
@@ -69,6 +74,7 @@ export function WorkoutRecord({ plan }: { plan: PlannedWorkout }) {
     setSessionId(null);
     setDraft(initialDraft(plan));
     record.reset();
+    setValidationError(null);
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -77,11 +83,19 @@ export function WorkoutRecord({ plan }: { plan: PlannedWorkout }) {
       record.mutate({ outcome: "skipped", reason: draft.note || null });
       return;
     }
+    const activityType =
+      draft.outcome === "replaced" ? draft.actualActivityType : plan.activity_type;
+    const built = performancePayload(activityType, draft.performance);
+    if (built.error) {
+      setValidationError(built.error);
+      return;
+    }
+    setValidationError(null);
     const body: Record<string, unknown> = {
       outcome: draft.outcome,
       session_id: sessionId,
       performed_on: draft.performedOn,
-      duration_minutes: draft.duration ? Number(draft.duration) : null,
+      performance: built.performance,
       note: draft.note || null,
     };
     if (draft.outcome === "replaced") {
@@ -131,12 +145,18 @@ export function WorkoutRecord({ plan }: { plan: PlannedWorkout }) {
                 Actual activity type
                 <select
                   value={draft.actualActivityType}
-                  onChange={(event) =>
+                  onChange={(event) => {
+                    const actualActivityType = event.target.value as ActivityType;
                     setDraft({
                       ...draft,
-                      actualActivityType: event.target.value as ActivityType,
-                    })
-                  }
+                      actualActivityType,
+                      performance:
+                        (draft.actualActivityType === "strength") ===
+                        (actualActivityType === "strength")
+                          ? draft.performance
+                          : emptyPerformance(),
+                    });
+                  }}
                 >
                   {activityTypes.map((activity) => (
                     <option key={activity} value={activity}>
@@ -158,7 +178,7 @@ export function WorkoutRecord({ plan }: { plan: PlannedWorkout }) {
             </label>
           ) : (
             <>
-              <div className="record-fields two-column-fields">
+              <div className="record-fields">
                 <label>
                   Performed date
                   <input
@@ -168,19 +188,14 @@ export function WorkoutRecord({ plan }: { plan: PlannedWorkout }) {
                     onChange={(event) => setDraft({ ...draft, performedOn: event.target.value })}
                   />
                 </label>
-                <label>
-                  Duration in minutes (optional)
-                  <input
-                    type="number"
-                    inputMode="numeric"
-                    min="1"
-                    max="1440"
-                    step="1"
-                    value={draft.duration}
-                    onChange={(event) => setDraft({ ...draft, duration: event.target.value })}
-                  />
-                </label>
               </div>
+              <PerformanceFields
+                activityType={
+                  draft.outcome === "replaced" ? draft.actualActivityType : plan.activity_type
+                }
+                draft={draft.performance}
+                onChange={(performance) => setDraft({ ...draft, performance })}
+              />
               <label className="record-note">
                 Note (optional)
                 <textarea
@@ -191,9 +206,9 @@ export function WorkoutRecord({ plan }: { plan: PlannedWorkout }) {
               </label>
             </>
           )}
-          {record.error ? (
+          {validationError || record.error ? (
             <p className="form-error" role="alert">
-              {record.error.message}
+              {validationError ?? record.error?.message}
             </p>
           ) : null}
           <div className="inline-actions record-actions">
@@ -230,10 +245,7 @@ function ActualSummary({ plan }: { plan: RecordedPlannedWorkout }) {
           <span>
             {plan.actual_session.name} · {plan.actual_session.activity_type}
           </span>
-          {plan.actual_session.performance.duration_minutes ? (
-            <span>{plan.actual_session.performance.duration_minutes} min</span>
-          ) : null}
-          <span>Detailed measurements not recorded</span>
+          <PerformanceView session={plan.actual_session} />
           {plan.actual_session.note ? <p>{plan.actual_session.note}</p> : null}
         </>
       ) : (

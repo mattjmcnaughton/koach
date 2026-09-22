@@ -457,7 +457,8 @@ h1 {
 }
 
 .exercise-sheet,
-.target-sheet {
+.target-sheet,
+.performance-sheet {
   display: grid;
   gap: 1.5rem;
   margin: 1rem 0 0;
@@ -467,7 +468,8 @@ h1 {
 }
 
 .exercise-sheet legend,
-.target-sheet legend {
+.target-sheet legend,
+.performance-sheet legend {
   padding-right: 1rem;
   color: #102a43;
   font-size: 1.3rem;
@@ -483,7 +485,8 @@ h1 {
 }
 
 .exercise-block label,
-.target-sheet label {
+.target-sheet label,
+.performance-sheet > label {
   display: grid;
   gap: 0.45rem;
 }
@@ -576,133 +579,9 @@ h1 {
   color: #486581;
 }
 
-.prescription-view,
-.strength-exercise {
+.prescription-view {
   display: grid;
   gap: 0.2rem;
-}
-
-.workout-record {
-  display: grid;
-  min-width: min(100%, 28rem);
-  gap: 0.8rem;
-  margin-top: 0.45rem;
-}
-
-.original-target,
-.actual-summary {
-  display: grid;
-  gap: 0.25rem;
-}
-
-.record-label {
-  color: #087f7c;
-  font-size: 0.88rem;
-  font-weight: 750;
-}
-
-.record-button {
-  width: fit-content;
-}
-
-.record-form {
-  display: grid;
-  gap: 1rem;
-  margin-top: 0.25rem;
-  padding: 1.25rem;
-  border-left: 0.25rem solid #087f7c;
-  background: #ffffff;
-}
-
-.outcome-picker {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem 1.25rem;
-  margin: 0;
-  border: 0;
-  padding: 0;
-}
-
-.outcome-picker legend {
-  width: 100%;
-  margin-bottom: 0.25rem;
-  color: #102a43;
-  font-weight: 750;
-}
-
-.outcome-picker label {
-  display: flex;
-  align-items: center;
-  gap: 0.45rem;
-  color: #334e68;
-  font-weight: 680;
-}
-
-.outcome-picker input {
-  width: 1.1rem;
-  height: 1.1rem;
-}
-
-.record-fields {
-  display: grid;
-  gap: 0.8rem;
-}
-
-.two-column-fields {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.record-fields label,
-.record-note {
-  display: grid;
-  gap: 0.4rem;
-  color: #243b53;
-  font-weight: 720;
-}
-
-.record-fields input,
-.record-fields select,
-.record-note textarea {
-  width: 100%;
-  min-height: 3rem;
-  border: 1px solid #829ab1;
-  border-radius: 0.35rem;
-  padding: 0.65rem 0.75rem;
-  color: #102a43;
-  background: #ffffff;
-}
-
-.record-note textarea {
-  min-height: 5.5rem;
-  resize: vertical;
-}
-
-.record-actions {
-  margin-top: 0;
-}
-
-.actual-summary {
-  padding: 0.85rem 1rem;
-  border-left: 0.25rem solid #6dc5c1;
-  color: #334e68;
-  background: rgb(255 255 255 / 72%);
-}
-
-.actual-summary p {
-  margin: 0.3rem 0 0;
-  line-height: 1.45;
-}
-
-.strength-exercise {
-  margin-top: 0.2rem;
-}
-
-.strength-exercise > strong {
-  font-size: 0.95rem;
-}
-
-.set-summary {
-  font-variant-numeric: tabular-nums;
 }
 
 .rest-note {
@@ -873,18 +752,8 @@ h1 {
   }
 
   .set-row,
-  .distance-fields,
-  .two-column-fields {
+  .distance-fields {
     grid-template-columns: 1fr;
-  }
-
-  .record-form {
-    padding: 1rem;
-  }
-
-  .record-actions .primary-button,
-  .record-actions .quiet-button {
-    width: 100%;
   }
 
   .today-heading,

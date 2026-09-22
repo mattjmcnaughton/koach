@@ -66,7 +66,7 @@ describe("WorkoutRecord", () => {
         outcome: "completed",
         session_id: "00000000-0000-4000-8000-000000000007",
         performed_on: "2026-09-23",
-        duration_minutes: 35,
+        performance: { schema_version: 1, exercises: [], duration_minutes: 35 },
         note: "Felt controlled.",
       },
     },
@@ -77,7 +77,7 @@ describe("WorkoutRecord", () => {
         outcome: "partial",
         session_id: "00000000-0000-4000-8000-000000000007",
         performed_on: "2026-09-23",
-        duration_minutes: 35,
+        performance: { schema_version: 1, exercises: [], duration_minutes: 35 },
         note: "Felt controlled.",
       },
     },
@@ -93,7 +93,7 @@ describe("WorkoutRecord", () => {
         outcome: "replaced",
         session_id: "00000000-0000-4000-8000-000000000007",
         performed_on: "2026-09-23",
-        duration_minutes: 35,
+        performance: { schema_version: 1, duration_minutes: 35 },
         note: "Felt controlled.",
         actual_name: "Lunch ride",
         actual_activity_type: "ride",
@@ -117,14 +117,7 @@ describe("WorkoutRecord", () => {
               performed_on: sent.performed_on,
               name: sent.actual_name ?? plan.name,
               activity_type: sent.actual_activity_type ?? plan.activity_type,
-              performance: {
-                schema_version: 1,
-                ...(sent.actual_activity_type === "strength" ||
-                (!sent.actual_activity_type && plan.activity_type === "strength")
-                  ? { exercises: [] }
-                  : {}),
-                ...(sent.duration_minutes ? { duration_minutes: sent.duration_minutes } : {}),
-              },
+              performance: sent.performance,
               note: sent.note ?? null,
             },
       });
@@ -142,7 +135,7 @@ describe("WorkoutRecord", () => {
       fireEvent.change(screen.getByLabelText("Performed date"), {
         target: { value: "2026-09-23" },
       });
-      fireEvent.change(screen.getByLabelText("Duration in minutes (optional)"), {
+      fireEvent.change(screen.getByLabelText("Actual duration in minutes"), {
         target: { value: "35" },
       });
       fireEvent.change(screen.getByLabelText("Note (optional)"), {
@@ -173,7 +166,9 @@ describe("WorkoutRecord", () => {
       expect(screen.getByText("Needed recovery.")).not.toBeNull();
     } else {
       expect(screen.getByText("35 min")).not.toBeNull();
-      expect(screen.getByText("Detailed measurements not recorded")).not.toBeNull();
+      if (name !== "replaced") {
+        expect(screen.getByText("Detailed measurements not recorded")).not.toBeNull();
+      }
     }
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["schedule"] });
   });
@@ -206,7 +201,7 @@ describe("WorkoutRecord", () => {
     fireEvent.change(screen.getByLabelText("Performed date"), {
       target: { value: "2026-09-22" },
     });
-    fireEvent.change(screen.getByLabelText("Duration in minutes (optional)"), {
+    fireEvent.change(screen.getByLabelText("Actual duration in minutes"), {
       target: { value: "20" },
     });
     fireEvent.change(screen.getByLabelText("Note (optional)"), {
@@ -218,9 +213,9 @@ describe("WorkoutRecord", () => {
     expect((screen.getByLabelText("Note (optional)") as HTMLTextAreaElement).value).toBe(
       "  Raw draft  ",
     );
-    expect(
-      (screen.getByLabelText("Duration in minutes (optional)") as HTMLInputElement).value,
-    ).toBe("20");
+    expect((screen.getByLabelText("Actual duration in minutes") as HTMLInputElement).value).toBe(
+      "20",
+    );
     expect(invalidate).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: "Save record" }));
@@ -267,7 +262,7 @@ describe("WorkoutRecord", () => {
     fireEvent.change(screen.getByLabelText("Performed date"), {
       target: { value: "2026-09-24" },
     });
-    fireEvent.change(screen.getByLabelText("Duration in minutes (optional)"), {
+    fireEvent.change(screen.getByLabelText("Actual duration in minutes"), {
       target: { value: "25" },
     });
     fireEvent.change(screen.getByLabelText("Note (optional)"), {
@@ -282,9 +277,9 @@ describe("WorkoutRecord", () => {
     );
     expect((screen.getByLabelText("Actual activity type") as HTMLSelectElement).value).toBe("ride");
     expect((screen.getByLabelText("Performed date") as HTMLInputElement).value).toBe("2026-09-24");
-    expect(
-      (screen.getByLabelText("Duration in minutes (optional)") as HTMLInputElement).value,
-    ).toBe("25");
+    expect((screen.getByLabelText("Actual duration in minutes") as HTMLInputElement).value).toBe(
+      "25",
+    );
     expect((screen.getByLabelText("Note (optional)") as HTMLTextAreaElement).value).toBe(
       "  Outside instead.  ",
     );
@@ -300,7 +295,7 @@ describe("WorkoutRecord", () => {
         outcome: "replaced",
         session_id: sessionId,
         performed_on: "2026-09-24",
-        duration_minutes: 25,
+        performance: { schema_version: 1, duration_minutes: 25 },
         note: "  Outside instead.  ",
         actual_name: "  Lunch ride  ",
         actual_activity_type: "ride",
@@ -328,6 +323,149 @@ describe("WorkoutRecord", () => {
     expect(screen.getByRole("button", { name: "Record Strength A" })).not.toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
     expect(invalidate).not.toHaveBeenCalled();
+  });
+
+  it("sends exact detailed strength work without copying the target", async () => {
+    vi.stubGlobal("crypto", { randomUUID: vi.fn(() => uuid) });
+    const bodies: Record<string, unknown>[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_path: string, init?: RequestInit) => {
+        const sent = JSON.parse(String(init?.body));
+        bodies.push(sent);
+        return response({
+          ...plan,
+          outcome: "partial",
+          actual_session: {
+            id: sent.session_id,
+            performed_on: sent.performed_on,
+            name: plan.name,
+            activity_type: "strength",
+            performance: sent.performance,
+            note: null,
+          },
+        });
+      }),
+    );
+    renderRecord();
+
+    fireEvent.click(screen.getByRole("button", { name: "Record Strength A" }));
+    fireEvent.click(screen.getByLabelText("Partly completed"));
+    fireEvent.click(screen.getByRole("button", { name: "Add actual exercise" }));
+    fireEvent.change(screen.getByLabelText("Actual exercise 1 name"), {
+      target: { value: "Front squat" },
+    });
+    fireEvent.change(screen.getByLabelText("Actual exercise 1 set 1 reps"), {
+      target: { value: "4" },
+    });
+    fireEvent.change(screen.getByLabelText("Actual exercise 1 set 1 load"), {
+      target: { value: "80.250" },
+    });
+    fireEvent.change(screen.getByLabelText("Actual exercise 1 set 1 basis"), {
+      target: { value: "per_hand" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save record" }));
+
+    expect(await screen.findByText("Front squat")).not.toBeNull();
+    expect(screen.getByText("Set 1: 4 reps · 80.250 kg · per hand")).not.toBeNull();
+    expect(screen.getByText("Set 1: 5 reps · 100.500 lb · per hand")).not.toBeNull();
+    expect(bodies[0]).toMatchObject({
+      performance: {
+        schema_version: 1,
+        exercises: [
+          {
+            name: "Front squat",
+            sets: [
+              {
+                reps: 4,
+                load: { value: "80.250", unit: "kg", basis: "per_hand" },
+              },
+            ],
+          },
+        ],
+      },
+    });
+  });
+
+  it("rejects a blank added actual set and keeps the draft", async () => {
+    vi.stubGlobal("crypto", { randomUUID: vi.fn(() => uuid) });
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    renderRecord();
+
+    fireEvent.click(screen.getByRole("button", { name: "Record Strength A" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add actual exercise" }));
+    fireEvent.change(screen.getByLabelText("Actual exercise 1 name"), {
+      target: { value: "Squat" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save record" }));
+
+    expect((await screen.findByRole("alert")).textContent).toContain("needs reps or load");
+    expect((screen.getByLabelText("Actual exercise 1 name") as HTMLInputElement).value).toBe(
+      "Squat",
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("counts actual exercise name limits in Unicode code points", async () => {
+    vi.stubGlobal("crypto", { randomUUID: vi.fn(() => uuid) });
+    const fetchMock = vi.fn(async (_path: string, init?: RequestInit) => {
+      const sent = JSON.parse(String(init?.body));
+      return response({
+        ...plan,
+        outcome: "partial",
+        actual_session: {
+          id: sent.session_id,
+          performed_on: sent.performed_on,
+          name: plan.name,
+          activity_type: "strength",
+          performance: sent.performance,
+          note: null,
+        },
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    renderRecord();
+
+    fireEvent.click(screen.getByRole("button", { name: "Record Strength A" }));
+    fireEvent.click(screen.getByLabelText("Partly completed"));
+    fireEvent.click(screen.getByRole("button", { name: "Add actual exercise" }));
+    const exerciseName = screen.getByLabelText("Actual exercise 1 name");
+    expect(exerciseName.getAttribute("maxlength")).toBeNull();
+    const astralName = "😀".repeat(61);
+    expect(astralName).toHaveLength(122);
+    expect(Array.from(astralName)).toHaveLength(61);
+    fireEvent.change(exerciseName, { target: { value: astralName } });
+    fireEvent.change(screen.getByLabelText("Actual exercise 1 set 1 reps"), {
+      target: { value: "5" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save record" }));
+
+    expect(await screen.findByText("Recorded actual")).not.toBeNull();
+    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toMatchObject({
+      performance: { exercises: [{ name: astralName }] },
+    });
+
+    cleanup();
+    renderRecord();
+    fireEvent.click(screen.getByRole("button", { name: "Record Strength A" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add actual exercise" }));
+    const overlongName = "😀".repeat(121);
+    fireEvent.change(screen.getByLabelText("Actual exercise 1 name"), {
+      target: { value: overlongName },
+    });
+    fireEvent.change(screen.getByLabelText("Actual exercise 1 set 1 reps"), {
+      target: { value: "5" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save record" }));
+
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Exercise 1 name must be at most 120 characters",
+    );
+    expect((screen.getByLabelText("Actual exercise 1 name") as HTMLInputElement).value).toBe(
+      overlongName,
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
 

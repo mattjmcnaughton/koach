@@ -13,7 +13,7 @@ from koach.dtos.common import OptionalLongText, trim_text
 from koach.dtos.seasons import SeasonDetail  # noqa: TC001 - Pydantic resolves it.
 from koach.dtos.training import (
     ActivityType,
-    DurationMinutes,
+    validate_performance,
     validate_prescription,
 )
 
@@ -96,7 +96,7 @@ class RecordSkipped(ClosedModel):
 class RecordSession(ClosedModel):
     session_id: uuid.UUID
     performed_on: BusinessDate
-    duration_minutes: DurationMinutes | None = None
+    performance: dict[str, Any] | None = None
     note: OptionalNote = None
 
 
@@ -113,11 +113,37 @@ class RecordReplaced(RecordSession):
     actual_name: PlanName
     actual_activity_type: ActivityType
 
+    @model_validator(mode="after")
+    def normalize_performance(self) -> Self:
+        if self.performance is not None:
+            self.performance = validate_performance(
+                self.actual_activity_type, self.performance
+            ).to_storage()
+        return self
+
 
 RecordWorkoutBody = Annotated[
     RecordCompleted | RecordPartial | RecordSkipped | RecordReplaced,
     Field(discriminator="outcome"),
 ]
+
+
+class UnplannedSessionCreate(ClosedModel):
+    session_id: uuid.UUID
+    season_id: uuid.UUID
+    performed_on: BusinessDate
+    name: PlanName
+    activity_type: ActivityType
+    performance: dict[str, Any] | None = None
+    note: OptionalNote = None
+
+    @model_validator(mode="after")
+    def normalize_performance(self) -> Self:
+        if self.performance is not None:
+            self.performance = validate_performance(
+                self.activity_type, self.performance
+            ).to_storage()
+        return self
 
 
 class TrainingSessionDTO(BaseModel):
@@ -129,6 +155,11 @@ class TrainingSessionDTO(BaseModel):
     activity_type: ActivityType
     performance: dict[str, Any]
     note: str | None
+
+
+class UnplannedTrainingSessionDTO(TrainingSessionDTO):
+    season_id: uuid.UUID
+    season_name: str
 
 
 class PlannedWorkoutDTO(BaseModel):
@@ -172,6 +203,7 @@ class ScheduleDay(BaseModel):
     date: date
     planned_workouts: list[PlannedWorkoutDTO]
     planned_rest: PlannedRestDTO | None
+    unplanned_sessions: list[UnplannedTrainingSessionDTO]
 
 
 class TodayDTO(BaseModel):

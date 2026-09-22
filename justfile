@@ -105,6 +105,11 @@ test-recording-e2e:
     cd {{fe_dir}} && pnpm run build
     uv run python -m tests.e2e.run_recording
 
+# Run detailed recording plus all retained authentication, season, template, schedule, and quick recording journeys
+test-detailed-recording-e2e:
+    cd {{fe_dir}} && pnpm run build
+    uv run python -m tests.e2e.run_detailed_recording
+
 # Fast pre-push check (backend + frontend)
 gate: gate-be gate-fe
 

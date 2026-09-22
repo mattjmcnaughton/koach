@@ -119,6 +119,24 @@ combination receives a disposable database; desktop and mobile use real Keycloak
 the production frontend, and `America/Los_Angeles`. Shared services and volumes are
 preserved, and every disposable database is dropped after its invocation.
 
+Detailed planned actuals and unplanned training add focused transaction and browser
+coverage while retaining every earlier journey:
+
+```sh
+DATABASE_URL=postgresql+asyncpg://postgres:postgres@127.0.0.1:55433/koach_test \
+  uv run pytest tests/integration/test_detailed_recording_api.py \
+    tests/integration/test_recording_api.py
+DATABASE_URL=postgresql+asyncpg://postgres:postgres@127.0.0.1:55433/koach_test \
+  KOACH_SCREENSHOT_DIR=/tmp/koach-w8-screenshots just test-detailed-recording-e2e
+```
+
+The W8 journey records partial strength with actual sets beside immutable targets,
+two independent sessions on one date, a walk without removing planned rest, and a
+cardio backfill into an explicitly chosen previous season. It withholds one committed
+unplanned response and retries the identical UUID/body. Retained auth, season,
+template, schedule, and quick-recording specs run in separate disposable databases
+for desktop and mobile; shared services and volumes remain untouched.
+
 The browser suite builds the frontend, serves it through FastAPI, signs the owner
 and denied fixture into real Keycloak, verifies time-zone failure/persistence,
 reloads `/account` directly, and checks 204 logout behavior. Browser traces,

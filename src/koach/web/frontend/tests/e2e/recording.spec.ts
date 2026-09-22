@@ -139,7 +139,7 @@ test("owner records all quick outcomes and safely retries a lost response", asyn
   await completed.getByRole("button", { name: "Record W7 completed" }).click();
   await completed.getByRole("radio", { name: "Completed", exact: true }).check();
   await completed.getByLabel("Performed date").fill(plannedOn);
-  await completed.getByLabel("Duration in minutes (optional)").fill("35");
+  await completed.getByLabel("Actual duration in minutes").fill("35");
   await completed.getByLabel("Note (optional)").fill("Finished smoothly.");
   await completed.getByRole("button", { name: "Save record" }).click();
   await expect(completed.getByText("Recorded actual")).toBeVisible();
@@ -151,11 +151,11 @@ test("owner records all quick outcomes and safely retries a lost response", asyn
   const partial = todayPlan(page, "W7 partial");
   await partial.getByRole("button", { name: "Record W7 partial" }).click();
   await partial.getByRole("radio", { name: "Partly completed", exact: true }).check();
-  await partial.getByLabel("Duration in minutes (optional)").fill("20");
+  await partial.getByLabel("Actual duration in minutes").fill("20");
   await partial.getByLabel("Note (optional)").fill("  Windy but useful.  ");
   await partial.getByRole("button", { name: "Save record" }).click();
   await expect(partial.getByRole("alert")).toContainText("connection interrupted after save");
-  await expect(partial.getByLabel("Duration in minutes (optional)")).toHaveValue("20");
+  await expect(partial.getByLabel("Actual duration in minutes")).toHaveValue("20");
   await expect(partial.getByLabel("Note (optional)")).toHaveValue("  Windy but useful.  ");
   if (process.env.KOACH_SCREENSHOT_DIR) {
     await page.screenshot({
@@ -183,7 +183,7 @@ test("owner records all quick outcomes and safely retries a lost response", asyn
   await replaced.getByRole("radio", { name: "Replaced", exact: true }).check();
   await replaced.getByLabel("Actual workout name").fill("Lunch ride");
   await replaced.getByLabel("Actual activity type").selectOption("ride");
-  await replaced.getByLabel("Duration in minutes (optional)").fill("25");
+  await replaced.getByLabel("Actual duration in minutes").fill("25");
   await replaced.getByLabel("Note (optional)").fill("Rode outside instead.");
   await replaced.getByRole("button", { name: "Save record" }).click();
   await expect(replaced.getByText("Recorded actual")).toBeVisible();

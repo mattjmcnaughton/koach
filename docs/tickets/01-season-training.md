@@ -375,7 +375,7 @@ previously saved outcome belongs to 01-09.
 
 ## 01-08: Record actual details and unplanned training
 
-Status: Draft
+Status: Complete
 
 Depends on: [01-07](#01-07-record-completion-partial-completion-skips-and-replacements)
 
@@ -401,15 +401,15 @@ including activity that was never scheduled.
 
 ### Acceptance criteria
 
-- [ ] Record fewer or more exercises/sets than planned, including changed loads;
+- [x] Record fewer or more exercises/sets than planned, including changed loads;
   reload and see the actual values with their units and original plan intact.
-- [ ] Blank optional inputs remain unknown; invalid units/values or placeholder
+- [x] Blank optional inputs remain unknown; invalid units/values or placeholder
   set rows are handled according to the DTO rules without fabricated measurements.
-- [ ] Record a spontaneous walk on planned rest; the rest intention remains visible.
-- [ ] Record a morning lift and evening walk on one date as two independent sessions.
-- [ ] Backfill a session into a chosen historical season, independently of the current
+- [x] Record a spontaneous walk on planned rest; the rest intention remains visible.
+- [x] Record a morning lift and evening walk on one date as two independent sessions.
+- [x] Backfill a session into a chosen historical season, independently of the current
   season and entry timestamp. Linked sessions inherit their plan's season.
-- [ ] A retried unplanned creation does not duplicate activity; a conflicting payload
+- [x] A retried unplanned creation does not duplicate activity; a conflicting payload
   for the same identity fails clearly. Cross-account associations are rejected.
 
 ### Verification

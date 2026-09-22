@@ -1,7 +1,12 @@
 import pytest
 from sqlalchemy.engine import URL
 
-from tests.e2e import browser_runner, run_recording
+from tests.e2e import (
+    browser_runner,
+    recording_suites,
+    run_detailed_recording,
+    run_recording,
+)
 
 
 def test_runner_rejects_external_base_url_before_database_creation(
@@ -66,22 +71,53 @@ def test_recording_runner_isolates_retained_and_recording_suites(
     calls: list[tuple[str, tuple[str, ...]]] = []
 
     monkeypatch.setattr(
-        run_recording,
+        recording_suites,
         "run_isolated_projects",
         lambda label, specs: calls.append((label, specs)),
     )
-
     run_recording.main()
 
     assert calls == [
         (
-            "w7reg",
+            "w7_reg",
             (
                 "tests/e2e/auth.spec.ts",
                 "tests/e2e/seasons.spec.ts",
                 "tests/e2e/templates.spec.ts",
             ),
         ),
-        ("w7sched", ("tests/e2e/schedule.spec.ts",)),
-        ("w7", ("tests/e2e/recording.spec.ts",)),
+        ("w7_sched", ("tests/e2e/schedule.spec.ts",)),
+        ("w7_quick", ("tests/e2e/recording.spec.ts",)),
+    ]
+
+
+def test_detailed_runner_isolates_each_retained_and_w8_suite(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[tuple[str, tuple[str, ...]]] = []
+    monkeypatch.setattr(
+        recording_suites,
+        "run_isolated_projects",
+        lambda label, specs: calls.append((label, specs)),
+    )
+    monkeypatch.setattr(
+        run_detailed_recording,
+        "run_isolated_projects",
+        lambda label, specs: calls.append((label, specs)),
+    )
+
+    run_detailed_recording.main()
+
+    assert calls == [
+        (
+            "w8_reg",
+            (
+                "tests/e2e/auth.spec.ts",
+                "tests/e2e/seasons.spec.ts",
+                "tests/e2e/templates.spec.ts",
+            ),
+        ),
+        ("w8_sched", ("tests/e2e/schedule.spec.ts",)),
+        ("w8_quick", ("tests/e2e/recording.spec.ts",)),
+        ("w8_detail", ("tests/e2e/detailed-recording.spec.ts",)),
     ]

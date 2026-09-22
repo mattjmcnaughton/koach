@@ -15,11 +15,14 @@ from koach.dtos.schedule import (
     RecordWorkoutBody,
     ScheduleWorkoutCreate,
     TodayDTO,
+    UnplannedSessionCreate,
+    UnplannedTrainingSessionDTO,
     WeekDTO,
     WeekQuery,
 )
 from koach.services.schedule import (
     ScheduleConflictError,
+    ScheduleInvalidError,
     ScheduleNotFoundError,
     ScheduleService,
 )
@@ -33,6 +36,10 @@ def not_found() -> HTTPException:
 
 def conflict(error: ScheduleConflictError) -> HTTPException:
     return HTTPException(status_code=409, detail=str(error))
+
+
+def invalid(error: ScheduleInvalidError) -> HTTPException:
+    return HTTPException(status_code=422, detail=str(error))
 
 
 @router.post(
@@ -55,6 +62,26 @@ async def create_workout(
 
 
 @router.post(
+    "/training/sessions",
+    response_model=UnplannedTrainingSessionDTO,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_unplanned_session(
+    body: UnplannedSessionCreate,
+    account: CurrentAccount,
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> UnplannedTrainingSessionDTO:
+    try:
+        return await ScheduleService(session).create_unplanned_session(account, body)
+    except ScheduleNotFoundError as error:
+        raise not_found() from error
+    except ScheduleConflictError as error:
+        raise conflict(error) from error
+    except ScheduleInvalidError as error:
+        raise invalid(error) from error
+
+
+@router.post(
     "/schedule/workouts/{plan_id}/record",
     response_model=PlannedWorkoutDTO,
 )
@@ -70,6 +97,8 @@ async def record_workout(
         raise not_found() from error
     except ScheduleConflictError as error:
         raise conflict(error) from error
+    except ScheduleInvalidError as error:
+        raise invalid(error) from error
 
 
 @router.post(

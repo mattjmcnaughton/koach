@@ -20,11 +20,27 @@ interface TrainingSessionBase {
   note: string | null;
 }
 
+export interface ActualLoad {
+  value: string;
+  unit: "kg" | "lb";
+  basis: "total" | "per_hand";
+}
+
+export interface ActualSet {
+  reps?: number;
+  load?: ActualLoad;
+}
+
+export interface ActualExercise {
+  name: string;
+  sets: ActualSet[];
+}
+
 interface StrengthTrainingSession extends TrainingSessionBase {
   activity_type: "strength";
   performance: {
     schema_version: 1;
-    exercises: [];
+    exercises: ActualExercise[];
     duration_minutes?: number;
   };
 }
@@ -34,10 +50,16 @@ interface OtherTrainingSession extends TrainingSessionBase {
   performance: {
     schema_version: 1;
     duration_minutes?: number;
+    distance?: { value: string; unit: "km" | "mi" };
   };
 }
 
 export type TrainingSession = StrengthTrainingSession | OtherTrainingSession;
+
+export type UnplannedTrainingSession = TrainingSession & {
+  season_id: string;
+  season_name: string;
+};
 
 export interface StrengthPlannedWorkout extends PlannedWorkoutIdentity {
   activity_type: "strength";
@@ -83,6 +105,7 @@ export interface ScheduleDay {
   date: string;
   planned_workouts: PlannedWorkout[];
   planned_rest: PlannedRest | null;
+  unplanned_sessions: UnplannedTrainingSession[];
 }
 
 export interface Today {
