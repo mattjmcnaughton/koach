@@ -4,6 +4,7 @@ from sqlalchemy.engine import URL
 from tests.e2e import (
     browser_runner,
     recording_suites,
+    run_demo,
     run_detailed_recording,
     run_history,
     run_recording,
@@ -228,3 +229,63 @@ def test_assembled_runner_executes_focused_backend_and_all_browser_slices(
     assert set(run_season_training.ACCEPTANCE_COVERAGE) == {
         f"AC-{number:02}" for number in range(1, 13)
     }
+
+
+def test_demo_runner_owns_one_database_and_preserves_services(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    created: list[URL] = []
+    dropped: list[URL] = []
+    calls: list[tuple[list[str], dict[str, str]]] = []
+
+    async def create(database_url: URL, *, template: str = "template0") -> None:
+        assert template == "template0"
+        created.append(database_url)
+
+    async def drop(database_url: URL) -> None:
+        dropped.append(database_url)
+
+    def run(command, *, cwd, env, check) -> None:
+        assert cwd == run_demo.FRONTEND
+        assert check is True
+        calls.append((command, env))
+
+    monkeypatch.delenv("BASE_URL", raising=False)
+    monkeypatch.setattr(run_demo, "create_database", create)
+    monkeypatch.setattr(run_demo, "drop_database", drop)
+    monkeypatch.setattr(run_demo.subprocess, "run", run)
+
+    run_demo.main()
+
+    assert len(created) == len(dropped) == len(calls) == 1
+    assert dropped == created
+    assert created[0].database is not None
+    assert created[0].database.startswith("koach_e2e_demo_")
+    assert calls[0][0][-2:] == ["--project=demo", "--config=playwright.demo.config.ts"]
+    assert calls[0][1]["TZ"] == "America/Los_Angeles"
+
+
+def test_demo_runner_drops_database_when_playwright_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    created: list[URL] = []
+    dropped: list[URL] = []
+
+    async def create(database_url: URL, *, template: str = "template0") -> None:
+        created.append(database_url)
+
+    async def drop(database_url: URL) -> None:
+        dropped.append(database_url)
+
+    def fail(*_args, **_kwargs) -> None:
+        raise run_demo.subprocess.CalledProcessError(1, "playwright")
+
+    monkeypatch.delenv("BASE_URL", raising=False)
+    monkeypatch.setattr(run_demo, "create_database", create)
+    monkeypatch.setattr(run_demo, "drop_database", drop)
+    monkeypatch.setattr(run_demo.subprocess, "run", fail)
+
+    with pytest.raises(run_demo.subprocess.CalledProcessError):
+        run_demo.main()
+
+    assert dropped == created
