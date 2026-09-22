@@ -217,6 +217,19 @@ class ScheduleRepository:
             )
         )
 
+    async def get_unplanned_session_for_update(
+        self, account_id: uuid.UUID, session_id: uuid.UUID
+    ) -> TrainingSession | None:
+        return await self.session.scalar(
+            select(TrainingSession)
+            .where(
+                TrainingSession.account_id == account_id,
+                TrainingSession.id == session_id,
+                TrainingSession.planned_workout_id.is_(None),
+            )
+            .with_for_update()
+        )
+
     async def record_outcome(
         self,
         plan: PlannedWorkout,

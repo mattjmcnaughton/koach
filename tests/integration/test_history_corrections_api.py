@@ -12,7 +12,7 @@ from pydantic import TypeAdapter
 from sqlalchemy import func, select
 
 from koach import db
-from koach.dtos.schedule import CorrectWorkoutBody
+from koach.dtos.schedule import CorrectWorkoutBody, UnplannedSessionUpdate
 from koach.models import Account, HealthSeason, PlannedWorkout, TrainingSession
 from koach.repositories.schedule import ScheduleRepository
 from koach.services.schedule import ScheduleService
@@ -237,6 +237,55 @@ async def test_history_same_date_cross_kind_order_is_stable_on_repeat(
     ] == ["Latest linked", "Later ride", "First-created skip"]
 
 
+@pytest.mark.anyio
+async def test_history_read_waits_for_account_writer_and_returns_one_committed_matrix(
+    client, monkeypatch
+) -> None:
+    await sign_in(client, monkeypatch)
+    season = await create_season(client, name="Coherent", starts_on="2026-01-01")
+    plan = await create_plan(client, season["id"])
+    recorded = await record(client, plan, "completed", performed_on="2026-09-22")
+    actual = recorded["actual_session"]
+    assert isinstance(actual, dict)
+    read_attempted = asyncio.Event()
+    read_returned = asyncio.Event()
+    original_read_lock = ScheduleRepository.lock_account_for_read
+
+    async def observed_read_lock(self, account_id):
+        read_attempted.set()
+        result = await original_read_lock(self, account_id)
+        read_returned.set()
+        return result
+
+    monkeypatch.setattr(ScheduleRepository, "lock_account_for_read", observed_read_lock)
+    async with db.async_session() as writer:
+        account = await writer.scalar(select(Account).with_for_update())
+        saved_plan = await writer.get(PlannedWorkout, uuid.UUID(str(plan["id"])))
+        saved_actual = await writer.get(TrainingSession, uuid.UUID(actual["id"]))
+        assert (
+            account is not None and saved_plan is not None and saved_actual is not None
+        )
+        await writer.delete(saved_actual)
+        saved_plan.outcome = "skipped"
+        saved_plan.outcome_note = "Committed recovery."
+        await writer.flush()
+
+        call = asyncio.create_task(client.get("/api/v1/history"))
+        await asyncio.wait_for(read_attempted.wait(), timeout=1)
+        with pytest.raises(TimeoutError):
+            await asyncio.wait_for(read_returned.wait(), timeout=0.15)
+        assert not call.done()
+        await writer.commit()
+        response = await call
+
+    assert response.status_code == 200
+    entries = response.json()["entries"]
+    assert len(entries) == 1
+    assert entries[0]["workout"]["outcome"] == "skipped"
+    assert entries[0]["workout"]["outcome_note"] == "Committed recovery."
+    assert entries[0]["workout"]["actual_session"] is None
+
+
 def correction_body(
     outcome: str,
     session_id: uuid.UUID | str | None = None,
@@ -443,6 +492,45 @@ async def test_planned_session_correction_rejects_replacing_existing_identity(
     assert rejected.status_code == 409
     history = (await client.get("/api/v1/history")).json()["entries"]
     assert history[0]["workout"] == before
+
+
+@pytest.mark.anyio
+async def test_canonical_planned_correction_retry_returns_one_equal_record(
+    client, monkeypatch
+) -> None:
+    await sign_in(client, monkeypatch)
+    season = await create_season(client, name="Retry", starts_on="2026-01-01")
+    plan = await create_plan(client, season["id"])
+    session_id = uuid.uuid4()
+    padded = correction_body("completed", session_id)
+    padded["note"] = "  Corrected note.  "
+    performance = padded["performance"]
+    assert isinstance(performance, dict)
+    exercises = performance["exercises"]
+    assert isinstance(exercises, list)
+    exercises[0]["name"] = "  Carry  "
+    canonical = correction_body("completed", session_id)
+
+    first = await client.patch(
+        f"/api/v1/schedule/workouts/{plan['id']}/record", json=padded
+    )
+    retry = await client.patch(
+        f"/api/v1/schedule/workouts/{plan['id']}/record", json=canonical
+    )
+
+    assert first.status_code == retry.status_code == 200
+    assert retry.json() == first.json()
+    async with db.async_session() as session:
+        rows = list(
+            await session.scalars(
+                select(TrainingSession).where(
+                    TrainingSession.planned_workout_id == uuid.UUID(str(plan["id"]))
+                )
+            )
+        )
+        assert len(rows) == 1 and rows[0].id == session_id
+        assert rows[0].note == "Corrected note."
+        assert rows[0].performance == canonical["performance"]
 
 
 @pytest.mark.anyio
@@ -712,3 +800,279 @@ async def test_planned_correction_is_private_and_owner_scoped(
     async with db.async_session() as session:
         unchanged = await session.get(PlannedWorkout, foreign_plan.id)
         assert unchanged is not None and unchanged.outcome is None
+
+
+def unplanned_update_body(
+    *,
+    name: str = "Evening walk",
+    activity_type: str = "walk",
+    distance: str = "2.250",
+) -> dict[str, object]:
+    return {
+        "performed_on": "2026-09-25",
+        "name": name,
+        "activity_type": activity_type,
+        "performance": {
+            "schema_version": 1,
+            "distance": {"value": distance, "unit": "km"},
+        },
+        "note": "  Corrected unplanned. ",
+    }
+
+
+@pytest.mark.anyio
+async def test_unplanned_correction_updates_actual_in_place_and_retains_season(
+    client, monkeypatch
+) -> None:
+    await sign_in(client, monkeypatch)
+    season = await create_season(client, name="Unplanned", starts_on="2026-01-01")
+    session_id = uuid.uuid4()
+    created = await client.post(
+        "/api/v1/training/sessions",
+        json=ride_body(season["id"], session_id),
+    )
+    assert created.status_code == 201
+
+    response = await client.patch(
+        f"/api/v1/training/sessions/{session_id}", json=unplanned_update_body()
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json() == {
+        "id": str(session_id),
+        "season_id": season["id"],
+        "season_name": "Unplanned",
+        "performed_on": "2026-09-25",
+        "name": "Evening walk",
+        "activity_type": "walk",
+        "performance": {
+            "schema_version": 1,
+            "distance": {"value": "2.250", "unit": "km"},
+        },
+        "note": "Corrected unplanned.",
+    }
+    history = (await client.get("/api/v1/history")).json()["entries"]
+    assert history == [
+        {
+            "kind": "unplanned",
+            "effective_on": "2026-09-25",
+            "session": response.json(),
+        }
+    ]
+
+
+@pytest.mark.anyio
+async def test_unplanned_correction_validates_new_type_and_preserves_old_row(
+    client, monkeypatch
+) -> None:
+    await sign_in(client, monkeypatch)
+    season = await create_season(client, name="Invalid", starts_on="2026-01-01")
+    session_id = uuid.uuid4()
+    created = await client.post(
+        "/api/v1/training/sessions", json=ride_body(season["id"], session_id)
+    )
+    assert created.status_code == 201
+    invalid = unplanned_update_body(activity_type="strength")
+
+    response = await client.patch(
+        f"/api/v1/training/sessions/{session_id}", json=invalid
+    )
+
+    assert response.status_code == 422
+    assert (await client.get("/api/v1/history")).json()["entries"][0][
+        "session"
+    ] == created.json()
+
+
+@pytest.mark.anyio
+async def test_unplanned_correction_is_private_and_hides_linked_or_foreign_ids(
+    client, monkeypatch
+) -> None:
+    missing_id = uuid.uuid4()
+    body = unplanned_update_body()
+    assert (
+        await client.patch(f"/api/v1/training/sessions/{missing_id}", json=body)
+    ).status_code == 401
+    await sign_in(client, monkeypatch)
+    season = await create_season(client, name="Scope", starts_on="2026-01-01")
+    plan = await create_plan(client, season["id"])
+    linked = await record(client, plan, "completed")
+    linked_actual = linked["actual_session"]
+    assert isinstance(linked_actual, dict)
+    linked_id = linked_actual["id"]
+
+    async with db.async_session() as session:
+        foreign = Account(
+            auth_issuer="unplanned-foreign",
+            auth_subject="unplanned-foreign",
+            time_zone="UTC",
+        )
+        session.add(foreign)
+        await session.flush()
+        foreign_season = HealthSeason(
+            account_id=foreign.id, name="Hidden", starts_on=date(2026, 1, 1)
+        )
+        session.add(foreign_season)
+        await session.flush()
+        foreign_session = TrainingSession(
+            account_id=foreign.id,
+            season_id=foreign_season.id,
+            planned_workout_id=None,
+            performed_on=date(2026, 9, 21),
+            name="Hidden",
+            activity_type="walk",
+            performance={"schema_version": 1},
+            note=None,
+        )
+        session.add(foreign_session)
+        await session.commit()
+
+    responses = [
+        await client.patch(f"/api/v1/training/sessions/{identifier}", json=body)
+        for identifier in (missing_id, linked_id, foreign_session.id)
+    ]
+    assert [response.status_code for response in responses] == [404, 404, 404]
+    assert responses[0].json() == responses[1].json() == responses[2].json()
+    async with db.async_session() as session:
+        unchanged = await session.get(TrainingSession, foreign_session.id)
+        assert unchanged is not None and unchanged.name == "Hidden"
+
+
+@pytest.mark.anyio
+async def test_unplanned_correction_late_failure_rolls_back_exact_old_tuple(
+    client, monkeypatch
+) -> None:
+    await sign_in(client, monkeypatch)
+    season = await create_season(client, name="Rollback", starts_on="2026-01-01")
+    session_id = uuid.uuid4()
+    created = await client.post(
+        "/api/v1/training/sessions", json=ride_body(season["id"], session_id)
+    )
+    assert created.status_code == 201
+    original_update = ScheduleRepository.update_training_session
+
+    async def fail_after_flush(self, *args, **kwargs):
+        await original_update(self, *args, **kwargs)
+        raise RuntimeError("synthetic unplanned failure after flush")
+
+    monkeypatch.setattr(ScheduleRepository, "update_training_session", fail_after_flush)
+    body = UnplannedSessionUpdate.model_validate(unplanned_update_body())
+    async with db.async_session() as setup:
+        account_id = await setup.scalar(select(Account.id))
+        assert account_id is not None
+    with pytest.raises(RuntimeError, match="synthetic unplanned failure"):
+        async with db.async_session() as session:
+            account = await session.get(Account, account_id)
+            assert account is not None
+            await ScheduleService(session).correct_unplanned_session(
+                account, session_id, body
+            )
+    async with db.async_session() as session:
+        unchanged = await session.get(TrainingSession, session_id)
+        assert unchanged is not None
+        assert {
+            "id": str(unchanged.id),
+            "season_id": str(unchanged.season_id),
+            "performed_on": unchanged.performed_on.isoformat(),
+            "name": unchanged.name,
+            "activity_type": unchanged.activity_type,
+            "performance": unchanged.performance,
+            "note": unchanged.note,
+        } == {
+            key: created.json()[key]
+            for key in (
+                "id",
+                "season_id",
+                "performed_on",
+                "name",
+                "activity_type",
+                "performance",
+                "note",
+            )
+        }
+
+
+@pytest.mark.anyio
+async def test_unplanned_correction_observably_locks_account_before_session(
+    client, monkeypatch
+) -> None:
+    await sign_in(client, monkeypatch)
+    season = await create_season(client, name="Lock", starts_on="2026-01-01")
+    session_id = uuid.uuid4()
+    assert (
+        await client.post(
+            "/api/v1/training/sessions", json=ride_body(season["id"], session_id)
+        )
+    ).status_code == 201
+    async with db.async_session() as session:
+        account_id = await session.scalar(select(Account.id))
+        assert account_id is not None
+    account_attempted = asyncio.Event()
+    session_attempted = asyncio.Event()
+    original_account_lock = ScheduleRepository.lock_account
+    original_session_lock = ScheduleRepository.get_unplanned_session_for_update
+
+    async def observed_account(self, requested_account_id):
+        account_attempted.set()
+        return await original_account_lock(self, requested_account_id)
+
+    async def observed_session(self, requested_account_id, requested_session_id):
+        session_attempted.set()
+        return await original_session_lock(
+            self, requested_account_id, requested_session_id
+        )
+
+    monkeypatch.setattr(ScheduleRepository, "lock_account", observed_account)
+    monkeypatch.setattr(
+        ScheduleRepository, "get_unplanned_session_for_update", observed_session
+    )
+    async with db.async_session() as blocker:
+        locked = await blocker.scalar(
+            select(Account).where(Account.id == account_id).with_for_update()
+        )
+        assert locked is not None
+        call = asyncio.create_task(
+            client.patch(
+                f"/api/v1/training/sessions/{session_id}",
+                json=unplanned_update_body(),
+            )
+        )
+        await asyncio.wait_for(account_attempted.wait(), timeout=1)
+        with pytest.raises(TimeoutError):
+            await asyncio.wait_for(session_attempted.wait(), timeout=0.15)
+        await blocker.commit()
+        response = await call
+    assert response.status_code == 200
+    assert session_attempted.is_set()
+
+
+@pytest.mark.anyio
+async def test_concurrent_unplanned_corrections_retain_one_id_and_season(
+    client, monkeypatch
+) -> None:
+    await sign_in(client, monkeypatch)
+    season = await create_season(client, name="Race", starts_on="2026-01-01")
+    session_id = uuid.uuid4()
+    assert (
+        await client.post(
+            "/api/v1/training/sessions", json=ride_body(season["id"], session_id)
+        )
+    ).status_code == 201
+    first = unplanned_update_body(name="First", distance="1.250")
+    second = unplanned_update_body(name="Second", distance="2.750")
+    responses = await asyncio.gather(
+        client.patch(f"/api/v1/training/sessions/{session_id}", json=first),
+        client.patch(f"/api/v1/training/sessions/{session_id}", json=second),
+    )
+    assert [response.status_code for response in responses] == [200, 200]
+    async with db.async_session() as session:
+        rows = list(
+            await session.scalars(
+                select(TrainingSession).where(TrainingSession.id == session_id)
+            )
+        )
+        assert len(rows) == 1
+        assert rows[0].season_id == uuid.UUID(str(season["id"]))
+        expected = first if rows[0].name == "First" else second
+        assert rows[0].name in {"First", "Second"}
+        assert rows[0].performance == expected["performance"]

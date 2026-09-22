@@ -26,6 +26,7 @@ from koach.dtos.schedule import (
     TrainingSessionDTO,
     UnplannedHistoryEntry,
     UnplannedSessionCreate,
+    UnplannedSessionUpdate,
     UnplannedTrainingSessionDTO,
     WeekDTO,
 )
@@ -350,6 +351,38 @@ class ScheduleService:
             if season is None:
                 raise ScheduleNotFoundError
             result = self._workout_dto(plan, season.name, actual)
+            await self.session.commit()
+        except Exception:
+            await self.session.rollback()
+            raise
+        return result
+
+    async def correct_unplanned_session(
+        self,
+        account: Account,
+        session_id: uuid.UUID,
+        body: UnplannedSessionUpdate,
+    ) -> UnplannedTrainingSessionDTO:
+        try:
+            await self.schedule.lock_account(account.id)
+            actual = await self.schedule.get_unplanned_session_for_update(
+                account.id, session_id
+            )
+            if actual is None:
+                raise ScheduleNotFoundError
+            season = await self.schedule.get_season(account.id, actual.season_id)
+            if season is None:
+                raise ScheduleNotFoundError
+            performance = self._performance(body.activity_type.value, body.performance)
+            actual = await self.schedule.update_training_session(
+                actual,
+                performed_on=body.performed_on,
+                name=body.name,
+                activity_type=body.activity_type.value,
+                performance=performance,
+                note=body.note,
+            )
+            result = self._unplanned_dto(actual, season.name)
             await self.session.commit()
         except Exception:
             await self.session.rollback()

@@ -10,6 +10,7 @@ from koach.dtos.schedule import (
     PlannedWorkoutDTO,
     RecordWorkoutBody,
     UnplannedSessionCreate,
+    UnplannedSessionUpdate,
 )
 
 adapter = TypeAdapter(RecordWorkoutBody)
@@ -117,6 +118,41 @@ def test_unplanned_contract_normalizes_identity_but_defers_performance_type() ->
         "duration_minutes": 25,
         "distance": {"value": "6.500", "unit": "km"},
     }
+
+
+def test_unplanned_update_normalizes_complete_actual_without_identity_fields() -> None:
+    body = UnplannedSessionUpdate.model_validate(
+        {
+            "performed_on": "2026-09-25",
+            "name": "  Evening walk ",
+            "activity_type": "walk",
+            "performance": {
+                "schema_version": 1,
+                "distance": {"value": "2.250", "unit": "km"},
+            },
+            "note": "  Easy. ",
+        }
+    )
+
+    assert body.name == "Evening walk"
+    assert body.note == "Easy."
+    assert body.performance == {
+        "schema_version": 1,
+        "distance": {"value": "2.250", "unit": "km"},
+    }
+
+
+@pytest.mark.parametrize("extra", ["session_id", "season_id", "planned_workout_id"])
+def test_unplanned_update_rejects_identity_or_reassignment_fields(extra: str) -> None:
+    with pytest.raises(ValidationError):
+        UnplannedSessionUpdate.model_validate(
+            {
+                "performed_on": "2026-09-25",
+                "name": "Walk",
+                "activity_type": "walk",
+                extra: str(uuid.uuid4()),
+            }
+        )
 
 
 def test_canonically_equivalent_optional_text_has_one_model_shape() -> None:

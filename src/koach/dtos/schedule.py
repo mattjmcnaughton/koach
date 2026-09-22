@@ -193,6 +193,22 @@ class UnplannedSessionCreate(ClosedModel):
         return self
 
 
+class UnplannedSessionUpdate(ClosedModel):
+    performed_on: BusinessDate
+    name: PlanName
+    activity_type: ActivityType
+    performance: dict[str, Any] | None = None
+    note: OptionalNote = None
+
+    @model_validator(mode="after")
+    def normalize_performance(self) -> Self:
+        if self.performance is not None:
+            self.performance = validate_performance(
+                self.activity_type, self.performance
+            ).to_storage()
+        return self
+
+
 class TrainingSessionDTO(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

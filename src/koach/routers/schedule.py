@@ -18,6 +18,7 @@ from koach.dtos.schedule import (
     ScheduleWorkoutCreate,
     TodayDTO,
     UnplannedSessionCreate,
+    UnplannedSessionUpdate,
     UnplannedTrainingSessionDTO,
     WeekDTO,
     WeekQuery,
@@ -79,6 +80,26 @@ async def create_unplanned_session(
         raise not_found() from error
     except ScheduleConflictError as error:
         raise conflict(error) from error
+    except ScheduleInvalidError as error:
+        raise invalid(error) from error
+
+
+@router.patch(
+    "/training/sessions/{session_id}",
+    response_model=UnplannedTrainingSessionDTO,
+)
+async def correct_unplanned_session(
+    session_id: uuid.UUID,
+    body: UnplannedSessionUpdate,
+    account: CurrentAccount,
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> UnplannedTrainingSessionDTO:
+    try:
+        return await ScheduleService(session).correct_unplanned_session(
+            account, session_id, body
+        )
+    except ScheduleNotFoundError as error:
+        raise not_found() from error
     except ScheduleInvalidError as error:
         raise invalid(error) from error
 
