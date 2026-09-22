@@ -130,7 +130,7 @@ test("owner plans and removes template direct and rest entries across Today and 
   await page.evaluate(() => {
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   });
-  for (let index = 0; index < 10; index += 1) await page.keyboard.press("Tab");
+  for (let index = 0; index < 11; index += 1) await page.keyboard.press("Tab");
   await expectVisibleFocus(page.getByRole("button", { name: `Plan ${firstDate}` }));
 
   await openPlanner(page, firstDate);
