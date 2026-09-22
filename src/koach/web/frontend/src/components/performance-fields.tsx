@@ -108,6 +108,7 @@ function ActualExerciseFields({
       <label>
         Actual exercise {exerciseIndex + 1} name
         <input
+          maxLength={120}
           value={exercise.name}
           onChange={(event) => onChange({ ...exercise, name: event.target.value })}
         />

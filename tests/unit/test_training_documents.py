@@ -148,8 +148,11 @@ def test_workout_document_collection_bounds_are_enforced() -> None:
             {
                 "schema_version": 1,
                 "exercises": [
-                    {"name": f"Exercise {number}", "sets": [{}] * 11}
-                    for number in range(30)
+                    {
+                        "name": f"Exercise {number}",
+                        "sets": [{}] * (50 if number < 6 else 1),
+                    }
+                    for number in range(7)
                 ],
             }
         )
@@ -161,6 +164,52 @@ def test_workout_document_collection_bounds_are_enforced() -> None:
                 "exercises": [{"name": "Squat", "sets": [{}] * 51}],
             }
         )
+
+
+def test_workout_document_accepts_exact_30_exercises() -> None:
+    document = StrengthPerformance.model_validate(
+        {
+            "schema_version": 1,
+            "exercises": [
+                {"name": f"Exercise {number}", "sets": []} for number in range(30)
+            ],
+        }
+    )
+
+    assert len(document.exercises) == 30
+
+
+def test_workout_document_accepts_exact_50_sets_per_exercise() -> None:
+    document = StrengthPerformance.model_validate(
+        {
+            "schema_version": 1,
+            "exercises": [
+                {
+                    "name": "Squat",
+                    "sets": [{"reps": 1} for _ in range(50)],
+                }
+            ],
+        }
+    )
+
+    assert len(document.exercises[0].sets) == 50
+
+
+def test_workout_document_accepts_exact_300_total_sets() -> None:
+    document = StrengthPerformance.model_validate(
+        {
+            "schema_version": 1,
+            "exercises": [
+                {
+                    "name": f"Exercise {number}",
+                    "sets": [{"reps": 1} for _ in range(50)],
+                }
+                for number in range(6)
+            ],
+        }
+    )
+
+    assert sum(len(exercise.sets) for exercise in document.exercises) == 300
 
 
 @pytest.mark.parametrize(

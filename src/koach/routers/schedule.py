@@ -59,8 +59,6 @@ async def create_workout(
         raise not_found() from error
     except ScheduleConflictError as error:
         raise conflict(error) from error
-    except ScheduleInvalidError as error:
-        raise invalid(error) from error
 
 
 @router.post(

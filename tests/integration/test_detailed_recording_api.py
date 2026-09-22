@@ -5,13 +5,14 @@ import asyncio
 import copy
 import uuid
 from datetime import UTC, date, datetime
+from typing import Any
 
 import pytest
 from sqlalchemy import func, select
 
 from koach import db
 from koach.dtos.schedule import UnplannedSessionCreate
-from koach.models import Account, HealthSeason, TrainingSession
+from koach.models import Account, HealthSeason, PlannedWorkout, TrainingSession
 from koach.repositories.schedule import ScheduleRepository
 from koach.services.schedule import ScheduleService
 from tests.integration.test_recording_api import create_plan
@@ -97,6 +98,120 @@ async def test_planned_partial_round_trips_different_strength_work_and_exact_val
     )
     persisted = (await client.get("/api/v1/week?starts_on=2026-09-21")).json()
     assert persisted["days"][0]["planned_workouts"][0] == recorded
+
+
+@pytest.mark.anyio
+async def test_planned_detailed_strength_retry_compares_complete_normalized_performance(
+    client, monkeypatch
+) -> None:
+    await sign_in(client, monkeypatch)
+    season = await create_season(client, name="Detailed retry", starts_on="2026-01-01")
+    plan = await create_plan(client, season["id"])
+    session_id = uuid.uuid4()
+    performance: dict[str, Any] = {
+        "schema_version": 1,
+        "duration_minutes": 37,
+        "exercises": [
+            {
+                "name": "  Front squat  ",
+                "sets": [
+                    {
+                        "reps": 4,
+                        "load": {
+                            "value": "80.250",
+                            "unit": "kg",
+                            "basis": "total",
+                        },
+                    },
+                    {"load": {"value": "0.000", "unit": "lb", "basis": "per_hand"}},
+                ],
+            },
+            {"name": "Carry", "sets": [{"reps": 12}]},
+        ],
+    }
+    body: dict[str, Any] = {
+        "outcome": "partial",
+        "session_id": str(session_id),
+        "performed_on": "2026-09-22",
+        "performance": performance,
+        "note": "  Controlled work.  ",
+    }
+
+    first = await client.post(
+        f"/api/v1/schedule/workouts/{plan['id']}/record", json=body
+    )
+    assert first.status_code == 200, first.text
+    normalized = copy.deepcopy(body)
+    normalized["performance"]["exercises"][0]["name"] = "Front squat"
+    normalized["note"] = "Controlled work."
+    replay = await client.post(
+        f"/api/v1/schedule/workouts/{plan['id']}/record", json=normalized
+    )
+    assert replay.status_code == 200, replay.text
+    assert replay.json() == first.json()
+
+    expected_performance = first.json()["actual_session"]["performance"]
+    expected_prescription = copy.deepcopy(plan["prescription"])
+
+    async def assert_saved_unchanged() -> None:
+        async with db.async_session() as fresh:
+            saved = await fresh.get(TrainingSession, session_id)
+            saved_plan = await fresh.get(PlannedWorkout, uuid.UUID(str(plan["id"])))
+            assert saved is not None
+            assert saved_plan is not None
+            assert (
+                saved.id,
+                saved.planned_workout_id,
+                saved.performed_on,
+                saved.name,
+                saved.activity_type,
+                copy.deepcopy(saved.performance),
+                saved.note,
+            ) == (
+                session_id,
+                uuid.UUID(str(plan["id"])),
+                date(2026, 9, 22),
+                "Strength A",
+                "strength",
+                expected_performance,
+                "Controlled work.",
+            )
+            assert saved_plan.outcome == "partial"
+            assert saved_plan.prescription == expected_prescription
+            assert (
+                await fresh.scalar(select(func.count()).select_from(TrainingSession))
+                == 1
+            )
+
+    mutations: list[dict[str, Any]] = []
+    reordered = copy.deepcopy(normalized)
+    reordered["performance"]["exercises"].reverse()
+    mutations.append(reordered)
+    exercise_cardinality = copy.deepcopy(normalized)
+    exercise_cardinality["performance"]["exercises"].pop()
+    mutations.append(exercise_cardinality)
+    set_cardinality = copy.deepcopy(normalized)
+    set_cardinality["performance"]["exercises"][0]["sets"].pop()
+    mutations.append(set_cardinality)
+    reps = copy.deepcopy(normalized)
+    reps["performance"]["exercises"][0]["sets"][0]["reps"] = 5
+    mutations.append(reps)
+    load_value = copy.deepcopy(normalized)
+    load_value["performance"]["exercises"][0]["sets"][0]["load"]["value"] = "80.251"
+    mutations.append(load_value)
+    load_unit = copy.deepcopy(normalized)
+    load_unit["performance"]["exercises"][0]["sets"][0]["load"]["unit"] = "lb"
+    mutations.append(load_unit)
+    load_basis = copy.deepcopy(normalized)
+    load_basis["performance"]["exercises"][0]["sets"][0]["load"]["basis"] = "per_hand"
+    mutations.append(load_basis)
+
+    for changed in mutations:
+        conflict = await client.post(
+            f"/api/v1/schedule/workouts/{plan['id']}/record", json=changed
+        )
+        assert conflict.status_code == 409, conflict.text
+        await assert_saved_unchanged()
 
 
 @pytest.mark.anyio

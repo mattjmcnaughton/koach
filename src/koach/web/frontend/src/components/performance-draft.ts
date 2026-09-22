@@ -68,6 +68,9 @@ export function performancePayload(
   const exercises = [];
   for (const [exerciseIndex, exercise] of draft.exercises.entries()) {
     if (!exercise.name.trim()) return { error: `Exercise ${exerciseIndex + 1} needs a name.` };
+    if (exercise.name.trim().length > 120) {
+      return { error: `Exercise ${exerciseIndex + 1} name must be at most 120 characters.` };
+    }
     if (exercise.sets.length > 50) {
       return { error: `Exercise ${exerciseIndex + 1} may contain at most 50 sets.` };
     }

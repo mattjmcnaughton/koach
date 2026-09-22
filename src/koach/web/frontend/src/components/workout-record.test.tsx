@@ -406,6 +406,29 @@ describe("WorkoutRecord", () => {
     );
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it("limits actual exercise names and explains overlong drafts", async () => {
+    vi.stubGlobal("crypto", { randomUUID: vi.fn(() => uuid) });
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    renderRecord();
+
+    fireEvent.click(screen.getByRole("button", { name: "Record Strength A" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add actual exercise" }));
+    const exerciseName = screen.getByLabelText("Actual exercise 1 name");
+    expect(exerciseName.getAttribute("maxlength")).toBe("120");
+    fireEvent.change(exerciseName, { target: { value: "x".repeat(121) } });
+    fireEvent.change(screen.getByLabelText("Actual exercise 1 set 1 reps"), {
+      target: { value: "5" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save record" }));
+
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Exercise 1 name must be at most 120 characters",
+    );
+    expect((exerciseName as HTMLInputElement).value).toBe("x".repeat(121));
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });
 
 const uuid = "00000000-0000-4000-8000-000000000009";
