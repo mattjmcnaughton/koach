@@ -282,3 +282,45 @@ class ScheduleRepository:
             )
         )
         return list(rows.tuples())
+
+    async def list_history_sessions(
+        self, account_id: uuid.UUID, season_id: uuid.UUID | None
+    ) -> list[tuple[TrainingSession, str, PlannedWorkout | None]]:
+        query = (
+            select(TrainingSession, HealthSeason.name, PlannedWorkout)
+            .join(
+                HealthSeason,
+                (HealthSeason.account_id == TrainingSession.account_id)
+                & (HealthSeason.id == TrainingSession.season_id),
+            )
+            .outerjoin(
+                PlannedWorkout,
+                (PlannedWorkout.account_id == TrainingSession.account_id)
+                & (PlannedWorkout.id == TrainingSession.planned_workout_id),
+            )
+            .where(TrainingSession.account_id == account_id)
+        )
+        if season_id is not None:
+            query = query.where(TrainingSession.season_id == season_id)
+        rows = await self.session.execute(query)
+        return list(rows.tuples())
+
+    async def list_history_skips(
+        self, account_id: uuid.UUID, season_id: uuid.UUID | None
+    ) -> list[tuple[PlannedWorkout, str]]:
+        query = (
+            select(PlannedWorkout, HealthSeason.name)
+            .join(
+                HealthSeason,
+                (HealthSeason.account_id == PlannedWorkout.account_id)
+                & (HealthSeason.id == PlannedWorkout.season_id),
+            )
+            .where(
+                PlannedWorkout.account_id == account_id,
+                PlannedWorkout.outcome == "skipped",
+            )
+        )
+        if season_id is not None:
+            query = query.where(PlannedWorkout.season_id == season_id)
+        rows = await self.session.execute(query)
+        return list(rows.tuples())

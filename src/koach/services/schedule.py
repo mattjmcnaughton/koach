@@ -9,6 +9,9 @@ from zoneinfo import ZoneInfo
 from sqlalchemy.exc import IntegrityError
 
 from koach.dtos.schedule import (
+    HistoryDTO,
+    HistoryEntry,
+    PlannedHistoryEntry,
     PlannedRestDTO,
     PlannedWorkoutDTO,
     RecordReplaced,
@@ -17,6 +20,7 @@ from koach.dtos.schedule import (
     ScheduleDay,
     TodayDTO,
     TrainingSessionDTO,
+    UnplannedHistoryEntry,
     UnplannedSessionCreate,
     UnplannedTrainingSessionDTO,
     WeekDTO,
@@ -290,6 +294,40 @@ class ScheduleService:
             current_season=await self._current_detail(account.id),
             days=days,
         )
+
+    async def history(
+        self, account: Account, season_id: uuid.UUID | None = None
+    ) -> HistoryDTO:
+        await self.schedule.lock_account_for_read(account.id)
+        if season_id is not None:
+            season = await self.schedule.get_season(account.id, season_id)
+            if season is None:
+                raise ScheduleNotFoundError
+        session_rows = await self.schedule.list_history_sessions(account.id, season_id)
+        skip_rows = await self.schedule.list_history_skips(account.id, season_id)
+        sortable: list[tuple[date, datetime, str, HistoryEntry]] = []
+        for actual, season_name, plan in session_rows:
+            if plan is None:
+                entry = UnplannedHistoryEntry(
+                    effective_on=actual.performed_on,
+                    session=self._unplanned_dto(actual, season_name),
+                )
+            else:
+                entry = PlannedHistoryEntry(
+                    effective_on=actual.performed_on,
+                    workout=self._workout_dto(plan, season_name, actual),
+                )
+            sortable.append(
+                (actual.performed_on, actual.created_at, str(actual.id), entry)
+            )
+        for plan, season_name in skip_rows:
+            entry = PlannedHistoryEntry(
+                effective_on=plan.planned_on,
+                workout=self._workout_dto(plan, season_name),
+            )
+            sortable.append((plan.planned_on, plan.created_at, str(plan.id), entry))
+        sortable.sort(key=lambda item: item[:3], reverse=True)
+        return HistoryDTO(entries=[item[3] for item in sortable])
 
     async def _current_detail(self, account_id: uuid.UUID) -> SeasonDetail | None:
         season = await self.seasons.get_current(account_id)

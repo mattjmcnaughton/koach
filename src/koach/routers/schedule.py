@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession  # noqa: TC002
 from koach.db import get_session
 from koach.dependencies import CurrentAccount
 from koach.dtos.schedule import (
+    HistoryDTO,
     PlannedRestCreate,
     PlannedRestDTO,
     PlannedWorkoutDTO,
@@ -163,3 +164,15 @@ async def get_week(
     query: Annotated[WeekQuery, Query()],
 ) -> WeekDTO:
     return await ScheduleService(session).week(account, query.starts_on)
+
+
+@router.get("/history", response_model=HistoryDTO)
+async def get_history(
+    account: CurrentAccount,
+    session: Annotated[AsyncSession, Depends(get_session)],
+    season_id: uuid.UUID | None = None,
+) -> HistoryDTO:
+    try:
+        return await ScheduleService(session).history(account, season_id)
+    except ScheduleNotFoundError as error:
+        raise not_found() from error

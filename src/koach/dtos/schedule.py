@@ -217,3 +217,22 @@ class WeekDTO(BaseModel):
     ends_on: date
     current_season: SeasonDetail | None
     days: list[ScheduleDay]
+
+
+class PlannedHistoryEntry(BaseModel):
+    kind: Literal["planned"] = "planned"
+    effective_on: date
+    workout: PlannedWorkoutDTO
+
+
+class UnplannedHistoryEntry(BaseModel):
+    kind: Literal["unplanned"] = "unplanned"
+    effective_on: date
+    session: UnplannedTrainingSessionDTO
+
+
+HistoryEntry = PlannedHistoryEntry | UnplannedHistoryEntry
+
+
+class HistoryDTO(BaseModel):
+    entries: list[HistoryEntry]
