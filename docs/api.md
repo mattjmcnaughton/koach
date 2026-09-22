@@ -32,6 +32,7 @@
 | POST | `/api/v1/templates/{template_id}/archive` | Owner | Idempotently archive a template without deleting provenance |
 | POST | `/api/v1/schedule/workouts` | Owner | Schedule an immutable template snapshot or direct prescription |
 | POST | `/api/v1/schedule/workouts/{plan_id}/record` | Owner | Record a first completed, partial, skipped, or replaced outcome |
+| POST | `/api/v1/training/sessions` | Owner | Record an unplanned training session with a stable client UUID |
 | DELETE | `/api/v1/schedule/workouts/{plan_id}` | Owner | Remove an unrecorded planned workout |
 | POST | `/api/v1/schedule/rest` | Owner | Mark a date as planned rest |
 | DELETE | `/api/v1/schedule/rest/{rest_id}` | Owner | Remove planned rest without changing actual sessions |
@@ -75,11 +76,13 @@ passing never changes a null outcome or creates an actual session.
 
 Recording is a first-save command, not a correction. Completed and partial bodies
 supply `outcome`, a stable client-generated `session_id`, literal `performed_on`,
-and optional `duration_minutes` and `note`; the actual session inherits the plan's
-name, activity type, and season. Replaced adds `actual_name` and
-`actual_activity_type`. Skipped supplies `outcome: "skipped"` and an optional
-`reason`, and creates no session. Unknown optional actual measurements remain absent;
-the command never copies planned duration, distance, exercises, sets, reps, or loads.
+an optional activity-specific `performance` document, and optional `note`; the
+actual session inherits the plan's name, activity type, and season. Replaced adds
+`actual_name` and `actual_activity_type`, and its performance must match that actual
+type. Skipped supplies `outcome: "skipped"` and an optional `reason`, and creates no
+session. Omitting or sending null performance creates the minimal typed quick-log
+document only. Unknown measurements remain absent; the command never copies planned
+duration, distance, exercises, sets, reps, or loads.
 
 The server locks the owner-scoped plan and saves its outcome and linked session in
 one transaction. Repeating the complete normalized payload with the same stable
@@ -87,3 +90,19 @@ session ID returns the saved record. Reusing that ID elsewhere, changing any sav
 field, or attempting a different outcome returns 409 rather than correcting the
 record. Missing and inaccessible plan IDs return 404. Today and Week return an
 `actual_session` summary beside the immutable plan snapshot after recording.
+
+Unplanned creation supplies `session_id`, explicit `season_id`, literal
+`performed_on`, actual `name`, `activity_type`, optional matching `performance`,
+and optional `note`. The season is never inferred from the current selection for a
+historical request. The server serializes creation on the owner account. Repeating
+the same normalized tuple with the same UUID returns the saved session; changing
+any field, reusing a linked-session UUID, or colliding with another account's UUID
+returns the same generic 409. Missing and inaccessible seasons return 404.
+
+Strength performance contains ordered exercises and explicitly recorded sets. Each
+set needs reps and/or load; zero load is valid, while blank placeholder sets fail.
+Other activities accept optional duration and positive distance. Exact decimal
+strings, units, and load basis round-trip unchanged. Today and Week list only
+sessions whose `planned_workout_id` is null under `unplanned_sessions` on their
+performed date, in stable creation order. Linked sessions remain beside their plan,
+and actual activity can coexist with planned rest.
