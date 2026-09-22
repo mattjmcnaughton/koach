@@ -457,7 +457,8 @@ h1 {
 }
 
 .exercise-sheet,
-.target-sheet {
+.target-sheet,
+.performance-sheet {
   display: grid;
   gap: 1.5rem;
   margin: 1rem 0 0;
@@ -467,7 +468,8 @@ h1 {
 }
 
 .exercise-sheet legend,
-.target-sheet legend {
+.target-sheet legend,
+.performance-sheet legend {
   padding-right: 1rem;
   color: #102a43;
   font-size: 1.3rem;
@@ -483,7 +485,8 @@ h1 {
 }
 
 .exercise-block label,
-.target-sheet label {
+.target-sheet label,
+.performance-sheet > label {
   display: grid;
   gap: 0.45rem;
 }
@@ -662,7 +665,9 @@ h1 {
 
 .record-fields input,
 .record-fields select,
-.record-note textarea {
+.record-note textarea,
+.performance-sheet input,
+.performance-sheet select {
   width: 100%;
   min-height: 3rem;
   border: 1px solid #829ab1;
@@ -691,6 +696,65 @@ h1 {
 .actual-summary p {
   margin: 0.3rem 0 0;
   line-height: 1.45;
+}
+
+.performance-sheet {
+  display: grid;
+  gap: 1rem;
+  margin: 0;
+  border: 0;
+  border-top: 1px solid #c8d9e8;
+  padding: 1rem 0 0;
+}
+
+.performance-sheet legend {
+  padding-right: 0.8rem;
+  font-size: 1rem;
+}
+
+.performance-view {
+  display: grid;
+  gap: 0.25rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.unplanned-training {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.unplanned-form h3 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.actual-session-list {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.actual-session-list li {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.85rem 1rem;
+  border-left: 0.25rem solid #6dc5c1;
+  background: rgb(255 255 255 / 72%);
+}
+
+.actual-session-list li > div {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.actual-session-list p,
+.form-hint {
+  margin: 0;
 }
 
 .strength-exercise {
@@ -889,7 +953,8 @@ h1 {
 
   .today-heading,
   .week-heading,
-  .commitment-list li {
+  .commitment-list li,
+  .actual-session-list li {
     align-items: flex-start;
     flex-direction: column;
   }

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { apiFetch } from "../lib/api";
 import { addDays, scheduleKeys, weekQueryOptions } from "../lib/schedule";
 import { Planner } from "./schedule-planner";
+import { UnplannedTraining } from "./unplanned-training";
 import { WorkoutRecord } from "./workout-record";
 
 export function WeekPage({ initialStart }: { initialStart?: string }) {
@@ -95,6 +96,11 @@ export function WeekPage({ initialStart }: { initialStart?: string }) {
                 {!day.planned_rest && !day.planned_workouts.length ? (
                   <span className="empty-day">Open</span>
                 ) : null}
+                <UnplannedTraining
+                  sessions={day.unplanned_sessions}
+                  defaultDate={day.date}
+                  currentSeasonId={week.data.current_season?.id}
+                />
               </div>
               {planningDate === day.date ? (
                 <Planner
