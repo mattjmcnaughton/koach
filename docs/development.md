@@ -159,9 +159,10 @@ created; shared PostgreSQL and Keycloak remain running.
 
 ## Complete season-training verification
 
-The assembled product command builds the production frontend, runs the focused
-CSRF/personal-route and distinct-process restart checks, then retains every earlier
-real-Keycloak browser journey on desktop and mobile:
+The assembled product command builds the production frontend; runs the focused
+CSRF, personal-route, distinct-process restart, schedule snapshot/local-date,
+outcome-matrix, and midnight-boundary checks; then retains every earlier real-Keycloak
+browser journey on desktop and mobile:
 
 ```sh
 docker compose up -d --wait postgres keycloak

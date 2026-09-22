@@ -66,7 +66,13 @@ def _callback_origin() -> tuple[str, str, int]:
 
 
 def _origin(value: str | None) -> tuple[str, str, int] | None:
-    if value is None or value != value.strip() or value == "null":
+    if (
+        value is None
+        or value != value.strip()
+        or value == "null"
+        or "?" in value
+        or "#" in value
+    ):
         return None
     try:
         parsed = urlsplit(value)

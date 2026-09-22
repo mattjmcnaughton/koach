@@ -266,6 +266,8 @@ async def test_cookie_authenticated_mutations_require_exact_same_origin(
         f"{APP_BASE_URL}, https://attacker.example",
         "http://127.0.0.1:80",
         f"{APP_BASE_URL}/path",
+        f"{APP_BASE_URL}?",
+        f"{APP_BASE_URL}#",
     )
     rejected = [
         await client.patch(

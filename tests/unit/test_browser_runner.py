@@ -226,66 +226,64 @@ def test_assembled_runner_executes_focused_backend_and_all_browser_slices(
         ]
     ]
     assert browser_calls == 1
+    assert run_season_training.FOCUSED_TESTS == (
+        "tests/integration/test_restart_persistence.py",
+        "tests/integration/test_auth_api.py::test_cookie_authenticated_mutations_require_exact_same_origin",
+        "tests/integration/test_auth_api.py::test_csrf_guard_preserves_safe_reads_and_anonymous_api_401",
+        "tests/integration/test_auth_api.py::test_authenticated_logout_requires_same_origin",
+        "tests/integration/test_schedule_api.py::test_template_and_direct_schedule_round_trip_and_snapshot",
+        "tests/integration/test_schedule_api.py::test_today_uses_account_zone_and_keeps_previous_season_commitment",
+        "tests/integration/test_recording_api.py::test_all_outcomes_preserve_plan_and_persist_only_explicit_actuals",
+        "tests/integration/test_schedule_conflicts_api.py::test_both_midnight_directions_exact_week_and_clock_advance_stay_unrecorded",
+        "tests/unit/test_personal_route_inventory.py",
+    )
     assert set(run_season_training.ACCEPTANCE_COVERAGE) == {
         f"AC-{number:02}" for number in range(1, 13)
     }
+    expected_mapping = {
+        "AC-03": (run_season_training.FOCUSED_TESTS[4],),
+        "AC-04": (
+            run_season_training.FOCUSED_TESTS[5],
+            run_season_training.FOCUSED_TESTS[7],
+        ),
+        "AC-05": (run_season_training.FOCUSED_TESTS[6],),
+        "AC-07": (run_season_training.FOCUSED_TESTS[6],),
+        "AC-08": (run_season_training.FOCUSED_TESTS[6],),
+        "AC-10": (
+            run_season_training.FOCUSED_TESTS[5],
+            run_season_training.FOCUSED_TESTS[7],
+        ),
+    }
+    for criterion, selectors in expected_mapping.items():
+        for selector in selectors:
+            assert selector in run_season_training.ACCEPTANCE_COVERAGE[criterion]
 
 
-def test_demo_runner_owns_one_database_and_preserves_services(
+def test_demo_runner_uses_one_managed_demo_project(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    created: list[URL] = []
-    dropped: list[URL] = []
-    calls: list[tuple[list[str], dict[str, str]]] = []
+    calls: list[tuple[tuple, dict]] = []
 
-    async def create(database_url: URL, *, template: str = "template0") -> None:
-        assert template == "template0"
-        created.append(database_url)
+    def run(*args, **kwargs) -> None:
+        calls.append((args, kwargs))
 
-    async def drop(database_url: URL) -> None:
-        dropped.append(database_url)
-
-    def run(command, *, cwd, env, check) -> None:
-        assert cwd == run_demo.FRONTEND
-        assert check is True
-        calls.append((command, env))
-
-    monkeypatch.delenv("BASE_URL", raising=False)
-    monkeypatch.setattr(run_demo, "create_database", create)
-    monkeypatch.setattr(run_demo, "drop_database", drop)
-    monkeypatch.setattr(run_demo.subprocess, "run", run)
+    monkeypatch.setenv("KOACH_DEMO_OUTPUT_DIR", "/tmp/demo-output")
+    monkeypatch.setenv("KOACH_DEMO_PAUSE_MS", "50")
+    monkeypatch.setattr(run_demo, "run_isolated_project", run)
 
     run_demo.main()
 
-    assert len(created) == len(dropped) == len(calls) == 1
-    assert dropped == created
-    assert created[0].database is not None
-    assert created[0].database.startswith("koach_e2e_demo_")
-    assert calls[0][0][-2:] == ["--project=demo", "--config=playwright.demo.config.ts"]
-    assert calls[0][1]["TZ"] == "America/Los_Angeles"
-
-
-def test_demo_runner_drops_database_when_playwright_fails(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    created: list[URL] = []
-    dropped: list[URL] = []
-
-    async def create(database_url: URL, *, template: str = "template0") -> None:
-        created.append(database_url)
-
-    async def drop(database_url: URL) -> None:
-        dropped.append(database_url)
-
-    def fail(*_args, **_kwargs) -> None:
-        raise run_demo.subprocess.CalledProcessError(1, "playwright")
-
-    monkeypatch.delenv("BASE_URL", raising=False)
-    monkeypatch.setattr(run_demo, "create_database", create)
-    monkeypatch.setattr(run_demo, "drop_database", drop)
-    monkeypatch.setattr(run_demo.subprocess, "run", fail)
-
-    with pytest.raises(run_demo.subprocess.CalledProcessError):
-        run_demo.main()
-
-    assert dropped == created
+    assert calls == [
+        (
+            ("demo", ("tests/e2e/demo.spec.ts",)),
+            {
+                "project": "demo",
+                "config": "playwright.demo.config.ts",
+                "extra_env": {
+                    "KOACH_DEMO_OUTPUT_DIR": "/tmp/demo-output",
+                    "KOACH_SCREENSHOT_DIR": "/tmp/demo-output",
+                    "KOACH_DEMO_PAUSE_MS": "50",
+                },
+            },
+        )
+    ]

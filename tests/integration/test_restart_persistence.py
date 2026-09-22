@@ -34,7 +34,6 @@ ROOT = Path(__file__).parents[2]
 class RunningApp:
     origin: str
     pid: int
-    startup_id: uuid.UUID
     process: subprocess.Popen[bytes]
 
 
@@ -48,7 +47,6 @@ def available_port() -> int:
 def running_app(database_url: str) -> Generator[RunningApp]:
     port = available_port()
     origin = f"http://127.0.0.1:{port}"
-    startup_id = uuid.uuid4()
     with TemporaryFile() as output:
         process = subprocess.Popen(
             [
@@ -68,7 +66,6 @@ def running_app(database_url: str) -> Generator[RunningApp]:
                 "DATABASE_URL": database_url,
                 "ENV": "test",
                 "OIDC_CALLBACK_URL": f"{origin}/auth/callback",
-                "KOACH_TEST_PROCESS_START_ID": str(startup_id),
             },
             stdout=output,
             stderr=subprocess.STDOUT,
@@ -78,7 +75,6 @@ def running_app(database_url: str) -> Generator[RunningApp]:
             yield RunningApp(
                 origin=origin,
                 pid=process.pid,
-                startup_id=startup_id,
                 process=process,
             )
         finally:
@@ -284,14 +280,12 @@ async def test_saved_daily_loop_survives_distinct_process_restart_and_fresh_db_d
         with owner_client(first, account_id) as client:
             identifiers = create_saved_daily_loop(client)
         first_pid = first.pid
-        first_startup_id = first.startup_id
         first_process = first.process
     assert first.process.poll() is not None
 
     with running_app(isolated_database) as second:
         assert first_process.poll() is not None
         assert second.process is not first_process
-        assert second.startup_id != first_startup_id
         with owner_client(second, account_id) as client:
             assert_saved_daily_loop(client, identifiers)
     assert second.process.poll() is not None
