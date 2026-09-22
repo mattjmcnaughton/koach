@@ -115,6 +115,11 @@ test-history-e2e:
     cd {{fe_dir}} && pnpm run build
     uv run python -m tests.e2e.run_history
 
+# Run the assembled AC-01 through AC-12 product verification
+test-season-training-e2e:
+    cd {{fe_dir}} && pnpm run build
+    uv run python -m tests.e2e.run_season_training
+
 # Fast pre-push check (backend + frontend)
 gate: gate-be gate-fe
 

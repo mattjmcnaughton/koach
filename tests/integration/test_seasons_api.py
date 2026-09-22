@@ -46,9 +46,7 @@ async def client(season_app: FastAPI) -> AsyncGenerator[AsyncClient]:
     async with AsyncClient(
         transport=ASGITransport(app=season_app),
         base_url="http://test",
-        headers={
-            "Origin": settings.oidc_callback_url.removesuffix("/auth/callback")
-        },
+        headers={"Origin": settings.oidc_callback_url.removesuffix("/auth/callback")},
     ) as value:
         yield value
 

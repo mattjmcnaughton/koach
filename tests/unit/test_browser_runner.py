@@ -7,6 +7,7 @@ from tests.e2e import (
     run_detailed_recording,
     run_history,
     run_recording,
+    run_season_training,
 )
 
 
@@ -192,3 +193,38 @@ def test_history_runner_isolates_every_retained_and_w9_suite(
         ("w9_detail", ("tests/e2e/detailed-recording.spec.ts",)),
         ("w9_history", ("tests/e2e/history-corrections.spec.ts",)),
     ]
+
+
+def test_assembled_runner_executes_focused_backend_and_all_browser_slices(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    backend_calls: list[list[str]] = []
+    browser_calls = 0
+
+    def run(command, *, cwd, env, check) -> None:
+        assert cwd == run_season_training.ROOT
+        assert env["TZ"] == "America/Los_Angeles"
+        assert check is True
+        backend_calls.append(command)
+
+    def run_browser() -> None:
+        nonlocal browser_calls
+        browser_calls += 1
+
+    monkeypatch.setattr(run_season_training.subprocess, "run", run)
+    monkeypatch.setattr(run_season_training.run_history, "main", run_browser)
+
+    run_season_training.main()
+
+    assert backend_calls == [
+        [
+            run_season_training.sys.executable,
+            "-m",
+            "pytest",
+            *run_season_training.FOCUSED_TESTS,
+        ]
+    ]
+    assert browser_calls == 1
+    assert set(run_season_training.ACCEPTANCE_COVERAGE) == {
+        f"AC-{number:02}" for number in range(1, 13)
+    }
