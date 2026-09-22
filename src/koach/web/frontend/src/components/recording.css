@@ -184,6 +184,99 @@
   font-variant-numeric: tabular-nums;
 }
 
+.history-ledger {
+  padding: 2.25rem 0;
+  border-top: 1px solid #9fb3c8;
+}
+
+.history-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.history-heading h2 {
+  margin: 0;
+  color: #102a43;
+  font-size: clamp(1.35rem, 3vw, 1.8rem);
+  letter-spacing: -0.025em;
+}
+
+.history-heading p {
+  max-width: 34rem;
+  margin: 0;
+  color: #486581;
+  line-height: 1.5;
+}
+
+.history-list {
+  display: grid;
+  gap: 0;
+  margin: 2rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.history-record {
+  display: grid;
+  grid-template-columns: minmax(7rem, 10rem) minmax(0, 1fr);
+  gap: clamp(1rem, 3vw, 2rem);
+  padding: 1.5rem 0;
+  border-top: 1px solid #c8d9e8;
+}
+
+.history-date {
+  display: grid;
+  align-content: start;
+  gap: 0.25rem;
+  color: #486581;
+  font-size: 0.92rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.history-date time {
+  color: #087f7c;
+  font-size: 1rem;
+  font-weight: 750;
+}
+
+.history-record-body {
+  min-width: 0;
+}
+
+.history-plan-actual {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.history-plan-actual > .original-target,
+.unplanned-history-actual {
+  padding: 0.85rem 1rem;
+  border-left: 0.25rem solid #9fb3c8;
+  background: rgb(255 255 255 / 72%);
+}
+
+.history-edit-form {
+  margin-top: 1rem;
+}
+
+.discard-confirmation {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  color: #7c2d12;
+  font-weight: 720;
+  line-height: 1.45;
+}
+
+.discard-confirmation input {
+  width: 1.15rem;
+  height: 1.15rem;
+  margin-top: 0.15rem;
+}
+
 @media (max-width: 760px) {
   .two-column-fields {
     grid-template-columns: 1fr;
@@ -201,5 +294,19 @@
   .actual-session-list li {
     align-items: flex-start;
     flex-direction: column;
+  }
+
+  .history-heading,
+  .history-record {
+    align-items: stretch;
+    grid-template-columns: 1fr;
+  }
+
+  .history-heading {
+    display: grid;
+  }
+
+  .history-plan-actual {
+    grid-template-columns: 1fr;
   }
 }

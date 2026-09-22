@@ -534,6 +534,93 @@ async def test_canonical_planned_correction_retry_returns_one_equal_record(
 
 
 @pytest.mark.anyio
+async def test_incompatible_planned_correction_performance_leaves_exact_old_state(
+    client, monkeypatch
+) -> None:
+    await sign_in(client, monkeypatch)
+    season = await create_season(client, name="Invalid result", starts_on="2026-01-01")
+    plan = await create_plan(client, season["id"])
+    before = await record(client, plan, "partial", performed_on="2026-09-23")
+    actual = before["actual_session"]
+    assert isinstance(actual, dict)
+
+    response = await client.patch(
+        f"/api/v1/schedule/workouts/{plan['id']}/record",
+        json={
+            "outcome": "completed",
+            "session_id": actual["id"],
+            "performed_on": "2026-09-24",
+            "performance": {
+                "schema_version": 1,
+                "distance": {"value": "5.000", "unit": "km"},
+            },
+            "note": "Must not save",
+        },
+    )
+
+    assert response.status_code == 422
+    async with db.async_session() as session:
+        saved_plan = await session.get(PlannedWorkout, uuid.UUID(str(plan["id"])))
+        saved_actual = await session.get(TrainingSession, uuid.UUID(actual["id"]))
+        assert saved_plan is not None and saved_actual is not None
+        assert saved_plan.outcome == "partial"
+        assert {
+            "id": str(saved_actual.id),
+            "performed_on": saved_actual.performed_on.isoformat(),
+            "name": saved_actual.name,
+            "activity_type": saved_actual.activity_type,
+            "performance": saved_actual.performance,
+            "note": saved_actual.note,
+        } == actual
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("outcome", "include_null"),
+    [
+        ("completed", False),
+        ("completed", True),
+        ("partial", False),
+        ("partial", True),
+    ],
+    ids=["completed-omitted", "completed-null", "partial-omitted", "partial-null"],
+)
+async def test_no_session_correction_creates_canonical_unknown_without_target_copy(
+    client, monkeypatch, outcome, include_null
+) -> None:
+    await sign_in(client, monkeypatch)
+    season = await create_season(client, name="Unknown", starts_on="2026-01-01")
+    plan = await create_plan(client, season["id"])
+    session_id = uuid.uuid4()
+    body: dict[str, object] = {
+        "outcome": outcome,
+        "session_id": str(session_id),
+        "performed_on": "2026-09-23",
+    }
+    if include_null:
+        body["performance"] = None
+
+    response = await client.patch(
+        f"/api/v1/schedule/workouts/{plan['id']}/record", json=body
+    )
+
+    assert response.status_code == 200, response.text
+    actual = response.json()["actual_session"]
+    assert actual["performance"] == {"schema_version": 1, "exercises": []}
+    assert actual["performance"] != plan["prescription"]
+    async with db.async_session() as session:
+        rows = list(
+            await session.scalars(
+                select(TrainingSession).where(
+                    TrainingSession.planned_workout_id == uuid.UUID(str(plan["id"]))
+                )
+            )
+        )
+        assert len(rows) == 1 and rows[0].id == session_id
+        assert rows[0].performance == {"schema_version": 1, "exercises": []}
+
+
+@pytest.mark.anyio
 async def test_planned_correction_uuid_collisions_are_generic_and_leave_plan_unchanged(
     client, monkeypatch
 ) -> None:
@@ -859,6 +946,104 @@ async def test_unplanned_correction_updates_actual_in_place_and_retains_season(
             "session": response.json(),
         }
     ]
+
+
+@pytest.mark.anyio
+async def test_canonical_unplanned_correction_retry_is_one_normalized_row(
+    client, monkeypatch
+) -> None:
+    await sign_in(client, monkeypatch)
+    season = await create_season(client, name="Retry", starts_on="2026-01-01")
+    session_id = uuid.uuid4()
+    created = await client.post(
+        "/api/v1/training/sessions", json=ride_body(season["id"], session_id)
+    )
+    assert created.status_code == 201
+    padded = {
+        "performed_on": "2026-09-25",
+        "name": "  Corrected strength  ",
+        "activity_type": "strength",
+        "performance": None,
+        "note": "  Canonical note.  ",
+    }
+    canonical = {
+        "performed_on": "2026-09-25",
+        "name": "Corrected strength",
+        "activity_type": "strength",
+        "note": "Canonical note.",
+    }
+
+    first = await client.patch(f"/api/v1/training/sessions/{session_id}", json=padded)
+    retry = await client.patch(
+        f"/api/v1/training/sessions/{session_id}", json=canonical
+    )
+
+    assert first.status_code == retry.status_code == 200
+    assert retry.json() == first.json()
+    assert retry.json()["id"] == str(session_id)
+    assert retry.json()["season_id"] == season["id"]
+    assert retry.json()["performance"] == {"schema_version": 1, "exercises": []}
+    async with db.async_session() as session:
+        rows = list(
+            await session.scalars(
+                select(TrainingSession).where(TrainingSession.id == session_id)
+            )
+        )
+        assert len(rows) == 1
+        assert rows[0].season_id == uuid.UUID(str(season["id"]))
+        assert (
+            rows[0].performed_on,
+            rows[0].name,
+            rows[0].activity_type,
+            rows[0].performance,
+            rows[0].note,
+        ) == (
+            date(2026, 9, 25),
+            "Corrected strength",
+            "strength",
+            {"schema_version": 1, "exercises": []},
+            "Canonical note.",
+        )
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("activity_type", "performance", "expected"),
+    [
+        ("walk", None, {"schema_version": 1}),
+        ("strength", None, {"schema_version": 1, "exercises": []}),
+    ],
+    ids=["cardio-null", "strength-null"],
+)
+async def test_unplanned_correction_clears_old_detail_to_typed_unknown(
+    client, monkeypatch, activity_type, performance, expected
+) -> None:
+    await sign_in(client, monkeypatch)
+    season = await create_season(client, name="Clear", starts_on="2026-01-01")
+    session_id = uuid.uuid4()
+    assert (
+        await client.post(
+            "/api/v1/training/sessions", json=ride_body(season["id"], session_id)
+        )
+    ).status_code == 201
+
+    response = await client.patch(
+        f"/api/v1/training/sessions/{session_id}",
+        json={
+            "performed_on": "2026-09-25",
+            "name": "Cleared actual",
+            "activity_type": activity_type,
+            "performance": performance,
+            "note": None,
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["performance"] == expected
+    assert "distance" not in response.json()["performance"]
+    async with db.async_session() as session:
+        saved = await session.get(TrainingSession, session_id)
+        assert saved is not None and saved.performance == expected
 
 
 @pytest.mark.anyio

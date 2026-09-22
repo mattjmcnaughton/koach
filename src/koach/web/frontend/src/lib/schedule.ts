@@ -121,10 +121,29 @@ export interface Week {
   days: ScheduleDay[];
 }
 
+export type PlannedHistoryEntry = {
+  kind: "planned";
+  effective_on: string;
+  workout: RecordedPlannedWorkout;
+};
+
+export type UnplannedHistoryEntry = {
+  kind: "unplanned";
+  effective_on: string;
+  session: UnplannedTrainingSession;
+};
+
+export type HistoryEntry = PlannedHistoryEntry | UnplannedHistoryEntry;
+
+export interface TrainingHistory {
+  entries: HistoryEntry[];
+}
+
 export const scheduleKeys = {
   all: ["schedule"] as const,
   today: ["schedule", "today"] as const,
   week: (startsOn?: string) => ["schedule", "week", startsOn ?? "local-today"] as const,
+  history: (seasonId?: string) => ["schedule", "history", seasonId ?? "all"] as const,
 };
 
 export const todayQueryOptions = queryOptions({
@@ -137,6 +156,14 @@ export function weekQueryOptions(startsOn?: string) {
   return queryOptions({
     queryKey: scheduleKeys.week(startsOn),
     queryFn: () => apiFetch<Week>(`/api/v1/week${query}`),
+  });
+}
+
+export function historyQueryOptions(seasonId?: string) {
+  const query = seasonId ? `?season_id=${seasonId}` : "";
+  return queryOptions({
+    queryKey: scheduleKeys.history(seasonId),
+    queryFn: () => apiFetch<TrainingHistory>(`/api/v1/history${query}`),
   });
 }
 

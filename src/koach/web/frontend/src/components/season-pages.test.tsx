@@ -202,12 +202,23 @@ describe("SeasonDetailPage", () => {
       ],
     };
     const updatedSeason = { ...season, name: "2026 summer", ends_on: "2026-10-01" };
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce(jsonResponse(season))
-      .mockResolvedValueOnce(jsonResponse({ detail: [{ msg: "end date is invalid" }] }, 422))
-      .mockResolvedValueOnce(jsonResponse(updatedSeason))
-      .mockResolvedValueOnce(jsonResponse(updatedSeason));
+    let detailReads = 0;
+    let patchAttempts = 0;
+    const fetchMock = vi.fn((path: string, init?: RequestInit) => {
+      if (path.startsWith("/api/v1/history?season_id=")) {
+        return Promise.resolve(jsonResponse({ entries: [] }));
+      }
+      if (init?.method === "PATCH") {
+        patchAttempts += 1;
+        return Promise.resolve(
+          patchAttempts === 1
+            ? jsonResponse({ detail: [{ msg: "end date is invalid" }] }, 422)
+            : jsonResponse(updatedSeason),
+        );
+      }
+      detailReads += 1;
+      return Promise.resolve(jsonResponse(detailReads === 1 ? season : updatedSeason));
+    });
     vi.stubGlobal("fetch", fetchMock);
     const queryClient = renderWithQuery(<SeasonDetailPage seasonId="season-1" />);
     const invalidateQueries = vi.spyOn(queryClient, "invalidateQueries");
@@ -275,12 +286,23 @@ describe("SeasonDetailPage", () => {
       ...season,
       goals: [{ ...season.goals[0], strategy: "Weekend café rides" }],
     };
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce(jsonResponse(season))
-      .mockResolvedValueOnce(jsonResponse({ detail: [{ msg: "strategy is too long" }] }, 422))
-      .mockResolvedValueOnce(jsonResponse(savedSeason.goals[0]))
-      .mockResolvedValueOnce(jsonResponse(savedSeason));
+    let detailReads = 0;
+    let patchAttempts = 0;
+    const fetchMock = vi.fn((path: string, init?: RequestInit) => {
+      if (path.startsWith("/api/v1/history?season_id=")) {
+        return Promise.resolve(jsonResponse({ entries: [] }));
+      }
+      if (init?.method === "PATCH") {
+        patchAttempts += 1;
+        return Promise.resolve(
+          patchAttempts === 1
+            ? jsonResponse({ detail: [{ msg: "strategy is too long" }] }, 422)
+            : jsonResponse(savedSeason.goals[0]),
+        );
+      }
+      detailReads += 1;
+      return Promise.resolve(jsonResponse(detailReads === 1 ? season : savedSeason));
+    });
     vi.stubGlobal("fetch", fetchMock);
     const queryClient = renderWithQuery(<SeasonDetailPage seasonId="season-1" />);
     const invalidateQueries = vi.spyOn(queryClient, "invalidateQueries");

@@ -10,6 +10,7 @@ import {
   seasonKeys,
   seasonQueryOptions,
 } from "../lib/seasons";
+import { HistoryPage } from "./history-page";
 import {
   GoalFields,
   type GoalFormValue,
@@ -130,6 +131,7 @@ export function SeasonDetailPage({ seasonId }: { seasonId: string }) {
         ) : null}
 
         <GoalSection season={season.data} />
+        <HistoryPage seasonId={season.data.id} />
       </div>
     </main>
   );
