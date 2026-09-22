@@ -1,4 +1,5 @@
 import { type Locator, type Page, expect, test } from "@playwright/test";
+import { sameOriginPost } from "./same-origin-api";
 
 async function signIn(page: Page): Promise<void> {
   await page.goto("/login");
@@ -69,7 +70,7 @@ async function createPlan(
           duration_minutes: 45,
           distance: { value: "12.250", unit: "mi" },
         };
-  const response = await page.request.post("/api/v1/schedule/workouts", {
+  const response = await sameOriginPost(page, "/api/v1/schedule/workouts", {
     data: {
       season_id: seasonId,
       planned_on: plannedOn,
@@ -92,12 +93,12 @@ test("owner records all quick outcomes and safely retries a lost response", asyn
   const todayResponse = await page.request.get("/api/v1/today");
   expect(todayResponse.status()).toBe(200);
   const plannedOn = ((await todayResponse.json()) as { local_date: string }).local_date;
-  const seasonResponse = await page.request.post("/api/v1/seasons", {
+  const seasonResponse = await sameOriginPost(page, "/api/v1/seasons", {
     data: { name: "W7 quick log", starts_on: "2026-01-01", ends_on: null },
   });
   expect(seasonResponse.status()).toBe(201);
   const seasonId = ((await seasonResponse.json()) as { id: string }).id;
-  expect((await page.request.post(`/api/v1/seasons/${seasonId}/select-current`)).status()).toBe(
+  expect((await sameOriginPost(page, `/api/v1/seasons/${seasonId}/select-current`)).status()).toBe(
     200,
   );
 

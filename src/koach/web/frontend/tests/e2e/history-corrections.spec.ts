@@ -1,4 +1,5 @@
 import { type Locator, type Page, expect, test } from "@playwright/test";
+import { sameOriginPost } from "./same-origin-api";
 
 async function signIn(page: Page): Promise<void> {
   await page.goto("/login");
@@ -15,7 +16,7 @@ async function createPlan(
   plannedOn: string,
   name: string,
 ): Promise<string> {
-  const response = await page.request.post("/api/v1/schedule/workouts", {
+  const response = await sameOriginPost(page, "/api/v1/schedule/workouts", {
     data: {
       season_id: seasonId,
       planned_on: plannedOn,
@@ -46,7 +47,7 @@ async function recordStrength(
   performance: object | null,
   note: string,
 ): Promise<void> {
-  const response = await page.request.post(`/api/v1/schedule/workouts/${planId}/record`, {
+  const response = await sameOriginPost(page, `/api/v1/schedule/workouts/${planId}/record`, {
     data: {
       outcome,
       session_id: sessionId,
@@ -106,17 +107,17 @@ test("owner reviews history and safely corrects training", async ({ page }, test
     "America/Los_Angeles",
   );
 
-  const previousResponse = await page.request.post("/api/v1/seasons", {
+  const previousResponse = await sameOriginPost(page, "/api/v1/seasons", {
     data: { name: "W9 previous", starts_on: "2025-01-01", ends_on: "2025-12-31" },
   });
-  const currentResponse = await page.request.post("/api/v1/seasons", {
+  const currentResponse = await sameOriginPost(page, "/api/v1/seasons", {
     data: { name: "W9 current", starts_on: "2026-01-01", ends_on: null },
   });
   expect(previousResponse.status()).toBe(201);
   expect(currentResponse.status()).toBe(201);
   const previousId = ((await previousResponse.json()) as { id: string }).id;
   const currentId = ((await currentResponse.json()) as { id: string }).id;
-  expect((await page.request.post(`/api/v1/seasons/${currentId}/select-current`)).status()).toBe(
+  expect((await sameOriginPost(page, `/api/v1/seasons/${currentId}/select-current`)).status()).toBe(
     200,
   );
 
@@ -149,7 +150,7 @@ test("owner reviews history and safely corrects training", async ({ page }, test
   const replacementSessionId = crypto.randomUUID();
   expect(
     (
-      await page.request.post(`/api/v1/schedule/workouts/${replacementPlanId}/record`, {
+      await sameOriginPost(page, `/api/v1/schedule/workouts/${replacementPlanId}/record`, {
         data: {
           outcome: "replaced",
           session_id: replacementSessionId,
@@ -181,7 +182,7 @@ test("owner reviews history and safely corrects training", async ({ page }, test
   const skippedPlanId = await createPlan(page, currentId, "2026-09-19", "W9 recovery target");
   expect(
     (
-      await page.request.post(`/api/v1/schedule/workouts/${skippedPlanId}/record`, {
+      await sameOriginPost(page, `/api/v1/schedule/workouts/${skippedPlanId}/record`, {
         data: { outcome: "skipped", reason: "Recovery day" },
       })
     ).status(),
@@ -190,7 +191,7 @@ test("owner reviews history and safely corrects training", async ({ page }, test
   const unplannedSessionId = crypto.randomUUID();
   expect(
     (
-      await page.request.post("/api/v1/training/sessions", {
+      await sameOriginPost(page, "/api/v1/training/sessions", {
         data: {
           session_id: unplannedSessionId,
           season_id: currentId,
@@ -211,7 +212,7 @@ test("owner reviews history and safely corrects training", async ({ page }, test
   const previousSessionId = crypto.randomUUID();
   expect(
     (
-      await page.request.post("/api/v1/training/sessions", {
+      await sameOriginPost(page, "/api/v1/training/sessions", {
         data: {
           session_id: previousSessionId,
           season_id: previousId,

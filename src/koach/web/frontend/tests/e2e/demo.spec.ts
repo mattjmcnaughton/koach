@@ -1,4 +1,5 @@
 import { type APIResponse, type Locator, type Page, expect, test } from "@playwright/test";
+import { sameOriginPost } from "./same-origin-api";
 
 const pauseMs = Number.parseInt(process.env.KOACH_DEMO_PAUSE_MS ?? "6000", 10);
 
@@ -19,9 +20,8 @@ async function signIn(page: Page): Promise<void> {
 }
 
 async function apiPost(page: Page, path: string, data: object): Promise<APIResponse> {
-  return page.request.post(path, {
+  return sameOriginPost(page, path, {
     data,
-    headers: { Origin: new URL(page.url()).origin },
   });
 }
 
