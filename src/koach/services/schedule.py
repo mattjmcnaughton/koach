@@ -9,6 +9,10 @@ from zoneinfo import ZoneInfo
 from sqlalchemy.exc import IntegrityError
 
 from koach.dtos.schedule import (
+    CorrectReplaced,
+    CorrectSkipped,
+    CorrectUnrecorded,
+    CorrectWorkoutBody,
     HistoryDTO,
     HistoryEntry,
     PlannedHistoryEntry,
@@ -271,6 +275,81 @@ class ScheduleService:
                     raise
                 raise ScheduleConflictError("session ID is already in use") from error
             result = self._unplanned_dto(actual, season.name)
+            await self.session.commit()
+        except Exception:
+            await self.session.rollback()
+            raise
+        return result
+
+    async def correct_workout(
+        self, account: Account, plan_id: uuid.UUID, body: CorrectWorkoutBody
+    ) -> PlannedWorkoutDTO:
+        try:
+            await self.schedule.lock_account(account.id)
+            plan = await self.schedule.get_workout_for_update(account.id, plan_id)
+            if plan is None:
+                raise ScheduleNotFoundError
+            actual = await self.schedule.get_training_session_for_plan_for_update(
+                account.id, plan.id
+            )
+            if isinstance(body, (CorrectSkipped, CorrectUnrecorded)):
+                if actual is not None:
+                    if not body.discard_actual:
+                        raise ScheduleConflictError(
+                            "confirm discarding the existing actual session"
+                        )
+                    await self.schedule.delete_training_session(actual)
+                    actual = None
+                outcome = None if isinstance(body, CorrectUnrecorded) else body.outcome
+                reason = body.reason if isinstance(body, CorrectSkipped) else None
+                await self.schedule.record_outcome(plan, outcome, reason)
+            else:
+                activity_type = (
+                    body.actual_activity_type.value
+                    if isinstance(body, CorrectReplaced)
+                    else plan.activity_type
+                )
+                name = (
+                    body.actual_name if isinstance(body, CorrectReplaced) else plan.name
+                )
+                performance = self._performance(activity_type, body.performance)
+                if actual is not None:
+                    if body.session_id != actual.id:
+                        raise ScheduleConflictError(
+                            "existing session ID must be retained"
+                        )
+                    actual = await self.schedule.update_training_session(
+                        actual,
+                        performed_on=body.performed_on,
+                        name=name,
+                        activity_type=activity_type,
+                        performance=performance,
+                        note=body.note,
+                    )
+                else:
+                    try:
+                        actual = await self.schedule.create_training_session(
+                            body.session_id,
+                            account.id,
+                            season_id=plan.season_id,
+                            planned_workout_id=plan.id,
+                            performed_on=body.performed_on,
+                            name=name,
+                            activity_type=activity_type,
+                            performance=performance,
+                            note=body.note,
+                        )
+                    except IntegrityError as error:
+                        if self._constraint_name(error) != "training_session_pkey":
+                            raise
+                        raise ScheduleConflictError(
+                            "session ID is already in use"
+                        ) from error
+                await self.schedule.record_outcome(plan, body.outcome, None)
+            season = await self.schedule.get_season(account.id, plan.season_id)
+            if season is None:
+                raise ScheduleNotFoundError
+            result = self._workout_dto(plan, season.name, actual)
             await self.session.commit()
         except Exception:
             await self.session.rollback()

@@ -6,12 +6,14 @@ import pytest
 from pydantic import TypeAdapter, ValidationError
 
 from koach.dtos.schedule import (
+    CorrectWorkoutBody,
     PlannedWorkoutDTO,
     RecordWorkoutBody,
     UnplannedSessionCreate,
 )
 
 adapter = TypeAdapter(RecordWorkoutBody)
+correction_adapter = TypeAdapter(CorrectWorkoutBody)
 
 
 @pytest.mark.parametrize("outcome", ["completed", "partial"])
@@ -132,6 +134,83 @@ def test_canonically_equivalent_optional_text_has_one_model_shape() -> None:
 
     assert padded.model_dump() == trimmed.model_dump()
     assert blank.model_dump() == omitted.model_dump()
+
+
+@pytest.mark.parametrize("outcome", ["unrecorded", "skipped"])
+def test_no_session_corrections_accept_optional_discard_acknowledgement(
+    outcome: str,
+) -> None:
+    body = correction_adapter.validate_python(
+        {
+            "outcome": outcome,
+            "discard_actual": True,
+            **({"reason": "  Recovery. "} if outcome == "skipped" else {}),
+        }
+    )
+
+    assert body.discard_actual is True
+    if outcome == "skipped":
+        assert body.reason == "Recovery."
+
+
+def test_session_correction_is_a_complete_closed_actual_state() -> None:
+    session_id = uuid.uuid4()
+    body = correction_adapter.validate_python(
+        {
+            "outcome": "replaced",
+            "session_id": str(session_id),
+            "performed_on": "2026-09-25",
+            "actual_name": "  Evening ride ",
+            "actual_activity_type": "ride",
+            "performance": {
+                "schema_version": 1,
+                "distance": {"value": "8.500", "unit": "km"},
+            },
+            "note": "  Windy. ",
+        }
+    )
+
+    assert body.session_id == session_id
+    assert body.actual_name == "Evening ride"
+    assert body.note == "Windy."
+    assert body.performance == {
+        "schema_version": 1,
+        "distance": {"value": "8.500", "unit": "km"},
+    }
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"outcome": "unrecorded", "reason": "extra"},
+        {"outcome": "skipped", "session_id": str(uuid.uuid4())},
+        {
+            "outcome": "completed",
+            "session_id": str(uuid.uuid4()),
+            "performed_on": "2026-09-22",
+            "discard_actual": True,
+        },
+        {
+            "outcome": "replaced",
+            "session_id": str(uuid.uuid4()),
+            "performed_on": "2026-09-22",
+            "actual_name": "Ride",
+            "actual_activity_type": "ride",
+            "season_id": str(uuid.uuid4()),
+        },
+    ],
+    ids=[
+        "unrecorded-reason",
+        "skip-session",
+        "session-discard",
+        "season-reassignment",
+    ],
+)
+def test_correction_contract_rejects_fields_outside_target_state(
+    payload: dict[str, object],
+) -> None:
+    with pytest.raises(ValidationError):
+        correction_adapter.validate_python(payload)
 
 
 @pytest.mark.parametrize(

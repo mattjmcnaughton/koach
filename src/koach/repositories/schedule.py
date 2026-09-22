@@ -167,6 +167,18 @@ class ScheduleRepository:
             )
         )
 
+    async def get_training_session_for_plan_for_update(
+        self, account_id: uuid.UUID, plan_id: uuid.UUID
+    ) -> TrainingSession | None:
+        return await self.session.scalar(
+            select(TrainingSession)
+            .where(
+                TrainingSession.account_id == account_id,
+                TrainingSession.planned_workout_id == plan_id,
+            )
+            .with_for_update()
+        )
+
     async def create_training_session(
         self,
         session_id: uuid.UUID,
@@ -206,11 +218,36 @@ class ScheduleRepository:
         )
 
     async def record_outcome(
-        self, plan: PlannedWorkout, outcome: WorkoutOutcome, outcome_note: str | None
+        self,
+        plan: PlannedWorkout,
+        outcome: WorkoutOutcome | None,
+        outcome_note: str | None,
     ) -> None:
         plan.outcome = outcome
         plan.outcome_note = outcome_note
         await self.session.flush([plan])
+
+    async def update_training_session(
+        self,
+        actual: TrainingSession,
+        *,
+        performed_on: date,
+        name: str,
+        activity_type: str,
+        performance: dict[str, Any],
+        note: str | None,
+    ) -> TrainingSession:
+        actual.performed_on = performed_on
+        actual.name = name
+        actual.activity_type = activity_type
+        actual.performance = performance
+        actual.note = note
+        await self.session.flush([actual])
+        return actual
+
+    async def delete_training_session(self, actual: TrainingSession) -> None:
+        await self.session.delete(actual)
+        await self.session.flush()
 
     async def delete(self, row: PlannedWorkout | PlannedRestDay) -> None:
         await self.session.delete(row)

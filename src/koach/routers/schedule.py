@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession  # noqa: TC002
 from koach.db import get_session
 from koach.dependencies import CurrentAccount
 from koach.dtos.schedule import (
+    CorrectWorkoutBody,
     HistoryDTO,
     PlannedRestCreate,
     PlannedRestDTO,
@@ -94,6 +95,26 @@ async def record_workout(
 ) -> PlannedWorkoutDTO:
     try:
         return await ScheduleService(session).record_workout(account, plan_id, body)
+    except ScheduleNotFoundError as error:
+        raise not_found() from error
+    except ScheduleConflictError as error:
+        raise conflict(error) from error
+    except ScheduleInvalidError as error:
+        raise invalid(error) from error
+
+
+@router.patch(
+    "/schedule/workouts/{plan_id}/record",
+    response_model=PlannedWorkoutDTO,
+)
+async def correct_workout(
+    plan_id: uuid.UUID,
+    body: CorrectWorkoutBody,
+    account: CurrentAccount,
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> PlannedWorkoutDTO:
+    try:
+        return await ScheduleService(session).correct_workout(account, plan_id, body)
     except ScheduleNotFoundError as error:
         raise not_found() from error
     except ScheduleConflictError as error:

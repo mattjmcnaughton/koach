@@ -128,6 +128,53 @@ RecordWorkoutBody = Annotated[
 ]
 
 
+class CorrectUnrecorded(ClosedModel):
+    outcome: Literal["unrecorded"]
+    discard_actual: bool = False
+
+
+class CorrectSkipped(ClosedModel):
+    outcome: Literal["skipped"]
+    reason: OptionalNote = None
+    discard_actual: bool = False
+
+
+class CorrectSession(RecordSession):
+    pass
+
+
+class CorrectCompleted(CorrectSession):
+    outcome: Literal["completed"]
+
+
+class CorrectPartial(CorrectSession):
+    outcome: Literal["partial"]
+
+
+class CorrectReplaced(CorrectSession):
+    outcome: Literal["replaced"]
+    actual_name: PlanName
+    actual_activity_type: ActivityType
+
+    @model_validator(mode="after")
+    def normalize_performance(self) -> Self:
+        if self.performance is not None:
+            self.performance = validate_performance(
+                self.actual_activity_type, self.performance
+            ).to_storage()
+        return self
+
+
+CorrectWorkoutBody = Annotated[
+    CorrectCompleted
+    | CorrectPartial
+    | CorrectSkipped
+    | CorrectReplaced
+    | CorrectUnrecorded,
+    Field(discriminator="outcome"),
+]
+
+
 class UnplannedSessionCreate(ClosedModel):
     session_id: uuid.UUID
     season_id: uuid.UUID
