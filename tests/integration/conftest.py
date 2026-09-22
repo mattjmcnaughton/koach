@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import os
 import uuid
 from contextlib import contextmanager
 from typing import TYPE_CHECKING
@@ -24,15 +23,8 @@ RUN_ID = uuid.uuid4().hex[:12]
 
 
 @pytest.fixture(scope="session")
-def worker_id() -> str:
-    return os.environ.get("PYTEST_XDIST_WORKER", "gw0")
-
-
-@pytest.fixture(scope="session")
-def base_database_url(worker_id: str) -> URL:
-    return make_url(settings.database_url).set(
-        database=f"{TEMPLATE_PREFIX}_{RUN_ID}_{worker_id}"
-    )
+def base_database_url() -> URL:
+    return make_url(settings.database_url).set(database=f"{TEMPLATE_PREFIX}_{RUN_ID}")
 
 
 @pytest.fixture(scope="session")

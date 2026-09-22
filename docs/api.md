@@ -13,7 +13,7 @@
 | ------ | ---- | -------------- | ----------- |
 | GET | `/auth/login` | Public | Begin the configured OIDC authorization-code flow |
 | GET | `/auth/callback` | Provider callback | Verify the code and establish an owner session |
-| POST | `/auth/logout` | Optional | Clear the local Koach session; returns 204 |
+| POST | `/auth/logout` | Optional owner session | Clear the local Koach session; returns 204 |
 | GET | `/api/v1/auth/session` | Optional | Return `{authenticated: false, account: null}` or the current owner account; always returns 200 |
 | GET | `/api/v1/account` | Owner | Read the owner account and IANA time zone |
 | PATCH | `/api/v1/account` | Owner | Validate and save `{ "time_zone": "America/New_York" }` |
@@ -49,6 +49,16 @@ inside owner-scoped collections return 404 rather than exposing other owners. Se
 names are 1–120 trimmed characters, goal descriptions are 1–500, and strategies are
 optional with a 2,000-character maximum. Blank optional strategies normalize to
 `null`; an end date must be on or after its start date.
+
+Every unsafe cookie-authenticated `/api/v1/**` request (`POST`, `PATCH`, `PUT`, or
+`DELETE`) must include one syntactically valid `Origin` whose scheme, host, and
+effective port exactly match the configured `OIDC_CALLBACK_URL` origin. Missing,
+`null`, malformed, multiple, path-bearing, or cross-origin values return 403 after
+authentication succeeds. Anonymous protected requests keep returning 401. Safe
+methods do not require `Origin`. Authenticated `POST /auth/logout` uses the same
+check; an anonymous logout remains an idempotent 204. Browser `fetch` supplies the
+header automatically. Non-browser clients using a signed session cookie must send
+it explicitly.
 
 Template names are 1–120 trimmed characters. Each template uses one activity type
 and its matching versioned prescription document. Strength prescriptions preserve

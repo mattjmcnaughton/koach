@@ -114,7 +114,7 @@ No implementation tests, provider installation, or provisioning are required her
 
 ## 01-02: Persist the domain model and validate workout documents
 
-Status: Draft
+Status: Complete
 
 Depends on: [01-01](#01-01-confirm-domain-defaults-and-private-access-approach)
 
@@ -141,16 +141,16 @@ rest, and actual training while rejecting invalid associations.
 
 ### Acceptance criteria
 
-- [ ] A fresh database migrates to the domain schema, and a repeated upgrade to
+- [x] A fresh database migrates to the domain schema, and a repeated upgrade to
   head is harmless. Production migration paths do not seed personal example data.
-- [ ] Database constraints reject cross-account references, cross-season linked
+- [x] Database constraints reject cross-account references, cross-season linked
   sessions, two current seasons for an account, and two sessions linked to one plan.
-- [ ] Multiple plans/sessions on one date and unplanned sessions are representable.
-- [ ] A goal with Strategy and no workout link, explicit planned rest, and an actual
+- [x] Multiple plans/sessions on one date and unplanned sessions are representable.
+- [x] A goal with Strategy and no workout link, explicit planned rest, and an actual
   session with no measurements all persist correctly.
-- [ ] Invalid date ranges and invalid document values are rejected at their
+- [x] Invalid date ranges and invalid document values are rejected at their
   specified boundary; missing values are not replaced with zero or target values.
-- [ ] Referenced templates/seasons cannot cascade-delete recorded training.
+- [x] Referenced templates/seasons cannot cascade-delete recorded training.
 
 ### Verification
 
@@ -161,7 +161,7 @@ the database test setup. Auth endpoints and frontend workflows are out of scope.
 
 ## 01-03: Establish private owner access and account context
 
-Status: Draft
+Status: Complete
 
 Depends on: [01-02](#01-02-persist-the-domain-model-and-validate-workout-documents)
 
@@ -186,14 +186,14 @@ authenticated account context. Real health data is not required to verify access
 
 ### Acceptance criteria
 
-- [ ] The provisioned owner can access their account and save a valid time zone.
-- [ ] Unauthenticated and unauthorized identities cannot read or mutate account data.
-- [ ] Submitted account IDs cannot select a different owner; a synthetic second
+- [x] The provisioned owner can access their account and save a valid time zone.
+- [x] Unauthenticated and unauthorized identities cannot read or mutate account data.
+- [x] Submitted account IDs cannot select a different owner; a synthetic second
   account demonstrates isolation through the implemented account endpoints.
-- [ ] Invalid time zones are rejected, and the chosen time zone survives reload.
-- [ ] Protected responses are never exposed through an unauthenticated frontend
+- [x] Invalid time zones are rejected, and the chosen time zone survives reload.
+- [x] Protected responses are never exposed through an unauthenticated frontend
   fallback. Public health probes retain their existing operational behavior.
-- [ ] Development authentication does not silently enable a production bypass.
+- [x] Development authentication does not silently enable a production bypass.
 
 ### Verification
 
@@ -470,7 +470,7 @@ automatic rescheduling, or retrospective rewriting of original plan snapshots.
 
 ## 01-10: Verify the complete daily loop and prepare the owner trial
 
-Status: Draft
+Status: Complete (automated readiness; owner trial result pending)
 
 Depends on: [01-09](#01-09-review-history-and-safely-correct-training-records)
 
@@ -500,17 +500,17 @@ the actual usability result must be reported afterward, not assumed.
 
 ### Acceptance criteria
 
-- [ ] Every PRD criterion has passing evidence or an explicit unresolved failure;
+- [x] Every PRD criterion has passing evidence or an explicit unresolved failure;
   the feature is not marked complete while required criteria are failing.
-- [ ] The loop works against the production frontend served by FastAPI as well as
+- [x] The loop works against the production frontend served by FastAPI as well as
   the chosen private authentication boundary, using synthetic data in a test environment.
-- [ ] Restarting the app preserves goals, plans, outcomes, and sessions. Unauthenticated
+- [x] Restarting the app preserves goals, plans, outcomes, and sessions. Unauthenticated
   and cross-account requests cannot access any implemented personal-data route.
-- [ ] Required repository checks and focused integration/browser checks pass, with
+- [x] Required repository checks and focused integration/browser checks pass, with
   reproducible commands and environment prerequisites recorded.
-- [ ] Trial instructions ask the owner to use Koach for two weeks and note any need
+- [x] Trial instructions ask the owner to use Koach for two weeks and note any need
   for a separate tracker, confusing language, or inability to record real training.
-- [ ] The PRD's two-week usefulness criterion is explicitly pending until observed.
+- [x] The PRD's two-week usefulness criterion is explicitly pending until observed.
 
 ### Verification
 
@@ -519,3 +519,7 @@ product E2E command. Use real Postgres for persistence. Do not treat the existin
 static-serving integration check as evidence of product behavior. Provisioning a
 new production deployment or collecting real personal data is not required to
 complete this verification ticket.
+
+The reproducible commands and criterion-by-criterion mapping are in
+[season-training evidence](../season-training-evidence.md). The practical trial is
+in the [owner trial guide](../owner-trial.md); its usefulness result remains pending.

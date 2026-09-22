@@ -1,4 +1,5 @@
 import { type Locator, type Page, expect, test } from "@playwright/test";
+import { sameOriginPost } from "./same-origin-api";
 
 async function signIn(page: Page): Promise<void> {
   await page.goto("/login");
@@ -54,20 +55,20 @@ test("owner records detailed and unplanned training with safe retries", async ({
   expect(today.status()).toBe(200);
   const localDate = ((await today.json()) as { local_date: string }).local_date;
   const restDate = addDay(localDate);
-  const currentResponse = await page.request.post("/api/v1/seasons", {
+  const currentResponse = await sameOriginPost(page, "/api/v1/seasons", {
     data: { name: "W8 current", starts_on: "2026-01-01", ends_on: null },
   });
-  const previousResponse = await page.request.post("/api/v1/seasons", {
+  const previousResponse = await sameOriginPost(page, "/api/v1/seasons", {
     data: { name: "W8 previous", starts_on: "2025-01-01", ends_on: "2025-12-31" },
   });
   expect(currentResponse.status()).toBe(201);
   expect(previousResponse.status()).toBe(201);
   const currentId = ((await currentResponse.json()) as { id: string }).id;
   const previousId = ((await previousResponse.json()) as { id: string }).id;
-  expect((await page.request.post(`/api/v1/seasons/${currentId}/select-current`)).status()).toBe(
+  expect((await sameOriginPost(page, `/api/v1/seasons/${currentId}/select-current`)).status()).toBe(
     200,
   );
-  const planResponse = await page.request.post("/api/v1/schedule/workouts", {
+  const planResponse = await sameOriginPost(page, "/api/v1/schedule/workouts", {
     data: {
       season_id: currentId,
       planned_on: localDate,
@@ -93,7 +94,7 @@ test("owner records detailed and unplanned training with safe retries", async ({
   expect(planResponse.status()).toBe(201);
   expect(
     (
-      await page.request.post("/api/v1/schedule/rest", {
+      await sameOriginPost(page, "/api/v1/schedule/rest", {
         data: { season_id: currentId, planned_on: restDate },
       })
     ).status(),

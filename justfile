@@ -115,6 +115,21 @@ test-history-e2e:
     cd {{fe_dir}} && pnpm run build
     uv run python -m tests.e2e.run_history
 
+# Run the assembled AC-01 through AC-12 product verification
+test-season-training-e2e:
+    cd {{fe_dir}} && pnpm run build
+    uv run python -m tests.e2e.run_season_training
+
+# Rehearse the real-Keycloak demo quickly; use run_demo directly for final pacing
+rehearse-season-training-demo:
+    cd {{fe_dir}} && pnpm run build
+    KOACH_DEMO_PAUSE_MS=50 uv run python -m tests.e2e.run_demo
+
+# Record the paced demo (set KOACH_DEMO_OUTPUT_DIR for the canonical artifact)
+record-season-training-demo:
+    cd {{fe_dir}} && pnpm run build
+    uv run python -m tests.e2e.run_demo
+
 # Fast pre-push check (backend + frontend)
 gate: gate-be gate-fe
 

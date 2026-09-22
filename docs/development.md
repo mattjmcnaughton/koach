@@ -157,6 +157,47 @@ identities, explicit discard acknowledgement, keyboard focus, and responsive
 overflow. The runner rejects an external base URL and only drops databases it
 created; shared PostgreSQL and Keycloak remain running.
 
+## Complete season-training verification
+
+The assembled product command builds the production frontend; runs the focused
+CSRF, personal-route, distinct-process restart, schedule snapshot/local-date,
+outcome-matrix, and midnight-boundary checks; then retains every earlier real-Keycloak
+browser journey on desktop and mobile:
+
+```sh
+docker compose up -d --wait postgres keycloak
+DATABASE_URL=postgresql+asyncpg://postgres:postgres@127.0.0.1:5432/koach \
+  just test-season-training-e2e
+```
+
+Each browser project and restart/fresh-negative scenario owns a UUID-named database
+and drops it on success or failure. The command rejects `BASE_URL`, uses the
+production frontend served by managed FastAPI processes, and runs browser dates in
+`America/Los_Angeles`. It does not stop Compose services or remove their volumes.
+See [season-training evidence](season-training-evidence.md) for the AC-01–AC-12 map.
+
+The demo recorder follows the same real-provider boundary with one disposable
+database. Rehearse quickly without producing the final reviewed artifact:
+
+```sh
+DATABASE_URL=postgresql+asyncpg://postgres:postgres@127.0.0.1:5432/koach \
+  KOACH_DEMO_OUTPUT_DIR=/tmp/koach-demo-rehearsal \
+  just rehearse-season-training-demo
+```
+
+After review fixes are complete and the branch SHA is frozen, record the paced
+1440×900 walkthrough (about two minutes) by choosing an artifact directory:
+
+```sh
+DATABASE_URL=postgresql+asyncpg://postgres:postgres@127.0.0.1:5432/koach \
+  KOACH_DEMO_OUTPUT_DIR=/absolute/path/to/reviewed-demo \
+  just record-season-training-demo
+```
+
+Playwright closes the browser context to finalize WebM and also saves representative
+Today and History PNGs. The synthetic demo signs into actual Keycloak and uses only
+the real API; it is illustrative evidence, not a substitute for the acceptance suite.
+
 The browser suite builds the frontend, serves it through FastAPI, signs the owner
 and denied fixture into real Keycloak, verifies time-zone failure/persistence,
 reloads `/account` directly, and checks 204 logout behavior. Browser traces,

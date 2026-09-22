@@ -1,4 +1,5 @@
 import { type Locator, type Page, expect, test } from "@playwright/test";
+import { sameOriginPost } from "./same-origin-api";
 
 async function signIn(page: Page): Promise<void> {
   await page.goto("/login");
@@ -10,14 +11,14 @@ async function signIn(page: Page): Promise<void> {
 }
 
 async function provisionSchedulePrerequisites(page: Page): Promise<void> {
-  const seasonResponse = await page.request.post("/api/v1/seasons", {
+  const seasonResponse = await sameOriginPost(page, "/api/v1/seasons", {
     data: { name: "W6 prior", starts_on: "2020-01-01", ends_on: null },
   });
   expect(seasonResponse.status()).toBe(201);
   const season = (await seasonResponse.json()) as { id: string };
   expect(
     (
-      await page.request.post(`/api/v1/seasons/${season.id}/goals`, {
+      await sameOriginPost(page, `/api/v1/seasons/${season.id}/goals`, {
         data: {
           description: "Start cycling",
           strategy: "Build consistency through short rides.",
@@ -25,13 +26,13 @@ async function provisionSchedulePrerequisites(page: Page): Promise<void> {
       })
     ).status(),
   ).toBe(201);
-  expect((await page.request.post(`/api/v1/seasons/${season.id}/select-current`)).status()).toBe(
+  expect((await sameOriginPost(page, `/api/v1/seasons/${season.id}/select-current`)).status()).toBe(
     200,
   );
 
   expect(
     (
-      await page.request.post("/api/v1/templates", {
+      await sameOriginPost(page, "/api/v1/templates", {
         data: {
           name: "Strength A",
           activity_type: "strength",
@@ -60,7 +61,7 @@ async function provisionSchedulePrerequisites(page: Page): Promise<void> {
   ).toBe(201);
   expect(
     (
-      await page.request.post("/api/v1/templates", {
+      await sameOriginPost(page, "/api/v1/templates", {
         data: {
           name: "Easy ride",
           activity_type: "ride",
