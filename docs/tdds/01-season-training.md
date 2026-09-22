@@ -93,6 +93,13 @@ a valid owner session, and inaccessible ownership-scoped records return 404. A
 valid but unprovisioned OIDC identity returns to login with a generic access-denied
 result. `POST /auth/logout` clears only Koach's local session.
 
+Unsafe requests authenticated by that cookie require a single non-null `Origin`
+matching the configured callback origin by scheme, host, and effective port. The
+check runs only after owner resolution so anonymous protected mutations remain
+401; authenticated logout applies the same check while anonymous logout remains
+idempotent. This is the v1 CSRF boundary; no token framework is needed for the
+same-origin private browser client.
+
 Use Aleph's production guards: `ENV` is a closed development/test/production value;
 production startup rejects missing OIDC issuer/client credentials, missing owner
 identity, and an empty or checked-in development session secret, and forces Secure
@@ -342,10 +349,11 @@ deferred. An event-sourced audit trail is deferred.
 
 ## Implementation and verification
 
-The current `models` package is empty; existing `db.Base` supplies SQLAlchemy
-metadata. Add these models under the existing layout, register them for Alembic,
-and create an initial domain migration. Avoid new module layers or generic
-repository abstractions. Seed only synthetic development examples.
+The implemented `models` package uses `db.Base` metadata and the initial Alembic
+migration for the accepted tables and constraints. DTO, repository, service, and
+router code follows the existing layers without a generic persistence abstraction.
+Development and verification use only synthetic examples; migrations seed no
+personal data.
 
 Implement schema/DTO validation, the Keycloak/OIDC owner boundary, transactional
 operations, and views in that order. Keep detailed API and frontend component design
