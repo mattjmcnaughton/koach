@@ -3,11 +3,11 @@ import { useState } from "react";
 import { useApp } from "./context";
 import { type Change, type PlanItem, type Program, type Proposal, type ProposalOrigin, type Work, addDays, shortDate, summarizeWork, weekStart } from "./domain";
 import { targetOn } from "./practices";
+import { turnForProposal } from "./agent";
 import {
   AGENT_REQUESTS,
   type Ghost,
   draftLaterWeeks,
-  draftRequest,
   draftStartProgram,
   editSummary,
   firstDate,
@@ -28,6 +28,25 @@ const ORIGIN_LABELS: Record<ProposalOrigin, string> = {
 const OP_LABELS = { add: "Add", revise: "Revise", remove: "Remove", setTarget: "Target", addEntry: "Log" } as const;
 const OP_TONES = { add: "pine", revise: "honey", remove: "stone", setTarget: "sage", addEntry: "sky" } as const;
 
+/** Links a proposal to the conversation where the agent drafted it and explains why. */
+export function WhyLink({ proposalId, label = "Why?", before }: { proposalId: string; label?: string; before?: () => void }) {
+  const { state, showConversation } = useApp();
+  const turn = turnForProposal(state, proposalId);
+  if (!turn) return null;
+  return (
+    <button
+      type="button"
+      className="font-semibold text-plum underline underline-offset-2 hover:text-ink"
+      onClick={() => {
+        before?.();
+        showConversation(turn.id);
+      }}
+    >
+      {label}
+    </button>
+  );
+}
+
 const hasPlanEdits = (p: Proposal) => p.edits.some((e) => e.op === "add" || e.op === "revise" || e.op === "remove");
 
 function useProposalActions(p: Proposal) {
@@ -46,7 +65,7 @@ function useProposalActions(p: Proposal) {
 }
 
 /** A proposal on Today or the week: what would change, why, and how much. */
-export function ProposalCard({ proposal: p }: { proposal: Proposal }) {
+export function ProposalCard({ proposal: p, inChat = false }: { proposal: Proposal; inChat?: boolean }) {
   const { state, today, open } = useApp();
   const { apply, dismiss } = useProposalActions(p);
   const [adjusting, setAdjusting] = useState(false);
@@ -71,7 +90,11 @@ export function ProposalCard({ proposal: p }: { proposal: Proposal }) {
               {practice.title}: now {targetOn(practice, today)?.toLocaleString() ?? "no target"}
             </p>
           )}
-          {p.origin !== "suggestion" && <p className="mt-1 text-xs text-faint">{ORIGIN_LABELS[p.origin]}</p>}
+          {!inChat && (
+            <p className="mt-1 text-xs text-faint">
+              {ORIGIN_LABELS[p.origin]} <WhyLink proposalId={p.id} label={p.origin === "requested" ? "Discuss" : "Why?"} />
+            </p>
+          )}
         </div>
       </div>
       {adjusting && (
@@ -175,6 +198,9 @@ function ProposalSheetBody({ p, onClose, showWeek }: { p: Proposal; onClose: () 
         <div>
           <p className="flex items-center gap-1.5 text-xs font-semibold text-plum">
             <Icon name={p.origin === "you" ? "edit" : "spark"} className="size-3.5" /> {ORIGIN_LABELS[p.origin]}
+            <span className="ml-1">
+              <WhyLink proposalId={p.id} label={p.origin === "requested" ? "Discuss" : "Why?"} before={onClose} />
+            </span>
           </p>
           <h3 className="mt-1 font-display text-xl font-semibold">{p.title}</h3>
           <p className="mt-1 text-sm text-muted">{p.rationale}</p>
@@ -281,7 +307,7 @@ export function ProgramsSection() {
 }
 
 export function ProgramSheet({ programId, onClose }: { programId: string; onClose: () => void }) {
-  const { state, today, dispatch, open, toast } = useApp();
+  const { state, today, dispatch, open, toast, askAgent } = useApp();
   const program = state.programs.find((p) => p.id === programId);
   const nextMonday = addDays(weekStart(today), 7);
   const [start, setStart] = useState(nextMonday);
@@ -308,9 +334,10 @@ export function ProgramSheet({ programId, onClose }: { programId: string; onClos
               <p className="mb-1.5 flex items-center gap-1.5 text-sm font-semibold text-plum">
                 <Icon name="spark" className="size-4" /> Ask the agent <span className="font-normal text-muted">(simulated)</span>
               </p>
+              <p className="mb-1.5 text-xs text-muted">Opens your conversation with the agent, where you can see what it looks at and preview what it drafts.</p>
               <div className="flex flex-wrap gap-1.5">
                 {AGENT_REQUESTS.map((r) => (
-                  <Button key={r.id} className="min-h-9 border border-plum-soft bg-card text-plum hover:bg-plum-soft" onClick={() => draft(draftRequest(state, program.id, r.id, today), "Nothing in the program to change for that.")}>
+                  <Button key={r.id} className="min-h-9 border border-plum-soft bg-card text-plum hover:bg-plum-soft" onClick={() => askAgent(r.label)}>
                     {r.label}
                   </Button>
                 ))}
@@ -375,7 +402,8 @@ function ChangeRow({ change }: { change: Change }) {
         <div className="min-w-0">
           <p className={`text-sm font-semibold ${change.undoneOn ? "text-muted line-through" : ""}`}>{change.title}</p>
           <p className="text-xs text-muted">
-            Applied {shortDate(change.appliedOn)} · {change.origin === "suggestion" ? "from an agent suggestion" : change.origin === "requested" ? "drafted by the agent at your request" : "drafted by Koach from your choice"}
+            Applied {shortDate(change.appliedOn)} · {change.origin === "suggestion" ? "from an agent suggestion" : change.origin === "requested" ? "drafted by the agent at your request" : "drafted by Koach from your choice"}{" "}
+            <WhyLink proposalId={change.proposalId} />
           </p>
         </div>
         {!blocker && (

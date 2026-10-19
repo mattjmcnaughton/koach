@@ -45,10 +45,11 @@ import {
   uid,
 } from "./domain";
 import { describeSets, estimatedOneRepMax, loadText, parseLoad, parseReps, recordedSetCount, repsText } from "./training";
-import { type AgentReply, portionsNutrition, simulateAgent } from "./food";
+import { type AgentReply, portionsNutrition } from "./food";
+import { estimateMeal, turnForEntry } from "./agent";
 import { matcherLabel, targetChangeOn, targetPhrase, unitFor } from "./practices";
 import type { EntryInput } from "./state";
-import { Button, Field, Icon, type IconName, KindBadge, Pill, Sheet, SourceBadge, inputClass } from "./ui";
+import { Button, ClarifyingQuestion, Field, Icon, type IconName, KindBadge, Pill, Sheet, SourceBadge, inputClass } from "./ui";
 
 // ---- Small helpers ----
 
@@ -681,14 +682,14 @@ function PortionsEditor({ portions, onChange }: { portions: PortionDraft[]; onCh
   );
 }
 
-/** The simulated agent: describe a meal, answer a clarifying question if asked, get portions. */
+/** The agent fills in portions from the description, using the same engine as the conversation. */
 function AgentAssist({ description, onPortions }: { description: string; onPortions: (r: Extract<AgentReply, { kind: "portions" }>) => void }) {
   const { state } = useApp();
   const [question, setQuestion] = useState<Extract<AgentReply, { kind: "question" }> | null>(null);
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [note, setNote] = useState<string | null>(null);
   const ask = (given: Record<string, number>) => {
-    const reply = simulateAgent(description, state.usualMeals, given);
+    const reply = estimateMeal(state, description, given);
     if (reply.kind === "question") {
       setQuestion(reply);
       setNote(null);
@@ -704,26 +705,15 @@ function AgentAssist({ description, onPortions }: { description: string; onPorti
         <Icon name="spark" className="size-4" /> Fill in portions with the agent <span className="font-normal opacity-70">(simulated)</span>
       </Button>
       {question && (
-        <div className="rounded-2xl border border-plum-soft bg-card p-3" role="group" aria-label="Clarifying question from the agent">
-          <p className="flex items-center gap-2 text-sm font-semibold text-plum">
-            <Icon name="spark" className="size-4" /> {question.question}
-          </p>
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            {question.options.map((o) => (
-              <Button
-                key={o.label}
-                className="min-h-9"
-                onClick={() => {
-                  const next = { ...answers, [question.key]: o.factor };
-                  setAnswers(next);
-                  ask(next);
-                }}
-              >
-                {o.label}
-              </Button>
-            ))}
-          </div>
-        </div>
+        <ClarifyingQuestion
+          question={question.question}
+          options={question.options}
+          onAnswer={(i) => {
+            const next = { ...answers, [question.key]: question.options[i].factor };
+            setAnswers(next);
+            ask(next);
+          }}
+        />
       )}
       {note && <Notice tone="plum">{note}</Notice>}
     </div>
@@ -739,8 +729,9 @@ function parseTags(text: string): string[] {
 }
 
 export function EntrySheet({ date: initialDate, entryKind, entryId, onClose }: { date: string; entryKind?: EntryKind; entryId?: string; onClose: () => void }) {
-  const { state, today, dispatch, toast } = useApp();
+  const { state, today, dispatch, toast, showConversation } = useApp();
   const existing = state.entries.find((e) => e.id === entryId);
+  const fromTurn = existing ? turnForEntry(state, existing.id) : undefined;
   const [kind, setKind] = useState<EntryKind>(existing?.kind ?? entryKind ?? "drink");
   const [date, setDate] = useState(existing?.date ?? initialDate);
   const [time, setTime] = useState(existing?.time ?? "");
@@ -878,6 +869,11 @@ export function EntrySheet({ date: initialDate, entryKind, entryId, onClose }: {
           <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
             <span>Recorded by {existing.source === "you" ? "you" : existing.source === "agent" ? "the agent, for you" : "your phone"}</span>
             <SourceBadge source={existing.source} />
+            {fromTurn && (
+              <button type="button" className="font-semibold text-plum underline-offset-2 hover:underline" onClick={() => showConversation(fromTurn.id)}>
+                See the conversation
+              </button>
+            )}
           </div>
         ) : (
           <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1" role="group" aria-label="Entry kind">
