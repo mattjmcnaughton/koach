@@ -47,7 +47,7 @@ import {
 import { describeSets, estimatedOneRepMax, loadText, parseLoad, parseReps, recordedSetCount, repsText } from "./training";
 import { type AgentReply, portionsNutrition } from "./food";
 import { estimateMeal, turnForEntry } from "./agent";
-import { matcherLabel, targetChangeOn, targetPhrase, unitFor } from "./practices";
+import { matcherLabel, progress, progressText, targetChangeOn, targetPhrase, unitFor } from "./practices";
 import type { EntryInput } from "./state";
 import { Button, ClarifyingQuestion, Field, Icon, type IconName, KindBadge, Pill, Sheet, SourceBadge, inputClass } from "./ui";
 
@@ -702,7 +702,7 @@ function AgentAssist({ description, onPortions }: { description: string; onPorti
   return (
     <div className="space-y-2">
       <Button className="w-full border border-plum-soft bg-card text-plum hover:bg-plum-soft" disabled={!description.trim()} onClick={() => ask({})}>
-        <Icon name="spark" className="size-4" /> Fill in portions with the agent <span className="font-normal opacity-70">(simulated)</span>
+        <Icon name="spark" className="size-4" /> Fill in portions with the agent
       </Button>
       {question && (
         <ClarifyingQuestion
@@ -1559,6 +1559,12 @@ export function PracticeSheet({ seasonId, goalId, practiceId, onClose }: { seaso
         <p className="text-sm text-muted">
           For the goal <span className="font-semibold text-ink">{goal.title}</span>
         </p>
+        {existing && (
+          <p className="rounded-2xl bg-cream px-3 py-2 text-sm">
+            <span className="text-muted">{existing.period === "day" ? "Today" : "This week"}: </span>
+            {progressText(progress(state, existing, today))}
+          </p>
+        )}
         <Field label="Practice" hint="Something specific you'll do. Change it any time without changing the goal.">
           <input className={inputClass} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="See a friend twice a week" />
         </Field>
