@@ -300,7 +300,7 @@ const QUICK_ADD: { label: string; kind: EntryKind }[] = [
 ];
 
 function QuickAdd({ date }: { date: string }) {
-  const { dispatch, open, toast } = useApp();
+  const { dispatch, open, toast, showConversation } = useApp();
   const water = (ml: number) => {
     dispatch({ type: "saveEntry", entry: { kind: "drink", date, time: new Date().toTimeString().slice(0, 5), source: "you", what: "Water", volumeMl: ml } });
     toast({ message: `${ml} ml water logged` });
@@ -312,6 +312,9 @@ function QuickAdd({ date }: { date: string }) {
       </Button>
       <Button className="shrink-0 bg-card shadow-soft" onClick={() => water(500)}>
         <Icon name="drink" className="size-4" /> +500 ml
+      </Button>
+      <Button className="shrink-0 bg-card text-plum shadow-soft" onClick={() => showConversation()}>
+        <Icon name="spark" className="size-4" /> Tell the agent
       </Button>
       {QUICK_ADD.map((q) => (
         <Button key={q.kind} className="shrink-0 bg-card shadow-soft" onClick={() => open({ kind: "entry", date, entryKind: q.kind })}>
@@ -979,8 +982,8 @@ export function YouView() {
           </li>
         </ul>
         <p className="mt-2 text-xs text-muted">
-          Anything the agent starts on its own arrives as a suggestion on Today and changes nothing until you apply it. Applied plan changes appear in the change history in
-          Week.
+          Anything the agent starts on its own arrives as a suggestion on Today and changes nothing until you apply it. Tap “Why?” on a suggestion to see the conversation
+          where the agent explains it. Applied plan changes appear in the change history in Week.
         </p>
       </Card>
 

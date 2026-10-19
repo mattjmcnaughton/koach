@@ -5,14 +5,17 @@ import { sampleState, todayISO } from "./src/domain";
 import { EntrySheet, GoalSheet, PlanSheet, PracticeSheet, ProfileSheet, RecordSheet, SeasonSheet, TemplateSheet, UsualMealSheet, ExerciseLibrarySheet } from "./src/sheets";
 import { PlannedWorkoutSheet, ProgramSheet, ProposalSheet } from "./src/plans";
 import { reducer } from "./src/state";
+import { converse } from "./src/agent";
+import { AgentComposer, AgentView } from "./src/agentView";
 import { Icon, type IconName } from "./src/ui";
 import { LogView, SeasonView, TodayView, WeekView, YouView } from "./src/views";
 
-type Tab = "today" | "week" | "log" | "season" | "you";
+type Tab = "today" | "week" | "agent" | "log" | "season" | "you";
 
 const TABS: { id: Tab; label: string; icon: IconName }[] = [
   { id: "today", label: "Today", icon: "today" },
   { id: "week", label: "Week", icon: "week" },
+  { id: "agent", label: "Agent", icon: "spark" },
   { id: "log", label: "Log", icon: "log" },
   { id: "season", label: "Season", icon: "season" },
   { id: "you", label: "You", icon: "you" },
@@ -62,6 +65,20 @@ function App() {
     window.scrollTo({ top: 0 });
   }, []);
 
+  const [agentFocus, setAgentFocus] = useState<{ id?: string; n: number }>({ n: 0 });
+  const showConversation = useCallback((turnId?: string) => {
+    setSheets([]);
+    setAgentFocus((f) => ({ id: turnId, n: f.n + 1 }));
+    setTab("agent");
+  }, []);
+  const askAgent = useCallback(
+    (text: string) => {
+      showConversation();
+      converse(state, today, dispatch, text);
+    },
+    [state, today, showConversation],
+  );
+
   const open = useCallback((sheet: SheetRequest) => setSheets((s) => [...s, sheet]), []);
   const showToast = useCallback((t: Toast) => setToast({ ...t, id: Date.now() }), []);
   useEffect(() => {
@@ -70,23 +87,28 @@ function App() {
     return () => window.clearTimeout(timer);
   }, [toast]);
 
-  const api = useMemo<AppApi>(() => ({ state, today, dispatch, open, toast: showToast, showWeek }), [state, today, open, showToast, showWeek]);
+  const api = useMemo<AppApi>(
+    () => ({ state, today, dispatch, open, toast: showToast, showWeek, showConversation, askAgent }),
+    [state, today, open, showToast, showWeek, showConversation, askAgent],
+  );
   const top = sheets[sheets.length - 1];
 
   return (
     <AppContext.Provider value={api}>
-      <div className="mx-auto min-h-dvh max-w-lg px-4 pt-safe pb-28">
+      <div className={`mx-auto min-h-dvh max-w-lg px-4 pt-safe ${tab === "agent" ? "pb-52" : "pb-28"}`}>
         <p className="mt-3 inline-flex rounded-full bg-cream-deep px-3 py-1 text-xs font-medium text-muted">Koach prototype · sample data</p>
         <main className="mt-2">
           {tab === "today" && <TodayView />}
           {tab === "week" && <WeekView key={weekFocus} focus={weekFocus} />}
+          {tab === "agent" && <AgentView key={agentFocus.n} focusId={agentFocus.id} />}
           {tab === "log" && <LogView />}
           {tab === "season" && <SeasonView />}
           {tab === "you" && <YouView />}
         </main>
       </div>
       <nav className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-card/95 pb-safe backdrop-blur" aria-label="Main">
-        <ul className="mx-auto grid max-w-lg grid-cols-5">
+        {tab === "agent" && <AgentComposer />}
+        <ul className="mx-auto grid max-w-lg grid-cols-6">
           {TABS.map((t) => (
             <li key={t.id}>
               <button
@@ -94,6 +116,7 @@ function App() {
                 aria-current={tab === t.id ? "page" : undefined}
                 onClick={() => {
                   if (t.id === "week") setWeekFocus(today);
+                  if (t.id === "agent") setAgentFocus((f) => ({ n: f.n + 1 }));
                   setTab(t.id);
                   window.scrollTo({ top: 0 });
                 }}
@@ -107,7 +130,7 @@ function App() {
         </ul>
       </nav>
       {toast && (
-        <div role="status" className="fixed inset-x-4 bottom-24 z-20 mx-auto flex max-w-md items-center gap-3 rounded-2xl bg-ink px-4 py-3 text-sm text-cream shadow-lg">
+        <div role="status" className={`fixed inset-x-4 z-20 ${tab === "agent" ? "bottom-48" : "bottom-24"} mx-auto flex max-w-md items-center gap-3 rounded-2xl bg-ink px-4 py-3 text-sm text-cream shadow-lg`}>
           <span className="flex-1">{toast.message}</span>
           {toast.action && (
             <button

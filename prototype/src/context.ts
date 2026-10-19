@@ -30,6 +30,10 @@ export interface AppApi {
   toast: (toast: Toast) => void;
   /** Switch to the week view, showing the week containing the date. */
   showWeek: (date: string) => void;
+  /** Switch to the agent conversation, optionally scrolled to one turn. Closes any open sheets. */
+  showConversation: (turnId?: string) => void;
+  /** Switch to the agent conversation and send a request in the person's words. */
+  askAgent: (text: string) => void;
 }
 
 export const AppContext = createContext<AppApi | null>(null);
