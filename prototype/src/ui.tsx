@@ -81,6 +81,9 @@ const ICON_PATHS: Record<string, ReactNode> = {
     </>
   ),
   log: <path d="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3" />,
+  send: <path d="M4 12l16-8-5.5 16-3-6.5zM11.5 13.5L20 4" />,
+  down: <path d="M5 9l7 7 7-7" />,
+  undo: <path d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" />,
   rest: <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" />,
 };
 
@@ -274,3 +277,35 @@ export function Field({ label, hint, children }: { label: string; hint?: ReactNo
 
 export const inputClass =
   "w-full min-h-11 rounded-xl border border-line-strong bg-card px-3 text-base text-ink placeholder:text-faint focus:border-pine";
+
+/** A clarifying question from the agent, answered with a tap. Shared by the conversation and the meal sheet. */
+export function ClarifyingQuestion({
+  question,
+  options,
+  answer,
+  onAnswer,
+}: {
+  question: string;
+  options: { label: string }[];
+  answer?: string;
+  onAnswer: (index: number) => void;
+}) {
+  return (
+    <div className="rounded-2xl border border-plum-soft bg-card p-3" role="group" aria-label="Clarifying question from the agent">
+      <p className="flex items-center gap-2 text-sm font-semibold text-plum">
+        <Icon name="spark" className="size-4 shrink-0" /> {question}
+      </p>
+      {answer ? (
+        <p className="mt-1 text-xs text-muted">You answered: {answer}</p>
+      ) : (
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {options.map((o, i) => (
+            <Button key={o.label} className="min-h-9" onClick={() => onAnswer(i)}>
+              {o.label}
+            </Button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

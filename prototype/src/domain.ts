@@ -430,6 +430,48 @@ export interface Change {
   undoneOn?: string;
 }
 
+// ---- The conversation with the agent ----
+
+/**
+ * What the agent can do, mirroring the capabilities the API and MCP server will
+ * offer: read, record (as the agent, on the person's behalf), ask, and propose.
+ */
+export type AgentTool = "read_log" | "read_plans" | "read_season" | "read_profile" | "record_entry" | "ask_clarifying_question" | "draft_proposal";
+
+export type ReadTool = Extract<AgentTool, `read_${string}`>;
+
+/** One use of a tool by the agent, shown inline in the conversation. */
+export type ToolCall =
+  | { tool: ReadTool; summary: string; input: Record<string, string>; read: string[] }
+  /** Recorded at the person's request: takes effect at once, with the agent as source. */
+  | { tool: "record_entry"; summary: string; input: Record<string, string>; entryId: string; planId?: string }
+  | {
+      tool: "ask_clarifying_question";
+      key: string;
+      question: string;
+      options: { label: string; value: number }[];
+      /** The request being clarified, and earlier answers, so the agent can carry on. */
+      about: string;
+      answers: Record<string, number>;
+      answer?: string;
+    }
+  /** Anything that changes plans, programs or targets, or that the agent originates: applied only by the person. */
+  | { tool: "draft_proposal"; proposalId: string; input: Record<string, string> };
+
+/** One message in the conversation: the person's words, or the agent's reply and the tools it used. */
+export interface Turn {
+  id: string;
+  date: string;
+  time: string;
+  from: "you" | "agent";
+  text?: string;
+  tools?: ToolCall[];
+  /** An existing proposal the agent points back to, e.g. when asked to "just do it". */
+  showProposalId?: string;
+  /** The agent spoke first, on its own initiative. */
+  unprompted?: boolean;
+}
+
 export interface State {
   profile: Profile;
   seasons: Season[];
@@ -444,6 +486,7 @@ export interface State {
   changes: Change[];
   usualMeals: UsualMeal[];
   exercises: Exercise[];
+  conversation: Turn[];
 }
 
 let counter = 0;
@@ -773,6 +816,15 @@ export function sampleState(): State {
         { exerciseId: "ex-row", sets: [{ type: "working", reps: 10, load: 40 }, { type: "working", reps: 9, load: 40 }] },
       ],
     },
+    {
+      id: "e-refl",
+      kind: "reflection",
+      date: lastMon,
+      time: "20:40",
+      source: "agent",
+      ratings: { soreness: 4, energy: 2 },
+      note: "Knees a bit sore after squats, and bench felt awful. Missed the last rep again.",
+    },
     { id: "e-2", kind: "training", date: addDays(lastMon, 1), source: "you", name: "Easy ride", activity: "ride", exercises: [] },
     { id: "e-3", kind: "moment", date: addDays(lastMon, 2), source: "you", name: "Walk with Alex", tags: ["friends", "outdoors"], durationMin: 40 },
     { id: "e-4", kind: "moment", date: addDays(lastMon, 3), source: "you", name: "Phone call with Jo", tags: ["friends"], durationMin: 30 },
@@ -999,7 +1051,137 @@ export function sampleState(): State {
     },
   ];
 
+  // The conversation where those suggestions came from, so each has a visible origin.
+  const benchCount = benchWeeks.length;
+  const conversation: Turn[] = [
+    {
+      id: "t-1",
+      date: lastMon,
+      time: "20:40",
+      from: "you",
+      text: "Log a reflection: knees a bit sore after squats, and bench felt awful. Missed the last rep again.",
+    },
+    {
+      id: "t-2",
+      date: lastMon,
+      time: "20:41",
+      from: "agent",
+      tools: [
+        { tool: "record_entry", summary: "Reflection · soreness 4, energy 2", input: { kind: "reflection", soreness: "4", energy: "2", note: "your words" }, entryId: "e-refl" },
+        {
+          tool: "read_log",
+          summary: "bench press and squat, last 3 weeks",
+          input: { exercises: "Bench press, Back squat", from: shortDate(addDays(lastMon, -14)), to: shortDate(lastMon) },
+          read: [
+            `Strength A, ${shortDate(lastMon)}: bench 5, 5, 4 reps at 115 lb, effort 10 on the last set`,
+            `Strength A, ${shortDate(lastMon)}: squat 3 × 5 at 135 lb, effort 8 on the last set`,
+            "Your reflection just now: “missed the last rep again”",
+          ],
+        },
+        {
+          tool: "read_plans",
+          summary: `Autumn strength, weeks 4–9`,
+          input: { program: "Autumn strength", weeks: "4–9" },
+          read: ["Strength A every Monday: bench 2 × 5 and an AMRAP set at 115 lb", "Week 8 is already a lighter week (applied change)"],
+        },
+        { tool: "draft_proposal", proposalId: "s-bench", input: { origin: "suggestion", edits: `${benchCount} revised workouts` } },
+      ],
+      text: "Recorded. Your squats are moving well at 135 lb, so I'd leave them; tell me if your knees are still sore by Thursday.\n\nBench is stuck: the last set has now fallen short twice, this time at effort 10. Lighter sets with more reps usually get it moving again, so I've drafted a suggestion for the next six weeks. Nothing changes unless you apply it.",
+    },
+    {
+      id: "t-3",
+      date: yesterday,
+      time: "21:30",
+      from: "you",
+      text: "Dinner with Sam: salmon, rice and greens, a bread roll, chocolate mousse, and a kombucha",
+    },
+    {
+      id: "t-4",
+      date: yesterday,
+      time: "21:30",
+      from: "agent",
+      tools: [
+        {
+          tool: "ask_clarifying_question",
+          key: "rice",
+          question: "About a cup of rice, or more?",
+          options: [
+            { label: "About a cup", value: 1 },
+            { label: "About 1½ cups", value: 1.5 },
+            { label: "2 cups or more", value: 2 },
+          ],
+          about: "Dinner with Sam: salmon, rice and greens, a bread roll, chocolate mousse, and a kombucha",
+          answers: {},
+          answer: "About a cup",
+        },
+      ],
+    },
+    { id: "t-5", date: yesterday, time: "21:31", from: "you", text: "About a cup" },
+    {
+      id: "t-6",
+      date: yesterday,
+      time: "21:31",
+      from: "agent",
+      tools: [
+        { tool: "record_entry", summary: "Meal · Salmon, rice and greens · ≈ 995 kcal", input: { kind: "meal", portions: "5", rice: "about 1 cup" }, entryId: "e-14" },
+        { tool: "record_entry", summary: "Moment · Dinner with Sam · friends", input: { kind: "moment", tags: "friends" }, entryId: "e-15" },
+        { tool: "record_entry", summary: "Drink · Kombucha · ≈ 50 kcal", input: { kind: "drink", volume: "330 ml" }, entryId: "e-16" },
+      ],
+      text: "Recorded as three entries: the meal, time with Sam (it counts toward seeing a friend), and the kombucha. Estimates are marked ≈; change any of them.",
+    },
+    {
+      id: "t-7",
+      date: today,
+      time: "07:10",
+      from: "agent",
+      unprompted: true,
+      tools: [
+        { tool: "read_log", summary: "body weight, last 4 weeks", input: { measurement: "weight", weeks: "4" }, read: [175.2, 174.6, 173.9, 173.1, 172.4].map((w, i) => `${shortDate(addDays(today, -7 * (4 - i)))}: ${w} lb`) },
+        { tool: "read_profile", summary: "activity level and aim", input: {}, read: ["Moderately active", "Aim: about 500 kcal a day below maintenance (about 1 lb a week)"] },
+        { tool: "read_season", summary: "“Eat to my calorie target”", input: { practice: "Eat to my calorie target" }, read: ["About 2,200 kcal a day, ± 150"] },
+        { tool: "draft_proposal", proposalId: "s-1", input: { origin: "suggestion", edits: "1 target change" } },
+      ],
+      text: "Your weigh-ins are down 2.8 lb in four weeks, a little faster than the pound a week your aim implies. Easing the target slightly should protect your training. It's a suggestion: your target stays as it is unless you apply it.",
+    },
+    { id: "t-8", date: today, time: "08:05", from: "you", text: "usual oats" },
+    {
+      id: "t-9",
+      date: today,
+      time: "08:05",
+      from: "agent",
+      tools: [{ tool: "record_entry", summary: "Meal · Usual oats · 310 kcal", input: { kind: "meal", "usual meal": "Weekday oats" }, entryId: "e-24" }],
+      text: "Recorded your usual Weekday oats, with your own portions.",
+    },
+    {
+      id: "t-10",
+      date: today,
+      time: "12:50",
+      from: "agent",
+      unprompted: true,
+      tools: [
+        { tool: "read_log", summary: "steps and training today", input: { date: shortDate(today), kinds: "measurement, training" }, read: ["About 4,000 steps between 12:10 and 12:45 (phone)", "No training session recorded around then"] },
+        { tool: "draft_proposal", proposalId: "s-2", input: { origin: "suggestion", edits: "1 entry" } },
+      ],
+      text: "Your phone counted a walk-sized burst of steps at lunch. I haven't recorded anything, since you didn't ask me to. Add it if it was a walk.",
+    },
+  ];
+  if (nextRide) {
+    conversation.splice(7, 0, {
+      id: "t-rain",
+      date: today,
+      time: "07:20",
+      from: "agent",
+      unprompted: true,
+      tools: [
+        { tool: "read_plans", summary: "rides in the next 7 days", input: { activity: "ride", days: "7" }, read: [`${nextRide.title} on ${shortDate(nextRide.date)}`, `${shortDate(addDays(nextRide.date, 1))}: nothing planned`] },
+        { tool: "draft_proposal", proposalId: "s-0", input: { origin: "suggestion", edits: "1 moved workout" } },
+      ],
+      text: `The forecast shows heavy rain on ${shortDate(nextRide.date)}, and the next day is clear. I've suggested moving just that ride.`,
+    });
+  }
+
   return {
+    conversation,
     profile: { birthDate: "1990-04-12", sex: "male", heightIn: 70, activityLevel: "moderate", calorieAdjustment: -500 },
     seasons: [summer, autumn],
     currentSeasonId: autumnId,

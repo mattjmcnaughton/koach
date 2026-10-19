@@ -11,6 +11,7 @@ import {
   type Season,
   type Source,
   type State,
+  type Turn,
   type UsualMeal,
   type WorkoutTemplate,
   sampleState,
@@ -24,7 +25,7 @@ export type EntryInput = Entry extends infer E ? (E extends Entry ? Omit<E, "id"
 export type Action =
   | { type: "saveEntry"; id?: string; entry: EntryInput }
   | { type: "deleteEntry"; id: string }
-  | { type: "recordOutcome"; planId: string; kind: OutcomeKind; reason?: string; entry?: EntryInput }
+  | { type: "recordOutcome"; planId: string; kind: OutcomeKind; reason?: string; entry?: EntryInput; entryId?: string }
   | { type: "clearOutcome"; planId: string }
   | { type: "addPlan"; plan: Omit<PlanItem, "id" | "seasonId"> }
   | { type: "removePlan"; id: string }
@@ -48,6 +49,8 @@ export type Action =
   | { type: "applyProposal"; id: string; today: string; value?: number }
   | { type: "dismissProposal"; id: string }
   | { type: "undoChange"; id: string; today: string }
+  | { type: "addTurns"; turns: Turn[] }
+  | { type: "answerQuestion"; turnId: string; key: string; answer: string }
   | { type: "reset" };
 
 function mapSeason(state: State, id: string, f: (s: Season) => Season): State {
@@ -85,7 +88,7 @@ export function reducer(state: State, action: Action): State {
         if (existingId) entries = entries.filter((e) => e.id !== existingId);
       } else if (action.entry) {
         // Re-recording updates the linked entry rather than adding a duplicate.
-        entryId = existingId ?? uid("e");
+        entryId = existingId ?? action.entryId ?? uid("e");
         entries = upsertEntry(entries, entryId, action.entry);
       }
       return {
@@ -181,6 +184,17 @@ export function reducer(state: State, action: Action): State {
       return { ...state, proposals: state.proposals.map((x) => (x.id === action.id ? { ...x, status: "dismissed" as const } : x)) };
     case "undoChange":
       return undoChange(state, action.id, action.today);
+    case "addTurns":
+      return { ...state, conversation: [...state.conversation, ...action.turns] };
+    case "answerQuestion":
+      return {
+        ...state,
+        conversation: state.conversation.map((t) =>
+          t.id !== action.turnId
+            ? t
+            : { ...t, tools: t.tools?.map((c) => (c.tool === "ask_clarifying_question" && c.key === action.key ? { ...c, answer: action.answer } : c)) },
+        ),
+      };
     case "reset":
       return sampleState();
   }
