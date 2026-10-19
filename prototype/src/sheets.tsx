@@ -54,14 +54,14 @@ import { Button, Field, Icon, type IconName, KindBadge, Pill, Sheet, SourceBadge
 
 const str = (n: number | undefined) => (n === undefined ? "" : String(n));
 
-function parseAmount(value: string): number | undefined | "invalid" {
+export function parseAmount(value: string): number | undefined | "invalid" {
   const v = value.trim().replace(/,/g, "");
   if (v === "") return undefined;
   const n = Number(v);
   return Number.isFinite(n) && n >= 0 ? n : "invalid";
 }
 
-function ErrorText({ error }: { error: string | null }) {
+export function ErrorText({ error }: { error: string | null }) {
   if (!error) return null;
   return (
     <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">
@@ -70,7 +70,7 @@ function ErrorText({ error }: { error: string | null }) {
   );
 }
 
-function Notice({ tone = "sky", children }: { tone?: "sky" | "honey" | "danger" | "plum"; children: ReactNode }) {
+export function Notice({ tone = "sky", children }: { tone?: "sky" | "honey" | "danger" | "plum"; children: ReactNode }) {
   const tones = { sky: "bg-sky-soft text-sky", honey: "bg-honey-soft text-honey", danger: "bg-danger-soft text-danger", plum: "bg-plum-soft text-plum" };
   return <p className={`rounded-xl px-3 py-2 text-sm ${tones[tone]}`}>{children}</p>;
 }

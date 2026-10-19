@@ -8,7 +8,6 @@ import {
   type Practice,
   RATINGS,
   type Season,
-  type Suggestion,
   activityLabel,
   addDays,
   dayMonth,
@@ -36,6 +35,8 @@ import {
   unitFor,
 } from "./practices";
 import { mealNutrition, portionsNutrition } from "./food";
+import { ChangeHistory, GhostRow, ProgramsSection, ProposalCard } from "./plans";
+import { ghostsOn } from "./proposals";
 import { CALORIE_AIMS, KIND_ICONS, TargetsList, entryIcon, nutritionSummary } from "./sheets";
 import { Button, Card, Icon, KindBadge, OutcomePill, Pill, ProgressBar, SourceBadge, UnrecordedPill } from "./ui";
 
@@ -120,6 +121,9 @@ function PlanRow({ plan }: { plan: PlanItem }) {
   const { state, today, dispatch, open } = useApp();
   const entry = state.entries.find((e) => e.id === plan.outcome?.entryId);
   const future = plan.date > today;
+  // Future workouts open their plan for editing; anything else opens recording.
+  const editable = future && plan.kind === "workout" && !plan.outcome;
+  const program = state.programs.find((p) => p.id === plan.programId);
   const detail =
     plan.outcome?.kind === "replaced" && entry
       ? `Instead: ${entryTitle(entry)}`
@@ -136,9 +140,9 @@ function PlanRow({ plan }: { plan: PlanItem }) {
     <li className="flex items-center gap-1">
       <button
         type="button"
-        disabled={future}
-        onClick={() => open({ kind: "record", planId: plan.id })}
-        aria-label={future ? undefined : `Record ${plan.title}`}
+        disabled={future && !editable}
+        onClick={() => open(editable ? { kind: "plannedWorkout", planId: plan.id } : { kind: "record", planId: plan.id })}
+        aria-label={editable ? `Edit planned ${plan.title} on ${shortDate(plan.date)}` : future ? undefined : `Record ${plan.title}`}
         className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl p-2 text-left enabled:hover:bg-cream disabled:cursor-default"
       >
         <KindBadge icon={planIcon(plan)} small />
@@ -147,6 +151,11 @@ function PlanRow({ plan }: { plan: PlanItem }) {
             <span className="text-sm font-semibold">{plan.title}</span>
             <SeasonTag seasonId={plan.seasonId} />
           </span>
+          {program && (
+            <span className="block text-[11px] font-semibold text-pine-strong">
+              {program.name} · week {plan.programWeek}
+            </span>
+          )}
           <span className="block truncate text-xs text-muted">
             {entry && entry.date !== plan.date ? `Done ${shortDate(entry.date)} · ` : ""}
             {detail}
@@ -217,79 +226,6 @@ function PracticeRow({ practice, goalTitle, date }: { practice: Practice; goalTi
   );
 }
 
-// ---- Suggestions from the agent ----
-
-function SuggestionCard({ s }: { s: Suggestion }) {
-  const { state, today, dispatch, toast } = useApp();
-  const [adjusting, setAdjusting] = useState(false);
-  const [value, setValue] = useState(s.change.type === "setTarget" ? String(s.change.value) : "");
-  const practice = s.change.type === "setTarget" ? allPractices(state, state.currentSeasonId).find((p) => p.practice.id === (s.change as { practiceId: string }).practiceId)?.practice : undefined;
-  const accept = (v?: number) => {
-    dispatch({ type: "acceptSuggestion", id: s.id, today, value: v });
-    toast({ message: "Suggestion accepted" });
-  };
-  return (
-    <li className="rounded-2xl border border-plum-soft bg-card p-3">
-      <div className="flex items-start gap-3">
-        <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-plum-soft text-plum">
-          <Icon name="spark" className="size-4" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold">{s.title}</p>
-          <p className="mt-0.5 text-sm text-muted">{s.rationale}</p>
-          {practice && (
-            <p className="mt-1 text-xs text-muted">
-              {practice.title}: now {targetOn(practice, today)?.toLocaleString() ?? "no target"}
-            </p>
-          )}
-        </div>
-      </div>
-      {adjusting && (
-        <div className="mt-2 flex items-center gap-2">
-          <label className="text-sm" htmlFor={`adj-${s.id}`}>
-            New target
-          </label>
-          <input
-            id={`adj-${s.id}`}
-            className="min-h-10 w-28 rounded-xl border border-line-strong bg-card px-3"
-            inputMode="numeric"
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-          />
-        </div>
-      )}
-      <div className="mt-2 flex flex-wrap gap-1.5">
-        <Button
-          variant="primary"
-          className="min-h-9"
-          onClick={() => {
-            if (!adjusting) return accept();
-            const n = Number(value);
-            if (Number.isFinite(n) && n > 0) accept(n);
-          }}
-        >
-          {adjusting ? "Accept adjusted" : "Accept"}
-        </Button>
-        {s.change.type === "setTarget" && !adjusting && (
-          <Button className="min-h-9" onClick={() => setAdjusting(true)}>
-            Adjust
-          </Button>
-        )}
-        <Button
-          variant="ghost"
-          className="min-h-9"
-          onClick={() => {
-            dispatch({ type: "dismissSuggestion", id: s.id });
-            toast({ message: "Dismissed. Nothing changed." });
-          }}
-        >
-          Dismiss
-        </Button>
-      </div>
-    </li>
-  );
-}
-
 // ---- Today ----
 
 function WorkoutCard({ plan }: { plan: PlanItem }) {
@@ -313,8 +249,16 @@ function WorkoutCard({ plan }: { plan: PlanItem }) {
             <h3 className="font-display text-lg font-semibold">{plan.title}</h3>
             <SeasonTag seasonId={plan.seasonId} />
           </div>
-          <p className="text-sm text-muted">Planned workout · {activityLabel(plan.activity ?? "other")}</p>
+          <p className="text-sm text-muted">
+            Planned workout · {activityLabel(plan.activity ?? "other")}
+            {plan.programId && ` · ${state.programs.find((p) => p.id === plan.programId)?.name ?? "Program"}, week ${plan.programWeek}`}
+          </p>
         </div>
+        {!plan.outcome && (
+          <Button variant="ghost" className="min-h-9 shrink-0 px-3" aria-label={`Edit planned ${plan.title}`} onClick={() => open({ kind: "plannedWorkout", planId: plan.id })}>
+            <Icon name="edit" className="size-4" />
+          </Button>
+        )}
       </div>
       {plan.work?.kind === "strength" ? (
         <div className="mt-3">
@@ -386,7 +330,8 @@ export function TodayView() {
   const workouts = plans.filter((p) => p.kind === "workout");
   const otherPlans = plans.filter((p) => p.kind !== "workout");
   const rest = state.restDays.includes(today);
-  const open_ = state.suggestions.filter((s) => s.status === "open");
+  // Suggestions: proposals the agent started on its own.
+  const open_ = state.proposals.filter((p) => p.status === "open" && p.origin === "suggestion");
   const entries = state.entries.filter((e) => e.date === today).sort((a, b) => (a.time ?? "99").localeCompare(b.time ?? "99"));
   const daily = practices.filter((p) => p.practice.period === "day");
   const weekly = practices.filter((p) => p.practice.period === "week");
@@ -417,7 +362,7 @@ export function TodayView() {
           </h2>
           <ul className="space-y-2">
             {open_.map((s) => (
-              <SuggestionCard key={s.id} s={s} />
+              <ProposalCard key={s.id} proposal={s} />
             ))}
           </ul>
         </section>
@@ -508,6 +453,7 @@ function DayBlock({ date }: { date: string }) {
   const rest = state.restDays.includes(date);
   const entries = state.entries.filter((e) => e.date === date);
   const unplannedTraining = entries.filter((e) => e.kind === "training" && !state.plans.some((p) => p.outcome?.entryId === e.id));
+  const ghosts = ghostsOn(state, date);
   const isToday = date === today;
   const d = fromISO(date);
   return (
@@ -528,10 +474,13 @@ function DayBlock({ date }: { date: string }) {
         </div>
         {date <= today && entries.length > 0 && <span className="text-xs text-muted">{entries.length} in log</span>}
       </div>
-      {(plans.length > 0 || unplannedTraining.length > 0) && (
+      {(plans.length > 0 || unplannedTraining.length > 0 || ghosts.length > 0) && (
         <ul className="mt-2 space-y-0.5">
           {plans.map((p) => (
             <PlanRow key={p.id} plan={p} />
+          ))}
+          {ghosts.map((g, i) => (
+            <GhostRow key={`${g.proposal.id}-${i}`} ghost={g} />
           ))}
           {unplannedTraining.map((e) => (
             <EntryRow key={e.id} entry={e} />
@@ -555,9 +504,10 @@ function DayBlock({ date }: { date: string }) {
   );
 }
 
-export function WeekView() {
+export function WeekView({ focus }: { focus: string }) {
   const { state, today, open } = useApp();
-  const [start, setStart] = useState(() => weekStart(today));
+  const [start, setStart] = useState(() => weekStart(focus));
+  const proposals = state.proposals.filter((p) => p.status === "open" && p.edits.some((e) => e.op === "add" || e.op === "revise" || e.op === "remove"));
   const days = Array.from({ length: 7 }, (_, i) => addDays(start, i));
   const weekly = allPractices(state, state.currentSeasonId).filter((p) => p.practice.period === "week");
   const isThisWeek = start === weekStart(today);
@@ -585,6 +535,19 @@ export function WeekView() {
           </button>
         </div>
       </header>
+      {proposals.length > 0 && (
+        <section aria-labelledby="proposals-h">
+          <h2 id="proposals-h" className="mb-1 flex items-center gap-2 text-sm font-semibold text-plum">
+            <Icon name="spark" className="size-4" /> Proposed plan changes
+          </h2>
+          <p className="mb-2 text-xs text-muted">Previewed as dashed rows in the days below. Nothing changes until you apply.</p>
+          <ul className="space-y-2">
+            {proposals.map((p) => (
+              <ProposalCard key={p.id} proposal={p} />
+            ))}
+          </ul>
+        </section>
+      )}
       {weekly.length > 0 && (
         <Card>
           <h2 className="font-display text-lg font-semibold">Weekly practices</h2>
@@ -629,6 +592,8 @@ export function WeekView() {
           ))}
         </ul>
       </section>
+      <ProgramsSection />
+      <ChangeHistory />
     </div>
   );
 }
@@ -1013,7 +978,10 @@ export function YouView() {
             Sent by a device, such as step counts.
           </li>
         </ul>
-        <p className="mt-2 text-xs text-muted">Anything the agent starts on its own arrives as a suggestion on Today and changes nothing until you accept it.</p>
+        <p className="mt-2 text-xs text-muted">
+          Anything the agent starts on its own arrives as a suggestion on Today and changes nothing until you apply it. Applied plan changes appear in the change history in
+          Week.
+        </p>
       </Card>
 
       <section className="rounded-3xl border border-dashed border-line-strong p-4 text-sm text-muted">

@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { AppContext, type AppApi, type SheetRequest, type Toast } from "./src/context";
 import { sampleState, todayISO } from "./src/domain";
 import { EntrySheet, GoalSheet, PlanSheet, PracticeSheet, ProfileSheet, RecordSheet, SeasonSheet, TemplateSheet, UsualMealSheet, ExerciseLibrarySheet } from "./src/sheets";
+import { PlannedWorkoutSheet, ProgramSheet, ProposalSheet } from "./src/plans";
 import { reducer } from "./src/state";
 import { Icon, type IconName } from "./src/ui";
 import { LogView, SeasonView, TodayView, WeekView, YouView } from "./src/views";
@@ -37,6 +38,12 @@ function SheetHost({ sheet, onClose }: { sheet: SheetRequest; onClose: () => voi
       return <ProfileSheet onClose={onClose} />;
     case "exercises":
       return <ExerciseLibrarySheet onClose={onClose} />;
+    case "proposal":
+      return <ProposalSheet proposalId={sheet.proposalId} onClose={onClose} />;
+    case "program":
+      return <ProgramSheet programId={sheet.programId} onClose={onClose} />;
+    case "plannedWorkout":
+      return <PlannedWorkoutSheet planId={sheet.planId} onClose={onClose} />;
     case "usualMeal":
       return <UsualMealSheet usualMealId={sheet.usualMealId} onClose={onClose} />;
   }
@@ -48,6 +55,12 @@ function App() {
   const [sheets, setSheets] = useState<SheetRequest[]>([]);
   const [toast, setToast] = useState<(Toast & { id: number }) | null>(null);
   const today = todayISO();
+  const [weekFocus, setWeekFocus] = useState(today);
+  const showWeek = useCallback((date: string) => {
+    setWeekFocus(date);
+    setTab("week");
+    window.scrollTo({ top: 0 });
+  }, []);
 
   const open = useCallback((sheet: SheetRequest) => setSheets((s) => [...s, sheet]), []);
   const showToast = useCallback((t: Toast) => setToast({ ...t, id: Date.now() }), []);
@@ -57,7 +70,7 @@ function App() {
     return () => window.clearTimeout(timer);
   }, [toast]);
 
-  const api = useMemo<AppApi>(() => ({ state, today, dispatch, open, toast: showToast }), [state, today, open, showToast]);
+  const api = useMemo<AppApi>(() => ({ state, today, dispatch, open, toast: showToast, showWeek }), [state, today, open, showToast, showWeek]);
   const top = sheets[sheets.length - 1];
 
   return (
@@ -66,7 +79,7 @@ function App() {
         <p className="mt-3 inline-flex rounded-full bg-cream-deep px-3 py-1 text-xs font-medium text-muted">Koach prototype · sample data</p>
         <main className="mt-2">
           {tab === "today" && <TodayView />}
-          {tab === "week" && <WeekView />}
+          {tab === "week" && <WeekView key={weekFocus} focus={weekFocus} />}
           {tab === "log" && <LogView />}
           {tab === "season" && <SeasonView />}
           {tab === "you" && <YouView />}
@@ -80,6 +93,7 @@ function App() {
                 type="button"
                 aria-current={tab === t.id ? "page" : undefined}
                 onClick={() => {
+                  if (t.id === "week") setWeekFocus(today);
                   setTab(t.id);
                   window.scrollTo({ top: 0 });
                 }}
