@@ -11,11 +11,18 @@ AI agent can operate it alongside you.
 
 ## Status
 
-Early prototype phase. The app is still the infrastructure bootstrap (a starter
-page and health probes). Next is a browser-local clickable prototype of the season →
-today → record → week loop, using synthetic data, developed alongside the domain
-language. See the [product brief](docs/product/brief.md) and
+Prototype phase. The app is still the infrastructure bootstrap (a starter page
+and health probes). The product is being shaped in a browser-local clickable
+prototype with sample data, developed alongside the domain language in
+[CONTEXT.md](CONTEXT.md). See the [product brief](docs/product/brief.md) and
 [design direction](docs/product/design.md).
+
+## Prototype
+
+Open [`docs/product/koach-prototype.html`](docs/product/koach-prototype.html) in
+a browser; it is a single self-contained file. Its source lives in `prototype/`.
+After changing it, run `prototype/build.sh` (needs Node 22+ and pnpm) to
+type-check and rebuild the HTML, and commit the rebuilt file with the change.
 
 ## Stack
 
