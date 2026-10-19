@@ -1,6 +1,9 @@
 # CLAUDE.md
 
-Personal fitness coaching that adapts to real life
+A comprehensive companion for your current health season.
+
+Read [docs/constitution.md](docs/constitution.md) for the agreed product and
+engineering principles before planning, implementation, or review.
 
 Python web application using FastAPI, uvicorn, uv, ruff, ty, and pytest. Frontend lives in `src/koach/web/frontend/`.
 

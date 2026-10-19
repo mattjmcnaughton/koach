@@ -35,7 +35,7 @@ A measure that counts the entries matching a practice within a period, such as r
 A measure that sums a quantity across the entries matching a practice within a period, such as litres of water today. No matching entries means "not recorded", not zero.
 
 **Period**:
-The span a practice is judged over: a day or a week.
+The span a practice is judged over: a day or a week. A week runs Monday to Sunday in the profile's time zone.
 _Avoid_: Interval, window
 
 **Practice target**:
@@ -48,6 +48,10 @@ _Avoid_: Goal type, comparison
 
 ### The person
 
+**User**:
+The one person who signs in and to whom all data belongs. Everyday definitions and copy still say "the person" or "you"; User is the term for identity, ownership and credentials. Deleting the User permanently removes the User and all their data; the app labels this "Delete all my data".
+_Avoid_: Account, Owner
+
 **Profile**:
 The steady facts about the person that calculations need, such as birth date, sex, height, activity level, preferred units, and time zone. Body weight is not part of the profile; it is a measurement, because it changes.
 _Avoid_: Account, settings, bio
@@ -59,7 +63,7 @@ _Avoid_: Fitness level, training load
 ### Plans
 
 **Plan item**:
-An intention for something to happen on a date, such as a workout, a meal, or dinner with a friend. It records what was intended and is never rewritten by what actually happened.
+An intention for something to happen on a date, such as a workout, a meal, dinner with a friend, or rest. It records what was intended and is never rewritten by what actually happened.
 _Avoid_: Task, event, appointment, reminder
 
 **Planned workout**:
@@ -71,7 +75,7 @@ An intended amount of training work in a planned workout, such as three sets of 
 _Avoid_: Goal, practice target, prescription
 
 **Planned rest**:
-An explicit intention to recover on a date. It is distinct from a date with nothing planned.
+The kind of plan item that is an explicit intention to recover on a date. It is distinct from a date with nothing planned, can share its date with other plan items, and takes an outcome like any plan item; training instead means it was replaced.
 _Avoid_: Day off, empty day
 
 **Outcome**:
@@ -117,7 +121,7 @@ A category on a portion that practices can count, such as *vegetable*, *fruit*, 
 _Avoid_: Food group, tag (tags belong to moments)
 
 **Usual meal**:
-A meal the person eats repeatedly, with their corrected portions and nutrition, which the agent recognizes and reuses. Usual meals are visible and editable; they are the agent's memory of the person's eating, not a hidden model.
+A meal the person eats repeatedly, with their corrected portions and nutrition, which the agent recognizes and reuses. Usual meals are visible and editable; they are the agent's memory of the person's eating, not a hidden model. The agent saves or updates one when the person asks, and otherwise suggests it.
 _Avoid_: Saved meal, favourite, recipe
 
 **Drink**:
@@ -197,7 +201,7 @@ _Avoid_: Intensity, difficulty, exertion
 ### Sources and suggestions
 
 **Source**:
-Who or what recorded an entry: the person, the agent on the person's behalf, or a device such as a phone counting steps. Every entry has exactly one source.
+Who or what recorded an entry, answered a check-in, or recorded an outcome: the person, the agent on the person's behalf, or a device such as a phone counting steps. Each has exactly one source.
 _Avoid_: Origin, author, provider
 
 **Agent**:
@@ -225,9 +229,13 @@ A proposal the agent originates on its own, such as a moved workout, a new pract
 _Avoid_: Recommendation, nudge
 
 **Change**:
-An applied proposal: the unit of change history and undo. A change can be undone until any plan item it created or altered gets an outcome; after that it is permanent history.
+An applied proposal: the unit of change history and undo. A change can be undone until any plan item it created or altered gets an outcome; after that it is permanent history. Undo reverts plan items and practice targets only; an entry a change added is an ordinary entry, deleted by hand if wrong.
 _Avoid_: Revision, update, edit
 
 **Change history**:
 The visible, read-only record of every applied change, in plain language, with its date and whether it was undone.
-_Avoid_: Audit log, changelog
+_Avoid_: Changelog
+
+**Audit log**:
+The internal, append-only record of every saved write, with its before and after, source, interface and time. It is not the change history, is not shown as one, and never counts toward a practice.
+_Avoid_: Change history
