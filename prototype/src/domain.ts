@@ -18,15 +18,51 @@ export function activityLabel(activity: Activity): string {
 
 export type LoadUnit = "lb" | "kg";
 
-// ---- Plans ----
+// ---- Training: exercises and set targets ----
+
+/** How an exercise's load is stated. Belongs to the exercise, not to each set. */
+export type LoadConvention = "total" | "perHand" | "bodyweight";
+
+export const LOAD_CONVENTIONS: { id: LoadConvention; label: string; hint: string }[] = [
+  { id: "total", label: "Total weight", hint: "A barbell or machine: the whole load." },
+  { id: "perHand", label: "Per hand", hint: "Dumbbells or kettlebells: the load in each hand." },
+  { id: "bodyweight", label: "Bodyweight + added", hint: "Load is what you add, such as a belt or vest." },
+];
+
+/** A named, reusable movement. Renaming keeps its history: everything refers to the ID. */
+export interface Exercise {
+  id: string;
+  name: string;
+  loadConvention: LoadConvention;
+  unit: LoadUnit;
+}
+
+export type RepTarget = { kind: "exact"; reps: number } | { kind: "range"; min: number; max: number } | { kind: "amrap" };
+
+/** Absolute, or a percentage of the estimated one-rep max. */
+export type LoadTarget = { kind: "absolute"; value: number } | { kind: "percent"; value: number };
+
+export type SetType = "warmup" | "working";
+
+/** One intended set. "3 × 5 at 135 lb" is shorthand for three identical set targets. */
+export interface SetTarget {
+  type: SetType;
+  reps: RepTarget;
+  load?: LoadTarget;
+  /** Rest after this set, in seconds. */
+  restSec?: number;
+}
 
 export interface ExerciseTarget {
-  name: string;
-  sets: number;
-  reps: number;
-  load?: number;
-  unit?: LoadUnit;
+  exerciseId: string;
+  sets: SetTarget[];
+  /** Exercises sharing a letter are a superset, performed alternately. */
+  superset?: string;
+  /** A rule the person chose, such as "add 5 lb when every working set hits its reps". */
+  progression?: string;
 }
+
+// ---- Plans ----
 
 /** Workout targets: intended work, never evidence that it happened. */
 export type Work =
@@ -83,15 +119,17 @@ export const SOURCE_LABELS: Record<Source, string> = {
   device: "Phone",
 };
 
+/** One set actually performed. Missing values are unknown, not zero. */
 export interface RecordedSet {
+  type: SetType;
   reps?: number;
   load?: number;
+  /** Optional effort for this set (RPE), 1–10. */
+  effort?: number;
 }
 
 export interface RecordedExercise {
-  name: string;
-  unit: LoadUnit;
-  perHand: boolean;
+  exerciseId: string;
   sets: RecordedSet[];
 }
 
@@ -180,7 +218,7 @@ export type Entry = EntryBase &
         durationMin?: number;
         distanceMi?: number;
         exercises: RecordedExercise[];
-        /** Perceived effort, 1–10. */
+        /** Optional effort for the whole session, 1–10. */
         effort?: number;
       }
     | ({
@@ -346,6 +384,7 @@ export interface State {
   checkIns: CheckIn[];
   suggestions: Suggestion[];
   usualMeals: UsualMeal[];
+  exercises: Exercise[];
 }
 
 let counter = 0;
@@ -406,8 +445,24 @@ export function daysBetween(a: string, b: string): number {
   return Math.round((fromISO(b).getTime() - fromISO(a).getTime()) / 86_400_000);
 }
 
-export function summarizeWork(work: Work): string {
-  if (work.kind === "strength") return work.exercises.map((e) => `${e.name} ${e.sets}×${e.reps}`).join(" · ");
+export function formatReps(r: RepTarget): string {
+  return r.kind === "exact" ? String(r.reps) : r.kind === "range" ? `${r.min}–${r.max}` : "AMRAP";
+}
+
+export function exerciseName(exercises: Exercise[], id: string): string {
+  return exercises.find((e) => e.id === id)?.name ?? "Unknown exercise";
+}
+
+export function summarizeWork(work: Work, exercises: Exercise[]): string {
+  if (work.kind === "strength") {
+    return work.exercises
+      .map((e) => {
+        const working = e.sets.filter((s) => s.type === "working");
+        const reps = [...new Set(working.map((s) => formatReps(s.reps)))];
+        return `${exerciseName(exercises, e.exerciseId)} ${working.length}×${reps.length === 1 ? reps[0] : reps.join("/")}`;
+      })
+      .join(" · ");
+  }
   const parts: string[] = [];
   if (work.durationMin !== undefined) parts.push(`${work.durationMin} min`);
   if (work.distanceMi !== undefined) parts.push(`${work.distanceMi} mi`);
@@ -512,6 +567,20 @@ export function sampleState(): State {
     ],
   };
 
+  const exercises: Exercise[] = [
+    { id: "ex-squat", name: "Back squat", loadConvention: "total", unit: "lb" },
+    { id: "ex-bench", name: "Bench press", loadConvention: "total", unit: "lb" },
+    { id: "ex-row", name: "Dumbbell row", loadConvention: "perHand", unit: "lb" },
+    { id: "ex-facepull", name: "Face pull", loadConvention: "total", unit: "lb" },
+    { id: "ex-deadlift", name: "Deadlift", loadConvention: "total", unit: "lb" },
+    { id: "ex-ohp", name: "Overhead press", loadConvention: "total", unit: "lb" },
+    { id: "ex-chinup", name: "Chin-up", loadConvention: "bodyweight", unit: "lb" },
+    { id: "ex-bss", name: "Bulgarian split squat", loadConvention: "perHand", unit: "lb" },
+    { id: "ex-rdl", name: "Romanian deadlift", loadConvention: "total", unit: "lb" },
+  ];
+  const sets = (n: number, set: SetTarget): SetTarget[] => Array.from({ length: n }, () => ({ ...set }));
+  const exact = (reps: number): RepTarget => ({ kind: "exact", reps });
+  const lb = (value: number): LoadTarget => ({ kind: "absolute", value });
   const strengthA: WorkoutTemplate = {
     id: "tpl-a",
     name: "Strength A",
@@ -519,9 +588,21 @@ export function sampleState(): State {
     work: {
       kind: "strength",
       exercises: [
-        { name: "Squat", sets: 3, reps: 5, load: 135, unit: "lb" },
-        { name: "Bench press", sets: 3, reps: 5, load: 115, unit: "lb" },
-        { name: "Dumbbell row", sets: 3, reps: 8, load: 40, unit: "lb" },
+        {
+          exerciseId: "ex-squat",
+          sets: [
+            { type: "warmup", reps: exact(5), load: lb(45), restSec: 60 },
+            { type: "warmup", reps: exact(3), load: lb(95), restSec: 90 },
+            ...sets(3, { type: "working", reps: exact(5), load: lb(135), restSec: 180 }),
+          ],
+          progression: "Add 5 lb when every working set hits 5 reps",
+        },
+        {
+          exerciseId: "ex-bench",
+          sets: [...sets(2, { type: "working", reps: exact(5), load: lb(115), restSec: 180 }), { type: "working", reps: { kind: "amrap" }, load: lb(115), restSec: 180 }],
+        },
+        { exerciseId: "ex-row", superset: "A", sets: sets(3, { type: "working", reps: { kind: "range", min: 8, max: 12 }, load: lb(40) }) },
+        { exerciseId: "ex-facepull", superset: "A", sets: sets(3, { type: "working", reps: { kind: "range", min: 12, max: 15 }, load: lb(30), restSec: 60 }) },
       ],
     },
   };
@@ -532,9 +613,15 @@ export function sampleState(): State {
     work: {
       kind: "strength",
       exercises: [
-        { name: "Deadlift", sets: 3, reps: 5, load: 185, unit: "lb" },
-        { name: "Overhead press", sets: 3, reps: 5, load: 75, unit: "lb" },
-        { name: "Chin-up", sets: 3, reps: 6 },
+        {
+          exerciseId: "ex-deadlift",
+          sets: [
+            { type: "warmup", reps: exact(5), load: { kind: "percent", value: 50 }, restSec: 90 },
+            ...sets(3, { type: "working", reps: exact(5), load: { kind: "percent", value: 80 }, restSec: 180 }),
+          ],
+        },
+        { exerciseId: "ex-ohp", sets: sets(3, { type: "working", reps: exact(5), load: lb(75), restSec: 120 }) },
+        { exerciseId: "ex-chinup", sets: sets(3, { type: "working", reps: { kind: "amrap" }, restSec: 120 }) },
       ],
     },
   };
@@ -579,6 +666,29 @@ export function sampleState(): State {
   };
 
   const entries: Entry[] = [
+    // Two weeks ago: deadlifts that anchor Strength B's percentage targets.
+    {
+      id: "e-0",
+      kind: "training",
+      date: addDays(lastMon, -4),
+      source: "you",
+      name: "Strength B",
+      activity: "strength",
+      durationMin: 55,
+      exercises: [
+        {
+          exerciseId: "ex-deadlift",
+          sets: [
+            { type: "warmup", reps: 5, load: 135 },
+            { type: "working", reps: 5, load: 205, effort: 7 },
+            { type: "working", reps: 5, load: 205, effort: 8 },
+            { type: "working", reps: 5, load: 205, effort: 9 },
+          ],
+        },
+        { exerciseId: "ex-ohp", sets: [{ type: "working", reps: 5, load: 75 }, { type: "working", reps: 5, load: 75 }, { type: "working", reps: 5, load: 75 }] },
+        { exerciseId: "ex-chinup", sets: [{ type: "working", reps: 7 }, { type: "working", reps: 6 }, { type: "working", reps: 5 }] },
+      ],
+    },
     // Last week
     {
       id: "e-1",
@@ -591,9 +701,17 @@ export function sampleState(): State {
       effort: 7,
       note: "Short on time; cut the last row set.",
       exercises: [
-        { name: "Squat", unit: "lb", perHand: false, sets: [{ reps: 5, load: 135 }, { reps: 5, load: 135 }, { reps: 5, load: 135 }] },
-        { name: "Bench press", unit: "lb", perHand: false, sets: [{ reps: 5, load: 115 }, { reps: 5, load: 115 }, { reps: 4, load: 115 }] },
-        { name: "Dumbbell row", unit: "lb", perHand: true, sets: [{ reps: 8, load: 40 }, { reps: 8, load: 40 }] },
+        {
+          exerciseId: "ex-squat",
+          sets: [
+            { type: "warmup", reps: 5, load: 45 },
+            { type: "working", reps: 5, load: 135 },
+            { type: "working", reps: 5, load: 135 },
+            { type: "working", reps: 5, load: 135, effort: 8 },
+          ],
+        },
+        { exerciseId: "ex-bench", sets: [{ type: "working", reps: 5, load: 115 }, { type: "working", reps: 5, load: 115 }, { type: "working", reps: 4, load: 115, effort: 10 }] },
+        { exerciseId: "ex-row", sets: [{ type: "working", reps: 10, load: 40 }, { type: "working", reps: 9, load: 40 }] },
       ],
     },
     { id: "e-2", kind: "training", date: addDays(lastMon, 1), source: "you", name: "Easy ride", activity: "ride", exercises: [] },
@@ -727,5 +845,6 @@ export function sampleState(): State {
     ],
     suggestions,
     usualMeals: [oats, bowl],
+    exercises,
   };
 }

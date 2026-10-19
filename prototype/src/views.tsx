@@ -36,7 +36,7 @@ import {
   unitFor,
 } from "./practices";
 import { mealNutrition, portionsNutrition } from "./food";
-import { CALORIE_AIMS, KIND_ICONS, entryIcon, nutritionSummary } from "./sheets";
+import { CALORIE_AIMS, KIND_ICONS, TargetsList, entryIcon, nutritionSummary } from "./sheets";
 import { Button, Card, Icon, KindBadge, OutcomePill, Pill, ProgressBar, SourceBadge, UnrecordedPill } from "./ui";
 
 // ---- Shared pieces ----
@@ -126,7 +126,7 @@ function PlanRow({ plan }: { plan: PlanItem }) {
       : plan.outcome?.kind === "skipped"
         ? (plan.outcome.reason ?? "No reason given")
         : plan.work
-          ? summarizeWork(plan.work)
+          ? summarizeWork(plan.work, state.exercises)
           : plan.kind === "meal"
             ? "Planned meal"
             : plan.tags?.length
@@ -317,19 +317,11 @@ function WorkoutCard({ plan }: { plan: PlanItem }) {
         </div>
       </div>
       {plan.work?.kind === "strength" ? (
-        <ul className="mt-3 divide-y divide-line rounded-2xl border border-dashed border-line-strong">
-          {plan.work.exercises.map((e) => (
-            <li key={e.name} className="flex items-baseline justify-between gap-3 px-3 py-2 text-sm">
-              <span className="font-medium">{e.name}</span>
-              <span className="text-muted tabular-nums">
-                {e.sets} × {e.reps}
-                {e.load !== undefined && ` · ${e.load} ${e.unit ?? "lb"}`}
-              </span>
-            </li>
-          ))}
-        </ul>
+        <div className="mt-3">
+          <TargetsList work={plan.work} />
+        </div>
       ) : (
-        plan.work && <p className="mt-3 rounded-2xl border border-dashed border-line-strong px-3 py-2 text-sm text-muted">{summarizeWork(plan.work)}</p>
+        plan.work && <p className="mt-3 rounded-2xl border border-dashed border-line-strong px-3 py-2 text-sm text-muted">{summarizeWork(plan.work, state.exercises)}</p>
       )}
       {plan.outcome ? (
         <div className="mt-3 flex items-center justify-between gap-2 rounded-2xl bg-cream p-3">
@@ -609,9 +601,14 @@ export function WeekView() {
       <section className="space-y-2 pt-4">
         <div className="flex items-center justify-between">
           <h2 className="font-display text-xl font-semibold">Your workouts</h2>
-          <Button variant="ghost" onClick={() => open({ kind: "template" })}>
-            <Icon name="plus" className="size-4" /> New
-          </Button>
+          <div className="flex">
+            <Button variant="ghost" onClick={() => open({ kind: "exercises" })}>
+              Exercise library
+            </Button>
+            <Button variant="ghost" onClick={() => open({ kind: "template" })}>
+              <Icon name="plus" className="size-4" /> New
+            </Button>
+          </div>
         </div>
         <ul className="space-y-2">
           {state.templates.map((tpl) => (
@@ -624,7 +621,7 @@ export function WeekView() {
                 <KindBadge icon={tpl.activity} />
                 <span className="min-w-0 flex-1">
                   <span className="block font-semibold">{tpl.name}</span>
-                  <span className="block truncate text-sm text-muted">{summarizeWork(tpl.work)}</span>
+                  <span className="block truncate text-sm text-muted">{summarizeWork(tpl.work, state.exercises)}</span>
                 </span>
                 <Icon name="edit" className="size-4 text-muted" />
               </button>
