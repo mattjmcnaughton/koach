@@ -21,8 +21,9 @@ records that honestly instead of pretending the plan was followed.
 
 Koach is designed from the start to be operated by an AI agent as well as by
 hand. The agent records what the person asks it to and proposes anything else as
-a suggestion. It is part of the first version for food logging; everything it
-does can also be done, or corrected, by hand.
+a suggestion. It is part of the first version for food logging and for drafting
+program changes as proposals; everything it does can also be done, or corrected,
+by hand.
 
 ## Depth we are aiming for
 
@@ -65,6 +66,17 @@ The shared language is in [CONTEXT.md](../../CONTEXT.md).
 - **Plans for anything.** Plan items on dates, such as a workout, a meal prep, or
   dinner with a friend, each with an honest outcome: done, partly done, skipped,
   or replaced. Planned rest is a real choice.
+- **Training structure.** An exercise library, workout templates with per-set
+  targets (rep ranges or as many as possible, absolute or percentage loads,
+  warm-up and working sets, rest, supersets), and optional effort per session
+  and per set.
+- **Programs and proposals.** A program is a sequence of workout templates by
+  week and day. Changes that span a program arrive as a proposal: previewed in
+  the week, applied only when the person taps Apply, listed in a change history,
+  and undoable until anything they touched has an outcome. The agent drafts
+  proposals on its own (suggestions) or on request.
+- **Target direction.** Each practice target is at least, at most, or about
+  (with a tolerance), so limits and calorie targets read honestly.
 - **Profile and calorie math.** Steady facts (height, sex, birth date, activity
   level) plus weight measurements let Koach suggest calorie targets with the
   calculation shown; targets change only when the person adopts them.
@@ -105,9 +117,9 @@ answers becoming reflections or journal notes; unanswered prompts lapse without
 nagging) and Koach *offers* (inspiration: quotes and passages the person saved,
 surfaced back to them). Both come after the first version.
 
-Agent coaching beyond food logging (plan changes, progression advice), trends and dashboards, device integrations (phone
-steps, Strava, wearables), detailed nutrition databases, data export, and
-plan-change history. The domain is designed to accommodate these; each needs its
+Agent coaching beyond food logging and program proposals (progression advice,
+personal records), trends and dashboards, device integrations (phone steps,
+Strava, wearables), detailed nutrition databases, and data export. The domain is designed to accommodate these; each needs its
 own decision before it is built.
 
 ## How we are building it
