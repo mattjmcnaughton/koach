@@ -1,0 +1,186 @@
+import {
+  type Entry,
+  type Goal,
+  type OutcomeKind,
+  type PlanItem,
+  type Practice,
+  type Profile,
+  type Season,
+  type Source,
+  type State,
+  type WorkoutTemplate,
+  sampleState,
+  uid,
+} from "./domain";
+
+/** An entry as a form supplies it, before it has an ID. */
+export type EntryInput = Entry extends infer E ? (E extends Entry ? Omit<E, "id"> : never) : never;
+
+export type Action =
+  | { type: "saveEntry"; id?: string; entry: EntryInput }
+  | { type: "deleteEntry"; id: string }
+  | { type: "recordOutcome"; planId: string; kind: OutcomeKind; reason?: string; entry?: EntryInput }
+  | { type: "clearOutcome"; planId: string }
+  | { type: "addPlan"; plan: Omit<PlanItem, "id" | "seasonId"> }
+  | { type: "removePlan"; id: string }
+  | { type: "toggleRest"; date: string }
+  | { type: "answerCheckIn"; practiceId: string; periodStart: string; answer: boolean | undefined; source: Source }
+  | { type: "savePractice"; seasonId: string; goalId: string; practice: Practice }
+  | { type: "removePractice"; seasonId: string; goalId: string; practiceId: string }
+  | { type: "setPracticeTarget"; practiceId: string; value: number | undefined; from: string }
+  | { type: "saveGoal"; seasonId: string; goal: Pick<Goal, "id" | "title"> }
+  | { type: "removeGoal"; seasonId: string; goalId: string }
+  | { type: "saveSeason"; id: string; name: string; start: string; end?: string }
+  | { type: "startSeason"; name: string; start: string; end?: string }
+  | { type: "setCurrentSeason"; id: string }
+  | { type: "saveTemplate"; template: WorkoutTemplate }
+  | { type: "saveProfile"; profile: Profile }
+  | { type: "acceptSuggestion"; id: string; today: string; value?: number }
+  | { type: "dismissSuggestion"; id: string }
+  | { type: "reset" };
+
+function mapSeason(state: State, id: string, f: (s: Season) => Season): State {
+  return { ...state, seasons: state.seasons.map((s) => (s.id === id ? f(s) : s)) };
+}
+
+function mapGoal(state: State, seasonId: string, goalId: string, f: (g: Goal) => Goal): State {
+  return mapSeason(state, seasonId, (s) => ({ ...s, goals: s.goals.map((g) => (g.id === goalId ? f(g) : g)) }));
+}
+
+function setTarget(state: State, practiceId: string, value: number | undefined, from: string): State {
+  return {
+    ...state,
+    seasons: state.seasons.map((s) => ({
+      ...s,
+      goals: s.goals.map((g) => ({
+        ...g,
+        practices: g.practices.map((p) =>
+          // A new target applies from today; earlier periods keep the one that applied then.
+          p.id === practiceId ? { ...p, targets: [...p.targets.filter((t) => t.from < from), { from, value }] } : p,
+        ),
+      })),
+    })),
+  };
+}
+
+function upsertEntry(entries: Entry[], id: string, input: EntryInput): Entry[] {
+  const next = { ...input, id } as Entry;
+  return entries.some((e) => e.id === id) ? entries.map((e) => (e.id === id ? next : e)) : [...entries, next];
+}
+
+export function reducer(state: State, action: Action): State {
+  switch (action.type) {
+    case "saveEntry":
+      return { ...state, entries: upsertEntry(state.entries, action.id ?? uid("e"), action.entry) };
+    case "deleteEntry":
+      return {
+        ...state,
+        entries: state.entries.filter((e) => e.id !== action.id),
+        // A plan fulfilled by the deleted entry goes back to unrecorded.
+        plans: state.plans.map((p) => (p.outcome?.entryId === action.id ? { ...p, outcome: undefined } : p)),
+      };
+    case "recordOutcome": {
+      const plan = state.plans.find((p) => p.id === action.planId);
+      if (!plan) return state;
+      const existingId = plan.outcome?.entryId;
+      let entries = state.entries;
+      let entryId: string | undefined;
+      if (action.kind === "skipped") {
+        // Skipping records no entry; it discards one recorded earlier.
+        if (existingId) entries = entries.filter((e) => e.id !== existingId);
+      } else if (action.entry) {
+        // Re-recording updates the linked entry rather than adding a duplicate.
+        entryId = existingId ?? uid("e");
+        entries = upsertEntry(entries, entryId, action.entry);
+      }
+      return {
+        ...state,
+        entries,
+        plans: state.plans.map((p) => (p.id === plan.id ? { ...p, outcome: { kind: action.kind, reason: action.reason, entryId } } : p)),
+      };
+    }
+    case "clearOutcome": {
+      const plan = state.plans.find((p) => p.id === action.planId);
+      const eid = plan?.outcome?.entryId;
+      return {
+        ...state,
+        entries: eid ? state.entries.filter((e) => e.id !== eid) : state.entries,
+        plans: state.plans.map((p) => (p.id === action.planId ? { ...p, outcome: undefined } : p)),
+      };
+    }
+    case "addPlan": {
+      if (!state.currentSeasonId) return state;
+      return { ...state, plans: [...state.plans, { ...structuredClone(action.plan), id: uid("p"), seasonId: state.currentSeasonId }] };
+    }
+    case "removePlan":
+      return { ...state, plans: state.plans.filter((p) => p.id !== action.id || p.outcome !== undefined) };
+    case "toggleRest":
+      return {
+        ...state,
+        restDays: state.restDays.includes(action.date) ? state.restDays.filter((d) => d !== action.date) : [...state.restDays, action.date],
+      };
+    case "answerCheckIn": {
+      const others = state.checkIns.filter((c) => !(c.practiceId === action.practiceId && c.periodStart === action.periodStart));
+      if (action.answer === undefined) return { ...state, checkIns: others };
+      return {
+        ...state,
+        checkIns: [...others, { practiceId: action.practiceId, periodStart: action.periodStart, answer: action.answer, source: action.source }],
+      };
+    }
+    case "savePractice":
+      return mapGoal(state, action.seasonId, action.goalId, (g) => ({
+        ...g,
+        practices: g.practices.some((p) => p.id === action.practice.id)
+          ? g.practices.map((p) => (p.id === action.practice.id ? action.practice : p))
+          : [...g.practices, action.practice],
+      }));
+    case "removePractice":
+      return mapGoal(state, action.seasonId, action.goalId, (g) => ({ ...g, practices: g.practices.filter((p) => p.id !== action.practiceId) }));
+    case "setPracticeTarget":
+      return setTarget(state, action.practiceId, action.value, action.from);
+    case "saveGoal":
+      return mapSeason(state, action.seasonId, (s) => ({
+        ...s,
+        goals: s.goals.some((g) => g.id === action.goal.id)
+          ? s.goals.map((g) => (g.id === action.goal.id ? { ...g, title: action.goal.title } : g))
+          : [...s.goals, { ...action.goal, practices: [] }],
+      }));
+    case "removeGoal":
+      return mapSeason(state, action.seasonId, (s) => ({ ...s, goals: s.goals.filter((g) => g.id !== action.goalId) }));
+    case "saveSeason":
+      return mapSeason(state, action.id, (s) => ({ ...s, name: action.name, start: action.start, end: action.end }));
+    case "startSeason": {
+      const season: Season = { id: uid("season"), name: action.name, start: action.start, end: action.end, goals: [] };
+      return { ...state, seasons: [...state.seasons, season], currentSeasonId: season.id };
+    }
+    case "setCurrentSeason":
+      return { ...state, currentSeasonId: action.id };
+    case "saveTemplate": {
+      const exists = state.templates.some((t) => t.id === action.template.id);
+      return {
+        ...state,
+        templates: exists ? state.templates.map((t) => (t.id === action.template.id ? action.template : t)) : [...state.templates, action.template],
+      };
+    }
+    case "saveProfile":
+      return { ...state, profile: action.profile };
+    case "acceptSuggestion": {
+      const s = state.suggestions.find((x) => x.id === action.id);
+      if (!s || s.status !== "open") return state;
+      let next: State = { ...state, suggestions: state.suggestions.map((x) => (x.id === s.id ? { ...x, status: "accepted" as const } : x)) };
+      const c = s.change;
+      if (c.type === "movePlan") {
+        next = { ...next, plans: next.plans.map((p) => (p.id === c.planId ? { ...p, date: c.toDate } : p)) };
+      } else if (c.type === "setTarget") {
+        next = setTarget(next, c.practiceId, action.value ?? c.value, action.today);
+      } else {
+        next = { ...next, entries: [...next.entries, { ...c.entry, id: uid("e") }] };
+      }
+      return next;
+    }
+    case "dismissSuggestion":
+      return { ...state, suggestions: state.suggestions.map((x) => (x.id === action.id ? { ...x, status: "dismissed" as const } : x)) };
+    case "reset":
+      return sampleState();
+  }
+}

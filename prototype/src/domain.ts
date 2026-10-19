@@ -1,0 +1,584 @@
+// Prototype domain model, using the language in CONTEXT.md. Browser-local and
+// in-memory only; these shapes test the language, they are not a schema.
+
+export type Activity = "strength" | "ride" | "run" | "walk" | "ruck" | "other";
+
+export const ACTIVITIES: { id: Activity; label: string }[] = [
+  { id: "strength", label: "Strength" },
+  { id: "ride", label: "Ride" },
+  { id: "run", label: "Run" },
+  { id: "walk", label: "Walk" },
+  { id: "ruck", label: "Ruck" },
+  { id: "other", label: "Other" },
+];
+
+export function activityLabel(activity: Activity): string {
+  return ACTIVITIES.find((a) => a.id === activity)?.label ?? activity;
+}
+
+export type LoadUnit = "lb" | "kg";
+
+// ---- Plans ----
+
+export interface ExerciseTarget {
+  name: string;
+  sets: number;
+  reps: number;
+  load?: number;
+  unit?: LoadUnit;
+}
+
+/** Workout targets: intended work, never evidence that it happened. */
+export type Work =
+  | { kind: "strength"; exercises: ExerciseTarget[] }
+  | { kind: "cardio"; durationMin?: number; distanceMi?: number; intent?: string };
+
+export interface WorkoutTemplate {
+  id: string;
+  name: string;
+  activity: Activity;
+  work: Work;
+}
+
+export type OutcomeKind = "done" | "partial" | "skipped" | "replaced";
+
+export const OUTCOME_LABELS: Record<OutcomeKind, string> = {
+  done: "Done",
+  partial: "Partly done",
+  skipped: "Skipped",
+  replaced: "Replaced",
+};
+
+export interface Outcome {
+  kind: OutcomeKind;
+  /** Why a plan item was skipped. */
+  reason?: string;
+  /** The entry that fulfilled the plan item, or happened instead of it. */
+  entryId?: string;
+}
+
+export type PlanKind = "workout" | "meal" | "moment";
+
+export interface PlanItem {
+  id: string;
+  date: string;
+  seasonId: string;
+  kind: PlanKind;
+  title: string;
+  /** Planned moments: tags the resulting moment carries, such as "friends". */
+  tags?: string[];
+  /** Planned workouts only. */
+  activity?: Activity;
+  work?: Work;
+  outcome?: Outcome;
+}
+
+// ---- The log ----
+
+export type Source = "you" | "agent" | "device";
+
+export const SOURCE_LABELS: Record<Source, string> = {
+  you: "You",
+  agent: "Agent",
+  device: "Phone",
+};
+
+export interface RecordedSet {
+  reps?: number;
+  load?: number;
+}
+
+export interface RecordedExercise {
+  name: string;
+  unit: LoadUnit;
+  perHand: boolean;
+  sets: RecordedSet[];
+}
+
+export type RatingName = "energy" | "mood" | "soreness" | "stress" | "sleepQuality";
+
+export const RATINGS: { id: RatingName; label: string; low: string; high: string }[] = [
+  { id: "energy", label: "Energy", low: "Drained", high: "Energised" },
+  { id: "mood", label: "Mood", low: "Low", high: "Great" },
+  { id: "soreness", label: "Soreness", low: "None", high: "Very sore" },
+  { id: "stress", label: "Stress", low: "Calm", high: "Stressed" },
+  { id: "sleepQuality", label: "Sleep quality", low: "Poor", high: "Great" },
+];
+
+export type MeasurementName = "steps" | "weight" | "sleep";
+
+export const MEASUREMENTS: Record<MeasurementName, { label: string; unit: string }> = {
+  steps: { label: "Steps", unit: "steps" },
+  weight: { label: "Body weight", unit: "lb" },
+  sleep: { label: "Sleep", unit: "h" },
+};
+
+interface EntryBase {
+  id: string;
+  date: string;
+  time?: string;
+  source: Source;
+  /** Field names whose values are estimates, e.g. ["calories"]. */
+  estimates?: string[];
+  note?: string;
+}
+
+export type Entry = EntryBase &
+  (
+    | {
+        kind: "training";
+        name: string;
+        activity: Activity;
+        durationMin?: number;
+        distanceMi?: number;
+        exercises: RecordedExercise[];
+        /** Perceived effort, 1–10. */
+        effort?: number;
+      }
+    | { kind: "meal"; description: string; calories?: number; protein?: number }
+    | { kind: "drink"; what: string; volumeMl?: number; calories?: number }
+    | { kind: "measurement"; name: MeasurementName; value: number }
+    | { kind: "reflection"; ratings: Partial<Record<RatingName, number>> }
+    | { kind: "moment"; name: string; tags: string[]; durationMin?: number }
+  );
+
+export type EntryKind = Entry["kind"];
+
+export const ENTRY_KINDS: { id: EntryKind; label: string }[] = [
+  { id: "drink", label: "Drink" },
+  { id: "meal", label: "Meal" },
+  { id: "training", label: "Training" },
+  { id: "moment", label: "Moment" },
+  { id: "reflection", label: "Reflection" },
+  { id: "measurement", label: "Measurement" },
+];
+
+export function entryTitle(e: Entry): string {
+  switch (e.kind) {
+    case "training":
+      return e.name;
+    case "meal":
+      return e.description;
+    case "drink":
+      return e.what;
+    case "measurement":
+      return MEASUREMENTS[e.name].label;
+    case "reflection":
+      return "Reflection";
+    case "moment":
+      return e.name;
+  }
+}
+
+// ---- Seasons, goals and practices ----
+
+export type Period = "day" | "week";
+
+/**
+ * What a practice counts or sums. Presets keep the prototype honest and
+ * readable; matching is by entry kind plus a filter.
+ */
+export type Matcher =
+  | { type: "training"; activity?: Activity }
+  | { type: "moments"; tag: string }
+  | { type: "reflections" }
+  | { type: "meals" }
+  | { type: "water" }
+  | { type: "calories" }
+  | { type: "protein" }
+  | { type: "measurement"; name: MeasurementName };
+
+export type Measure =
+  | { kind: "checkin" }
+  | { kind: "count"; matcher: Matcher }
+  | { kind: "amount"; matcher: Matcher };
+
+export interface TargetChange {
+  from: string;
+  value: number | undefined;
+}
+
+export interface Practice {
+  id: string;
+  title: string;
+  period: Period;
+  measure: Measure;
+  /** Practice target history; each period is judged against the one that applied then. */
+  targets: TargetChange[];
+}
+
+export interface Goal {
+  id: string;
+  title: string;
+  practices: Practice[];
+}
+
+export interface Season {
+  id: string;
+  name: string;
+  start: string;
+  end?: string;
+  goals: Goal[];
+}
+
+export interface CheckIn {
+  practiceId: string;
+  /** The period's first date: the day, or the week's Monday. */
+  periodStart: string;
+  answer: boolean;
+  source: Source;
+}
+
+// ---- The person ----
+
+export type ActivityLevel = "sedentary" | "light" | "moderate" | "active" | "very";
+
+export const ACTIVITY_LEVELS: { id: ActivityLevel; label: string; factor: number }[] = [
+  { id: "sedentary", label: "Sedentary", factor: 1.2 },
+  { id: "light", label: "Lightly active", factor: 1.375 },
+  { id: "moderate", label: "Moderately active", factor: 1.55 },
+  { id: "active", label: "Active", factor: 1.725 },
+  { id: "very", label: "Very active", factor: 1.9 },
+];
+
+export interface Profile {
+  birthDate: string;
+  sex: "male" | "female";
+  heightIn: number;
+  activityLevel: ActivityLevel;
+  /** Daily calorie adjustment for the person's aim, e.g. -500 for fat loss. */
+  calorieAdjustment: number;
+}
+
+// ---- Suggestions ----
+
+export type SuggestionChange =
+  | { type: "movePlan"; planId: string; toDate: string }
+  | { type: "setTarget"; practiceId: string; value: number }
+  | { type: "addEntry"; entry: Entry };
+
+export interface Suggestion {
+  id: string;
+  title: string;
+  rationale: string;
+  change: SuggestionChange;
+  status: "open" | "accepted" | "dismissed";
+}
+
+export interface State {
+  profile: Profile;
+  seasons: Season[];
+  currentSeasonId: string | null;
+  templates: WorkoutTemplate[];
+  plans: PlanItem[];
+  restDays: string[];
+  entries: Entry[];
+  checkIns: CheckIn[];
+  suggestions: Suggestion[];
+}
+
+let counter = 0;
+/** New IDs carry an "n" so they can never collide with the sample data's IDs. */
+export function uid(prefix: string): string {
+  counter += 1;
+  return `${prefix}-n${counter.toString(36)}`;
+}
+
+// ---- Dates (local calendar dates as YYYY-MM-DD) ----
+
+function pad(n: number): string {
+  return n.toString().padStart(2, "0");
+}
+
+export function toISO(d: Date): string {
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+export function fromISO(iso: string): Date {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(y, m - 1, d);
+}
+
+export function todayISO(): string {
+  return toISO(new Date());
+}
+
+export function addDays(iso: string, days: number): string {
+  const d = fromISO(iso);
+  d.setDate(d.getDate() + days);
+  return toISO(d);
+}
+
+/** Monday of the week containing the date. */
+export function weekStart(iso: string): string {
+  const offset = (fromISO(iso).getDay() + 6) % 7;
+  return addDays(iso, -offset);
+}
+
+export function periodStart(period: Period, date: string): string {
+  return period === "day" ? date : weekStart(date);
+}
+
+export function weekdayName(iso: string): string {
+  return fromISO(iso).toLocaleDateString(undefined, { weekday: "long" });
+}
+
+export function shortDate(iso: string): string {
+  return fromISO(iso).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+}
+
+export function dayMonth(iso: string): string {
+  return fromISO(iso).toLocaleDateString(undefined, { day: "numeric", month: "long" });
+}
+
+export function daysBetween(a: string, b: string): number {
+  return Math.round((fromISO(b).getTime() - fromISO(a).getTime()) / 86_400_000);
+}
+
+export function summarizeWork(work: Work): string {
+  if (work.kind === "strength") return work.exercises.map((e) => `${e.name} ${e.sets}×${e.reps}`).join(" · ");
+  const parts: string[] = [];
+  if (work.durationMin !== undefined) parts.push(`${work.durationMin} min`);
+  if (work.distanceMi !== undefined) parts.push(`${work.distanceMi} mi`);
+  if (work.intent) parts.push(work.intent);
+  return parts.join(" · ") || "No targets";
+}
+
+// ---- Sample data, relative to today ----
+
+const t = (from: string, value: number | undefined): TargetChange[] => [{ from, value }];
+
+export function sampleState(): State {
+  const today = todayISO();
+  const mon = weekStart(today);
+  const lastMon = addDays(mon, -7);
+  const yesterday = addDays(today, -1);
+  const seasonStart = addDays(mon, -42);
+  const autumnId = "season-autumn";
+
+  const summer: Season = {
+    id: "season-summer",
+    name: "Summer reset",
+    start: addDays(mon, -98),
+    end: addDays(mon, -43),
+    goals: [
+      {
+        id: "goal-s1",
+        title: "Move every day",
+        practices: [{ id: "pr-s1", title: "Walk after lunch", period: "day", measure: { kind: "checkin" }, targets: t(addDays(mon, -98), undefined) }],
+      },
+    ],
+  };
+
+  const autumn: Season = {
+    id: autumnId,
+    name: "Autumn base",
+    start: seasonStart,
+    goals: [
+      {
+        id: "goal-ride",
+        title: "Ride consistently",
+        practices: [
+          { id: "pr-rides", title: "Ride 3 times a week", period: "week", measure: { kind: "count", matcher: { type: "training", activity: "ride" } }, targets: t(seasonStart, 3) },
+        ],
+      },
+      {
+        id: "goal-strength",
+        title: "Get stronger",
+        practices: [
+          { id: "pr-strength", title: "Strength twice a week", period: "week", measure: { kind: "count", matcher: { type: "training", activity: "strength" } }, targets: t(seasonStart, 2) },
+        ],
+      },
+      {
+        id: "goal-fuel",
+        title: "Fuel training well",
+        practices: [
+          { id: "pr-water", title: "2 L of water a day", period: "day", measure: { kind: "amount", matcher: { type: "water" } }, targets: t(seasonStart, 2) },
+          { id: "pr-protein", title: "Protein at every meal", period: "day", measure: { kind: "checkin" }, targets: t(seasonStart, undefined) },
+          {
+            id: "pr-calories",
+            title: "Eat to my calorie target",
+            period: "day",
+            measure: { kind: "amount", matcher: { type: "calories" } },
+            targets: [
+              { from: seasonStart, value: 2400 },
+              { from: addDays(seasonStart, 21), value: 2200 },
+            ],
+          },
+        ],
+      },
+      {
+        id: "goal-connect",
+        title: "Feel more connected",
+        practices: [
+          { id: "pr-friends", title: "See a friend twice a week", period: "week", measure: { kind: "count", matcher: { type: "moments", tag: "friends" } }, targets: t(seasonStart, 2) },
+        ],
+      },
+      {
+        id: "goal-recover",
+        title: "Recover well",
+        practices: [
+          { id: "pr-sleep", title: "Sleep 7+ hours", period: "day", measure: { kind: "amount", matcher: { type: "measurement", name: "sleep" } }, targets: t(seasonStart, 7) },
+          { id: "pr-reflect", title: "Morning reflection", period: "day", measure: { kind: "count", matcher: { type: "reflections" } }, targets: t(seasonStart, 1) },
+          { id: "pr-steps", title: "8,000 steps a day", period: "day", measure: { kind: "amount", matcher: { type: "measurement", name: "steps" } }, targets: t(seasonStart, 8000) },
+        ],
+      },
+    ],
+  };
+
+  const strengthA: WorkoutTemplate = {
+    id: "tpl-a",
+    name: "Strength A",
+    activity: "strength",
+    work: {
+      kind: "strength",
+      exercises: [
+        { name: "Squat", sets: 3, reps: 5, load: 135, unit: "lb" },
+        { name: "Bench press", sets: 3, reps: 5, load: 115, unit: "lb" },
+        { name: "Dumbbell row", sets: 3, reps: 8, load: 40, unit: "lb" },
+      ],
+    },
+  };
+  const strengthB: WorkoutTemplate = {
+    id: "tpl-b",
+    name: "Strength B",
+    activity: "strength",
+    work: {
+      kind: "strength",
+      exercises: [
+        { name: "Deadlift", sets: 3, reps: 5, load: 185, unit: "lb" },
+        { name: "Overhead press", sets: 3, reps: 5, load: 75, unit: "lb" },
+        { name: "Chin-up", sets: 3, reps: 6 },
+      ],
+    },
+  };
+  const easyRide: WorkoutTemplate = { id: "tpl-ride", name: "Easy ride", activity: "ride", work: { kind: "cardio", durationMin: 45, intent: "Conversational pace" } };
+  const longRide: WorkoutTemplate = { id: "tpl-long", name: "Long ride", activity: "ride", work: { kind: "cardio", durationMin: 90, distanceMi: 25 } };
+
+  const workout = (id: string, date: string, tpl: WorkoutTemplate, outcome?: Outcome): PlanItem => ({
+    id,
+    date,
+    seasonId: autumnId,
+    kind: "workout",
+    title: tpl.name,
+    activity: tpl.activity,
+    work: structuredClone(tpl.work),
+    outcome,
+  });
+  const plan = (id: string, date: string, kind: PlanKind, title: string, outcome?: Outcome): PlanItem => ({ id, date, seasonId: autumnId, kind, title, outcome });
+
+  const entries: Entry[] = [
+    // Last week
+    {
+      id: "e-1",
+      kind: "training",
+      date: lastMon,
+      source: "you",
+      name: "Strength A",
+      activity: "strength",
+      durationMin: 50,
+      effort: 7,
+      note: "Short on time; cut the last row set.",
+      exercises: [
+        { name: "Squat", unit: "lb", perHand: false, sets: [{ reps: 5, load: 135 }, { reps: 5, load: 135 }, { reps: 5, load: 135 }] },
+        { name: "Bench press", unit: "lb", perHand: false, sets: [{ reps: 5, load: 115 }, { reps: 5, load: 115 }, { reps: 4, load: 115 }] },
+        { name: "Dumbbell row", unit: "lb", perHand: true, sets: [{ reps: 8, load: 40 }, { reps: 8, load: 40 }] },
+      ],
+    },
+    { id: "e-2", kind: "training", date: addDays(lastMon, 1), source: "you", name: "Easy ride", activity: "ride", exercises: [] },
+    { id: "e-3", kind: "moment", date: addDays(lastMon, 2), source: "you", name: "Walk with Alex", tags: ["friends", "outdoors"], durationMin: 40 },
+    { id: "e-4", kind: "moment", date: addDays(lastMon, 3), source: "you", name: "Phone call with Jo", tags: ["friends"], durationMin: 30 },
+    { id: "e-5", kind: "training", date: addDays(lastMon, 5), source: "you", name: "Trail run", activity: "run", durationMin: 35, distanceMi: 3.8, exercises: [], note: "Rain all morning, so ran instead." },
+    // Yesterday
+    { id: "e-10", kind: "measurement", date: yesterday, time: "07:00", source: "device", name: "sleep", value: 7.4 },
+    { id: "e-11", kind: "drink", date: yesterday, time: "08:00", source: "you", what: "Water", volumeMl: 750 },
+    { id: "e-12", kind: "meal", date: yesterday, time: "12:30", source: "you", description: "Chicken salad", calories: 550, protein: 40 },
+    { id: "e-13", kind: "drink", date: yesterday, time: "15:00", source: "you", what: "Water", volumeMl: 1000 },
+    { id: "e-14", kind: "meal", date: yesterday, time: "20:00", source: "agent", description: "Salmon, rice and greens", calories: 750, protein: 45, estimates: ["calories", "protein"], note: "Dinner with Sam." },
+    { id: "e-15", kind: "moment", date: yesterday, time: "20:00", source: "agent", name: "Dinner with Sam", tags: ["friends"], durationMin: 120 },
+    { id: "e-16", kind: "drink", date: yesterday, time: "20:00", source: "agent", what: "Kombucha", volumeMl: 330, calories: 50, estimates: ["calories"] },
+    { id: "e-17", kind: "measurement", date: yesterday, time: "23:00", source: "device", name: "steps", value: 9240 },
+    // Today
+    { id: "e-20", kind: "measurement", date: today, time: "06:45", source: "device", name: "sleep", value: 6.3 },
+    { id: "e-21", kind: "reflection", date: today, time: "07:00", source: "you", ratings: { energy: 3, mood: 4, soreness: 2, stress: 3, sleepQuality: 2 }, note: "Woke up twice. Legs feel fine." },
+    { id: "e-22", kind: "measurement", date: today, time: "07:05", source: "you", name: "weight", value: 172.4 },
+    { id: "e-23", kind: "drink", date: today, time: "07:30", source: "you", what: "Water", volumeMl: 500 },
+    { id: "e-24", kind: "meal", date: today, time: "08:00", source: "you", description: "Oats, yoghurt and berries", calories: 520, protein: 28 },
+    { id: "e-25", kind: "drink", date: today, time: "10:30", source: "you", what: "Water", volumeMl: 500 },
+  ];
+  // Earlier weigh-ins: a gentle downward trend.
+  [175.2, 174.6, 173.9, 173.1].forEach((value, i) =>
+    entries.push({ id: `e-w${i}`, kind: "measurement", date: addDays(today, -7 * (4 - i)), time: "07:05", source: "you", name: "weight", value }),
+  );
+
+  const plans: PlanItem[] = [
+    workout("p-1", lastMon, strengthA, { kind: "partial", entryId: "e-1" }),
+    workout("p-2", addDays(lastMon, 1), easyRide, { kind: "done", entryId: "e-2" }),
+    { ...plan("p-3", addDays(lastMon, 3), "moment", "Coffee with Jo", { kind: "replaced", entryId: "e-4" }), tags: ["friends"] },
+    workout("p-4", addDays(lastMon, 3), strengthB, { kind: "skipped", reason: "Slept badly; took it easy." }),
+    workout("p-5", addDays(lastMon, 4), easyRide),
+    workout("p-6", addDays(lastMon, 5), longRide, { kind: "replaced", entryId: "e-5" }),
+    plan("p-7", addDays(lastMon, 6), "meal", "Meal prep: chicken and rice", { kind: "skipped", reason: "Ate out instead." }),
+    workout("p-10", mon, strengthA),
+    workout("p-11", addDays(mon, 1), easyRide),
+    workout("p-12", addDays(mon, 3), strengthB),
+    workout("p-13", addDays(mon, 5), longRide),
+    { ...plan("p-14", addDays(mon, 3), "moment", "Dinner with Sam"), tags: ["friends"] },
+    plan("p-15", addDays(mon, 6), "meal", "Meal prep: chicken and rice"),
+  ];
+  // Yesterday's dinner with Sam fulfils the plan when the plan was for yesterday.
+  const dinner = plans.find((p) => p.id === "p-14");
+  if (dinner && dinner.date === yesterday) dinner.outcome = { kind: "done", entryId: "e-15" };
+  // Give today a workout whatever weekday it is.
+  const restDays = [addDays(lastMon, 2), addDays(lastMon, 6), addDays(mon, 2), addDays(mon, 6)];
+  if (!plans.some((p) => p.date === today && p.kind === "workout") && !restDays.includes(today)) {
+    plans.push(workout("p-today", today, easyRide));
+  }
+
+  const nextWorkout = plans
+    .filter((p) => p.kind === "workout" && p.date > today && !p.outcome)
+    .sort((a, b) => a.date.localeCompare(b.date))[0];
+  const suggestions: Suggestion[] = [
+    {
+      id: "s-1",
+      title: "Lower the calorie target to 2,150 kcal",
+      rationale: "Weight is down 2.8 lb over four weeks, slightly faster than your aim. A gentler deficit protects training.",
+      change: { type: "setTarget", practiceId: "pr-calories", value: 2150 },
+      status: "open",
+    },
+    {
+      id: "s-2",
+      title: "Log a 35-minute walk at lunch?",
+      rationale: "Your phone counted about 4,000 steps between 12:10 and 12:45 today.",
+      change: {
+        type: "addEntry",
+        entry: { id: "e-sugg", kind: "training", date: today, time: "12:10", source: "agent", name: "Lunch walk", activity: "walk", durationMin: 35, exercises: [], estimates: ["durationMin"] },
+      },
+      status: "open",
+    },
+  ];
+  if (nextWorkout) {
+    suggestions.unshift({
+      id: "s-0",
+      title: `Move ${nextWorkout.title} to ${shortDate(addDays(nextWorkout.date, 1))}`,
+      rationale: `Heavy rain is forecast for ${shortDate(nextWorkout.date)}, and the next day is clear.`,
+      change: { type: "movePlan", planId: nextWorkout.id, toDate: addDays(nextWorkout.date, 1) },
+      status: "open",
+    });
+  }
+
+  return {
+    profile: { birthDate: "1990-04-12", sex: "male", heightIn: 70, activityLevel: "moderate", calorieAdjustment: -500 },
+    seasons: [summer, autumn],
+    currentSeasonId: autumnId,
+    templates: [strengthA, strengthB, easyRide, longRide],
+    plans,
+    restDays,
+    entries,
+    checkIns: [
+      { practiceId: "pr-protein", periodStart: yesterday, answer: true, source: "you" },
+      { practiceId: "pr-protein", periodStart: addDays(today, -2), answer: false, source: "you" },
+    ],
+    suggestions,
+  };
+}

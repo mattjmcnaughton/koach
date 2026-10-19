@@ -1,0 +1,1321 @@
+import { type ReactNode, useState } from "react";
+import { useApp } from "./context";
+import {
+  ACTIVITIES,
+  ACTIVITY_LEVELS,
+  type Activity,
+  ENTRY_KINDS,
+  type Entry,
+  type EntryKind,
+  type ExerciseTarget,
+  type LoadUnit,
+  type Matcher,
+  type MeasurementName,
+  MEASUREMENTS,
+  OUTCOME_LABELS,
+  type OutcomeKind,
+  type Period,
+  type PlanItem,
+  type Practice,
+  type Profile,
+  RATINGS,
+  type RatingName,
+  type RecordedExercise,
+  type Work,
+  type WorkoutTemplate,
+  entryTitle,
+  shortDate,
+  summarizeWork,
+  uid,
+} from "./domain";
+import { formatAmount, matcherLabel, targetOn, unitFor } from "./practices";
+import type { EntryInput } from "./state";
+import { Button, Field, Icon, type IconName, KindBadge, Sheet, SourceBadge, inputClass } from "./ui";
+
+// ---- Small helpers ----
+
+const str = (n: number | undefined) => (n === undefined ? "" : String(n));
+
+function parseAmount(value: string): number | undefined | "invalid" {
+  const v = value.trim().replace(/,/g, "");
+  if (v === "") return undefined;
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 ? n : "invalid";
+}
+
+function ErrorText({ error }: { error: string | null }) {
+  if (!error) return null;
+  return (
+    <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">
+      {error}
+    </p>
+  );
+}
+
+function Notice({ tone = "sky", children }: { tone?: "sky" | "honey" | "danger" | "plum"; children: ReactNode }) {
+  const tones = { sky: "bg-sky-soft text-sky", honey: "bg-honey-soft text-honey", danger: "bg-danger-soft text-danger", plum: "bg-plum-soft text-plum" };
+  return <p className={`rounded-xl px-3 py-2 text-sm ${tones[tone]}`}>{children}</p>;
+}
+
+function ActivitySelect({ value, onChange }: { value: Activity; onChange: (a: Activity) => void }) {
+  return (
+    <select className={inputClass} value={value} onChange={(e) => onChange(e.target.value as Activity)}>
+      {ACTIVITIES.map((a) => (
+        <option key={a.id} value={a.id}>
+          {a.label}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+function Segmented<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  options: { id: T; label: string }[];
+  onChange: (v: T) => void;
+}) {
+  return (
+    <fieldset>
+      <legend className="mb-1.5 text-sm font-medium">{label}</legend>
+      <div className="flex flex-wrap gap-1.5">
+        {options.map((o) => (
+          <button
+            key={o.id}
+            type="button"
+            aria-pressed={value === o.id}
+            onClick={() => onChange(o.id)}
+            className={`min-h-10 rounded-xl border px-3 text-sm font-semibold ${value === o.id ? "border-pine bg-pine-soft text-pine-strong" : "border-line-strong bg-card hover:bg-cream"}`}
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+export const KIND_ICONS: Record<EntryKind, IconName> = {
+  training: "strength",
+  meal: "meal",
+  drink: "drink",
+  measurement: "measurement",
+  reflection: "reflection",
+  moment: "moment",
+};
+
+export function entryIcon(e: Entry): IconName | Activity {
+  return e.kind === "training" ? e.activity : KIND_ICONS[e.kind];
+}
+
+// ---- Training details (sets, duration, distance) ----
+
+interface SetDraft {
+  key: string;
+  reps: string;
+  load: string;
+}
+
+interface ExerciseDraft {
+  key: string;
+  name: string;
+  unit: LoadUnit;
+  perHand: boolean;
+  sets: SetDraft[];
+  target?: ExerciseTarget;
+}
+
+interface TrainingDraft {
+  duration: string;
+  distance: string;
+  effort: string;
+  exercises: ExerciseDraft[];
+}
+
+const emptySet = (): SetDraft => ({ key: uid("set"), reps: "", load: "" });
+
+/** Prefill exercise names and set rows from the plan, never actual values. */
+function trainingDraft(entry: Extract<Entry, { kind: "training" }> | undefined, work: Work | undefined): TrainingDraft {
+  const targets = work?.kind === "strength" ? work.exercises : [];
+  if (entry) {
+    const exercises: ExerciseDraft[] = entry.exercises.map((e) => ({
+      key: uid("ex"),
+      name: e.name,
+      unit: e.unit,
+      perHand: e.perHand,
+      sets: e.sets.map((s) => ({ key: uid("set"), reps: str(s.reps), load: str(s.load) })),
+      target: targets.find((t) => t.name === e.name),
+    }));
+    for (const t of targets) {
+      if (!exercises.some((e) => e.name === t.name)) exercises.push({ key: uid("ex"), name: t.name, unit: t.unit ?? "lb", perHand: false, sets: [], target: t });
+    }
+    return { duration: str(entry.durationMin), distance: str(entry.distanceMi), effort: str(entry.effort), exercises };
+  }
+  return {
+    duration: "",
+    distance: "",
+    effort: "",
+    exercises: targets.map((t) => ({ key: uid("ex"), name: t.name, unit: t.unit ?? "lb", perHand: false, sets: Array.from({ length: t.sets }, emptySet), target: t })),
+  };
+}
+
+type TrainingDetails = { durationMin?: number; distanceMi?: number; effort?: number; exercises: RecordedExercise[] };
+
+function parseTraining(d: TrainingDraft): TrainingDetails | string {
+  const durationMin = parseAmount(d.duration);
+  const distanceMi = parseAmount(d.distance);
+  const effort = parseAmount(d.effort);
+  if (durationMin === "invalid" || distanceMi === "invalid") return "Duration and distance must be zero or more.";
+  if (effort === "invalid" || (effort !== undefined && (effort < 1 || effort > 10))) return "Effort is from 1 to 10.";
+  const exercises: RecordedExercise[] = [];
+  for (const e of d.exercises) {
+    const sets = [];
+    for (const s of e.sets) {
+      const reps = parseAmount(s.reps);
+      const load = parseAmount(s.load);
+      if (reps === "invalid" || load === "invalid") return `Check the numbers for ${e.name || "an exercise"}.`;
+      if (reps !== undefined || load !== undefined) sets.push({ reps, load });
+    }
+    if (sets.length > 0) {
+      if (!e.name.trim()) return "Name each exercise you record sets for.";
+      exercises.push({ name: e.name.trim(), unit: e.unit, perHand: e.perHand, sets });
+    }
+  }
+  return { durationMin, distanceMi, effort, exercises };
+}
+
+function TrainingEditor({ draft, onChange, strength }: { draft: TrainingDraft; onChange: (d: TrainingDraft) => void; strength: boolean }) {
+  const updateExercise = (key: string, f: (e: ExerciseDraft) => ExerciseDraft) =>
+    onChange({ ...draft, exercises: draft.exercises.map((e) => (e.key === key ? f(e) : e)) });
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-3 gap-3">
+        <Field label="Minutes">
+          <input className={inputClass} inputMode="decimal" value={draft.duration} placeholder="—" onChange={(e) => onChange({ ...draft, duration: e.target.value })} />
+        </Field>
+        {strength ? (
+          <span />
+        ) : (
+          <Field label="Miles">
+            <input className={inputClass} inputMode="decimal" value={draft.distance} placeholder="—" onChange={(e) => onChange({ ...draft, distance: e.target.value })} />
+          </Field>
+        )}
+        <Field label="Effort 1–10">
+          <input className={inputClass} inputMode="numeric" value={draft.effort} placeholder="—" onChange={(e) => onChange({ ...draft, effort: e.target.value })} />
+        </Field>
+      </div>
+      {strength && (
+        <div className="space-y-3">
+          {draft.exercises.map((e) => (
+            <div key={e.key} className="rounded-2xl bg-cream p-3">
+              <div className="flex items-center gap-2">
+                <input
+                  className={`${inputClass} font-semibold`}
+                  value={e.name}
+                  placeholder="Exercise"
+                  aria-label="Exercise name"
+                  onChange={(ev) => updateExercise(e.key, (x) => ({ ...x, name: ev.target.value }))}
+                />
+                <select
+                  className={`${inputClass} w-20`}
+                  value={e.unit}
+                  aria-label={`Load unit for ${e.name || "exercise"}`}
+                  onChange={(ev) => updateExercise(e.key, (x) => ({ ...x, unit: ev.target.value as LoadUnit }))}
+                >
+                  <option value="lb">lb</option>
+                  <option value="kg">kg</option>
+                </select>
+              </div>
+              {e.target && (
+                <p className="mt-1.5 text-xs text-muted">
+                  Planned {e.target.sets} × {e.target.reps}
+                  {e.target.load !== undefined && ` at ${e.target.load} ${e.target.unit ?? "lb"}`}
+                </p>
+              )}
+              <label className="mt-2 flex items-center gap-2 text-xs text-muted">
+                <input type="checkbox" className="size-4 accent-pine" checked={e.perHand} onChange={(ev) => updateExercise(e.key, (x) => ({ ...x, perHand: ev.target.checked }))} />
+                Load is per hand
+              </label>
+              <ol className="mt-2 space-y-2">
+                {e.sets.map((s, i) => (
+                  <li key={s.key} className="flex items-center gap-2">
+                    <span className="w-12 text-xs font-medium text-muted">Set {i + 1}</span>
+                    <input
+                      className={`${inputClass} w-20`}
+                      inputMode="numeric"
+                      value={s.reps}
+                      placeholder={e.target ? String(e.target.reps) : "reps"}
+                      aria-label={`${e.name} set ${i + 1} reps`}
+                      onChange={(ev) => updateExercise(e.key, (x) => ({ ...x, sets: x.sets.map((y) => (y.key === s.key ? { ...y, reps: ev.target.value } : y)) }))}
+                    />
+                    <span className="text-xs text-muted">×</span>
+                    <input
+                      className={`${inputClass} w-24`}
+                      inputMode="decimal"
+                      value={s.load}
+                      placeholder={e.target?.load !== undefined ? String(e.target.load) : "load"}
+                      aria-label={`${e.name} set ${i + 1} load in ${e.unit}`}
+                      onChange={(ev) => updateExercise(e.key, (x) => ({ ...x, sets: x.sets.map((y) => (y.key === s.key ? { ...y, load: ev.target.value } : y)) }))}
+                    />
+                    <button
+                      type="button"
+                      className="ml-auto grid size-9 place-items-center rounded-full text-muted hover:bg-line hover:text-ink"
+                      aria-label={`Remove ${e.name} set ${i + 1}`}
+                      onClick={() => updateExercise(e.key, (x) => ({ ...x, sets: x.sets.filter((y) => y.key !== s.key) }))}
+                    >
+                      <Icon name="close" className="size-4" />
+                    </button>
+                  </li>
+                ))}
+              </ol>
+              <Button variant="ghost" className="mt-1 -ml-2" onClick={() => updateExercise(e.key, (x) => ({ ...x, sets: [...x.sets, emptySet()] }))}>
+                <Icon name="plus" className="size-4" /> Add set
+              </Button>
+            </div>
+          ))}
+          <Button
+            className="w-full"
+            onClick={() => onChange({ ...draft, exercises: [...draft.exercises, { key: uid("ex"), name: "", unit: "lb", perHand: false, sets: [emptySet()] }] })}
+          >
+            <Icon name="plus" className="size-4" /> Add exercise
+          </Button>
+          <p className="text-xs text-muted">Placeholders show the plan. Only what you type is recorded; blank sets are left out.</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---- Add or edit an entry ----
+
+const TAG_SUGGESTIONS = ["friends", "family", "outdoors", "meditation", "stretching", "sauna"];
+
+function parseTags(text: string): string[] {
+  return [...new Set(text.split(",").map((t) => t.trim().toLowerCase()).filter(Boolean))];
+}
+
+export function EntrySheet({ date: initialDate, entryKind, entryId, onClose }: { date: string; entryKind?: EntryKind; entryId?: string; onClose: () => void }) {
+  const { state, today, dispatch, toast } = useApp();
+  const existing = state.entries.find((e) => e.id === entryId);
+  const [kind, setKind] = useState<EntryKind>(existing?.kind ?? entryKind ?? "drink");
+  const [date, setDate] = useState(existing?.date ?? initialDate);
+  const [time, setTime] = useState(existing?.time ?? "");
+  const [note, setNote] = useState(existing?.note ?? "");
+  // Per-kind fields, kept as strings so blank stays distinct from zero.
+  const initialName = existing ? (existing.kind === "reflection" || existing.kind === "measurement" ? "" : entryTitle(existing)) : kind === "drink" ? "Water" : "";
+  const [name, setName] = useState(initialName);
+  const [calories, setCalories] = useState(existing && (existing.kind === "meal" || existing.kind === "drink") ? str(existing.calories) : "");
+  const [protein, setProtein] = useState(existing?.kind === "meal" ? str(existing.protein) : "");
+  const [volume, setVolume] = useState(existing?.kind === "drink" ? str(existing.volumeMl) : "");
+  const [activity, setActivity] = useState<Activity>(existing?.kind === "training" ? existing.activity : "walk");
+  const [training, setTraining] = useState<TrainingDraft>(() => trainingDraft(existing?.kind === "training" ? existing : undefined, undefined));
+  const [tags, setTags] = useState(existing?.kind === "moment" ? existing.tags.join(", ") : "");
+  const [minutes, setMinutes] = useState(existing?.kind === "moment" ? str(existing.durationMin) : "");
+  const [measure, setMeasure] = useState<MeasurementName>(existing?.kind === "measurement" ? existing.name : "weight");
+  const [value, setValue] = useState(existing?.kind === "measurement" ? str(existing.value) : "");
+  const [ratings, setRatings] = useState<Partial<Record<RatingName, number>>>(existing?.kind === "reflection" ? existing.ratings : {});
+  const [error, setError] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const estimates = existing?.estimates ?? [];
+  const est = (field: string) => (estimates.includes(field) ? " ≈" : "");
+
+  const switchKind = (k: EntryKind) => {
+    setKind(k);
+    setError(null);
+    if (k === "drink" && !name) setName("Water");
+    if (k !== "drink" && name === "Water") setName("");
+  };
+
+  const save = () => {
+    if (date > today) return setError("Entries are for things that already happened.");
+    const base = { date, time: time || undefined, source: existing?.source ?? ("you" as const), note: note.trim() || undefined };
+    // A field the person typed over stops being an estimate.
+    const remaining = (now: Record<string, string>, before: Record<string, string | undefined>) => {
+      const left = estimates.filter((f) => now[f] === undefined || now[f] === before[f]);
+      return left.length ? left : undefined;
+    };
+    let entry: EntryInput;
+    switch (kind) {
+      case "drink": {
+        const v = parseAmount(volume);
+        const c = parseAmount(calories);
+        if (!name.trim()) return setError("What did you drink?");
+        if (v === "invalid" || c === "invalid") return setError("Amounts must be zero or more.");
+        const before = existing?.kind === "drink" ? { volumeMl: str(existing.volumeMl), calories: str(existing.calories) } : {};
+        entry = { ...base, kind, what: name.trim(), volumeMl: v, calories: c, estimates: remaining({ volumeMl: volume, calories }, before) };
+        break;
+      }
+      case "meal": {
+        const c = parseAmount(calories);
+        const p = parseAmount(protein);
+        if (!name.trim()) return setError("Describe the meal in a few words.");
+        if (c === "invalid" || p === "invalid") return setError("Amounts must be zero or more.");
+        const before = existing?.kind === "meal" ? { calories: str(existing.calories), protein: str(existing.protein) } : {};
+        entry = { ...base, kind, description: name.trim(), calories: c, protein: p, estimates: remaining({ calories, protein }, before) };
+        break;
+      }
+      case "training": {
+        if (!name.trim()) return setError("Name the session, like “Evening walk”.");
+        const details = parseTraining(training);
+        if (typeof details === "string") return setError(details);
+        const before = existing?.kind === "training" ? { durationMin: str(existing.durationMin) } : {};
+        entry = { ...base, kind, name: name.trim(), activity, ...details, estimates: remaining({ durationMin: training.duration }, before) };
+        break;
+      }
+      case "moment": {
+        const m = parseAmount(minutes);
+        if (!name.trim()) return setError("Name the moment, like “Coffee with Sam”.");
+        if (m === "invalid") return setError("Minutes must be zero or more.");
+        entry = { ...base, kind, name: name.trim(), tags: parseTags(tags), durationMin: m };
+        break;
+      }
+      case "measurement": {
+        const v = parseAmount(value);
+        if (v === undefined || v === "invalid") return setError("Enter the number you measured.");
+        entry = { ...base, kind, name: measure, value: v };
+        break;
+      }
+      case "reflection":
+        if (Object.keys(ratings).length === 0 && !note.trim()) return setError("Rate at least one thing, or write a note.");
+        entry = { ...base, kind, ratings };
+        break;
+    }
+    dispatch({ type: "saveEntry", id: existing?.id, entry });
+    toast({ message: existing ? "Entry updated" : `${ENTRY_KINDS.find((k) => k.id === kind)?.label} added to the log` });
+    onClose();
+  };
+
+  const placeholders = { drink: "Water", meal: "Chicken salad", training: "Evening walk", moment: "Coffee with Sam" } as const;
+  const nameLabels = { drink: "What", meal: "What you ate", training: "Name", moment: "What happened" } as const;
+
+  return (
+    <Sheet
+      title={existing ? "Edit entry" : "Add to the log"}
+      onClose={onClose}
+      footer={
+        <>
+          {existing && (
+            <Button
+              variant="danger"
+              onClick={() => {
+                if (!confirmDelete) return setConfirmDelete(true);
+                dispatch({ type: "deleteEntry", id: existing.id });
+                toast({ message: "Entry deleted" });
+                onClose();
+              }}
+            >
+              {confirmDelete ? "Yes, delete it" : "Delete"}
+            </Button>
+          )}
+          <Button variant="primary" className="ml-auto min-w-28" onClick={save}>
+            Save
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        {existing ? (
+          <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
+            <span>Recorded by {existing.source === "you" ? "you" : existing.source === "agent" ? "the agent, for you" : "your phone"}</span>
+            <SourceBadge source={existing.source} />
+          </div>
+        ) : (
+          <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1" role="group" aria-label="Entry kind">
+            {ENTRY_KINDS.map((k) => (
+              <button
+                key={k.id}
+                type="button"
+                aria-pressed={kind === k.id}
+                onClick={() => switchKind(k.id)}
+                className={`flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl border px-3 text-sm font-semibold ${kind === k.id ? "border-pine bg-pine-soft text-pine-strong" : "border-line-strong bg-card hover:bg-cream"}`}
+              >
+                <Icon name={KIND_ICONS[k.id]} className="size-4" />
+                {k.label}
+              </button>
+            ))}
+          </div>
+        )}
+        {estimates.length > 0 && <Notice tone="plum">≈ marks values the agent estimated. Change one and it becomes your number.</Notice>}
+
+        {(kind === "drink" || kind === "meal" || kind === "training" || kind === "moment") && (
+          <div className={kind === "training" ? "grid grid-cols-[1fr_8rem] gap-3" : ""}>
+            <Field label={nameLabels[kind]}>
+              <input className={inputClass} value={name} onChange={(e) => setName(e.target.value)} placeholder={placeholders[kind]} />
+            </Field>
+            {kind === "training" && (
+              <Field label="Type">
+                <ActivitySelect value={activity} onChange={setActivity} />
+              </Field>
+            )}
+          </div>
+        )}
+
+        {kind === "drink" && (
+          <>
+            <div className="flex flex-wrap gap-2">
+              {[250, 330, 500, 750].map((ml) => (
+                <Button key={ml} className="min-h-9" aria-pressed={volume === String(ml)} onClick={() => setVolume(String(ml))}>
+                  {ml} ml
+                </Button>
+              ))}
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label={`Amount (ml)${est("volumeMl")}`}>
+                <input className={inputClass} inputMode="decimal" value={volume} placeholder="—" onChange={(e) => setVolume(e.target.value)} />
+              </Field>
+              <Field label={`Calories${est("calories")}`}>
+                <input className={inputClass} inputMode="decimal" value={calories} placeholder="—" onChange={(e) => setCalories(e.target.value)} />
+              </Field>
+            </div>
+          </>
+        )}
+
+        {kind === "meal" && (
+          <div className="grid grid-cols-2 gap-3">
+            <Field label={`Calories${est("calories")}`}>
+              <input className={inputClass} inputMode="decimal" value={calories} placeholder="—" onChange={(e) => setCalories(e.target.value)} />
+            </Field>
+            <Field label={`Protein (g)${est("protein")}`}>
+              <input className={inputClass} inputMode="decimal" value={protein} placeholder="—" onChange={(e) => setProtein(e.target.value)} />
+            </Field>
+          </div>
+        )}
+
+        {kind === "training" && <TrainingEditor draft={training} onChange={setTraining} strength={activity === "strength"} />}
+
+        {kind === "moment" && (
+          <>
+            <Field label="Tags" hint="Practices count moments by tag, like “friends”. Separate with commas.">
+              <input className={inputClass} value={tags} onChange={(e) => setTags(e.target.value)} placeholder="friends" />
+            </Field>
+            <div className="flex flex-wrap gap-1.5">
+              {TAG_SUGGESTIONS.map((tag) => (
+                <button
+                  key={tag}
+                  type="button"
+                  className="min-h-8 rounded-full bg-cream-deep px-3 text-xs font-semibold text-muted hover:text-ink"
+                  onClick={() => setTags(parseTags(`${tags},${tag}`).join(", "))}
+                >
+                  + {tag}
+                </button>
+              ))}
+            </div>
+            <Field label="Minutes (optional)">
+              <input className={inputClass} inputMode="numeric" value={minutes} placeholder="—" onChange={(e) => setMinutes(e.target.value)} />
+            </Field>
+          </>
+        )}
+
+        {kind === "measurement" && (
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="What">
+              <select className={inputClass} value={measure} onChange={(e) => setMeasure(e.target.value as MeasurementName)}>
+                {(Object.keys(MEASUREMENTS) as MeasurementName[]).map((m) => (
+                  <option key={m} value={m}>
+                    {MEASUREMENTS[m].label}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label={`Value (${MEASUREMENTS[measure].unit})`}>
+              <input className={inputClass} inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} />
+            </Field>
+          </div>
+        )}
+
+        {kind === "reflection" && (
+          <div className="space-y-3">
+            <p className="text-sm text-muted">How are you feeling? Rate what's useful and skip the rest.</p>
+            {RATINGS.map((r) => (
+              <fieldset key={r.id}>
+                <legend className="mb-1 flex w-full justify-between text-sm">
+                  <span className="font-medium">{r.label}</span>
+                  <span className="text-xs text-muted">
+                    1 {r.low} · 5 {r.high}
+                  </span>
+                </legend>
+                <div className="grid grid-cols-5 gap-1.5">
+                  {[1, 2, 3, 4, 5].map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      aria-pressed={ratings[r.id] === n}
+                      aria-label={`${r.label} ${n}`}
+                      onClick={() =>
+                        setRatings((prev) => {
+                          const next = { ...prev };
+                          if (next[r.id] === n) delete next[r.id];
+                          else next[r.id] = n;
+                          return next;
+                        })
+                      }
+                      className={`min-h-10 rounded-xl border text-sm font-semibold ${ratings[r.id] === n ? "border-pine bg-pine text-white" : "border-line-strong bg-card hover:bg-cream"}`}
+                    >
+                      {n}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+            ))}
+          </div>
+        )}
+
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Date">
+            <input type="date" className={inputClass} value={date} max={today} onChange={(e) => setDate(e.target.value)} />
+          </Field>
+          <Field label="Time (optional)">
+            <input type="time" className={inputClass} value={time} onChange={(e) => setTime(e.target.value)} />
+          </Field>
+        </div>
+        <Field label={kind === "reflection" ? "Note" : "Note (optional)"}>
+          <textarea className={`${inputClass} min-h-20 py-2`} value={note} onChange={(e) => setNote(e.target.value)} />
+        </Field>
+        {confirmDelete && <Notice tone="danger">Deleting removes this entry. A plan it fulfilled goes back to not recorded.</Notice>}
+        <ErrorText error={error} />
+      </div>
+    </Sheet>
+  );
+}
+
+// ---- Record what became of a plan item ----
+
+const OUTCOME_ORDER: OutcomeKind[] = ["done", "partial", "skipped", "replaced"];
+
+export function RecordSheet({ planId, preset, onClose }: { planId: string; preset?: OutcomeKind; onClose: () => void }) {
+  const { state, today, dispatch, toast } = useApp();
+  const plan = state.plans.find((p) => p.id === planId);
+  const existing = state.entries.find((e) => e.id === plan?.outcome?.entryId);
+  const wasReplaced = plan?.outcome?.kind === "replaced";
+
+  const [kind, setKind] = useState<OutcomeKind>(preset ?? plan?.outcome?.kind ?? "done");
+  const [date, setDate] = useState(existing?.date ?? (plan && plan.date <= today ? plan.date : today));
+  const [note, setNote] = useState(existing?.note ?? "");
+  const [reason, setReason] = useState(plan?.outcome?.reason ?? "");
+  const [altName, setAltName] = useState(wasReplaced && existing ? entryTitle(existing) : "");
+  const [altActivity, setAltActivity] = useState<Activity>(existing?.kind === "training" && wasReplaced ? existing.activity : "ride");
+  const [tags, setTags] = useState(existing?.kind === "moment" ? existing.tags.join(", ") : (plan?.tags ?? []).join(", "));
+  const [training, setTraining] = useState<TrainingDraft>(() => trainingDraft(existing?.kind === "training" ? existing : undefined, wasReplaced ? undefined : plan?.work));
+  const [calories, setCalories] = useState(existing?.kind === "meal" ? str(existing.calories) : "");
+  const [error, setError] = useState<string | null>(null);
+  const [confirmClear, setConfirmClear] = useState(false);
+
+  if (!plan) return null;
+  const replaced = kind === "replaced";
+  const activity = replaced ? altActivity : (plan.activity ?? "other");
+  const discards = kind === "skipped" && existing !== undefined;
+
+  const save = () => {
+    if (kind === "skipped") {
+      dispatch({ type: "recordOutcome", planId: plan.id, kind, reason: reason.trim() || undefined });
+      toast({ message: discards ? "Marked skipped · its entry was removed" : "Marked skipped" });
+      return onClose();
+    }
+    if (replaced && !altName.trim()) return setError("What happened instead?");
+    if (date > today) return setError("Outcomes are for things that already happened.");
+    const base = { date, source: "you" as const, note: note.trim() || undefined };
+    let entry: EntryInput;
+    if (plan.kind === "workout") {
+      const details = parseTraining(training);
+      if (typeof details === "string") return setError(details);
+      entry = { ...base, kind: "training", name: replaced ? altName.trim() : plan.title, activity, ...details };
+    } else if (plan.kind === "meal") {
+      const c = parseAmount(calories);
+      if (c === "invalid") return setError("Calories must be zero or more.");
+      entry = { ...base, kind: "meal", description: replaced ? altName.trim() : plan.title, calories: c };
+    } else {
+      entry = { ...base, kind: "moment", name: replaced ? altName.trim() : plan.title, tags: parseTags(tags) };
+    }
+    dispatch({ type: "recordOutcome", planId: plan.id, kind, entry });
+    toast({ message: `${plan.title}: ${OUTCOME_LABELS[kind].toLowerCase()}` });
+    onClose();
+  };
+
+  return (
+    <Sheet
+      title={plan.outcome ? "Edit outcome" : "How did it go?"}
+      onClose={onClose}
+      footer={
+        <>
+          {plan.outcome && (
+            <Button
+              variant="danger"
+              onClick={() => {
+                if (existing && !confirmClear) return setConfirmClear(true);
+                dispatch({ type: "clearOutcome", planId: plan.id });
+                toast({ message: "Outcome cleared · back to not recorded" });
+                onClose();
+              }}
+            >
+              {confirmClear ? "Yes, clear it" : "Clear outcome"}
+            </Button>
+          )}
+          <Button variant="primary" className="ml-auto min-w-28" onClick={save}>
+            Save
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-5">
+        <div className="flex items-center gap-3 rounded-2xl bg-cream p-3">
+          <KindBadge icon={plan.kind === "workout" ? (plan.activity ?? "other") : plan.kind} />
+          <div className="min-w-0">
+            <p className="font-semibold">{plan.title}</p>
+            <p className="text-sm text-muted">
+              Planned {shortDate(plan.date)}
+              {plan.work && ` · ${summarizeWork(plan.work)}`}
+            </p>
+          </div>
+        </div>
+        {confirmClear && <Notice tone="danger">Clearing removes the entry recorded for this plan. The plan stays and shows as not recorded.</Notice>}
+        <fieldset>
+          <legend className="mb-2 text-sm font-medium">Outcome</legend>
+          <div className="grid grid-cols-2 gap-2">
+            {OUTCOME_ORDER.map((k) => (
+              <button
+                key={k}
+                type="button"
+                aria-pressed={kind === k}
+                onClick={() => {
+                  setKind(k);
+                  setError(null);
+                }}
+                className={`min-h-12 rounded-2xl border px-3 text-sm font-semibold ${kind === k ? "border-pine bg-pine-soft text-pine-strong" : "border-line-strong bg-card hover:bg-cream"}`}
+              >
+                {k === "replaced" ? "Something else" : OUTCOME_LABELS[k]}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+        {kind === "skipped" ? (
+          <>
+            <Field label="Reason (optional)" hint="Skipping adds nothing to the log and leaves your other plans alone.">
+              <input className={inputClass} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Busy day, sore, travelling…" />
+            </Field>
+            {discards && <Notice tone="honey">This plan already has an entry. Saving as skipped removes it.</Notice>}
+          </>
+        ) : (
+          <>
+            {replaced && (
+              <div className={plan.kind === "workout" ? "grid grid-cols-[1fr_8rem] gap-3" : ""}>
+                <Field label="What happened instead?">
+                  <input
+                    className={inputClass}
+                    value={altName}
+                    onChange={(e) => setAltName(e.target.value)}
+                    placeholder={plan.kind === "workout" ? "Trail run" : plan.kind === "meal" ? "Takeaway curry" : "Phone call with Sam"}
+                  />
+                </Field>
+                {plan.kind === "workout" && (
+                  <Field label="Type">
+                    <ActivitySelect value={altActivity} onChange={setAltActivity} />
+                  </Field>
+                )}
+              </div>
+            )}
+            {plan.kind === "moment" && (
+              <Field label="Tags" hint="Carried from the plan. Practices such as “see a friend” count these.">
+                <input className={inputClass} value={tags} onChange={(e) => setTags(e.target.value)} />
+              </Field>
+            )}
+            {plan.kind === "meal" && (
+              <Field label="Calories (optional)">
+                <input className={inputClass} inputMode="decimal" value={calories} placeholder="—" onChange={(e) => setCalories(e.target.value)} />
+              </Field>
+            )}
+            <Field label="Date" hint={date !== plan.date ? `Recorded on ${shortDate(date)}. The plan stays on ${shortDate(plan.date)}.` : undefined}>
+              <input type="date" className={inputClass} value={date} max={today} onChange={(e) => setDate(e.target.value)} />
+            </Field>
+            <Field label="Note (optional)">
+              <textarea className={`${inputClass} min-h-20 py-2`} value={note} onChange={(e) => setNote(e.target.value)} />
+            </Field>
+            {plan.kind === "workout" && <TrainingEditor draft={training} onChange={setTraining} strength={activity === "strength"} />}
+          </>
+        )}
+        <ErrorText error={error} />
+      </div>
+    </Sheet>
+  );
+}
+
+// ---- Plan something on a date ----
+
+export function PlanSheet({ date, onClose }: { date: string; onClose: () => void }) {
+  const { state, dispatch, toast, open } = useApp();
+  const [kind, setKind] = useState<"workout" | "meal" | "moment">("workout");
+  const [title, setTitle] = useState("");
+  const [tags, setTags] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  if (!state.currentSeasonId) {
+    return (
+      <Sheet title={`Plan for ${shortDate(date)}`} onClose={onClose}>
+        <p className="text-sm text-muted">Start a season before planning.</p>
+      </Sheet>
+    );
+  }
+
+  const add = (plan: Omit<PlanItem, "id" | "seasonId">) => {
+    dispatch({ type: "addPlan", plan });
+    toast({ message: `${plan.title} planned for ${shortDate(date)}` });
+    onClose();
+  };
+
+  return (
+    <Sheet
+      title={`Plan for ${shortDate(date)}`}
+      onClose={onClose}
+      footer={
+        kind === "workout" ? undefined : (
+          <Button
+            variant="primary"
+            className="ml-auto min-w-28"
+            onClick={() => {
+              if (!title.trim()) return setError(kind === "meal" ? "Name the meal, like “Meal prep”." : "Name it, like “Dinner with Sam”.");
+              add({ date, kind, title: title.trim(), tags: kind === "moment" ? parseTags(tags) : undefined });
+            }}
+          >
+            Plan it
+          </Button>
+        )
+      }
+    >
+      <div className="space-y-4">
+        <Segmented
+          label="What are you planning?"
+          value={kind}
+          onChange={(k) => {
+            setKind(k);
+            setError(null);
+          }}
+          options={[
+            { id: "workout", label: "Workout" },
+            { id: "meal", label: "Meal" },
+            { id: "moment", label: "Moment" },
+          ]}
+        />
+        {kind === "workout" ? (
+          <ul className="space-y-2">
+            {state.templates.map((tpl) => (
+              <li key={tpl.id}>
+                <button
+                  type="button"
+                  className="flex w-full items-center gap-3 rounded-2xl bg-cream p-3 text-left hover:bg-cream-deep"
+                  onClick={() => add({ date, kind: "workout", title: tpl.name, activity: tpl.activity, work: tpl.work })}
+                >
+                  <KindBadge icon={tpl.activity} />
+                  <span className="min-w-0">
+                    <span className="block font-semibold">{tpl.name}</span>
+                    <span className="block truncate text-sm text-muted">{summarizeWork(tpl.work)}</span>
+                  </span>
+                </button>
+              </li>
+            ))}
+            <li>
+              <Button variant="ghost" className="w-full" onClick={() => open({ kind: "template" })}>
+                <Icon name="plus" className="size-4" /> New workout
+              </Button>
+            </li>
+          </ul>
+        ) : (
+          <>
+            <Field label={kind === "meal" ? "Meal" : "What"}>
+              <input className={inputClass} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={kind === "meal" ? "Meal prep: chicken and rice" : "Dinner with Sam"} />
+            </Field>
+            {kind === "moment" && (
+              <Field label="Tags" hint="So practices can count it when it happens.">
+                <input className={inputClass} value={tags} onChange={(e) => setTags(e.target.value)} placeholder="friends" />
+              </Field>
+            )}
+          </>
+        )}
+        <ErrorText error={error} />
+      </div>
+    </Sheet>
+  );
+}
+
+// ---- Workout templates ----
+
+interface TargetDraft {
+  key: string;
+  name: string;
+  sets: string;
+  reps: string;
+  load: string;
+  unit: LoadUnit;
+}
+
+export function TemplateSheet({ templateId, onClose }: { templateId?: string; onClose: () => void }) {
+  const { state, dispatch, toast } = useApp();
+  const existing = state.templates.find((tpl) => tpl.id === templateId);
+  const work = existing?.work;
+  const [name, setName] = useState(existing?.name ?? "");
+  const [activity, setActivity] = useState<Activity>(existing?.activity ?? "strength");
+  const [targets, setTargets] = useState<TargetDraft[]>(
+    work?.kind === "strength"
+      ? work.exercises.map((e) => ({ key: uid("t"), name: e.name, sets: String(e.sets), reps: String(e.reps), load: str(e.load), unit: e.unit ?? "lb" }))
+      : [{ key: uid("t"), name: "", sets: "3", reps: "5", load: "", unit: "lb" }],
+  );
+  const [duration, setDuration] = useState(work?.kind === "cardio" ? str(work.durationMin) : "");
+  const [distance, setDistance] = useState(work?.kind === "cardio" ? str(work.distanceMi) : "");
+  const [intent, setIntent] = useState(work?.kind === "cardio" ? (work.intent ?? "") : "");
+  const [error, setError] = useState<string | null>(null);
+  const strength = activity === "strength";
+  const setTarget = (key: string, patch: Partial<TargetDraft>) => setTargets((ts) => ts.map((x) => (x.key === key ? { ...x, ...patch } : x)));
+
+  const save = () => {
+    if (!name.trim()) return setError("Name the workout.");
+    let next: Work;
+    if (strength) {
+      const exercises: ExerciseTarget[] = [];
+      for (const x of targets) {
+        if (!x.name.trim()) continue;
+        const sets = Number(x.sets);
+        const reps = Number(x.reps);
+        const load = parseAmount(x.load);
+        if (!Number.isInteger(sets) || sets < 1 || !Number.isInteger(reps) || reps < 1 || load === "invalid") return setError(`Check the targets for ${x.name}.`);
+        exercises.push({ name: x.name.trim(), sets, reps, load, unit: load === undefined ? undefined : x.unit });
+      }
+      if (exercises.length === 0) return setError("Add at least one exercise.");
+      next = { kind: "strength", exercises };
+    } else {
+      const d = parseAmount(duration);
+      const dist = parseAmount(distance);
+      if (d === "invalid" || dist === "invalid") return setError("Duration and distance must be zero or more.");
+      next = { kind: "cardio", durationMin: d, distanceMi: dist, intent: intent.trim() || undefined };
+    }
+    const template: WorkoutTemplate = { id: existing?.id ?? uid("tpl"), name: name.trim(), activity, work: next };
+    dispatch({ type: "saveTemplate", template });
+    toast({ message: existing ? `${template.name} updated` : `${template.name} added to your workouts` });
+    onClose();
+  };
+
+  return (
+    <Sheet
+      title={existing ? "Edit workout" : "New workout"}
+      onClose={onClose}
+      footer={
+        <Button variant="primary" className="ml-auto min-w-28" onClick={save}>
+          Save
+        </Button>
+      }
+    >
+      <div className="space-y-4">
+        {existing && <Notice>Changes apply when you next plan this workout. Workouts already planned keep their own copy.</Notice>}
+        <div className="grid grid-cols-[1fr_8rem] gap-3">
+          <Field label="Name">
+            <input className={inputClass} value={name} onChange={(e) => setName(e.target.value)} placeholder="Strength C" />
+          </Field>
+          <Field label="Type">
+            <ActivitySelect value={activity} onChange={setActivity} />
+          </Field>
+        </div>
+        {strength ? (
+          <div className="space-y-2">
+            <p className="text-sm font-medium">Exercises</p>
+            {targets.map((x) => (
+              <div key={x.key} className="space-y-2 rounded-2xl bg-cream p-3">
+                <div className="flex gap-2">
+                  <input className={inputClass} value={x.name} placeholder="Exercise" aria-label="Exercise name" onChange={(e) => setTarget(x.key, { name: e.target.value })} />
+                  <button
+                    type="button"
+                    className="grid size-11 shrink-0 place-items-center rounded-full text-muted hover:bg-line"
+                    aria-label={`Remove ${x.name || "exercise"}`}
+                    onClick={() => setTargets((ts) => ts.filter((y) => y.key !== x.key))}
+                  >
+                    <Icon name="close" className="size-4" />
+                  </button>
+                </div>
+                <div className="grid grid-cols-[1fr_1fr_1fr_4.5rem] gap-2">
+                  <input className={inputClass} inputMode="numeric" value={x.sets} aria-label={`${x.name} sets`} placeholder="sets" onChange={(e) => setTarget(x.key, { sets: e.target.value })} />
+                  <input className={inputClass} inputMode="numeric" value={x.reps} aria-label={`${x.name} reps`} placeholder="reps" onChange={(e) => setTarget(x.key, { reps: e.target.value })} />
+                  <input className={inputClass} inputMode="decimal" value={x.load} aria-label={`${x.name} load`} placeholder="load" onChange={(e) => setTarget(x.key, { load: e.target.value })} />
+                  <select className={inputClass} value={x.unit} aria-label={`${x.name} unit`} onChange={(e) => setTarget(x.key, { unit: e.target.value as LoadUnit })}>
+                    <option value="lb">lb</option>
+                    <option value="kg">kg</option>
+                  </select>
+                </div>
+              </div>
+            ))}
+            <Button variant="ghost" onClick={() => setTargets((ts) => [...ts, { key: uid("t"), name: "", sets: "3", reps: "8", load: "", unit: "lb" }])}>
+              <Icon name="plus" className="size-4" /> Add exercise
+            </Button>
+          </div>
+        ) : (
+          <>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Minutes">
+                <input className={inputClass} inputMode="decimal" value={duration} onChange={(e) => setDuration(e.target.value)} />
+              </Field>
+              <Field label="Miles">
+                <input className={inputClass} inputMode="decimal" value={distance} onChange={(e) => setDistance(e.target.value)} />
+              </Field>
+            </div>
+            <Field label="Intent (optional)">
+              <input className={inputClass} value={intent} onChange={(e) => setIntent(e.target.value)} placeholder="Easy, conversational pace" />
+            </Field>
+          </>
+        )}
+        <ErrorText error={error} />
+      </div>
+    </Sheet>
+  );
+}
+
+// ---- Seasons, goals and practices ----
+
+export function GoalSheet({ seasonId, goalId, onClose }: { seasonId: string; goalId?: string; onClose: () => void }) {
+  const { state, dispatch } = useApp();
+  const existing = state.seasons.find((s) => s.id === seasonId)?.goals.find((g) => g.id === goalId);
+  const [title, setTitle] = useState(existing?.title ?? "");
+  const [error, setError] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState(false);
+  return (
+    <Sheet
+      title={existing ? "Edit goal" : "New goal"}
+      onClose={onClose}
+      footer={
+        <>
+          {existing && (
+            <Button
+              variant="danger"
+              onClick={() => {
+                if (existing.practices.length > 0 && !confirm) return setConfirm(true);
+                dispatch({ type: "removeGoal", seasonId, goalId: existing.id });
+                onClose();
+              }}
+            >
+              {confirm ? "Yes, remove it" : "Remove goal"}
+            </Button>
+          )}
+          <Button
+            variant="primary"
+            className="ml-auto min-w-28"
+            onClick={() => {
+              if (!title.trim()) return setError("Describe the goal in a few words.");
+              dispatch({ type: "saveGoal", seasonId, goal: { id: existing?.id ?? uid("goal"), title: title.trim() } });
+              onClose();
+            }}
+          >
+            Save
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <Field label="Goal" hint="The “why”, in your own words. It needs no number and needn't involve exercise. Add practices for what you'll actually do.">
+          <input className={inputClass} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Feel more connected" />
+        </Field>
+        {confirm && existing && <Notice tone="danger">This also removes its {existing.practices.length} practice(s). Entries in the log stay.</Notice>}
+        <ErrorText error={error} />
+      </div>
+    </Sheet>
+  );
+}
+
+type MatcherPreset = { key: string; label: string; matcher: Matcher };
+
+const COUNT_PRESETS: MatcherPreset[] = [
+  { key: "training", label: "Training sessions (any)", matcher: { type: "training" } },
+  { key: "ride", label: "Rides", matcher: { type: "training", activity: "ride" } },
+  { key: "run", label: "Runs", matcher: { type: "training", activity: "run" } },
+  { key: "strength", label: "Strength sessions", matcher: { type: "training", activity: "strength" } },
+  { key: "walk", label: "Walks", matcher: { type: "training", activity: "walk" } },
+  { key: "moments", label: "Moments with a tag", matcher: { type: "moments", tag: "friends" } },
+  { key: "reflections", label: "Reflections", matcher: { type: "reflections" } },
+  { key: "meals", label: "Meals", matcher: { type: "meals" } },
+];
+
+const AMOUNT_PRESETS: MatcherPreset[] = [
+  { key: "water", label: "Water (L)", matcher: { type: "water" } },
+  { key: "calories", label: "Calories from meals and drinks (kcal)", matcher: { type: "calories" } },
+  { key: "protein", label: "Protein from meals (g)", matcher: { type: "protein" } },
+  { key: "steps", label: "Steps", matcher: { type: "measurement", name: "steps" } },
+  { key: "sleep", label: "Sleep (h)", matcher: { type: "measurement", name: "sleep" } },
+];
+
+function presetKey(m: Matcher): string {
+  if (m.type === "training") return m.activity ?? "training";
+  if (m.type === "measurement") return m.name;
+  return m.type;
+}
+
+export function PracticeSheet({ seasonId, goalId, practiceId, onClose }: { seasonId: string; goalId: string; practiceId?: string; onClose: () => void }) {
+  const { state, today, dispatch, toast } = useApp();
+  const goal = state.seasons.find((s) => s.id === seasonId)?.goals.find((g) => g.id === goalId);
+  const existing = goal?.practices.find((p) => p.id === practiceId);
+  const existingMatcher = existing && existing.measure.kind !== "checkin" ? existing.measure.matcher : undefined;
+  const currentTarget = existing ? targetOn(existing, today) : undefined;
+  const [title, setTitle] = useState(existing?.title ?? "");
+  const [measure, setMeasure] = useState<"checkin" | "count" | "amount">(existing?.measure.kind ?? "count");
+  const [period, setPeriod] = useState<Period>(existing?.period ?? "week");
+  const [preset, setPreset] = useState(existingMatcher ? presetKey(existingMatcher) : "training");
+  const [tag, setTag] = useState(existingMatcher?.type === "moments" ? existingMatcher.tag : "friends");
+  const [target, setTarget] = useState(str(currentTarget));
+  const [error, setError] = useState<string | null>(null);
+  const presets = measure === "amount" ? AMOUNT_PRESETS : COUNT_PRESETS;
+  const chosen = presets.find((p) => p.key === preset) ?? presets[0];
+
+  const changeMeasure = (m: "checkin" | "count" | "amount") => {
+    setMeasure(m);
+    if (m === "amount" && !AMOUNT_PRESETS.some((p) => p.key === preset)) setPreset("water");
+    if (m === "count" && !COUNT_PRESETS.some((p) => p.key === preset)) setPreset("training");
+    setPeriod(m === "count" ? "week" : "day");
+  };
+
+  if (!goal) return null;
+
+  const save = () => {
+    if (!title.trim()) return setError("Name the practice, like “2 L of water a day”.");
+    const tgt = parseAmount(target);
+    if (tgt === "invalid") return setError("The target must be zero or more.");
+    const next: Practice["measure"] =
+      measure === "checkin"
+        ? { kind: "checkin" }
+        : { kind: measure, matcher: chosen.matcher.type === "moments" ? { type: "moments", tag: tag.trim().toLowerCase() || "friends" } : chosen.matcher };
+    const value = measure === "checkin" ? undefined : tgt;
+    // A changed target applies from today; earlier periods keep the one they had.
+    const targets = !existing
+      ? [{ from: today, value }]
+      : value === currentTarget
+        ? existing.targets
+        : [...existing.targets.filter((x) => x.from < today), { from: today, value }];
+    dispatch({ type: "savePractice", seasonId, goalId, practice: { id: existing?.id ?? uid("pr"), title: title.trim(), period, measure: next, targets } });
+    toast({ message: existing ? "Practice updated" : "Practice added" });
+    onClose();
+  };
+
+  const unit = measure === "amount" ? unitFor(chosen.matcher) : measure === "count" ? "times" : "";
+
+  return (
+    <Sheet
+      title={existing ? "Edit practice" : "New practice"}
+      onClose={onClose}
+      footer={
+        <>
+          {existing && (
+            <Button
+              variant="danger"
+              onClick={() => {
+                dispatch({ type: "removePractice", seasonId, goalId, practiceId: existing.id });
+                onClose();
+              }}
+            >
+              Remove
+            </Button>
+          )}
+          <Button variant="primary" className="ml-auto min-w-28" onClick={save}>
+            Save
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <p className="text-sm text-muted">
+          For the goal <span className="font-semibold text-ink">{goal.title}</span>
+        </p>
+        <Field label="Practice" hint="Something specific you'll do. Change it any time without changing the goal.">
+          <input className={inputClass} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="See a friend twice a week" />
+        </Field>
+        <Segmented
+          label="Measured by"
+          value={measure}
+          onChange={changeMeasure}
+          options={[
+            { id: "checkin", label: "Check-in" },
+            { id: "count", label: "Count" },
+            { id: "amount", label: "Amount" },
+          ]}
+        />
+        <p className="-mt-2 text-xs text-muted">
+          {measure === "checkin" && "You answer yes or no for each period. Unanswered stays unknown."}
+          {measure === "count" && "Counts matching entries in the log."}
+          {measure === "amount" && "Adds up a quantity from matching entries. Nothing recorded is not zero."}
+        </p>
+        {measure !== "checkin" && (
+          <Field label={measure === "count" ? "Count" : "Add up"}>
+            <select className={inputClass} value={chosen.key} onChange={(e) => setPreset(e.target.value)}>
+              {presets.map((p) => (
+                <option key={p.key} value={p.key}>
+                  {p.label}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
+        {measure === "count" && chosen.key === "moments" && (
+          <Field label="Tag">
+            <input className={inputClass} value={tag} onChange={(e) => setTag(e.target.value)} />
+          </Field>
+        )}
+        <Segmented
+          label="Each"
+          value={period}
+          onChange={setPeriod}
+          options={[
+            { id: "day", label: "Day" },
+            { id: "week", label: "Week" },
+          ]}
+        />
+        {measure !== "checkin" && (
+          <Field
+            label={`Practice target (optional${unit ? `, ${unit}` : ""})`}
+            hint={existing ? "A new target applies from today. Earlier days keep the target they had." : "Leave blank to just keep track."}
+          >
+            <input className={inputClass} inputMode="decimal" value={target} placeholder="—" onChange={(e) => setTarget(e.target.value)} />
+          </Field>
+        )}
+        {existing && existing.targets.length > 1 && (
+          <div className="rounded-2xl bg-cream p-3 text-sm">
+            <p className="mb-1 font-medium">Target history</p>
+            <ul className="space-y-0.5 text-muted">
+              {existing.targets.map((x) => (
+                <li key={x.from}>
+                  From {shortDate(x.from)}: {x.value === undefined ? "no target" : formatAmount(x.value, existingMatcher ? unitFor(existingMatcher) : "")}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {existingMatcher && <p className="text-xs text-muted">Currently counting: {matcherLabel(existingMatcher)}</p>}
+        <ErrorText error={error} />
+      </div>
+    </Sheet>
+  );
+}
+
+export function SeasonSheet({ seasonId, onClose }: { seasonId?: string; onClose: () => void }) {
+  const { state, today, dispatch, toast } = useApp();
+  const existing = state.seasons.find((s) => s.id === seasonId);
+  const [name, setName] = useState(existing?.name ?? "");
+  const [start, setStart] = useState(existing?.start ?? today);
+  const [end, setEnd] = useState(existing?.end ?? "");
+  const [error, setError] = useState<string | null>(null);
+  const save = () => {
+    if (!name.trim()) return setError("Name the season.");
+    if (end && end < start) return setError("The end date can't be before the start.");
+    if (existing) dispatch({ type: "saveSeason", id: existing.id, name: name.trim(), start, end: end || undefined });
+    else {
+      dispatch({ type: "startSeason", name: name.trim(), start, end: end || undefined });
+      toast({ message: `${name.trim()} is now your current season` });
+    }
+    onClose();
+  };
+  return (
+    <Sheet
+      title={existing ? "Edit season" : "Start a new season"}
+      onClose={onClose}
+      footer={
+        <Button variant="primary" className="ml-auto min-w-28" onClick={save}>
+          {existing ? "Save" : "Start season"}
+        </Button>
+      }
+    >
+      <div className="space-y-4">
+        {!existing && state.currentSeasonId && <Notice>Your current season, its goals and the log stay as they are. Plans keep their season.</Notice>}
+        <Field label="Name" hint="Any name. It doesn't have to match a quarter.">
+          <input className={inputClass} value={name} onChange={(e) => setName(e.target.value)} placeholder="Winter strength" />
+        </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Starts">
+            <input type="date" className={inputClass} value={start} onChange={(e) => setStart(e.target.value)} />
+          </Field>
+          <Field label="Ends (optional)">
+            <input type="date" className={inputClass} value={end} onChange={(e) => setEnd(e.target.value)} />
+          </Field>
+        </div>
+        <ErrorText error={error} />
+      </div>
+    </Sheet>
+  );
+}
+
+// ---- Profile ----
+
+export const CALORIE_AIMS = [
+  { value: 0, label: "Maintain weight" },
+  { value: -250, label: "Lose gently (−250 kcal)" },
+  { value: -500, label: "Lose (−500 kcal)" },
+  { value: 250, label: "Gain gently (+250 kcal)" },
+];
+
+export function ProfileSheet({ onClose }: { onClose: () => void }) {
+  const { state, dispatch, toast } = useApp();
+  const p = state.profile;
+  const [birthDate, setBirthDate] = useState(p.birthDate);
+  const [sex, setSex] = useState<Profile["sex"]>(p.sex);
+  const [feet, setFeet] = useState(String(Math.floor(p.heightIn / 12)));
+  const [inches, setInches] = useState(String(p.heightIn % 12));
+  const [level, setLevel] = useState(p.activityLevel);
+  const [aim, setAim] = useState(p.calorieAdjustment);
+  const [error, setError] = useState<string | null>(null);
+  const save = () => {
+    const ft = Number(feet);
+    const inch = Number(inches);
+    if (!birthDate) return setError("Add your birth date.");
+    if (!Number.isFinite(ft) || !Number.isFinite(inch) || ft < 3 || ft > 8 || inch < 0 || inch >= 12) return setError("Check your height.");
+    dispatch({ type: "saveProfile", profile: { birthDate, sex, heightIn: ft * 12 + inch, activityLevel: level, calorieAdjustment: aim } });
+    toast({ message: "Profile saved" });
+    onClose();
+  };
+  return (
+    <Sheet
+      title="Profile"
+      onClose={onClose}
+      footer={
+        <Button variant="primary" className="ml-auto min-w-28" onClick={save}>
+          Save
+        </Button>
+      }
+    >
+      <div className="space-y-4">
+        <p className="text-sm text-muted">Steady facts for calorie math. Body weight isn't here: it changes, so it's a measurement in your log.</p>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Birth date">
+            <input type="date" className={inputClass} value={birthDate} onChange={(e) => setBirthDate(e.target.value)} />
+          </Field>
+          <Field label="Sex">
+            <select className={inputClass} value={sex} onChange={(e) => setSex(e.target.value as Profile["sex"])}>
+              <option value="male">Male</option>
+              <option value="female">Female</option>
+            </select>
+          </Field>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Height (ft)">
+            <input className={inputClass} inputMode="numeric" value={feet} onChange={(e) => setFeet(e.target.value)} />
+          </Field>
+          <Field label="Height (in)">
+            <input className={inputClass} inputMode="numeric" value={inches} onChange={(e) => setInches(e.target.value)} />
+          </Field>
+        </div>
+        <Field label="Activity level">
+          <select className={inputClass} value={level} onChange={(e) => setLevel(e.target.value as Profile["activityLevel"])}>
+            {ACTIVITY_LEVELS.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.label}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Calorie aim">
+          <select className={inputClass} value={aim} onChange={(e) => setAim(Number(e.target.value))}>
+            {CALORIE_AIMS.map((a) => (
+              <option key={a.value} value={a.value}>
+                {a.label}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <ErrorText error={error} />
+      </div>
+    </Sheet>
+  );
+}
+

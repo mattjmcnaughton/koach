@@ -1,11 +1,26 @@
 # koach
 
-Personal fitness coaching that adapts to real life.
+A comprehensive companion for your current health season: training, food, water,
+movement, sleep, how you feel, and time with people, in one place. Choose a few
+goals, decide how to practise them, plan the days, and record what actually happened.
 
-This is a fresh `python-web` bootstrap, influenced by aleph: FastAPI, async
-SQLAlchemy/Postgres, Alembic, and a composed React/TypeScript frontend. The app
-currently contains a starter page and health probes. Fitness workflows and AI
-chat are not implemented yet. See [the product brief](docs/product/brief.md).
+Koach treats the plan as a helpful default, not a contract. It keeps plans and
+reality distinct, never turns a missing record into a "no", and shows where every
+number came from. It is a private, single-owner, phone-first app, designed so an
+AI agent can operate it alongside you.
+
+## Status
+
+Early prototype phase. The app is still the infrastructure bootstrap (a starter
+page and health probes). Next is a browser-local clickable prototype of the season →
+today → record → week loop, using synthetic data, developed alongside the domain
+language. See the [product brief](docs/product/brief.md) and
+[design direction](docs/product/design.md).
+
+## Stack
+
+FastAPI, async SQLAlchemy/Postgres, Alembic, and a React/TypeScript frontend under
+the Python package, bootstrapped from `python-web` and influenced by aleph.
 
 ## Development
 
