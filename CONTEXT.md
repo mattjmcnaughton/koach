@@ -121,7 +121,7 @@ A meal the person eats repeatedly, with their corrected portions and nutrition, 
 _Avoid_: Saved meal, favourite, recipe
 
 **Drink**:
-An entry for something drunk, with what it was and optionally how much and its calories.
+An entry for something drunk, with what it was and optionally how much and its calories. Only plain water counts toward a water practice; drinks have no labels for now.
 _Avoid_: Beverage, hydration
 
 **Measurement**:
