@@ -1,0 +1,87 @@
+// What stays on every screen: quick-add chips and the "Tell Koach" bar.
+import { useApp } from "./context";
+import { uid } from "./domain";
+import { Icon } from "./ui";
+
+const nowTime = () => new Date().toTimeString().slice(0, 5);
+
+interface Chip {
+  id: string;
+  label: string;
+  icon: "drink" | "meal" | "reflection";
+  run: () => void;
+}
+
+/** One-tap adds that follow the day: water throughout, breakfast in the morning, a reflection in the evening. */
+function useQuickChips(): Chip[] {
+  const { state, today, dispatch, open, toast } = useApp();
+  const hour = new Date().getHours();
+  const todays = state.entries.filter((e) => e.date === today);
+  const add = (entry: Parameters<typeof dispatch>[0] & { type: "saveEntry" }, message: string) => {
+    const id = uid("e");
+    dispatch({ ...entry, id });
+    toast({ message, action: { label: "Undo", run: () => dispatch({ type: "deleteEntry", id }) } });
+  };
+  const water = (ml: number): Chip => ({
+    id: `water-${ml}`,
+    label: `+${ml} ml`,
+    icon: "drink",
+    run: () => add({ type: "saveEntry", entry: { kind: "drink", date: today, time: nowTime(), source: "you", what: "Water", volumeMl: ml } }, `${ml} ml water logged`),
+  });
+  const chips: Chip[] = [water(250), water(500)];
+  const breakfast = state.usualMeals.find((m) => m.aliases.some((a) => a.includes("breakfast")));
+  const hadBreakfast = todays.some((e) => e.kind === "meal" && (e.time ?? "99") < "11:00");
+  if (breakfast && hour >= 5 && hour < 11 && !hadBreakfast)
+    chips.push({
+      id: "breakfast",
+      label: `Usual ${breakfast.aliases[0] ?? breakfast.name.toLowerCase()}`,
+      icon: "meal",
+      run: () =>
+        add(
+          { type: "saveEntry", entry: { kind: "meal", date: today, time: nowTime(), source: "you", description: breakfast.name, portions: structuredClone(breakfast.portions), usualMealId: breakfast.id } },
+          `${breakfast.name} logged`,
+        ),
+    });
+  if (hour >= 18 && !todays.some((e) => e.kind === "reflection"))
+    chips.push({ id: "reflect", label: "How was today?", icon: "reflection", run: () => open({ kind: "entry", date: today, entryKind: "reflection" }) });
+  return chips;
+}
+
+export function QuickChips() {
+  const chips = useQuickChips();
+  return (
+    <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1.5" role="group" aria-label="Quick add">
+      {chips.map((c) => (
+        <button key={c.id} type="button" onClick={c.run} className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full bg-cream px-3 text-xs font-semibold text-ink hover:bg-cream-deep">
+          <Icon name={c.icon} className="size-3.5 text-pine" />
+          {c.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Opens the conversation, ready to type. Speaking is simulated by the same composer. */
+export function TellKoachBar() {
+  const { open } = useApp();
+  return (
+    <div className="flex items-center gap-2">
+      <button
+        type="button"
+        onClick={() => open({ kind: "conversation", compose: true })}
+        className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-2xl border border-line-strong bg-card px-3 text-left text-base text-faint hover:border-pine"
+      >
+        <Icon name="spark" className="size-4 shrink-0 text-plum" />
+        <span className="truncate">Tell Koach…</span>
+      </button>
+      <button
+        type="button"
+        aria-label="Speak to Koach"
+        onClick={() => open({ kind: "conversation", compose: true })}
+        className="grid size-11 shrink-0 place-items-center rounded-2xl bg-pine text-white hover:bg-pine-strong"
+      >
+        <Icon name="mic" className="size-5" />
+      </button>
+    </div>
+  );
+}

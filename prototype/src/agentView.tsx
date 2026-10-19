@@ -7,7 +7,7 @@ import { type ToolCall, type Turn, addDays, entryTitle, shortDate } from "./doma
 import { ProposalCard } from "./plans";
 import { editSummary, proposalScale, undoBlocker } from "./proposals";
 import { entryIcon } from "./sheets";
-import { Button, ClarifyingQuestion, Icon, type IconName, SourceBadge } from "./ui";
+import { Button, ClarifyingQuestion, Icon, type IconName, Sheet, SourceBadge } from "./ui";
 import { entryDetail } from "./views";
 
 const READ_ICONS: Record<string, IconName> = { read_log: "log", read_plans: "week", read_season: "season", read_profile: "you" };
@@ -174,7 +174,7 @@ function TurnView({ turn, focused }: { turn: Turn; focused: boolean }) {
       </span>
       <div className="min-w-0 flex-1 space-y-1.5">
         <p className="text-xs text-faint">
-          Agent · {turn.time}
+          Koach · {turn.time}
           {turn.unprompted && " · noticed this on its own"}
         </p>
         {turn.tools?.map((c, i) => (
@@ -193,40 +193,43 @@ function dayLabel(date: string, today: string): string {
   return shortDate(date);
 }
 
-export function AgentView({ focusId }: { focusId?: string }) {
+/** The conversation as a tall sheet over any screen, with the composer at its foot. */
+export function ConversationSheet({ focusId, compose = false, onClose }: { focusId?: string; compose?: boolean; onClose: () => void }) {
+  return (
+    <Sheet title="Koach" onClose={onClose} tall footer={<AgentComposer autoFocus={compose} />}>
+      <Conversation focusId={focusId} />
+    </Sheet>
+  );
+}
+
+function Conversation({ focusId }: { focusId?: string }) {
   const { state, today } = useApp();
   const turns = state.conversation;
   const count = turns.length;
   const last = useRef<number | null>(null);
+  const endRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (last.current === count) return;
     const initial = last.current === null;
     last.current = count;
     const el = initial && focusId ? document.getElementById(`turn-${focusId}`) : null;
     if (el) el.scrollIntoView({ block: "center" });
-    else window.scrollTo({ top: document.documentElement.scrollHeight });
+    else endRef.current?.scrollIntoView({ block: "end" });
   }, [count, focusId]);
   return (
-    <div className="space-y-4">
-      <header className="pt-2">
-        <h1 className="font-display text-3xl font-bold">Agent</h1>
-        <p className="mt-1 text-sm text-muted">
-          Your agent uses the same tools as the app. It records what you ask it to, and drafts everything else as a proposal that changes nothing until you apply it.{" "}
-          <span className="text-faint">(Simulated.)</span>
-        </p>
-        <details className="mt-2 rounded-2xl bg-card p-3 text-sm shadow-soft">
-          <summary className="cursor-pointer font-semibold text-plum">Tools it can use ({AGENT_TOOLS.length})</summary>
-          <ul className="mt-2 space-y-1.5">
-            {AGENT_TOOLS.map((t) => (
-              <li key={t.id}>
-                <span className="font-semibold">{t.label}</span> <span className="font-mono text-xs text-faint">{t.id}</span>
-                <span className="block text-xs text-muted">{t.description}</span>
-              </li>
-            ))}
-          </ul>
-        </details>
-      </header>
-      <ol className="space-y-3" aria-label="Conversation with the agent">
+    <div className="space-y-3">
+      <details className="rounded-2xl bg-cream p-3 text-sm">
+        <summary className="cursor-pointer font-semibold text-plum">What Koach can do ({AGENT_TOOLS.length} tools)</summary>
+        <ul className="mt-2 space-y-1.5">
+          {AGENT_TOOLS.map((t) => (
+            <li key={t.id}>
+              <span className="font-semibold">{t.label}</span> <span className="font-mono text-xs text-faint">{t.id}</span>
+              <span className="block text-xs text-muted">{t.description}</span>
+            </li>
+          ))}
+        </ul>
+      </details>
+      <ol className="space-y-3" aria-label="Conversation with Koach">
         {turns.map((turn, i) => (
           <Fragment key={turn.id}>
             {(i === 0 || turns[i - 1].date !== turn.date) && (
@@ -238,12 +241,13 @@ export function AgentView({ focusId }: { focusId?: string }) {
           </Fragment>
         ))}
       </ol>
+      <div ref={endRef} />
     </div>
   );
 }
 
-/** The message box and starter requests, pinned above the tab bar. */
-export function AgentComposer() {
+/** The message box and starter requests, at the foot of the conversation. */
+function AgentComposer({ autoFocus }: { autoFocus: boolean }) {
   const { state, today, dispatch } = useApp();
   const [text, setText] = useState("");
   const send = (message: string) => {
@@ -252,7 +256,7 @@ export function AgentComposer() {
     setText("");
   };
   return (
-    <div className="mx-auto max-w-lg space-y-2 px-4 pt-2">
+    <div className="w-full min-w-0 space-y-2">
       <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5" role="group" aria-label="Starter requests">
         {starters(state, today).map((s) => (
           <button key={s} type="button" className="min-h-8 shrink-0 rounded-full border border-plum-soft bg-card px-3 text-xs font-semibold text-plum hover:bg-plum-soft" onClick={() => send(s)}>
@@ -268,9 +272,11 @@ export function AgentComposer() {
         }}
       >
         <input
-          aria-label="Message the agent"
+          aria-label="Message Koach"
+          // biome-ignore lint/a11y/noAutofocus: opened from the Tell Koach bar to type straight away
+          autoFocus={autoFocus}
           className="min-h-11 min-w-0 flex-1 rounded-2xl border border-line-strong bg-card px-3 text-base placeholder:text-faint focus:border-pine"
-          placeholder="Tell the agent what happened, or ask…"
+          placeholder="Tell Koach what happened, or ask…"
           value={text}
           onChange={(e) => setText(e.target.value)}
         />

@@ -15,7 +15,10 @@ export type SheetRequest =
   | { kind: "exercises" }
   | { kind: "proposal"; proposalId: string }
   | { kind: "program"; programId: string }
-  | { kind: "plannedWorkout"; planId: string };
+  | { kind: "plannedWorkout"; planId: string }
+  | { kind: "conversation"; turnId?: string; compose?: boolean }
+  | { kind: "suggestions" }
+  | { kind: "library"; section: "workouts" | "programs" | "changes" };
 
 export interface Toast {
   message: string;
@@ -30,9 +33,9 @@ export interface AppApi {
   toast: (toast: Toast) => void;
   /** Switch to the week view, showing the week containing the date. */
   showWeek: (date: string) => void;
-  /** Switch to the agent conversation, optionally scrolled to one turn. Closes any open sheets. */
+  /** Open the conversation sheet, optionally scrolled to one turn. Closes any other open sheets. */
   showConversation: (turnId?: string) => void;
-  /** Switch to the agent conversation and send a request in the person's words. */
+  /** Open the conversation and send a request in the person's words. */
   askAgent: (text: string) => void;
 }
 
