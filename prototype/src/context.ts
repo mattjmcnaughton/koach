@@ -11,7 +11,8 @@ export type SheetRequest =
   | { kind: "practice"; seasonId: string; goalId: string; practiceId?: string }
   | { kind: "season"; seasonId?: string }
   | { kind: "profile" }
-  | { kind: "usualMeal"; usualMealId: string };
+  | { kind: "usualMeal"; usualMealId: string }
+  | { kind: "exercises" };
 
 export interface Toast {
   message: string;

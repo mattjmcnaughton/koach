@@ -1,5 +1,6 @@
 import {
   type Entry,
+  type Exercise,
   type Goal,
   type OutcomeKind,
   type PlanItem,
@@ -37,6 +38,7 @@ export type Action =
   | { type: "saveTemplate"; template: WorkoutTemplate }
   | { type: "saveProfile"; profile: Profile }
   | { type: "saveUsualMeal"; meal: UsualMeal }
+  | { type: "saveExercise"; exercise: Exercise }
   | { type: "removeUsualMeal"; id: string }
   | { type: "acceptSuggestion"; id: string; today: string; value?: number }
   | { type: "dismissSuggestion"; id: string }
@@ -171,6 +173,10 @@ export function reducer(state: State, action: Action): State {
     case "saveUsualMeal": {
       const exists = state.usualMeals.some((m) => m.id === action.meal.id);
       return { ...state, usualMeals: exists ? state.usualMeals.map((m) => (m.id === action.meal.id ? action.meal : m)) : [...state.usualMeals, action.meal] };
+    }
+    case "saveExercise": {
+      const exists = state.exercises.some((x) => x.id === action.exercise.id);
+      return { ...state, exercises: exists ? state.exercises.map((x) => (x.id === action.exercise.id ? action.exercise : x)) : [...state.exercises, action.exercise] };
     }
     case "removeUsualMeal":
       return { ...state, usualMeals: state.usualMeals.filter((m) => m.id !== action.id) };

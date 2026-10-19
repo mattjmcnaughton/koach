@@ -2,7 +2,7 @@ import { StrictMode, useCallback, useEffect, useMemo, useReducer, useState } fro
 import { createRoot } from "react-dom/client";
 import { AppContext, type AppApi, type SheetRequest, type Toast } from "./src/context";
 import { sampleState, todayISO } from "./src/domain";
-import { EntrySheet, GoalSheet, PlanSheet, PracticeSheet, ProfileSheet, RecordSheet, SeasonSheet, TemplateSheet, UsualMealSheet } from "./src/sheets";
+import { EntrySheet, GoalSheet, PlanSheet, PracticeSheet, ProfileSheet, RecordSheet, SeasonSheet, TemplateSheet, UsualMealSheet, ExerciseLibrarySheet } from "./src/sheets";
 import { reducer } from "./src/state";
 import { Icon, type IconName } from "./src/ui";
 import { LogView, SeasonView, TodayView, WeekView, YouView } from "./src/views";
@@ -35,6 +35,8 @@ function SheetHost({ sheet, onClose }: { sheet: SheetRequest; onClose: () => voi
       return <SeasonSheet seasonId={sheet.seasonId} onClose={onClose} />;
     case "profile":
       return <ProfileSheet onClose={onClose} />;
+    case "exercises":
+      return <ExerciseLibrarySheet onClose={onClose} />;
     case "usualMeal":
       return <UsualMealSheet usualMealId={sheet.usualMealId} onClose={onClose} />;
   }

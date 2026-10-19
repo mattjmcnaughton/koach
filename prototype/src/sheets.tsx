@@ -14,7 +14,15 @@ import {
   type Nutrient,
   type Portion,
   type UsualMeal,
+  type Exercise,
+  LOAD_CONVENTIONS,
+  type LoadConvention,
   type LoadUnit,
+  type RecordedSet,
+  type SetTarget,
+  type SetType,
+  exerciseName,
+  formatReps,
   type Matcher,
   type MeasurementName,
   MEASUREMENTS,
@@ -36,10 +44,11 @@ import {
   summarizeWork,
   uid,
 } from "./domain";
+import { describeSets, estimatedOneRepMax, loadText, parseLoad, parseReps, recordedSetCount, repsText } from "./training";
 import { type AgentReply, portionsNutrition, simulateAgent } from "./food";
 import { matcherLabel, targetChangeOn, targetPhrase, unitFor } from "./practices";
 import type { EntryInput } from "./state";
-import { Button, Field, Icon, type IconName, KindBadge, Sheet, SourceBadge, inputClass } from "./ui";
+import { Button, Field, Icon, type IconName, KindBadge, Pill, Sheet, SourceBadge, inputClass } from "./ui";
 
 // ---- Small helpers ----
 
@@ -122,19 +131,20 @@ export function entryIcon(e: Entry): IconName | Activity {
   return e.kind === "training" ? e.activity : KIND_ICONS[e.kind];
 }
 
-// ---- Training details (sets, duration, distance) ----
+// ---- Training details (sets, duration, distance, effort) ----
 
 interface SetDraft {
   key: string;
+  type: SetType;
   reps: string;
   load: string;
+  effort: string;
+  target?: SetTarget;
 }
 
 interface ExerciseDraft {
   key: string;
-  name: string;
-  unit: LoadUnit;
-  perHand: boolean;
+  exerciseId: string;
   sets: SetDraft[];
   target?: ExerciseTarget;
 }
@@ -146,22 +156,23 @@ interface TrainingDraft {
   exercises: ExerciseDraft[];
 }
 
-const emptySet = (): SetDraft => ({ key: uid("set"), reps: "", load: "" });
+const emptySet = (type: SetType = "working", target?: SetTarget): SetDraft => ({ key: uid("set"), type, reps: "", load: "", effort: "", target });
 
-/** Prefill exercise names and set rows from the plan, never actual values. */
+/** Prefill exercises and set rows from the plan, never actual values. */
 function trainingDraft(entry: Extract<Entry, { kind: "training" }> | undefined, work: Work | undefined): TrainingDraft {
   const targets = work?.kind === "strength" ? work.exercises : [];
   if (entry) {
-    const exercises: ExerciseDraft[] = entry.exercises.map((e) => ({
-      key: uid("ex"),
-      name: e.name,
-      unit: e.unit,
-      perHand: e.perHand,
-      sets: e.sets.map((s) => ({ key: uid("set"), reps: str(s.reps), load: str(s.load) })),
-      target: targets.find((t) => t.name === e.name),
-    }));
+    const exercises: ExerciseDraft[] = entry.exercises.map((e) => {
+      const target = targets.find((t) => t.exerciseId === e.exerciseId);
+      return {
+        key: uid("ex"),
+        exerciseId: e.exerciseId,
+        target,
+        sets: e.sets.map((s, i) => ({ key: uid("set"), type: s.type, reps: str(s.reps), load: str(s.load), effort: str(s.effort), target: target?.sets[i] })),
+      };
+    });
     for (const t of targets) {
-      if (!exercises.some((e) => e.name === t.name)) exercises.push({ key: uid("ex"), name: t.name, unit: t.unit ?? "lb", perHand: false, sets: [], target: t });
+      if (!exercises.some((e) => e.exerciseId === t.exerciseId)) exercises.push({ key: uid("ex"), exerciseId: t.exerciseId, sets: [], target: t });
     }
     return { duration: str(entry.durationMin), distance: str(entry.distanceMi), effort: str(entry.effort), exercises };
   }
@@ -169,38 +180,62 @@ function trainingDraft(entry: Extract<Entry, { kind: "training" }> | undefined, 
     duration: "",
     distance: "",
     effort: "",
-    exercises: targets.map((t) => ({ key: uid("ex"), name: t.name, unit: t.unit ?? "lb", perHand: false, sets: Array.from({ length: t.sets }, emptySet), target: t })),
+    exercises: targets.map((t) => ({ key: uid("ex"), exerciseId: t.exerciseId, target: t, sets: t.sets.map((s) => emptySet(s.type, s)) })),
   };
 }
 
 type TrainingDetails = { durationMin?: number; distanceMi?: number; effort?: number; exercises: RecordedExercise[] };
 
-function parseTraining(d: TrainingDraft): TrainingDetails | string {
+const validEffort = (n: number | undefined | "invalid") => n !== "invalid" && (n === undefined || (n >= 1 && n <= 10));
+
+function parseTraining(d: TrainingDraft, library: Exercise[]): TrainingDetails | string {
   const durationMin = parseAmount(d.duration);
   const distanceMi = parseAmount(d.distance);
   const effort = parseAmount(d.effort);
   if (durationMin === "invalid" || distanceMi === "invalid") return "Duration and distance must be zero or more.";
-  if (effort === "invalid" || (effort !== undefined && (effort < 1 || effort > 10))) return "Effort is from 1 to 10.";
+  if (effort === "invalid" || !validEffort(effort)) return "Effort is from 1 to 10.";
   const exercises: RecordedExercise[] = [];
   for (const e of d.exercises) {
-    const sets = [];
+    const name = exerciseName(library, e.exerciseId);
+    const sets: RecordedSet[] = [];
     for (const s of e.sets) {
       const reps = parseAmount(s.reps);
       const load = parseAmount(s.load);
-      if (reps === "invalid" || load === "invalid") return `Check the numbers for ${e.name || "an exercise"}.`;
-      if (reps !== undefined || load !== undefined) sets.push({ reps, load });
+      const rpe = parseAmount(s.effort);
+      if (reps === "invalid" || load === "invalid") return `Check the numbers for ${name}.`;
+      if (rpe === "invalid" || !validEffort(rpe)) return `Effort (RPE) for ${name} is from 1 to 10.`;
+      if (reps !== undefined || load !== undefined || rpe !== undefined) sets.push({ type: s.type, reps, load, effort: rpe });
     }
-    if (sets.length > 0) {
-      if (!e.name.trim()) return "Name each exercise you record sets for.";
-      exercises.push({ name: e.name.trim(), unit: e.unit, perHand: e.perHand, sets });
-    }
+    if (sets.length > 0) exercises.push({ exerciseId: e.exerciseId, sets });
   }
   return { durationMin, distanceMi, effort, exercises };
 }
 
+function ExerciseSelect({ value, onChange, label }: { value: string; onChange: (id: string) => void; label: string }) {
+  const { state, open } = useApp();
+  return (
+    <select
+      className={`${inputClass} font-semibold`}
+      value={value}
+      aria-label={label}
+      onChange={(e) => (e.target.value === "__new" ? open({ kind: "exercises" }) : onChange(e.target.value))}
+    >
+      {state.exercises.map((x) => (
+        <option key={x.id} value={x.id}>
+          {x.name}
+        </option>
+      ))}
+      <option value="__new">+ Add to your exercise library…</option>
+    </select>
+  );
+}
+
 function TrainingEditor({ draft, onChange, strength }: { draft: TrainingDraft; onChange: (d: TrainingDraft) => void; strength: boolean }) {
+  const { state } = useApp();
   const updateExercise = (key: string, f: (e: ExerciseDraft) => ExerciseDraft) =>
     onChange({ ...draft, exercises: draft.exercises.map((e) => (e.key === key ? f(e) : e)) });
+  const updateSet = (ex: string, set: string, patch: Partial<SetDraft>) =>
+    updateExercise(ex, (x) => ({ ...x, sets: x.sets.map((y) => (y.key === set ? { ...y, ...patch } : y)) }));
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-3 gap-3">
@@ -215,88 +250,307 @@ function TrainingEditor({ draft, onChange, strength }: { draft: TrainingDraft; o
           </Field>
         )}
         <Field label="Effort 1–10">
-          <input className={inputClass} inputMode="numeric" value={draft.effort} placeholder="—" onChange={(e) => onChange({ ...draft, effort: e.target.value })} />
+          <input className={inputClass} inputMode="numeric" value={draft.effort} placeholder="optional" onChange={(e) => onChange({ ...draft, effort: e.target.value })} />
         </Field>
       </div>
       {strength && (
         <div className="space-y-3">
-          {draft.exercises.map((e) => (
-            <div key={e.key} className="rounded-2xl bg-cream p-3">
-              <div className="flex items-center gap-2">
-                <input
-                  className={`${inputClass} font-semibold`}
-                  value={e.name}
-                  placeholder="Exercise"
-                  aria-label="Exercise name"
-                  onChange={(ev) => updateExercise(e.key, (x) => ({ ...x, name: ev.target.value }))}
-                />
-                <select
-                  className={`${inputClass} w-20`}
-                  value={e.unit}
-                  aria-label={`Load unit for ${e.name || "exercise"}`}
-                  onChange={(ev) => updateExercise(e.key, (x) => ({ ...x, unit: ev.target.value as LoadUnit }))}
-                >
-                  <option value="lb">lb</option>
-                  <option value="kg">kg</option>
-                </select>
-              </div>
-              {e.target && (
-                <p className="mt-1.5 text-xs text-muted">
-                  Planned {e.target.sets} × {e.target.reps}
-                  {e.target.load !== undefined && ` at ${e.target.load} ${e.target.unit ?? "lb"}`}
+          {draft.exercises.map((e) => {
+            const ex = state.exercises.find((x) => x.id === e.exerciseId);
+            const e1rm = estimatedOneRepMax(state.entries, e.exerciseId);
+            let working = 0;
+            return (
+              <div key={e.key} className="rounded-2xl bg-cream p-3">
+                <div className="flex items-center gap-2">
+                  <ExerciseSelect value={e.exerciseId} label="Exercise" onChange={(id) => updateExercise(e.key, (x) => ({ ...x, exerciseId: id }))} />
+                  {e.target?.superset && <Pill tone="sage">Superset {e.target.superset}</Pill>}
+                </div>
+                <p className="mt-1 text-xs text-muted">
+                  Load in {ex?.unit ?? "lb"}
+                  {ex?.loadConvention === "perHand" && ", per hand"}
+                  {ex?.loadConvention === "bodyweight" && ", added to bodyweight"}
                 </p>
-              )}
-              <label className="mt-2 flex items-center gap-2 text-xs text-muted">
-                <input type="checkbox" className="size-4 accent-pine" checked={e.perHand} onChange={(ev) => updateExercise(e.key, (x) => ({ ...x, perHand: ev.target.checked }))} />
-                Load is per hand
-              </label>
-              <ol className="mt-2 space-y-2">
-                {e.sets.map((s, i) => (
-                  <li key={s.key} className="flex items-center gap-2">
-                    <span className="w-12 text-xs font-medium text-muted">Set {i + 1}</span>
+                {e.target && (
+                  <div className="mt-1 text-xs text-muted">
+                    <p className="font-medium">Planned</p>
+                    {describeSets(e.target, ex, e1rm).map((line) => (
+                      <p key={line}>{line}</p>
+                    ))}
+                  </div>
+                )}
+                <ol className="mt-2 space-y-2">
+                  {e.sets.map((s) => {
+                    if (s.type === "working") working += 1;
+                    const n = working;
+                    const label = s.type === "warmup" ? "W" : String(n);
+                    const loadPh = s.target?.load
+                      ? s.target.load.kind === "absolute"
+                        ? String(s.target.load.value)
+                        : e1rm !== undefined
+                          ? String(Math.round((e1rm * s.target.load.value) / 100 / 5) * 5)
+                          : `${s.target.load.value}%`
+                      : "load";
+                    return (
+                      <li key={s.key} className="grid grid-cols-[2.25rem_1fr_auto_1fr_1fr_2.25rem] items-center gap-1.5">
+                        <button
+                          type="button"
+                          className={`grid size-9 shrink-0 place-items-center rounded-xl text-xs font-bold ${s.type === "warmup" ? "bg-honey-soft text-honey" : "bg-card text-muted"}`}
+                          aria-label={`Set type: ${s.type === "warmup" ? "warm-up" : "working"}. Tap to switch.`}
+                          onClick={() => updateSet(e.key, s.key, { type: s.type === "warmup" ? "working" : "warmup" })}
+                        >
+                          {label}
+                        </button>
+                        <input
+                          className={`${inputClass} px-2`}
+                          inputMode="numeric"
+                          value={s.reps}
+                          placeholder={s.target ? formatReps(s.target.reps) : "reps"}
+                          aria-label={`${ex?.name} set ${label} reps`}
+                          onChange={(ev) => updateSet(e.key, s.key, { reps: ev.target.value })}
+                        />
+                        <span className="text-xs text-muted">×</span>
+                        <input
+                          className={`${inputClass} px-2`}
+                          inputMode="decimal"
+                          value={s.load}
+                          placeholder={loadPh}
+                          aria-label={`${ex?.name} set ${label} load in ${ex?.unit ?? "lb"}`}
+                          onChange={(ev) => updateSet(e.key, s.key, { load: ev.target.value })}
+                        />
+                        {s.type === "warmup" ? (
+                          <span />
+                        ) : (
+                          <input
+                            className={`${inputClass} px-2`}
+                            inputMode="numeric"
+                            value={s.effort}
+                            placeholder="RPE"
+                            aria-label={`${ex?.name} set ${label} effort (RPE), optional`}
+                            onChange={(ev) => updateSet(e.key, s.key, { effort: ev.target.value })}
+                          />
+                        )}
+                        <button
+                          type="button"
+                          className="grid size-9 place-items-center rounded-full text-muted hover:bg-line hover:text-ink"
+                          aria-label={`Remove ${ex?.name} set ${label}`}
+                          onClick={() => updateExercise(e.key, (x) => ({ ...x, sets: x.sets.filter((y) => y.key !== s.key) }))}
+                        >
+                          <Icon name="close" className="size-4" />
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ol>
+                <div className="mt-1 flex gap-1">
+                  <Button variant="ghost" className="-ml-2" onClick={() => updateExercise(e.key, (x) => ({ ...x, sets: [...x.sets, emptySet()] }))}>
+                    <Icon name="plus" className="size-4" /> Add set
+                  </Button>
+                  <Button variant="ghost" onClick={() => updateExercise(e.key, (x) => ({ ...x, sets: [emptySet("warmup"), ...x.sets] }))}>
+                    <Icon name="plus" className="size-4" /> Warm-up
+                  </Button>
+                </div>
+              </div>
+            );
+          })}
+          <Button
+            className="w-full"
+            onClick={() => onChange({ ...draft, exercises: [...draft.exercises, { key: uid("ex"), exerciseId: state.exercises[0]?.id ?? "", sets: [emptySet()] }] })}
+          >
+            <Icon name="plus" className="size-4" /> Add exercise
+          </Button>
+          <p className="text-xs text-muted">
+            Placeholders show the plan. Only what you type is recorded; blank sets are left out. W marks a warm-up set, which never counts toward records or progression. Effort
+            (RPE) is optional.
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---- Set targets, shared by workout templates and planned workouts ----
+
+interface SetTargetDraft {
+  key: string;
+  type: SetType;
+  reps: string;
+  load: string;
+  rest: string;
+}
+
+export interface TargetDraft {
+  key: string;
+  exerciseId: string;
+  superset: string;
+  progression: string;
+  sets: SetTargetDraft[];
+}
+
+const setTargetDraft = (s: SetTarget): SetTargetDraft => ({ key: uid("st"), type: s.type, reps: repsText(s.reps), load: loadText(s.load), rest: str(s.restSec) });
+
+export function targetDrafts(work: Work | undefined): TargetDraft[] {
+  if (work?.kind !== "strength") return [];
+  return work.exercises.map((e) => ({ key: uid("t"), exerciseId: e.exerciseId, superset: e.superset ?? "", progression: e.progression ?? "", sets: e.sets.map(setTargetDraft) }));
+}
+
+export function parseTargets(drafts: TargetDraft[], library: Exercise[]): ExerciseTarget[] | string {
+  const out: ExerciseTarget[] = [];
+  for (const d of drafts) {
+    const name = exerciseName(library, d.exerciseId);
+    const sets: SetTarget[] = [];
+    for (const s of d.sets) {
+      const reps = parseReps(s.reps);
+      const load = parseLoad(s.load);
+      const rest = parseAmount(s.rest);
+      if (!reps) return `Reps for ${name}: a number, a range such as 8-12, or AMRAP.`;
+      if (load === null) return `Load for ${name}: a weight such as 135, or a percentage such as 75%.`;
+      if (rest === "invalid") return `Rest for ${name} is in seconds.`;
+      sets.push({ type: s.type, reps, load, restSec: rest });
+    }
+    if (sets.length === 0) return `Give ${name} at least one set.`;
+    out.push({ exerciseId: d.exerciseId, sets, superset: d.superset || undefined, progression: d.progression.trim() || undefined });
+  }
+  return out;
+}
+
+const blankSetTarget = (type: SetType = "working"): SetTargetDraft => ({ key: uid("st"), type, reps: type === "warmup" ? "5" : "8-12", load: "", rest: type === "warmup" ? "60" : "120" });
+
+export function TargetsEditor({ targets, onChange }: { targets: TargetDraft[]; onChange: (t: TargetDraft[]) => void }) {
+  const { state } = useApp();
+  const update = (key: string, f: (t: TargetDraft) => TargetDraft) => onChange(targets.map((t) => (t.key === key ? f(t) : t)));
+  const updateSet = (t: string, s: string, patch: Partial<SetTargetDraft>) => update(t, (x) => ({ ...x, sets: x.sets.map((y) => (y.key === s ? { ...y, ...patch } : y)) }));
+  return (
+    <div className="space-y-2">
+      <p className="text-sm font-medium">Exercises and set targets</p>
+      <p className="text-xs text-muted">Reps: 5, a range such as 8-12, or AMRAP. Load: 135, or 75% of the estimated one-rep max. Rest in seconds, after the set.</p>
+      {targets.map((x) => {
+        const ex = state.exercises.find((e) => e.id === x.exerciseId);
+        const e1rm = estimatedOneRepMax(state.entries, x.exerciseId);
+        let working = 0;
+        return (
+          <div key={x.key} className="space-y-2 rounded-2xl bg-cream p-3">
+            <div className="flex gap-2">
+              <ExerciseSelect value={x.exerciseId} label="Exercise" onChange={(id) => update(x.key, (t) => ({ ...t, exerciseId: id }))} />
+              <select className={`${inputClass} w-24 px-2`} value={x.superset} aria-label={`Superset group for ${ex?.name}`} onChange={(e) => update(x.key, (t) => ({ ...t, superset: e.target.value }))}>
+                <option value="">Solo</option>
+                {["A", "B", "C"].map((g) => (
+                  <option key={g} value={g}>
+                    Superset {g}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                className="grid size-11 shrink-0 place-items-center rounded-full text-muted hover:bg-line"
+                aria-label={`Remove ${ex?.name ?? "exercise"}`}
+                onClick={() => onChange(targets.filter((y) => y.key !== x.key))}
+              >
+                <Icon name="close" className="size-4" />
+              </button>
+            </div>
+            {e1rm !== undefined && <p className="text-xs text-muted">Estimated one-rep max {e1rm} {ex?.unit}, from your recorded working sets.</p>}
+            <div className="grid grid-cols-[2.25rem_1fr_1fr_4.5rem_2.25rem] gap-1.5 text-[11px] font-medium text-muted" aria-hidden="true">
+              <span>Set</span>
+              <span>Reps</span>
+              <span>Load ({ex?.loadConvention === "perHand" ? `${ex.unit} per hand` : ex?.loadConvention === "bodyweight" ? `+${ex.unit}` : (ex?.unit ?? "lb")})</span>
+              <span>Rest s</span>
+            </div>
+            <ol className="space-y-1.5">
+              {x.sets.map((s) => {
+                if (s.type === "working") working += 1;
+                const label = s.type === "warmup" ? "W" : String(working);
+                return (
+                  <li key={s.key} className="grid grid-cols-[2.25rem_1fr_1fr_4.5rem_2.25rem] items-center gap-1.5">
+                    <button
+                      type="button"
+                      className={`grid size-9 shrink-0 place-items-center rounded-xl text-xs font-bold ${s.type === "warmup" ? "bg-honey-soft text-honey" : "bg-card text-muted"}`}
+                      aria-label={`Set type: ${s.type === "warmup" ? "warm-up" : "working"}. Tap to switch.`}
+                      onClick={() => updateSet(x.key, s.key, { type: s.type === "warmup" ? "working" : "warmup" })}
+                    >
+                      {label}
+                    </button>
+                    <input className={`${inputClass} px-2`} value={s.reps} aria-label={`${ex?.name} set ${label} reps`} placeholder="reps" onChange={(e) => updateSet(x.key, s.key, { reps: e.target.value })} />
+                    <input className={`${inputClass} px-2`} value={s.load} aria-label={`${ex?.name} set ${label} load`} placeholder="load" onChange={(e) => updateSet(x.key, s.key, { load: e.target.value })} />
                     <input
-                      className={`${inputClass} w-20`}
+                      className={`${inputClass} px-2`}
                       inputMode="numeric"
-                      value={s.reps}
-                      placeholder={e.target ? String(e.target.reps) : "reps"}
-                      aria-label={`${e.name} set ${i + 1} reps`}
-                      onChange={(ev) => updateExercise(e.key, (x) => ({ ...x, sets: x.sets.map((y) => (y.key === s.key ? { ...y, reps: ev.target.value } : y)) }))}
-                    />
-                    <span className="text-xs text-muted">×</span>
-                    <input
-                      className={`${inputClass} w-24`}
-                      inputMode="decimal"
-                      value={s.load}
-                      placeholder={e.target?.load !== undefined ? String(e.target.load) : "load"}
-                      aria-label={`${e.name} set ${i + 1} load in ${e.unit}`}
-                      onChange={(ev) => updateExercise(e.key, (x) => ({ ...x, sets: x.sets.map((y) => (y.key === s.key ? { ...y, load: ev.target.value } : y)) }))}
+                      value={s.rest}
+                      aria-label={`${ex?.name} set ${label} rest in seconds`}
+                      placeholder="rest s"
+                      onChange={(e) => updateSet(x.key, s.key, { rest: e.target.value })}
                     />
                     <button
                       type="button"
-                      className="ml-auto grid size-9 place-items-center rounded-full text-muted hover:bg-line hover:text-ink"
-                      aria-label={`Remove ${e.name} set ${i + 1}`}
-                      onClick={() => updateExercise(e.key, (x) => ({ ...x, sets: x.sets.filter((y) => y.key !== s.key) }))}
+                      className="grid size-9 shrink-0 place-items-center rounded-full text-muted hover:bg-line"
+                      aria-label={`Remove ${ex?.name} set ${label}`}
+                      onClick={() => update(x.key, (t) => ({ ...t, sets: t.sets.filter((y) => y.key !== s.key) }))}
                     >
                       <Icon name="close" className="size-4" />
                     </button>
                   </li>
-                ))}
-              </ol>
-              <Button variant="ghost" className="mt-1 -ml-2" onClick={() => updateExercise(e.key, (x) => ({ ...x, sets: [...x.sets, emptySet()] }))}>
+                );
+              })}
+            </ol>
+            <div className="flex gap-1">
+              <Button
+                variant="ghost"
+                className="-ml-2"
+                onClick={() => update(x.key, (t) => ({ ...t, sets: [...t.sets, t.sets.length ? { ...t.sets[t.sets.length - 1], key: uid("st") } : blankSetTarget()] }))}
+              >
                 <Icon name="plus" className="size-4" /> Add set
               </Button>
+              <Button variant="ghost" onClick={() => update(x.key, (t) => ({ ...t, sets: [blankSetTarget("warmup"), ...t.sets] }))}>
+                <Icon name="plus" className="size-4" /> Warm-up
+              </Button>
             </div>
-          ))}
-          <Button
-            className="w-full"
-            onClick={() => onChange({ ...draft, exercises: [...draft.exercises, { key: uid("ex"), name: "", unit: "lb", perHand: false, sets: [emptySet()] }] })}
-          >
-            <Icon name="plus" className="size-4" /> Add exercise
-          </Button>
-          <p className="text-xs text-muted">Placeholders show the plan. Only what you type is recorded; blank sets are left out.</p>
-        </div>
-      )}
+            <input
+              className={inputClass}
+              value={x.progression}
+              aria-label={`Progression rule for ${ex?.name}`}
+              placeholder="Progression rule (optional), e.g. add 5 lb when all sets hit reps"
+              onChange={(e) => update(x.key, (t) => ({ ...t, progression: e.target.value }))}
+            />
+          </div>
+        );
+      })}
+      <Button
+        variant="ghost"
+        onClick={() =>
+          onChange([
+            ...targets,
+            { key: uid("t"), exerciseId: state.exercises[0]?.id ?? "", superset: "", progression: "", sets: [blankSetTarget(), blankSetTarget(), blankSetTarget()] },
+          ])
+        }
+      >
+        <Icon name="plus" className="size-4" /> Add exercise
+      </Button>
     </div>
+  );
+}
+
+/** Read-only set targets, as on a planned workout card. */
+export function TargetsList({ work }: { work: Extract<Work, { kind: "strength" }> }) {
+  const { state } = useApp();
+  return (
+    <ul className="divide-y divide-line rounded-2xl border border-dashed border-line-strong">
+      {work.exercises.map((t, i) => {
+        const ex = state.exercises.find((e) => e.id === t.exerciseId);
+        return (
+          <li key={`${t.exerciseId}-${i}`} className="px-3 py-2 text-sm">
+            <p className="flex items-center gap-1.5 font-medium">
+              {ex?.name ?? "Unknown exercise"}
+              {t.superset && <Pill tone="sage">Superset {t.superset}</Pill>}
+            </p>
+            {describeSets(t, ex, estimatedOneRepMax(state.entries, t.exerciseId)).map((line) => (
+              <p key={line} className="text-muted tabular-nums">
+                {line}
+              </p>
+            ))}
+            {t.progression && <p className="text-xs text-faint">Progression: {t.progression}</p>}
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
@@ -562,7 +816,7 @@ export function EntrySheet({ date: initialDate, entryKind, entryId, onClose }: {
       }
       case "training": {
         if (!name.trim()) return setError("Name the session, like “Evening walk”.");
-        const details = parseTraining(training);
+        const details = parseTraining(training, state.exercises);
         if (typeof details === "string") return setError(details);
         const before = existing?.kind === "training" ? { durationMin: str(existing.durationMin) } : {};
         entry = { ...base, kind, name: name.trim(), activity, ...details, estimates: remaining({ durationMin: training.duration }, before) };
@@ -852,7 +1106,7 @@ export function RecordSheet({ planId, preset, onClose }: { planId: string; prese
     const base = { date, source: "you" as const, note: note.trim() || undefined };
     let entry: EntryInput;
     if (plan.kind === "workout") {
-      const details = parseTraining(training);
+      const details = parseTraining(training, state.exercises);
       if (typeof details === "string") return setError(details);
       entry = { ...base, kind: "training", name: replaced ? altName.trim() : plan.title, activity, ...details };
     } else if (plan.kind === "meal") {
@@ -899,7 +1153,7 @@ export function RecordSheet({ planId, preset, onClose }: { planId: string; prese
             <p className="font-semibold">{plan.title}</p>
             <p className="text-sm text-muted">
               Planned {shortDate(plan.date)}
-              {plan.work && ` · ${summarizeWork(plan.work)}`}
+              {plan.work && ` · ${summarizeWork(plan.work, state.exercises)}`}
             </p>
           </div>
         </div>
@@ -1042,7 +1296,7 @@ export function PlanSheet({ date, onClose }: { date: string; onClose: () => void
                   <KindBadge icon={tpl.activity} />
                   <span className="min-w-0">
                     <span className="block font-semibold">{tpl.name}</span>
-                    <span className="block truncate text-sm text-muted">{summarizeWork(tpl.work)}</span>
+                    <span className="block truncate text-sm text-muted">{summarizeWork(tpl.work, state.exercises)}</span>
                   </span>
                 </button>
               </li>
@@ -1073,46 +1327,25 @@ export function PlanSheet({ date, onClose }: { date: string; onClose: () => void
 
 // ---- Workout templates ----
 
-interface TargetDraft {
-  key: string;
-  name: string;
-  sets: string;
-  reps: string;
-  load: string;
-  unit: LoadUnit;
-}
-
 export function TemplateSheet({ templateId, onClose }: { templateId?: string; onClose: () => void }) {
   const { state, dispatch, toast } = useApp();
   const existing = state.templates.find((tpl) => tpl.id === templateId);
   const work = existing?.work;
   const [name, setName] = useState(existing?.name ?? "");
   const [activity, setActivity] = useState<Activity>(existing?.activity ?? "strength");
-  const [targets, setTargets] = useState<TargetDraft[]>(
-    work?.kind === "strength"
-      ? work.exercises.map((e) => ({ key: uid("t"), name: e.name, sets: String(e.sets), reps: String(e.reps), load: str(e.load), unit: e.unit ?? "lb" }))
-      : [{ key: uid("t"), name: "", sets: "3", reps: "5", load: "", unit: "lb" }],
-  );
+  const [targets, setTargets] = useState<TargetDraft[]>(() => targetDrafts(work));
   const [duration, setDuration] = useState(work?.kind === "cardio" ? str(work.durationMin) : "");
   const [distance, setDistance] = useState(work?.kind === "cardio" ? str(work.distanceMi) : "");
   const [intent, setIntent] = useState(work?.kind === "cardio" ? (work.intent ?? "") : "");
   const [error, setError] = useState<string | null>(null);
   const strength = activity === "strength";
-  const setTarget = (key: string, patch: Partial<TargetDraft>) => setTargets((ts) => ts.map((x) => (x.key === key ? { ...x, ...patch } : x)));
 
   const save = () => {
     if (!name.trim()) return setError("Name the workout.");
     let next: Work;
     if (strength) {
-      const exercises: ExerciseTarget[] = [];
-      for (const x of targets) {
-        if (!x.name.trim()) continue;
-        const sets = Number(x.sets);
-        const reps = Number(x.reps);
-        const load = parseAmount(x.load);
-        if (!Number.isInteger(sets) || sets < 1 || !Number.isInteger(reps) || reps < 1 || load === "invalid") return setError(`Check the targets for ${x.name}.`);
-        exercises.push({ name: x.name.trim(), sets, reps, load, unit: load === undefined ? undefined : x.unit });
-      }
+      const exercises = parseTargets(targets, state.exercises);
+      if (typeof exercises === "string") return setError(exercises);
       if (exercises.length === 0) return setError("Add at least one exercise.");
       next = { kind: "strength", exercises };
     } else {
@@ -1148,36 +1381,7 @@ export function TemplateSheet({ templateId, onClose }: { templateId?: string; on
           </Field>
         </div>
         {strength ? (
-          <div className="space-y-2">
-            <p className="text-sm font-medium">Exercises</p>
-            {targets.map((x) => (
-              <div key={x.key} className="space-y-2 rounded-2xl bg-cream p-3">
-                <div className="flex gap-2">
-                  <input className={inputClass} value={x.name} placeholder="Exercise" aria-label="Exercise name" onChange={(e) => setTarget(x.key, { name: e.target.value })} />
-                  <button
-                    type="button"
-                    className="grid size-11 shrink-0 place-items-center rounded-full text-muted hover:bg-line"
-                    aria-label={`Remove ${x.name || "exercise"}`}
-                    onClick={() => setTargets((ts) => ts.filter((y) => y.key !== x.key))}
-                  >
-                    <Icon name="close" className="size-4" />
-                  </button>
-                </div>
-                <div className="grid grid-cols-[1fr_1fr_1fr_4.5rem] gap-2">
-                  <input className={inputClass} inputMode="numeric" value={x.sets} aria-label={`${x.name} sets`} placeholder="sets" onChange={(e) => setTarget(x.key, { sets: e.target.value })} />
-                  <input className={inputClass} inputMode="numeric" value={x.reps} aria-label={`${x.name} reps`} placeholder="reps" onChange={(e) => setTarget(x.key, { reps: e.target.value })} />
-                  <input className={inputClass} inputMode="decimal" value={x.load} aria-label={`${x.name} load`} placeholder="load" onChange={(e) => setTarget(x.key, { load: e.target.value })} />
-                  <select className={inputClass} value={x.unit} aria-label={`${x.name} unit`} onChange={(e) => setTarget(x.key, { unit: e.target.value as LoadUnit })}>
-                    <option value="lb">lb</option>
-                    <option value="kg">kg</option>
-                  </select>
-                </div>
-              </div>
-            ))}
-            <Button variant="ghost" onClick={() => setTargets((ts) => [...ts, { key: uid("t"), name: "", sets: "3", reps: "8", load: "", unit: "lb" }])}>
-              <Icon name="plus" className="size-4" /> Add exercise
-            </Button>
-          </div>
+          <TargetsEditor targets={targets} onChange={setTargets} />
         ) : (
           <>
             <div className="grid grid-cols-2 gap-3">
@@ -1489,6 +1693,90 @@ export function SeasonSheet({ seasonId, onClose }: { seasonId?: string; onClose:
           </Field>
         </div>
         <ErrorText error={error} />
+      </div>
+    </Sheet>
+  );
+}
+
+// ---- Exercise library ----
+
+export function ExerciseLibrarySheet({ onClose }: { onClose: () => void }) {
+  const { state, dispatch, toast } = useApp();
+  const [editing, setEditing] = useState<string | null>(null);
+  const [name, setName] = useState("");
+  const [convention, setConvention] = useState<LoadConvention>("total");
+  const [unit, setUnit] = useState<LoadUnit>("lb");
+  const [error, setError] = useState<string | null>(null);
+  const startEdit = (ex?: Exercise) => {
+    setEditing(ex?.id ?? "new");
+    setName(ex?.name ?? "");
+    setConvention(ex?.loadConvention ?? "total");
+    setUnit(ex?.unit ?? "lb");
+    setError(null);
+  };
+  const save = () => {
+    if (!name.trim()) return setError("Name the exercise.");
+    const clash = state.exercises.find((x) => x.name.toLowerCase() === name.trim().toLowerCase() && x.id !== editing);
+    if (clash) return setError(`${clash.name} is already in your library.`);
+    const renamed = editing !== "new" && state.exercises.find((x) => x.id === editing)?.name !== name.trim();
+    dispatch({ type: "saveExercise", exercise: { id: editing === "new" || !editing ? uid("ex") : editing, name: name.trim(), loadConvention: convention, unit } });
+    toast({ message: renamed ? "Renamed. Its history and targets come with it." : editing === "new" ? `${name.trim()} added to your library` : "Exercise updated" });
+    setEditing(null);
+  };
+  return (
+    <Sheet title="Exercise library" onClose={onClose}>
+      <div className="space-y-3">
+        <p className="text-sm text-muted">Your own movements, seeded with common ones. Templates and recorded sets refer to these, so renaming keeps history.</p>
+        <ul className="divide-y divide-line">
+          {state.exercises.map((x) => {
+            const e1rm = estimatedOneRepMax(state.entries, x.id);
+            const count = recordedSetCount(state.entries, x.id);
+            return (
+              <li key={x.id} className="flex items-center gap-3 py-2">
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-semibold">{x.name}</span>
+                  <span className="block text-xs text-muted">
+                    {LOAD_CONVENTIONS.find((c) => c.id === x.loadConvention)?.label} · {x.unit}
+                    {count > 0 ? ` · ${count} recorded sets` : " · nothing recorded yet"}
+                    {e1rm !== undefined && ` · est. 1RM ${e1rm} ${x.unit}`}
+                  </span>
+                </span>
+                <Button variant="ghost" className="min-h-9 px-3" aria-label={`Edit ${x.name}`} onClick={() => startEdit(x)}>
+                  <Icon name="edit" className="size-4" />
+                </Button>
+              </li>
+            );
+          })}
+        </ul>
+        {editing ? (
+          <div className="space-y-3 rounded-2xl bg-cream p-3">
+            <Field label="Name">
+              <input className={inputClass} value={name} onChange={(e) => setName(e.target.value)} placeholder="Bulgarian split squat" />
+            </Field>
+            <Segmented label="Load is stated as" value={convention} onChange={setConvention} options={LOAD_CONVENTIONS} />
+            <p className="-mt-2 text-xs text-muted">{LOAD_CONVENTIONS.find((c) => c.id === convention)?.hint}</p>
+            <Segmented
+              label="Unit"
+              value={unit}
+              onChange={setUnit}
+              options={[
+                { id: "lb", label: "lb" },
+                { id: "kg", label: "kg" },
+              ]}
+            />
+            <ErrorText error={error} />
+            <div className="flex gap-2">
+              <Button onClick={() => setEditing(null)}>Cancel</Button>
+              <Button variant="primary" className="ml-auto" onClick={save}>
+                {editing === "new" ? "Add exercise" : "Save"}
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <Button className="w-full" onClick={() => startEdit()}>
+            <Icon name="plus" className="size-4" /> New exercise
+          </Button>
+        )}
       </div>
     </Sheet>
   );
