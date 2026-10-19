@@ -309,7 +309,18 @@ function measurementIn(t: string): Measured | undefined {
 function recordMeasurement(ctx: Ctx, m: Measured): Reply {
   const unit = MEASUREMENTS[m.name].unit;
   const entry: EntryInput = { kind: "measurement", date: ctx.today, time: ctx.time, source: "agent", name: m.name, value: m.value };
-  const { call, action } = record(ctx, entry, `Measurement · ${MEASUREMENTS[m.name].label} · ${m.value.toLocaleString()} ${unit}`, { kind: "measurement", name: m.name, value: `${m.value} ${unit}` });
+  const summary = `Measurement · ${MEASUREMENTS[m.name].label} · ${m.value.toLocaleString()} ${unit}`;
+  const input = { kind: "measurement", name: m.name, value: `${m.value} ${unit}` };
+  // Steps and sleep are a day's total, so a new number updates today's entry instead of adding to it.
+  const existing = m.name !== "weight" ? ctx.state.entries.find((e) => e.date === ctx.today && e.kind === "measurement" && e.name === m.name) : undefined;
+  if (existing) {
+    const { id, ...before } = existing;
+    const call: ToolCall = { tool: "record_entry", summary, input: { ...input, updates: "today's entry" }, entryId: id, replaced: before as EntryInput as Entry };
+    return reply(ctx, { tools: [call], text: `Updated today's ${MEASUREMENTS[m.name].label.toLowerCase()} to ${m.value.toLocaleString()}${unit === "steps" ? "" : ` ${unit}`}. Undo puts back ${existing.kind === "measurement" ? existing.value.toLocaleString() : ""}.` }, [
+      { type: "saveEntry", id, entry: { ...entry, agent: AGENT_NAME } },
+    ]);
+  }
+  const { call, action } = record(ctx, entry, summary, input);
   return reply(ctx, { tools: [call], text: `Recorded ${m.value.toLocaleString()} ${unit === "steps" ? "steps" : unit} for today.` }, [action]);
 }
 

@@ -461,7 +461,7 @@ export type ReadTool = Extract<AgentTool, `read_${string}`>;
 export type ToolCall =
   | { tool: ReadTool; summary: string; input: Record<string, string>; read: string[] }
   /** Recorded at the person's request: takes effect at once, with the agent as source. */
-  | { tool: "record_entry"; summary: string; input: Record<string, string>; entryId: string; planId?: string }
+  | { tool: "record_entry"; summary: string; input: Record<string, string>; entryId: string; planId?: string; replaced?: Entry }
   | {
       tool: "ask_clarifying_question";
       key: string;
@@ -644,7 +644,6 @@ export function sampleState(): State {
         id: "goal-fuel",
         title: "Fuel training well",
         practices: [
-          { id: "pr-water", title: "2 L of water a day", period: "day", measure: { kind: "amount", matcher: { type: "water" } }, targets: t(seasonStart, 2) },
           {
             id: "pr-veg",
             title: "Three portions of vegetables a day",
@@ -857,10 +856,8 @@ export function sampleState(): State {
     { id: "e-5", kind: "training", date: addDays(lastMon, 5), source: "you", name: "Trail run", activity: "run", durationMin: 35, distanceMi: 3.8, exercises: [], note: "Rain all morning, so ran instead." },
     // Yesterday
     { id: "e-10", kind: "measurement", date: yesterday, time: "07:00", source: "you", name: "sleep", value: 7.4 },
-    { id: "e-11", kind: "drink", date: yesterday, time: "08:00", source: "you", what: "Water", volumeMl: 750 },
     // A meal can simply hold totals.
     { id: "e-12", kind: "meal", date: yesterday, time: "12:30", source: "you", description: "Chicken salad from the café", portions: [], calories: 550, protein: 40 },
-    { id: "e-13", kind: "drink", date: yesterday, time: "15:00", source: "you", what: "Water", volumeMl: 1000 },
     // Dinner with Sam: one entry of each kind (meal, moment, drink).
     {
       id: "e-14",
@@ -886,7 +883,6 @@ export function sampleState(): State {
     { id: "e-20", kind: "measurement", date: today, time: "06:45", source: "you", name: "sleep", value: 6.3 },
     { id: "e-21", kind: "reflection", date: today, time: "07:00", source: "you", ratings: { energy: 3, mood: 4, soreness: 2, stress: 3, sleepQuality: 2 }, note: "Woke up twice. Legs feel fine." },
     { id: "e-22", kind: "measurement", date: today, time: "07:05", source: "you", name: "weight", value: 172.4 },
-    { id: "e-23", kind: "drink", date: today, time: "07:30", source: "you", what: "Water", volumeMl: 500 },
     {
       id: "e-24",
       kind: "meal",
@@ -907,7 +903,8 @@ export function sampleState(): State {
       description: "Granola bar",
       portions: [{ food: "Granola bar", amount: "1 bar", calories: 190, protein: 3, carbs: 29, fat: 7, labels: ["ultraProcessed"] }],
     },
-    { id: "e-25", kind: "drink", date: today, time: "10:30", source: "you", what: "Water", volumeMl: 500 },
+    // Steps are a day's total: entering them again updates this entry rather than adding another.
+    { id: "e-25", kind: "measurement", date: today, time: "12:30", source: "you", name: "steps", value: 4100 },
   ];
   // Earlier weigh-ins: a gentle downward trend.
   [175.2, 174.6, 173.9, 173.1].forEach((value, i) =>
@@ -1053,7 +1050,7 @@ export function sampleState(): State {
     {
       id: "c-setup",
       proposalId: "s-setup",
-      title: "Set up Autumn base: 5 goals, 11 practices",
+      title: "Set up Autumn base: 5 goals, 10 practices",
       origin: "requested",
       agent: "Claude",
       appliedOn: addDays(seasonStart, -1),

@@ -83,6 +83,8 @@ function RecordRow({ call }: { call: Extract<ToolCall, { tool: "record_entry" }>
             className="font-semibold text-pine-strong hover:underline"
             onClick={() => {
               if (plan) dispatch({ type: "clearOutcome", planId: plan.id });
+              // An updated day total goes back to what it was before.
+              else if (call.replaced) dispatch({ type: "saveEntry", id: entry.id, entry: call.replaced });
               else dispatch({ type: "deleteEntry", id: entry.id });
               toast({ message: `Undone: ${entryTitle(entry)} removed${plan ? `, and ${plan.title} is unrecorded again` : ""}` });
             }}
