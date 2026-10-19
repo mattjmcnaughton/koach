@@ -97,6 +97,12 @@ function scale(portion: Portion, factor: number, amount: string): Portion {
   return { ...portion, amount, calories: n(portion.calories), protein: n(portion.protein), carbs: n(portion.carbs), fat: n(portion.fat), estimated: true };
 }
 
+/** Whether a description names any food the simulated agent knows. */
+export function mentionsFood(text: string): boolean {
+  const t = text.toLowerCase();
+  return FOODS.some((f) => f.words.some((w) => new RegExp(`\\b${w}`).test(t)));
+}
+
 export function recognizeUsualMeal(text: string, usualMeals: UsualMeal[]): UsualMeal | undefined {
   const t = text.toLowerCase();
   return usualMeals.find((u) => [u.name, ...u.aliases].some((a) => t.includes(a.toLowerCase())));
