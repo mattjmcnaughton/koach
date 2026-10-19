@@ -8,6 +8,12 @@ import {
   type Entry,
   type EntryKind,
   type ExerciseTarget,
+  FOOD_LABELS,
+  type FoodLabel,
+  NUTRIENTS,
+  type Nutrient,
+  type Portion,
+  type UsualMeal,
   type LoadUnit,
   type Matcher,
   type MeasurementName,
@@ -30,6 +36,7 @@ import {
   summarizeWork,
   uid,
 } from "./domain";
+import { type AgentReply, portionsNutrition, simulateAgent } from "./food";
 import { matcherLabel, targetChangeOn, targetPhrase, unitFor } from "./practices";
 import type { EntryInput } from "./state";
 import { Button, Field, Icon, type IconName, KindBadge, Sheet, SourceBadge, inputClass } from "./ui";
@@ -293,6 +300,182 @@ function TrainingEditor({ draft, onChange, strength }: { draft: TrainingDraft; o
   );
 }
 
+// ---- Meals: portions and the simulated agent ----
+
+interface PortionDraft {
+  key: string;
+  food: string;
+  amount: string;
+  nutrition: Record<Nutrient, string>;
+  labels: FoodLabel[];
+  estimated: boolean;
+}
+
+function portionDraft(p: Portion): PortionDraft {
+  return {
+    key: uid("portion"),
+    food: p.food,
+    amount: p.amount,
+    nutrition: { calories: str(p.calories), protein: str(p.protein), carbs: str(p.carbs), fat: str(p.fat) },
+    labels: [...p.labels],
+    estimated: p.estimated ?? false,
+  };
+}
+
+const emptyPortion = (): PortionDraft => portionDraft({ food: "", amount: "", labels: [] });
+
+function parsePortion(d: PortionDraft): Portion | "invalid" | null {
+  if (!d.food.trim()) return null;
+  const portion: Portion = { food: d.food.trim(), amount: d.amount.trim(), labels: d.labels, estimated: d.estimated || undefined };
+  for (const { id } of NUTRIENTS) {
+    const v = parseAmount(d.nutrition[id]);
+    if (v === "invalid") return "invalid";
+    portion[id] = v;
+  }
+  return portion;
+}
+
+function parsePortions(drafts: PortionDraft[]): Portion[] | string {
+  const out: Portion[] = [];
+  for (const d of drafts) {
+    const p = parsePortion(d);
+    if (p === "invalid") return `Check the numbers for ${d.food || "a portion"}.`;
+    if (p) out.push(p);
+  }
+  return out;
+}
+
+export function nutritionSummary(values: Partial<Record<Nutrient, number>>, estimated: Nutrient[]): string {
+  const parts = NUTRIENTS.filter((n) => values[n.id] !== undefined).map(
+    (n) => `${estimated.includes(n.id) ? "≈ " : ""}${values[n.id]?.toLocaleString()}${n.id === "calories" ? " kcal" : ` g ${n.label.toLowerCase()}`}`,
+  );
+  return parts.join(" · ");
+}
+
+function PortionsEditor({ portions, onChange }: { portions: PortionDraft[]; onChange: (p: PortionDraft[]) => void }) {
+  const update = (key: string, f: (p: PortionDraft) => PortionDraft) => onChange(portions.map((p) => (p.key === key ? f(p) : p)));
+  const parsed = portions.map(parsePortion).filter((p): p is Portion => p !== null && p !== "invalid");
+  const totals = portionsNutrition(parsed);
+  return (
+    <div className="space-y-2">
+      {portions.map((p) => (
+        <div key={p.key} className="space-y-2 rounded-2xl bg-cream p-3">
+          <div className="flex gap-2">
+            <input className={`${inputClass} font-semibold`} value={p.food} placeholder="Food" aria-label="Food" onChange={(e) => update(p.key, (x) => ({ ...x, food: e.target.value }))} />
+            <input
+              className={`${inputClass} w-32`}
+              value={p.amount}
+              placeholder="Amount"
+              aria-label={`Amount of ${p.food || "food"}`}
+              onChange={(e) => update(p.key, (x) => ({ ...x, amount: e.target.value }))}
+            />
+            <button
+              type="button"
+              className="grid size-11 shrink-0 place-items-center rounded-full text-muted hover:bg-line"
+              aria-label={`Remove ${p.food || "portion"}`}
+              onClick={() => onChange(portions.filter((x) => x.key !== p.key))}
+            >
+              <Icon name="close" className="size-4" />
+            </button>
+          </div>
+          <div className="grid grid-cols-4 gap-2">
+            {NUTRIENTS.map((n) => (
+              <label key={n.id} className="block">
+                <span className="mb-0.5 block text-[11px] font-medium text-muted">
+                  {p.estimated && p.nutrition[n.id] !== "" ? "≈ " : ""}
+                  {n.label}
+                  {n.id !== "calories" && " (g)"}
+                </span>
+                <input
+                  className={`${inputClass} px-2`}
+                  inputMode="decimal"
+                  value={p.nutrition[n.id]}
+                  placeholder="—"
+                  // Setting a value yourself makes the portion yours, not an estimate.
+                  onChange={(e) => update(p.key, (x) => ({ ...x, estimated: false, nutrition: { ...x.nutrition, [n.id]: e.target.value } }))}
+                />
+              </label>
+            ))}
+          </div>
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label={`Food labels for ${p.food || "portion"}`}>
+            {FOOD_LABELS.map((l) => {
+              const on = p.labels.includes(l.id);
+              return (
+                <button
+                  key={l.id}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => update(p.key, (x) => ({ ...x, labels: on ? x.labels.filter((y) => y !== l.id) : [...x.labels, l.id] }))}
+                  className={`min-h-8 rounded-full px-2.5 text-xs font-semibold ${on ? "bg-pine text-white" : "bg-card text-muted hover:text-ink"}`}
+                >
+                  {l.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+      <Button variant="ghost" className="-ml-2" onClick={() => onChange([...portions, emptyPortion()])}>
+        <Icon name="plus" className="size-4" /> Add portion
+      </Button>
+      {parsed.length > 0 && (
+        <p className="rounded-xl bg-pine-soft px-3 py-2 text-sm text-pine-strong">
+          Adds up to {nutritionSummary(totals.values, totals.estimated) || "nothing known yet"}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** The simulated agent: describe a meal, answer a clarifying question if asked, get portions. */
+function AgentAssist({ description, onPortions }: { description: string; onPortions: (r: Extract<AgentReply, { kind: "portions" }>) => void }) {
+  const { state } = useApp();
+  const [question, setQuestion] = useState<Extract<AgentReply, { kind: "question" }> | null>(null);
+  const [answers, setAnswers] = useState<Record<string, number>>({});
+  const [note, setNote] = useState<string | null>(null);
+  const ask = (given: Record<string, number>) => {
+    const reply = simulateAgent(description, state.usualMeals, given);
+    if (reply.kind === "question") {
+      setQuestion(reply);
+      setNote(null);
+      return;
+    }
+    setQuestion(null);
+    setNote(reply.note);
+    onPortions(reply);
+  };
+  return (
+    <div className="space-y-2">
+      <Button className="w-full border border-plum-soft bg-card text-plum hover:bg-plum-soft" disabled={!description.trim()} onClick={() => ask({})}>
+        <Icon name="spark" className="size-4" /> Fill in portions with the agent <span className="font-normal opacity-70">(simulated)</span>
+      </Button>
+      {question && (
+        <div className="rounded-2xl border border-plum-soft bg-card p-3" role="group" aria-label="Clarifying question from the agent">
+          <p className="flex items-center gap-2 text-sm font-semibold text-plum">
+            <Icon name="spark" className="size-4" /> {question.question}
+          </p>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {question.options.map((o) => (
+              <Button
+                key={o.label}
+                className="min-h-9"
+                onClick={() => {
+                  const next = { ...answers, [question.key]: o.factor };
+                  setAnswers(next);
+                  ask(next);
+                }}
+              >
+                {o.label}
+              </Button>
+            ))}
+          </div>
+        </div>
+      )}
+      {note && <Notice tone="plum">{note}</Notice>}
+    </div>
+  );
+}
+
 // ---- Add or edit an entry ----
 
 const TAG_SUGGESTIONS = ["friends", "family", "outdoors", "meditation", "stretching", "sauna"];
@@ -313,6 +496,10 @@ export function EntrySheet({ date: initialDate, entryKind, entryId, onClose }: {
   const [name, setName] = useState(initialName);
   const [calories, setCalories] = useState(existing && (existing.kind === "meal" || existing.kind === "drink") ? str(existing.calories) : "");
   const [protein, setProtein] = useState(existing?.kind === "meal" ? str(existing.protein) : "");
+  const [portions, setPortions] = useState<PortionDraft[]>(existing?.kind === "meal" ? existing.portions.map(portionDraft) : []);
+  const [usualMealId, setUsualMealId] = useState(existing?.kind === "meal" ? existing.usualMealId : undefined);
+  const [byAgent, setByAgent] = useState(false);
+  const [remember, setRemember] = useState(false);
   const [volume, setVolume] = useState(existing?.kind === "drink" ? str(existing.volumeMl) : "");
   const [activity, setActivity] = useState<Activity>(existing?.kind === "training" ? existing.activity : "walk");
   const [training, setTraining] = useState<TrainingDraft>(() => trainingDraft(existing?.kind === "training" ? existing : undefined, undefined));
@@ -353,12 +540,24 @@ export function EntrySheet({ date: initialDate, entryKind, entryId, onClose }: {
         break;
       }
       case "meal": {
+        if (!name.trim()) return setError("Describe the meal in a few words.");
+        // The agent recorded it if it filled in the portions; editing them later keeps that source.
+        const source = existing?.source ?? (byAgent ? "agent" : "you");
+        const parts = parsePortions(portions);
+        if (typeof parts === "string") return setError(parts);
+        if (parts.length > 0) {
+          entry = { ...base, source, kind, description: name.trim(), portions: parts, usualMealId };
+          if (remember) {
+            const usual: UsualMeal = { id: uid("um"), name: name.trim(), aliases: [name.trim().toLowerCase()], portions: parts.map((x) => ({ ...x, estimated: undefined })) };
+            dispatch({ type: "saveUsualMeal", meal: usual });
+          }
+          break;
+        }
         const c = parseAmount(calories);
         const p = parseAmount(protein);
-        if (!name.trim()) return setError("Describe the meal in a few words.");
         if (c === "invalid" || p === "invalid") return setError("Amounts must be zero or more.");
         const before = existing?.kind === "meal" ? { calories: str(existing.calories), protein: str(existing.protein) } : {};
-        entry = { ...base, kind, description: name.trim(), calories: c, protein: p, estimates: remaining({ calories, protein }, before) };
+        entry = { ...base, source, kind, description: name.trim(), portions: [], calories: c, protein: p, estimates: remaining({ calories, protein }, before) };
         break;
       }
       case "training": {
@@ -392,7 +591,7 @@ export function EntrySheet({ date: initialDate, entryKind, entryId, onClose }: {
     onClose();
   };
 
-  const placeholders = { drink: "Water", meal: "Chicken salad", training: "Evening walk", moment: "Coffee with Sam" } as const;
+  const placeholders = { drink: "Water", meal: "Chicken burrito bowl, extra rice", training: "Evening walk", moment: "Coffee with Sam" } as const;
   const nameLabels = { drink: "What", meal: "What you ate", training: "Name", moment: "What happened" } as const;
 
   return (
@@ -442,7 +641,9 @@ export function EntrySheet({ date: initialDate, entryKind, entryId, onClose }: {
             ))}
           </div>
         )}
-        {estimates.length > 0 && <Notice tone="plum">≈ marks values the agent estimated. Change one and it becomes your number.</Notice>}
+        {(estimates.length > 0 || portions.some((p) => p.estimated)) && (
+          <Notice tone="plum">≈ marks values the agent estimated. Change one and it becomes your number.</Notice>
+        )}
 
         {(kind === "drink" || kind === "meal" || kind === "training" || kind === "moment") && (
           <div className={kind === "training" ? "grid grid-cols-[1fr_8rem] gap-3" : ""}>
@@ -459,6 +660,7 @@ export function EntrySheet({ date: initialDate, entryKind, entryId, onClose }: {
 
         {kind === "drink" && (
           <>
+            <p className="-mt-2 text-xs text-muted">Only plain water counts toward a water practice.</p>
             <div className="flex flex-wrap gap-2">
               {[250, 330, 500, 750].map((ml) => (
                 <Button key={ml} className="min-h-9" aria-pressed={volume === String(ml)} onClick={() => setVolume(String(ml))}>
@@ -478,14 +680,41 @@ export function EntrySheet({ date: initialDate, entryKind, entryId, onClose }: {
         )}
 
         {kind === "meal" && (
-          <div className="grid grid-cols-2 gap-3">
-            <Field label={`Calories${est("calories")}`}>
-              <input className={inputClass} inputMode="decimal" value={calories} placeholder="—" onChange={(e) => setCalories(e.target.value)} />
-            </Field>
-            <Field label={`Protein (g)${est("protein")}`}>
-              <input className={inputClass} inputMode="decimal" value={protein} placeholder="—" onChange={(e) => setProtein(e.target.value)} />
-            </Field>
-          </div>
+          <>
+            <AgentAssist
+              description={name}
+              onPortions={(r) => {
+                setPortions(r.portions.map(portionDraft));
+                setUsualMealId(r.usualMealId);
+                setByAgent(true);
+              }}
+            />
+            <div>
+              <p className="mb-1.5 text-sm font-medium">Portions</p>
+              {portions.length === 0 && <p className="mb-1 text-xs text-muted">No portions. Add them, let the agent fill them in, or just record totals below.</p>}
+              <PortionsEditor portions={portions} onChange={setPortions} />
+            </div>
+            {portions.length === 0 && (
+              <div className="grid grid-cols-2 gap-3">
+                <Field label={`Total calories${est("calories")}`}>
+                  <input className={inputClass} inputMode="decimal" value={calories} placeholder="—" onChange={(e) => setCalories(e.target.value)} />
+                </Field>
+                <Field label={`Total protein (g)${est("protein")}`}>
+                  <input className={inputClass} inputMode="decimal" value={protein} placeholder="—" onChange={(e) => setProtein(e.target.value)} />
+                </Field>
+              </div>
+            )}
+            {usualMealId ? (
+              <p className="text-xs text-muted">Usual meal: {state.usualMeals.find((u) => u.id === usualMealId)?.name ?? "no longer saved"}</p>
+            ) : (
+              portions.length > 0 && (
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" className="size-4 accent-pine" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
+                  Remember as a usual meal, so the agent recognizes it next time
+                </label>
+              )
+            )}
+          </>
         )}
 
         {kind === "training" && <TrainingEditor draft={training} onChange={setTraining} strength={activity === "strength"} />}
@@ -629,7 +858,7 @@ export function RecordSheet({ planId, preset, onClose }: { planId: string; prese
     } else if (plan.kind === "meal") {
       const c = parseAmount(calories);
       if (c === "invalid") return setError("Calories must be zero or more.");
-      entry = { ...base, kind: "meal", description: replaced ? altName.trim() : plan.title, calories: c };
+      entry = { ...base, kind: "meal", description: replaced ? altName.trim() : plan.title, portions: existing?.kind === "meal" ? existing.portions : [], calories: c };
     } else {
       entry = { ...base, kind: "moment", name: replaced ? altName.trim() : plan.title, tags: parseTags(tags) };
     }
@@ -1038,6 +1267,10 @@ const AMOUNT_PRESETS: MatcherPreset[] = [
   { key: "water", label: "Water (L)", matcher: { type: "water" } },
   { key: "calories", label: "Calories from meals and drinks (kcal)", matcher: { type: "calories" } },
   { key: "protein", label: "Protein from meals (g)", matcher: { type: "protein" } },
+  { key: "vegetable", label: "Vegetable portions", matcher: { type: "foodLabel", label: "vegetable" } },
+  { key: "fruit", label: "Fruit portions", matcher: { type: "foodLabel", label: "fruit" } },
+  { key: "wholeGrain", label: "Whole-grain portions", matcher: { type: "foodLabel", label: "wholeGrain" } },
+  { key: "ultraProcessed", label: "Ultra-processed portions", matcher: { type: "foodLabel", label: "ultraProcessed" } },
   { key: "steps", label: "Steps", matcher: { type: "measurement", name: "steps" } },
   { key: "sleep", label: "Sleep (h)", matcher: { type: "measurement", name: "sleep" } },
 ];
@@ -1045,6 +1278,7 @@ const AMOUNT_PRESETS: MatcherPreset[] = [
 function presetKey(m: Matcher): string {
   if (m.type === "training") return m.activity ?? "training";
   if (m.type === "measurement") return m.name;
+  if (m.type === "foodLabel") return m.label;
   return m.type;
 }
 
@@ -1254,6 +1488,62 @@ export function SeasonSheet({ seasonId, onClose }: { seasonId?: string; onClose:
             <input type="date" className={inputClass} value={end} onChange={(e) => setEnd(e.target.value)} />
           </Field>
         </div>
+        <ErrorText error={error} />
+      </div>
+    </Sheet>
+  );
+}
+
+// ---- Usual meals ----
+
+export function UsualMealSheet({ usualMealId, onClose }: { usualMealId: string; onClose: () => void }) {
+  const { state, dispatch, toast } = useApp();
+  const existing = state.usualMeals.find((m) => m.id === usualMealId);
+  const [name, setName] = useState(existing?.name ?? "");
+  const [aliases, setAliases] = useState(existing?.aliases.join(", ") ?? "");
+  const [portions, setPortions] = useState<PortionDraft[]>(existing?.portions.map(portionDraft) ?? []);
+  const [error, setError] = useState<string | null>(null);
+  if (!existing) return null;
+  const save = () => {
+    if (!name.trim()) return setError("Name the usual meal.");
+    const parts = parsePortions(portions);
+    if (typeof parts === "string") return setError(parts);
+    if (parts.length === 0) return setError("A usual meal needs at least one portion.");
+    dispatch({ type: "saveUsualMeal", meal: { id: existing.id, name: name.trim(), aliases: parseTags(aliases), portions: parts } });
+    toast({ message: `${name.trim()} updated. The agent uses it from now on.` });
+    onClose();
+  };
+  return (
+    <Sheet
+      title="Usual meal"
+      onClose={onClose}
+      footer={
+        <>
+          <Button
+            variant="danger"
+            onClick={() => {
+              dispatch({ type: "removeUsualMeal", id: existing.id });
+              toast({ message: "Forgotten. Meals already logged keep their portions." });
+              onClose();
+            }}
+          >
+            Forget it
+          </Button>
+          <Button variant="primary" className="ml-auto min-w-28" onClick={save}>
+            Save
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <p className="text-sm text-muted">The agent recognizes this meal and reuses these portions. Editing it changes future meals only.</p>
+        <Field label="Name">
+          <input className={inputClass} value={name} onChange={(e) => setName(e.target.value)} />
+        </Field>
+        <Field label="Recognized when you say" hint="Separate with commas.">
+          <input className={inputClass} value={aliases} onChange={(e) => setAliases(e.target.value)} />
+        </Field>
+        <PortionsEditor portions={portions} onChange={setPortions} />
         <ErrorText error={error} />
       </div>
     </Sheet>
