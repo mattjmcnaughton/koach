@@ -201,8 +201,12 @@ Who or what recorded an entry: the person, the agent on the person's behalf, or 
 _Avoid_: Origin, author, provider
 
 **Agent**:
-An AI acting for the person, either Koach's own or one the person connects to Koach. It records what the person asks it to record, asks clarifying questions when an answer would materially change an estimate, and proposes anything it originates as a suggestion. Whatever it records, the person can edit or enter by hand.
+An AI acting for the person, either Koach's own or one the person connects to Koach. It records what the person asks it to record, asks clarifying questions when an answer would materially change an estimate, and proposes anything it originates as a suggestion. Whatever it records, the person can edit or enter by hand. It works through tools, each one capability such as reading the log or recording an entry; they are the same capabilities the app uses, and the conversation shows which ones it used.
 _Avoid_: Bot, assistant
+
+**Conversation**:
+The running exchange between the person and their agent: what they told or asked it, what it looked at, and what it recorded or proposed. A suggestion links back to the point in the conversation where the agent explains it.
+_Avoid_: Chat, thread, session
 
 **Clarifying question**:
 A question the agent asks while recording, such as "about a cup of rice, or more?", when the answer would materially change an estimate. It is part of recording, not a record of its own.

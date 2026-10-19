@@ -35,7 +35,7 @@ export interface AppApi {
   showWeek: (date: string) => void;
   /** Open the conversation sheet, optionally scrolled to one turn. Closes any other open sheets. */
   showConversation: (turnId?: string) => void;
-  /** Open the conversation and send a request in the person's words. */
+  /** Open the conversation over the current sheet and send a request in the person's words. */
   askAgent: (text: string) => void;
 }
 
