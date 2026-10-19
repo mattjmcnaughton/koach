@@ -20,7 +20,21 @@ import {
   weekStart,
   weekdayName,
 } from "./domain";
-import { allPractices, estimateCalories, fraction, latestWeight, matcherLabel, periodDates, progress, progressText, targetOn } from "./practices";
+import {
+  allPractices,
+  estimateCalories,
+  latestWeight,
+  matcherLabel,
+  meter,
+  periodDates,
+  progress,
+  progressNote,
+  progressText,
+  targetChangeOn,
+  targetOn,
+  targetPhrase,
+  unitFor,
+} from "./practices";
 import { CALORIE_AIMS, KIND_ICONS, entryIcon } from "./sheets";
 import { Button, Card, Icon, KindBadge, OutcomePill, Pill, ProgressBar, SourceBadge, UnrecordedPill } from "./ui";
 
@@ -156,7 +170,9 @@ function PlanRow({ plan }: { plan: PlanItem }) {
 function PracticeRow({ practice, goalTitle, date }: { practice: Practice; goalTitle?: string; date: string }) {
   const { state, today, dispatch } = useApp();
   const pr = progress(state, practice, date);
-  const { start } = periodDates(practice, date);
+  const { start, end } = periodDates(practice, date);
+  const periodOver = end < today;
+  const note = progressNote(pr, periodOver);
   const periodLabel = practice.period === "day" ? (date === today ? "today" : shortDate(date)) : "this week";
   return (
     <li className="py-2.5">
@@ -189,7 +205,8 @@ function PracticeRow({ practice, goalTitle, date }: { practice: Practice; goalTi
       </div>
       {pr.kind !== "checkin" && (
         <div className="mt-1.5">
-          <ProgressBar value={fraction(pr)} />
+          <ProgressBar meter={meter(pr, periodOver)} />
+          {note && <p className={`mt-1 text-xs ${note.tone === "honey" ? "text-honey" : note.tone === "pine" ? "text-pine-strong" : "text-muted"}`}>{note.text}</p>}
         </div>
       )}
       {pr.kind === "checkin" && pr.answer === undefined && <p className="mt-0.5 text-xs text-faint">Not answered {periodLabel}</p>}
@@ -706,10 +723,12 @@ function formatSpan(season: Season): string {
   return season.end ? `${f(season.start)} – ${f(season.end)}` : `Since ${f(season.start)} · no end date`;
 }
 
-function measureLabel(p: Practice): string {
+function measureLabel(p: Practice, today: string): string {
   const per = p.period === "day" ? "each day" : "each week";
   if (p.measure.kind === "checkin") return `Check-in ${per}`;
-  return `${p.measure.kind === "count" ? "Count" : "Amount"} of ${matcherLabel(p.measure.matcher).toLowerCase()}, ${per}`;
+  const change = targetChangeOn(p, today);
+  const target = change?.value !== undefined ? ` · ${targetPhrase(change, unitFor(p.measure.matcher))}` : "";
+  return `${p.measure.kind === "count" ? "Count" : "Amount"} of ${matcherLabel(p.measure.matcher).toLowerCase()}, ${per}${target}`;
 }
 
 export function SeasonView() {
@@ -762,7 +781,7 @@ export function SeasonView() {
                           <span className="font-semibold">{p.title}</span>
                           <span className="shrink-0 text-sm text-muted tabular-nums">{progressText(pr)}</span>
                         </span>
-                        <span className="mt-0.5 block text-xs text-muted">{measureLabel(p)}</span>
+                        <span className="mt-0.5 block text-xs text-muted">{measureLabel(p, today)}</span>
                       </button>
                     </li>
                   );

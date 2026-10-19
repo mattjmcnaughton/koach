@@ -135,10 +135,18 @@ export function Pill({ children, tone = "stone" }: { children: ReactNode; tone?:
   return <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ${tones[tone]}`}>{children}</span>;
 }
 
-export function ProgressBar({ value }: { value: number | null }) {
+const pct = (n: number) => `${Math.round(n * 100)}%`;
+
+/** A fill toward the target; "about" shows its on-track band, "at most" its limit. */
+export function ProgressBar({ meter }: { meter: { fill: number | null; tone: "pine" | "honey" | "muted"; band?: [number, number] } }) {
+  const { fill, tone, band } = meter;
   return (
-    <div className="h-1.5 w-full overflow-hidden rounded-full bg-cream-deep" aria-hidden="true">
-      {value !== null && <div className="h-full rounded-full bg-pine transition-[width] duration-500" style={{ width: `${Math.round(value * 100)}%` }} />}
+    <div className="relative h-1.5 w-full rounded-full bg-cream-deep" aria-hidden="true">
+      {band && band[0] !== band[1] && <div className="absolute inset-y-0 rounded-full bg-pine-soft ring-1 ring-pine/30" style={{ left: pct(band[0]), width: pct(band[1] - band[0]) }} />}
+      {fill !== null && (
+        <div className={`relative h-full rounded-full transition-[width] duration-500 ${tone === "honey" ? "bg-honey/70" : "bg-pine"}`} style={{ width: pct(fill) }} />
+      )}
+      {band && band[0] === band[1] && <div className="absolute -inset-y-1 w-0.5 rounded-full bg-ink/40" style={{ left: pct(band[0]) }} />}
     </div>
   );
 }

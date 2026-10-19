@@ -5,6 +5,8 @@ import {
   type Practice,
   type Profile,
   type State,
+  type TargetChange,
+  type TargetDirection,
   activityLabel,
   addDays,
   daysBetween,
@@ -60,7 +62,8 @@ export function matches(m: Matcher, e: Entry): boolean {
     case "meals":
       return e.kind === "meal";
     case "water":
-      return e.kind === "drink" && e.what.toLowerCase().includes("water") && e.volumeMl !== undefined;
+      // Only plain water counts toward a water practice; drinks have no labels.
+      return e.kind === "drink" && e.what.trim().toLowerCase() === "water" && e.volumeMl !== undefined;
     case "calories":
       return (e.kind === "meal" || e.kind === "drink") && e.calories !== undefined;
     case "protein":
@@ -82,17 +85,42 @@ function quantity(m: Matcher, e: Entry): { value: number; estimated: boolean } {
 
 // ---- Progress ----
 
+/** The practice target change in force on a date, if any. */
+export function targetChangeOn(p: Practice, date: string): TargetChange | undefined {
+  let found: TargetChange | undefined;
+  for (const change of p.targets) if (change.from <= date) found = change;
+  return found;
+}
+
 export function targetOn(p: Practice, date: string): number | undefined {
-  let value: number | undefined;
-  for (const change of p.targets) if (change.from <= date) value = change.value;
-  return value;
+  return targetChangeOn(p, date)?.value;
+}
+
+/** "at least 2 L", "at most 1 portion", "about 2,200 kcal (± 150)". */
+export function targetPhrase(change: Pick<TargetChange, "value" | "direction" | "tolerance"> | undefined, unit: string): string {
+  if (change?.value === undefined) return "no target";
+  const v = formatAmount(change.value, unit);
+  switch (change.direction ?? "atLeast") {
+    case "atLeast":
+      return `at least ${v}`;
+    case "atMost":
+      return `at most ${v}`;
+    case "about":
+      return `about ${v}${change.tolerance ? ` (± ${formatAmount(change.tolerance, unit)})` : ""}`;
+  }
+}
+
+interface Judged {
+  target?: number;
+  direction: TargetDirection;
+  tolerance: number;
 }
 
 export type Progress =
   | { kind: "checkin"; answer: boolean | undefined }
-  | { kind: "count"; value: number; target?: number; entries: Entry[] }
+  | ({ kind: "count"; value: number; unit: string; entries: Entry[] } & Judged)
   /** value undefined means nothing recorded, which is not zero. */
-  | { kind: "amount"; value: number | undefined; target?: number; unit: string; estimated: boolean; entries: Entry[] };
+  | ({ kind: "amount"; value: number | undefined; unit: string; estimated: boolean; entries: Entry[] } & Judged);
 
 export function periodDates(p: Practice, date: string): { start: string; end: string } {
   const start = periodStart(p.period, date);
@@ -101,14 +129,15 @@ export function periodDates(p: Practice, date: string): { start: string; end: st
 
 export function progress(state: State, p: Practice, date: string): Progress {
   const { start, end } = periodDates(p, date);
-  const target = targetOn(p, start);
+  const change = targetChangeOn(p, start);
+  const judged: Judged = { target: change?.value, direction: change?.direction ?? "atLeast", tolerance: change?.tolerance ?? 0 };
   if (p.measure.kind === "checkin") {
     return { kind: "checkin", answer: state.checkIns.find((c) => c.practiceId === p.id && c.periodStart === start)?.answer };
   }
   const m = p.measure.matcher;
   const inPeriod = state.entries.filter((e) => e.date >= start && e.date <= end && matches(m, e));
-  if (p.measure.kind === "count") return { kind: "count", value: inPeriod.length, target, entries: inPeriod };
-  if (inPeriod.length === 0) return { kind: "amount", value: undefined, target, unit: unitFor(m), estimated: false, entries: [] };
+  if (p.measure.kind === "count") return { kind: "count", value: inPeriod.length, unit: "", entries: inPeriod, ...judged };
+  if (inPeriod.length === 0) return { kind: "amount", value: undefined, unit: unitFor(m), estimated: false, entries: [], ...judged };
   let value = 0;
   let estimated = false;
   // Measurements such as steps are a day's total; for a week, sum the days.
@@ -117,7 +146,7 @@ export function progress(state: State, p: Practice, date: string): Progress {
     value += q.value;
     estimated ||= q.estimated;
   }
-  return { kind: "amount", value, target, unit: unitFor(m), estimated, entries: inPeriod };
+  return { kind: "amount", value, unit: unitFor(m), estimated, entries: inPeriod, ...judged };
 }
 
 export function formatAmount(value: number, unit: string): string {
@@ -130,19 +159,57 @@ export function progressText(pr: Progress): string {
     case "checkin":
       return pr.answer === undefined ? "Not answered" : pr.answer ? "Yes" : "No";
     case "count":
-      return pr.target !== undefined ? `${pr.value} of ${pr.target}` : `${pr.value}`;
-    case "amount":
+    case "amount": {
       if (pr.value === undefined) return "Not recorded";
-      return `${pr.estimated ? "≈ " : ""}${formatAmount(pr.value, pr.unit)}${pr.target !== undefined ? ` of ${formatAmount(pr.target, pr.unit)}` : ""}`;
+      const actual = `${pr.kind === "amount" && pr.estimated ? "≈ " : ""}${formatAmount(pr.value, pr.unit)}`;
+      if (pr.target === undefined) return actual;
+      // The actual value is always shown; the direction only decides how it reads.
+      const word = pr.direction === "atMost" ? "at most " : pr.direction === "about" ? "about " : "";
+      return `${actual} of ${word}${formatAmount(pr.target, pr.unit)}`;
+    }
   }
 }
 
-/** 0–1 toward the target, or null when there is no target or nothing is known. */
-export function fraction(pr: Progress): number | null {
-  if (pr.kind === "checkin") return pr.answer === undefined ? null : pr.answer ? 1 : 0;
-  if (pr.target === undefined || pr.target === 0) return null;
-  if (pr.kind === "amount" && pr.value === undefined) return null;
-  return Math.min(1, (pr.value ?? 0) / pr.target);
+export type Tone = "pine" | "honey" | "muted";
+
+/** How the period reads against its target and direction, e.g. "Over by 1". */
+export function progressNote(pr: Progress, periodOver: boolean): { text: string; tone: Tone } | null {
+  if (pr.kind === "checkin" || pr.target === undefined || pr.value === undefined) return null;
+  const { value: v, target: t, unit } = pr;
+  const f = (n: number) => formatAmount(n, unit);
+  switch (pr.direction) {
+    case "atLeast":
+      return v >= t ? { text: "Reached", tone: "pine" } : { text: periodOver ? `Short by ${f(t - v)}` : `${f(t - v)} to go`, tone: "muted" };
+    case "atMost":
+      // Going over is the miss for "at most"; staying under is on track.
+      if (v > t) return { text: `Over by ${f(v - t)}`, tone: "honey" };
+      return { text: v === t ? "At the limit" : `Within limit · ${f(t - v)} left`, tone: "pine" };
+    case "about":
+      if (Math.abs(v - t) <= pr.tolerance) return { text: "On target", tone: "pine" };
+      if (v > t) return { text: `Over by ${f(v - t)}`, tone: "honey" };
+      return { text: periodOver ? `Under by ${f(t - v)}` : `${f(t - v)} to go`, tone: "muted" };
+  }
+}
+
+/** What a progress bar draws: a fill (0–1) and, where it helps, the on-track band or limit. */
+export interface Meter {
+  fill: number | null;
+  tone: Tone;
+  /** "about": the on-track band; "at most": the limit as [limit, limit]. */
+  band?: [number, number];
+}
+
+export function meter(pr: Progress, periodOver = false): Meter {
+  if (pr.kind === "checkin") return { fill: pr.answer === undefined ? null : pr.answer ? 1 : 0, tone: "pine" };
+  if (pr.target === undefined || pr.target === 0 || pr.value === undefined) return { fill: null, tone: "pine" };
+  const tone = progressNote(pr, periodOver)?.tone ?? "pine";
+  const v = pr.value;
+  const t = pr.target;
+  if (pr.direction === "atLeast") return { fill: Math.min(1, v / t), tone: "pine" };
+  // Leave headroom past the target so going over is visible.
+  const max = pr.direction === "about" ? (t + pr.tolerance) * 1.2 : t * 1.5;
+  const band: [number, number] = pr.direction === "about" ? [(t - pr.tolerance) / max, (t + pr.tolerance) / max] : [t / max, t / max];
+  return { fill: Math.min(1, v / max), tone: tone === "muted" ? "pine" : tone, band };
 }
 
 export function allPractices(state: State, seasonId: string | null): { practice: Practice; goalTitle: string }[] {

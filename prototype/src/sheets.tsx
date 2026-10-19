@@ -18,9 +18,11 @@ import {
   type PlanItem,
   type Practice,
   type Profile,
+  DIRECTIONS,
   RATINGS,
   type RatingName,
   type RecordedExercise,
+  type TargetDirection,
   type Work,
   type WorkoutTemplate,
   entryTitle,
@@ -28,7 +30,7 @@ import {
   summarizeWork,
   uid,
 } from "./domain";
-import { formatAmount, matcherLabel, targetOn, unitFor } from "./practices";
+import { matcherLabel, targetChangeOn, targetPhrase, unitFor } from "./practices";
 import type { EntryInput } from "./state";
 import { Button, Field, Icon, type IconName, KindBadge, Sheet, SourceBadge, inputClass } from "./ui";
 
@@ -1051,13 +1053,16 @@ export function PracticeSheet({ seasonId, goalId, practiceId, onClose }: { seaso
   const goal = state.seasons.find((s) => s.id === seasonId)?.goals.find((g) => g.id === goalId);
   const existing = goal?.practices.find((p) => p.id === practiceId);
   const existingMatcher = existing && existing.measure.kind !== "checkin" ? existing.measure.matcher : undefined;
-  const currentTarget = existing ? targetOn(existing, today) : undefined;
+  const current = existing ? targetChangeOn(existing, today) : undefined;
+  const currentTarget = current?.value;
   const [title, setTitle] = useState(existing?.title ?? "");
   const [measure, setMeasure] = useState<"checkin" | "count" | "amount">(existing?.measure.kind ?? "count");
   const [period, setPeriod] = useState<Period>(existing?.period ?? "week");
   const [preset, setPreset] = useState(existingMatcher ? presetKey(existingMatcher) : "training");
   const [tag, setTag] = useState(existingMatcher?.type === "moments" ? existingMatcher.tag : "friends");
   const [target, setTarget] = useState(str(currentTarget));
+  const [direction, setDirection] = useState<TargetDirection>(current?.direction ?? "atLeast");
+  const [tolerance, setTolerance] = useState(str(current?.tolerance));
   const [error, setError] = useState<string | null>(null);
   const presets = measure === "amount" ? AMOUNT_PRESETS : COUNT_PRESETS;
   const chosen = presets.find((p) => p.key === preset) ?? presets[0];
@@ -1075,17 +1080,17 @@ export function PracticeSheet({ seasonId, goalId, practiceId, onClose }: { seaso
     if (!title.trim()) return setError("Name the practice, like “2 L of water a day”.");
     const tgt = parseAmount(target);
     if (tgt === "invalid") return setError("The target must be zero or more.");
+    const tol = direction === "about" ? parseAmount(tolerance) : undefined;
+    if (tol === "invalid") return setError("The tolerance must be zero or more.");
     const next: Practice["measure"] =
       measure === "checkin"
         ? { kind: "checkin" }
         : { kind: measure, matcher: chosen.matcher.type === "moments" ? { type: "moments", tag: tag.trim().toLowerCase() || "friends" } : chosen.matcher };
     const value = measure === "checkin" ? undefined : tgt;
+    const change = { from: today, value, direction: value === undefined ? undefined : direction, tolerance: value === undefined ? undefined : tol };
+    const unchanged = value === currentTarget && change.direction === current?.direction && change.tolerance === current?.tolerance;
     // A changed target applies from today; earlier periods keep the one they had.
-    const targets = !existing
-      ? [{ from: today, value }]
-      : value === currentTarget
-        ? existing.targets
-        : [...existing.targets.filter((x) => x.from < today), { from: today, value }];
+    const targets = !existing ? [change] : unchanged ? existing.targets : [...existing.targets.filter((x) => x.from < today), change];
     dispatch({ type: "savePractice", seasonId, goalId, practice: { id: existing?.id ?? uid("pr"), title: title.trim(), period, measure: next, targets } });
     toast({ message: existing ? "Practice updated" : "Practice added" });
     onClose();
@@ -1171,13 +1176,32 @@ export function PracticeSheet({ seasonId, goalId, practiceId, onClose }: { seaso
             <input className={inputClass} inputMode="decimal" value={target} placeholder="—" onChange={(e) => setTarget(e.target.value)} />
           </Field>
         )}
+        {measure !== "checkin" && target.trim() !== "" && (
+          <>
+            <Segmented label="On track when it's" value={direction} onChange={setDirection} options={DIRECTIONS} />
+            <p className="-mt-2 text-xs text-muted">
+              {direction === "atLeast" && "More is fine. Short of it reads as still to go, never as a failure."}
+              {direction === "atMost" && "Staying under is on track; going over is the miss."}
+              {direction === "about" && "Within the tolerance either way is on track."}
+            </p>
+            {direction === "about" && (
+              <Field label={`Tolerance, either way${unit ? ` (${unit})` : ""}`}>
+                <input className={inputClass} inputMode="decimal" value={tolerance} placeholder="0" onChange={(e) => setTolerance(e.target.value)} />
+              </Field>
+            )}
+          </>
+        )}
+        {measure === "amount" && chosen.matcher.type === "calories" && (
+          <Notice>Training days don't raise this target: your activity level already covers training, so session calories are never added back.</Notice>
+        )}
+        {measure === "amount" && chosen.matcher.type === "water" && <Notice>Only plain water counts. Other drinks are logged but don't add to it.</Notice>}
         {existing && existing.targets.length > 1 && (
           <div className="rounded-2xl bg-cream p-3 text-sm">
             <p className="mb-1 font-medium">Target history</p>
             <ul className="space-y-0.5 text-muted">
               {existing.targets.map((x) => (
                 <li key={x.from}>
-                  From {shortDate(x.from)}: {x.value === undefined ? "no target" : formatAmount(x.value, existingMatcher ? unitFor(existingMatcher) : "")}
+                  From {shortDate(x.from)}: {targetPhrase(x, existingMatcher ? unitFor(existingMatcher) : "")}
                 </li>
               ))}
             </ul>

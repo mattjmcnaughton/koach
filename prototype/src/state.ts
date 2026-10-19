@@ -56,7 +56,8 @@ function setTarget(state: State, practiceId: string, value: number | undefined, 
         ...g,
         practices: g.practices.map((p) =>
           // A new target applies from today; earlier periods keep the one that applied then.
-          p.id === practiceId ? { ...p, targets: [...p.targets.filter((t) => t.from < from), { from, value }] } : p,
+          // Its direction and tolerance carry over from the target it replaces.
+          p.id === practiceId ? { ...p, targets: [...p.targets.filter((t) => t.from < from), { ...p.targets[p.targets.length - 1], from, value }] } : p,
         ),
       })),
     })),

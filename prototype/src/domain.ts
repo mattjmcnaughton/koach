@@ -193,9 +193,22 @@ export type Measure =
   | { kind: "count"; matcher: Matcher }
   | { kind: "amount"; matcher: Matcher };
 
+/** Which side of a practice target counts as on track. */
+export type TargetDirection = "atLeast" | "atMost" | "about";
+
+export const DIRECTIONS: { id: TargetDirection; label: string }[] = [
+  { id: "atLeast", label: "At least" },
+  { id: "atMost", label: "At most" },
+  { id: "about", label: "About" },
+];
+
 export interface TargetChange {
   from: string;
   value: number | undefined;
+  /** Defaults to "atLeast". */
+  direction?: TargetDirection;
+  /** "about" only: how far either side still counts as on track. */
+  tolerance?: number;
 }
 
 export interface Practice {
@@ -400,9 +413,10 @@ export function sampleState(): State {
             title: "Eat to my calorie target",
             period: "day",
             measure: { kind: "amount", matcher: { type: "calories" } },
+            // "About": going a little under or over both count as on track.
             targets: [
-              { from: seasonStart, value: 2400 },
-              { from: addDays(seasonStart, 21), value: 2200 },
+              { from: seasonStart, value: 2400, direction: "about", tolerance: 150 },
+              { from: addDays(seasonStart, 21), value: 2200, direction: "about", tolerance: 150 },
             ],
           },
         ],
