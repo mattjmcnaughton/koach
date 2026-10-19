@@ -138,8 +138,8 @@ function FullProposal({
             </p>
           )}
           {!inChat && (
-            <p className="mt-1 text-xs text-faint">
-              {ORIGIN_LABELS[p.origin]} <WhyLink proposalId={p.id} label={p.origin === "requested" ? "Discuss" : "Why?"} />
+            <p className="mt-1 text-xs">
+              <WhyLink proposalId={p.id} label={p.origin === "requested" ? "Discuss" : "Why?"} />
             </p>
           )}
         </div>
@@ -254,7 +254,7 @@ function ProposalSheetBody({ p, onClose, showWeek }: { p: Proposal; onClose: () 
           {scale && <p className="mt-2 text-sm font-semibold text-plum">This {scale}.</p>}
         </div>
         {open ? (
-          <Notice tone="plum">Nothing changes until you apply. After that you can undo it until any workout it touches gets an outcome.</Notice>
+          <p className="text-sm text-muted">Nothing changes until you apply.</p>
         ) : (
           <Notice>{p.status === "applied" ? "Applied. See the change history in Week." : "Dismissed. Nothing changed."}</Notice>
         )}
@@ -373,15 +373,13 @@ export function ProgramSheet({ programId, onClose }: { programId: string; onClos
         <p className="text-sm text-muted">{program.description}</p>
         {status ? (
           <>
-            <Notice>
-              Week {status.week} of {program.weeks}. Its workouts are ordinary planned workouts: move, skip, edit or replace any one of them. Changes across the program go
-              through a proposal.
-            </Notice>
+            <p className="text-sm font-semibold text-pine-strong">
+              Week {status.week} of {program.weeks}
+            </p>
             <div>
               <p className="mb-1.5 flex items-center gap-1.5 text-sm font-semibold text-plum">
-                <Icon name="spark" className="size-4" /> Ask the agent <span className="font-normal text-muted">(simulated)</span>
+                <Icon name="spark" className="size-4" /> Ask Koach
               </p>
-              <p className="mb-1.5 text-xs text-muted">Opens your conversation with the agent, where you can see what it looks at and preview what it drafts.</p>
               <div className="flex flex-wrap gap-1.5">
                 {AGENT_REQUESTS.map((r) => (
                   <Button key={r.id} className="min-h-9 border border-plum-soft bg-card text-plum hover:bg-plum-soft" onClick={() => askAgent(r.label)}>
@@ -486,7 +484,6 @@ export function ChangeHistory({ heading = true }: { heading?: boolean }) {
   return (
     <Card className={heading ? "" : "p-0 shadow-none"}>
       {heading && <h2 className="font-display text-lg font-semibold">Change history</h2>}
-      <p className="text-xs text-muted">Every applied proposal, newest first. Undo works until any workout it touched gets an outcome.</p>
       {changes.length === 0 ? (
         <p className="mt-2 text-sm text-muted">No changes yet.</p>
       ) : (

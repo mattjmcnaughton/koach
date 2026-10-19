@@ -1,21 +1,20 @@
 // The conversation with the agent: what was asked, what it looked at, which
 // tools it used, and what it recorded or proposed.
-import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
-import { AGENT_TOOLS, answerQuestion, converse, starters } from "./agent";
+import { Fragment, useEffect, useRef, useState } from "react";
+import { answerQuestion, converse, starters } from "./agent";
 import { useApp } from "./context";
 import { type ToolCall, type Turn, addDays, entryTitle, shortDate } from "./domain";
 import { ProposalCard } from "./plans";
-import { editSummary, proposalScale, undoBlocker } from "./proposals";
+import { undoBlocker } from "./proposals";
 import { entryIcon } from "./sheets";
-import { Button, ClarifyingQuestion, Icon, type IconName, Sheet, SourceBadge } from "./ui";
+import { ClarifyingQuestion, Icon, KindBadge, Sheet } from "./ui";
 import { entryDetail } from "./views";
 
-const READ_ICONS: Record<string, IconName> = { read_log: "log", read_plans: "week", read_season: "season", read_profile: "you" };
 
 function Details({ call }: { call: ToolCall }) {
   const input = "input" in call ? Object.entries(call.input) : [];
   return (
-    <div className="space-y-2 border-t border-line px-3 py-2 text-xs">
+    <div className="space-y-1 text-xs">
       <p className="font-mono text-faint">{call.tool}</p>
       {input.length > 0 && (
         <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
@@ -27,74 +26,76 @@ function Details({ call }: { call: ToolCall }) {
           ))}
         </dl>
       )}
-      {call.tool.startsWith("read_") && "read" in call && (
-        <div>
-          <p className="font-semibold text-muted">What it read</p>
-          <ul className="mt-0.5 space-y-0.5">
-            {call.read.map((line) => (
-              <li key={line}>· {line}</li>
-            ))}
-          </ul>
+      {"read" in call && (
+        <ul className="space-y-0.5 text-muted">
+          {call.read.map((line) => (
+            <li key={line}>· {line}</li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** Everything the agent read in one turn, as a single quiet line. Details on tap. */
+function ReadLine({ calls }: { calls: ToolCall[] }) {
+  const [expanded, setExpanded] = useState(false);
+  if (calls.length === 0) return null;
+  return (
+    <div>
+      <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)} className="flex items-start gap-1 text-left text-xs text-faint hover:text-muted">
+        <span>Looked at {calls.map((c) => ("summary" in c ? c.summary : "")).join(", ")}</span>
+        <Icon name="right" className={`mt-px size-3.5 shrink-0 transition-transform ${expanded ? "rotate-90" : ""}`} />
+      </button>
+      {expanded && (
+        <div className="mt-1.5 space-y-2 border-l-2 border-line pl-3">
+          {calls.map((c, i) => (
+            <Details key={i} call={c} />
+          ))}
         </div>
       )}
     </div>
   );
 }
 
-function ToolShell({ icon, verb, summary, call, children }: { icon: IconName; verb: string; summary: string; call: ToolCall; children?: ReactNode }) {
-  const [expanded, setExpanded] = useState(false);
-  return (
-    <div className="overflow-hidden rounded-2xl border border-line bg-card">
-      <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)} className="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-cream">
-        <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-plum-soft text-plum">
-          <Icon name={icon} className="size-4" />
-        </span>
-        <span className="min-w-0 flex-1 text-sm">
-          <span className="font-semibold text-plum">{verb}</span> <span className="text-ink">· {summary}</span>
-        </span>
-        <Icon name="down" className={`size-4 shrink-0 text-faint transition-transform ${expanded ? "rotate-180" : ""}`} />
-      </button>
-      {children}
-      {expanded && <Details call={call} />}
-    </div>
-  );
-}
-
-function RecordCard({ call }: { call: Extract<ToolCall, { tool: "record_entry" }> }) {
+/** What the agent recorded: a light row with Edit and Undo as text links. */
+function RecordRow({ call }: { call: Extract<ToolCall, { tool: "record_entry" }> }) {
   const { state, dispatch, open, toast } = useApp();
   const entry = state.entries.find((e) => e.id === call.entryId);
   const plan = call.planId ? state.plans.find((p) => p.id === call.planId && p.outcome?.entryId === call.entryId) : undefined;
+  if (!entry) return <p className="text-xs text-faint line-through">Recorded {call.summary}</p>;
   return (
-    <ToolShell icon={entry ? entryIcon(entry) : "log"} verb={entry ? "Recorded" : "Undone"} summary={entry ? `${entryTitle(entry)}` : call.summary} call={call}>
-      {entry ? (
-        <div className="px-3 pb-2">
-          <p className="text-xs text-muted">{entryDetail(entry) || "In your log"}</p>
-          <div className="mt-1.5 flex items-center gap-2">
-          <SourceBadge source={entry.source} />
-          <span className="flex-1" />
-          <Button className="min-h-8 px-3" onClick={() => open({ kind: "entry", date: entry.date, entryId: entry.id })}>
-            <Icon name="edit" className="size-3.5" /> Edit
-          </Button>
-          <Button
-            className="min-h-8 px-3"
+    <div className="flex items-start gap-2.5 py-0.5">
+      <KindBadge icon={entryIcon(entry)} small />
+      <div className="min-w-0 flex-1 text-sm">
+        <p>
+          <span className="text-muted">Recorded</span> <span className="font-semibold">{entryTitle(entry)}</span>
+        </p>
+        <p className="text-xs text-muted">
+          {entryDetail(entry)}
+          <span className="text-faint"> · </span>
+          <button type="button" className="font-semibold text-pine-strong hover:underline" onClick={() => open({ kind: "entry", date: entry.date, entryId: entry.id })}>
+            Edit
+          </button>
+          <span className="text-faint"> · </span>
+          <button
+            type="button"
+            className="font-semibold text-pine-strong hover:underline"
             onClick={() => {
               if (plan) dispatch({ type: "clearOutcome", planId: plan.id });
               else dispatch({ type: "deleteEntry", id: entry.id });
-              toast({ message: `Undone: ${entryTitle(entry)} removed from the log${plan ? `, and ${plan.title} is unrecorded again` : ""}` });
+              toast({ message: `Undone: ${entryTitle(entry)} removed${plan ? `, and ${plan.title} is unrecorded again` : ""}` });
             }}
           >
-            <Icon name="undo" className="size-3.5" /> Undo
-          </Button>
-          </div>
-        </div>
-      ) : (
-        <p className="px-3 pb-2 text-xs text-muted">No longer in your log.</p>
-      )}
-    </ToolShell>
+            Undo
+          </button>
+        </p>
+      </div>
+    </div>
   );
 }
 
-/** A proposal in the conversation: open ones can be previewed and applied; applied ones can be undone. */
+/** A proposal in the conversation: open ones use the compact card; settled ones say what happened. */
 function ProposalInline({ proposalId }: { proposalId: string }) {
   const { state, today, dispatch, open, toast } = useApp();
   const p = state.proposals.find((x) => x.id === proposalId);
@@ -102,47 +103,40 @@ function ProposalInline({ proposalId }: { proposalId: string }) {
   if (p.status === "open")
     return (
       <ul>
-        <ProposalCard proposal={p} inChat />
+        <ProposalCard proposal={p} compact />
       </ul>
     );
   const change = [...state.changes].reverse().find((c) => c.proposalId === p.id);
   const blocker = change ? undoBlocker(state, change) : null;
+  const link = "font-semibold text-pine-strong hover:underline";
   return (
-    <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-cream px-3 py-2 text-xs text-muted">
-      <span className="min-w-0 flex-1">
-        {p.status === "dismissed" ? "Dismissed. Nothing changed." : change?.undoneOn ? `Applied, then undone ${shortDate(change.undoneOn)}.` : `Applied ${change ? shortDate(change.appliedOn) : ""}. It's in the change history.`}
-        {blocker && !change?.undoneOn && ` ${blocker}.`}
-      </span>
+    <p className="text-xs text-muted">
+      <span className="font-semibold text-ink">{p.title}</span> ·{" "}
+      {p.status === "dismissed" ? "Dismissed" : change?.undoneOn ? `Applied, then undone ${shortDate(change.undoneOn)}` : `Applied ${change ? shortDate(change.appliedOn) : ""}`}
       {p.edits.length > 0 && (
-        <Button className="min-h-8 px-3" onClick={() => open({ kind: "proposal", proposalId: p.id })}>
-          Review
-        </Button>
+        <>
+          {" · "}
+          <button type="button" className={link} onClick={() => open({ kind: "proposal", proposalId: p.id })}>
+            Review
+          </button>
+        </>
       )}
-      {change && !blocker && (
-        <Button
-          className="min-h-8 px-3"
-          onClick={() => {
-            dispatch({ type: "undoChange", id: change.id, today });
-            toast({ message: `Undone: ${change.title}` });
-          }}
-        >
-          <Icon name="undo" className="size-3.5" /> Undo
-        </Button>
+      {change && !blocker && !change.undoneOn && (
+        <>
+          {" · "}
+          <button
+            type="button"
+            className={link}
+            onClick={() => {
+              dispatch({ type: "undoChange", id: change.id, today });
+              toast({ message: `Undone: ${change.title}` });
+            }}
+          >
+            Undo
+          </button>
+        </>
       )}
-    </div>
-  );
-}
-
-function DraftCard({ call }: { call: Extract<ToolCall, { tool: "draft_proposal" }> }) {
-  const { state } = useApp();
-  const p = state.proposals.find((x) => x.id === call.proposalId);
-  if (!p) return null;
-  const scale = proposalScale(state, p) ?? (p.edits.length === 1 ? editSummary(state, p.edits[0]) : `${p.edits.length} edits`);
-  return (
-    <div className="space-y-1.5">
-      <ToolShell icon="spark" verb={p.origin === "suggestion" ? "Drafted suggestion" : "Drafted proposal"} summary={scale} call={call} />
-      <ProposalInline proposalId={p.id} />
-    </div>
+    </p>
   );
 }
 
@@ -150,13 +144,13 @@ function ToolView({ turn, call }: { turn: Turn; call: ToolCall }) {
   const { state, today, dispatch } = useApp();
   switch (call.tool) {
     case "record_entry":
-      return <RecordCard call={call} />;
+      return <RecordRow call={call} />;
     case "draft_proposal":
-      return <DraftCard call={call} />;
+      return <ProposalInline proposalId={call.proposalId} />;
     case "ask_clarifying_question":
       return <ClarifyingQuestion question={call.question} options={call.options} answer={call.answer} onAnswer={(i) => answerQuestion(state, today, dispatch, turn.id, call, i)} />;
     default:
-      return <ToolShell icon={READ_ICONS[call.tool]} verb="Looked at" summary={call.summary} call={call} />;
+      return null;
   }
 }
 
@@ -167,21 +161,22 @@ function TurnView({ turn, focused }: { turn: Turn; focused: boolean }) {
         <p className="max-w-[85%] rounded-2xl rounded-br-md bg-pine px-3.5 py-2 text-sm whitespace-pre-line text-white">{turn.text}</p>
       </li>
     );
+  const reads = turn.tools?.filter((c) => c.tool.startsWith("read_")) ?? [];
+  const acts = turn.tools?.filter((c) => !c.tool.startsWith("read_")) ?? [];
+  const shown = new Set(acts.flatMap((c) => (c.tool === "draft_proposal" ? [c.proposalId] : [])));
   return (
-    <li id={`turn-${turn.id}`} className={`flex gap-2 rounded-2xl ${focused ? "bg-plum-soft/50 p-2 ring-2 ring-plum/30" : ""}`} aria-label={focused ? "The agent's reasoning" : undefined}>
-      <span className="mt-1 grid size-7 shrink-0 place-items-center rounded-full bg-plum text-white" aria-hidden="true">
+    <li id={`turn-${turn.id}`} className={`flex gap-2 rounded-2xl ${focused ? "bg-plum-soft/50 p-2 ring-2 ring-plum/30" : ""}`} aria-label={focused ? "Koach's reasoning" : undefined}>
+      <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-full bg-plum text-white" aria-hidden="true">
         <Icon name="spark" className="size-4" />
       </span>
-      <div className="min-w-0 flex-1 space-y-1.5">
-        <p className="text-xs text-faint">
-          Koach · {turn.time}
-          {turn.unprompted && " · noticed this on its own"}
-        </p>
-        {turn.tools?.map((c, i) => (
+      <div className="min-w-0 flex-1 space-y-2">
+        <p className="text-xs text-faint">Koach · {turn.time}</p>
+        <ReadLine calls={reads} />
+        {acts.map((c, i) => (
           <ToolView key={i} turn={turn} call={c} />
         ))}
         {turn.text && <p className="text-sm leading-relaxed whitespace-pre-line">{turn.text}</p>}
-        {turn.showProposalId && <ProposalInline proposalId={turn.showProposalId} />}
+        {turn.showProposalId && !shown.has(turn.showProposalId) && <ProposalInline proposalId={turn.showProposalId} />}
       </div>
     </li>
   );
@@ -218,17 +213,6 @@ function Conversation({ focusId }: { focusId?: string }) {
   }, [count, focusId]);
   return (
     <div className="space-y-3">
-      <details className="rounded-2xl bg-cream p-3 text-sm">
-        <summary className="cursor-pointer font-semibold text-plum">What Koach can do ({AGENT_TOOLS.length} tools)</summary>
-        <ul className="mt-2 space-y-1.5">
-          {AGENT_TOOLS.map((t) => (
-            <li key={t.id}>
-              <span className="font-semibold">{t.label}</span> <span className="font-mono text-xs text-faint">{t.id}</span>
-              <span className="block text-xs text-muted">{t.description}</span>
-            </li>
-          ))}
-        </ul>
-      </details>
       <ol className="space-y-3" aria-label="Conversation with Koach">
         {turns.map((turn, i) => (
           <Fragment key={turn.id}>

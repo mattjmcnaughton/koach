@@ -169,7 +169,8 @@ export function formatAmount(value: number, unit: string): string {
   return `${rounded.toLocaleString()}${u === "steps" || u === "" ? "" : ` ${u}`}`;
 }
 
-export function progressText(pr: Progress): string {
+/** In full, for the practice sheet and screen readers: "1 L, target at least 2 L · 1 L to go". */
+export function progressText(pr: Progress, periodOver = false): string {
   switch (pr.kind) {
     case "checkin":
       return pr.answer === undefined ? "Not answered" : pr.answer ? "Yes" : "No";
@@ -178,12 +179,34 @@ export function progressText(pr: Progress): string {
       if (pr.value === undefined) return "Not recorded";
       const actual = `${pr.kind === "amount" && pr.estimated ? "≈ " : ""}${formatAmount(pr.value, pr.unit)}`;
       if (pr.target === undefined) return actual;
-      // The actual value is always shown; the direction only decides how it reads.
-      const word = pr.direction === "atMost" ? "at most " : pr.direction === "about" ? "about " : "";
-      return `${actual} of ${word}${formatAmount(pr.target, pr.unit)}`;
+      const note = progressNote(pr, periodOver);
+      return `${actual}, target ${targetPhrase({ value: pr.target, direction: pr.direction, tolerance: pr.tolerance }, pr.unit)}${note ? ` · ${note.text}` : ""}`;
     }
   }
 }
+
+/** Compact, for rows: "1 / 2 L", "520 / ~2,200 kcal", "1 / ≤1 portion", "—" when nothing is recorded. */
+export function progressShort(pr: Progress): string {
+  if (pr.kind === "checkin") return pr.answer === undefined ? "—" : pr.answer ? "Yes" : "No";
+  if (pr.value === undefined) return "—";
+  const approx = pr.kind === "amount" && pr.estimated ? "≈" : "";
+  if (pr.target === undefined) return `${approx}${formatAmount(pr.value, pr.unit)}`;
+  const n = formatAmount(pr.value, "");
+  const mark = pr.direction === "atMost" ? "≤" : pr.direction === "about" ? "~" : "";
+  return `${approx}${n} / ${mark}${formatAmount(pr.target, pr.unit)}`;
+}
+
+/** Colour stands in for the state word: grey unknown, ink in progress, green reached or on target, honey over. */
+export type ProgressTone = "faint" | "ink" | "pine" | "honey";
+
+export function progressTone(pr: Progress, periodOver = false): ProgressTone {
+  if (pr.kind === "checkin") return pr.answer === undefined ? "faint" : "ink";
+  if (pr.value === undefined) return "faint";
+  const note = progressNote(pr, periodOver);
+  return note?.tone === "honey" ? "honey" : note?.tone === "pine" ? "pine" : "ink";
+}
+
+export const TONE_TEXT: Record<ProgressTone, string> = { faint: "text-faint", ink: "text-ink", pine: "text-pine-strong", honey: "text-honey" };
 
 export type Tone = "pine" | "honey" | "muted";
 

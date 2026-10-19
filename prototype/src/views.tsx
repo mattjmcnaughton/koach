@@ -30,8 +30,10 @@ import {
   matcherLabel,
   periodDates,
   progress,
-  progressNote,
+  TONE_TEXT,
+  progressShort,
   progressText,
+  progressTone,
   targetChangeOn,
   targetOn,
   targetPhrase,
@@ -199,9 +201,7 @@ function PracticeRow({ practice, date }: { practice: Practice; date: string }) {
   const openPractice = usePracticeOpener();
   const pr = progress(state, practice, date);
   const { start, end } = periodDates(practice, date);
-  const note = progressNote(pr, end < today);
-  const text = progressText(pr);
-  const unknown = text === "Not recorded" || text === "Not answered";
+  const over = end < today;
   return (
     <li className="flex min-h-11 items-center gap-3 py-1">
       <button type="button" className="min-w-0 flex-1 truncate text-left text-sm font-medium hover:text-pine-strong" onClick={() => openPractice(practice.id)}>
@@ -226,9 +226,8 @@ function PracticeRow({ practice, date }: { practice: Practice; date: string }) {
           ))}
         </div>
       ) : (
-        <span className="shrink-0 text-right text-xs tabular-nums">
-          <span className={unknown ? "text-faint" : "font-semibold text-ink"}>{text}</span>
-          {note?.tone === "honey" && <span className="block text-honey">{note.text}</span>}
+        <span className={`shrink-0 text-sm font-semibold tabular-nums ${TONE_TEXT[progressTone(pr, over)]}`} aria-label={progressText(pr, over)}>
+          {progressShort(pr)}
         </span>
       )}
     </li>
@@ -266,8 +265,7 @@ function StatusStrip({ practices }: { practices: { practice: Practice; label: st
     <ul className="grid grid-cols-4 gap-1 rounded-3xl bg-card px-2 py-3 shadow-soft" aria-label="Today at a glance">
       {practices.map(({ practice, label }) => {
         const pr = progress(state, practice, today);
-        const note = progressNote(pr, false);
-        const known = pr.kind !== "checkin" && pr.value !== undefined;
+        const tone = progressTone(pr);
         const fill = pr.kind === "checkin" || pr.value === undefined ? null : pr.target ? pr.value / pr.target : 1;
         return (
           <li key={practice.id}>
@@ -278,8 +276,8 @@ function StatusStrip({ practices }: { practices: { practice: Practice; label: st
               onClick={() => openPractice(practice.id)}
             >
               <span className="relative grid place-items-center">
-                <Ring fill={fill} tone={note?.tone === "honey" ? "honey" : "pine"} size={48} />
-                <span className={`absolute text-[11px] font-semibold tabular-nums ${known ? "text-ink" : "text-faint"}`}>{compactValue(pr)}</span>
+                <Ring fill={fill} tone={tone === "honey" ? "honey" : "pine"} size={48} />
+                <span className={`absolute text-[11px] font-semibold tabular-nums ${TONE_TEXT[tone]}`}>{compactValue(pr)}</span>
               </span>
               <span className="text-[11px] font-medium text-muted">{label}</span>
             </button>
@@ -316,7 +314,7 @@ function OutcomeButtons({ plan, onRecorded }: { plan: PlanItem; onRecorded?: () 
   return (
     <div className="mt-3 grid grid-cols-4 gap-1.5" role="group" aria-label={`How did ${plan.title} go?`}>
       <Button variant="primary" className="min-h-11 px-2" onClick={markDone}>
-        <Icon name="check" className="size-4" /> Done
+        <Icon name="check" className="size-4 shrink-0" /> Done
       </Button>
       {OUTCOME_BUTTONS.map((o) => (
         <Button
@@ -833,7 +831,6 @@ export function SeasonView() {
     <div className="space-y-4">
       <header className="pt-2">
         <h1 className="font-display text-3xl font-bold">Season</h1>
-        <p className="text-sm text-muted">What this phase of life is about, and how you're practising it.</p>
       </header>
       {current ? (
         <>
@@ -873,7 +870,7 @@ export function SeasonView() {
                       >
                         <span className="flex items-start justify-between gap-2">
                           <span className="font-semibold">{p.title}</span>
-                          <span className="shrink-0 text-sm text-muted tabular-nums">{progressText(pr)}</span>
+                          <span className={`shrink-0 text-sm font-semibold tabular-nums ${TONE_TEXT[progressTone(pr)]}`}>{progressShort(pr)}</span>
                         </span>
                         <span className="mt-0.5 block text-xs text-muted">{measureLabel(p, today)}</span>
                       </button>
@@ -942,7 +939,6 @@ export function YouView() {
     <div className="space-y-4">
       <header className="pt-2">
         <h1 className="font-display text-3xl font-bold">You</h1>
-        <p className="text-sm text-muted">Your profile, and the calorie math built on it.</p>
       </header>
       <Card>
         <div className="flex items-start justify-between gap-2">
@@ -969,10 +965,7 @@ export function YouView() {
 
       <Card>
         <div className="flex items-start justify-between gap-2">
-          <div>
-            <h2 className="font-display text-lg font-semibold">Body weight</h2>
-            <p className="text-xs text-muted">A measurement in your log, not part of your profile.</p>
-          </div>
+          <h2 className="font-display text-lg font-semibold">Body weight</h2>
           <Button variant="ghost" className="min-h-9 px-3" onClick={() => open({ kind: "entry", date: today, entryKind: "measurement" })}>
             <Icon name="plus" className="size-4" /> Weigh in
           </Button>
@@ -1028,7 +1021,6 @@ export function YouView() {
                 <span className="tabular-nums">{calc.suggested.toLocaleString()}</span>
               </li>
             </ol>
-            <p className="mt-2 text-xs text-muted">Training is covered by your activity level, so exercise calories aren't added back.</p>
             {caloriePractice ? (
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                 <p className="text-sm">
@@ -1049,7 +1041,7 @@ export function YouView() {
             ) : (
               <p className="mt-3 text-sm text-muted">Add a calorie practice to a goal to use this.</p>
             )}
-            <p className="mt-2 text-xs text-muted">A suggestion only. Your target changes when you choose, and past days keep the target they had.</p>
+            <p className="mt-2 text-xs text-muted">Your target changes only when you choose.</p>
           </>
         ) : (
           <p className="mt-1 text-sm text-muted">Record your body weight to get a suggestion.</p>
@@ -1058,7 +1050,6 @@ export function YouView() {
 
       <Card>
         <h2 className="font-display text-lg font-semibold">Usual meals</h2>
-        <p className="text-xs text-muted">Meals you eat often, with your corrected portions. The agent recognizes and reuses them; nothing hidden.</p>
         {state.usualMeals.length === 0 ? (
           <p className="mt-2 text-sm text-muted">None yet. Tick “Remember as a usual meal” when you log one.</p>
         ) : (
@@ -1085,38 +1076,10 @@ export function YouView() {
         )}
       </Card>
 
-      <Card>
-        <h2 className="font-display text-lg font-semibold">Where entries come from</h2>
-        <ul className="mt-2 space-y-2 text-sm">
-          <li className="flex items-center gap-2">
-            <span className="w-16">
-              <Pill>You</Pill>
-            </span>
-            Entered by you. No badge in the log.
-          </li>
-          <li className="flex items-center gap-2">
-            <span className="w-16">
-              <SourceBadge source="agent" />
-            </span>
-            Recorded by the agent when you asked. ≈ marks its estimates.
-          </li>
-          <li className="flex items-center gap-2">
-            <span className="w-16">
-              <SourceBadge source="device" />
-            </span>
-            Sent by a device, such as step counts.
-          </li>
-        </ul>
-        <p className="mt-2 text-xs text-muted">
-          Anything the agent starts on its own arrives as a suggestion on Today and changes nothing until you apply it. Tap “Why?” on a suggestion to see the conversation
-          where the agent explains it. Applied plan changes appear in the change history in Week.
-        </p>
-      </Card>
-
       <section className="rounded-3xl border border-dashed border-line-strong p-4 text-sm text-muted">
         <p className="font-semibold text-ink">About this prototype</p>
         <p className="mt-1">
-          Sample data only. The agent and phone are simulated. Everything lives in this page's memory; reloading starts fresh. Nothing is sent anywhere.
+          Sample data only. Koach's agent and the phone are simulated, and everything lives in this page's memory: reloading starts fresh and nothing is sent anywhere.
         </p>
         <Button
           variant="danger"

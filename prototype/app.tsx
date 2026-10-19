@@ -130,8 +130,7 @@ function App() {
   return (
     <AppContext.Provider value={api}>
       <div className="mx-auto min-h-dvh max-w-lg px-4 pt-safe pb-48">
-        <p className="mt-3 inline-flex rounded-full bg-cream-deep px-3 py-1 text-xs font-medium text-muted">Koach prototype · sample data</p>
-        <main className="mt-2">
+        <main className="pt-3">
           {tab === "today" && <TodayView />}
           {tab === "week" && <WeekView key={weekFocus} focus={weekFocus} />}
           {tab === "season" && <SeasonView />}
