@@ -4,6 +4,8 @@ import {
   type Goal,
   type OutcomeKind,
   type PlanItem,
+  type PlanRevision,
+  type Proposal,
   type Practice,
   type Profile,
   type Season,
@@ -14,6 +16,7 @@ import {
   sampleState,
   uid,
 } from "./domain";
+import { applyProposal, setTarget, undoChange } from "./proposals";
 
 /** An entry as a form supplies it, before it has an ID. */
 export type EntryInput = Entry extends infer E ? (E extends Entry ? Omit<E, "id"> : never) : never;
@@ -40,8 +43,11 @@ export type Action =
   | { type: "saveUsualMeal"; meal: UsualMeal }
   | { type: "saveExercise"; exercise: Exercise }
   | { type: "removeUsualMeal"; id: string }
-  | { type: "acceptSuggestion"; id: string; today: string; value?: number }
-  | { type: "dismissSuggestion"; id: string }
+  | { type: "updatePlan"; id: string; revision: PlanRevision }
+  | { type: "addProposal"; proposal: Proposal }
+  | { type: "applyProposal"; id: string; today: string; value?: number }
+  | { type: "dismissProposal"; id: string }
+  | { type: "undoChange"; id: string; today: string }
   | { type: "reset" };
 
 function mapSeason(state: State, id: string, f: (s: Season) => Season): State {
@@ -50,23 +56,6 @@ function mapSeason(state: State, id: string, f: (s: Season) => Season): State {
 
 function mapGoal(state: State, seasonId: string, goalId: string, f: (g: Goal) => Goal): State {
   return mapSeason(state, seasonId, (s) => ({ ...s, goals: s.goals.map((g) => (g.id === goalId ? f(g) : g)) }));
-}
-
-function setTarget(state: State, practiceId: string, value: number | undefined, from: string): State {
-  return {
-    ...state,
-    seasons: state.seasons.map((s) => ({
-      ...s,
-      goals: s.goals.map((g) => ({
-        ...g,
-        practices: g.practices.map((p) =>
-          // A new target applies from today; earlier periods keep the one that applied then.
-          // Its direction and tolerance carry over from the target it replaces.
-          p.id === practiceId ? { ...p, targets: [...p.targets.filter((t) => t.from < from), { ...p.targets[p.targets.length - 1], from, value }] } : p,
-        ),
-      })),
-    })),
-  };
 }
 
 function upsertEntry(entries: Entry[], id: string, input: EntryInput): Entry[] {
@@ -180,22 +169,18 @@ export function reducer(state: State, action: Action): State {
     }
     case "removeUsualMeal":
       return { ...state, usualMeals: state.usualMeals.filter((m) => m.id !== action.id) };
-    case "acceptSuggestion": {
-      const s = state.suggestions.find((x) => x.id === action.id);
-      if (!s || s.status !== "open") return state;
-      let next: State = { ...state, suggestions: state.suggestions.map((x) => (x.id === s.id ? { ...x, status: "accepted" as const } : x)) };
-      const c = s.change;
-      if (c.type === "movePlan") {
-        next = { ...next, plans: next.plans.map((p) => (p.id === c.planId ? { ...p, date: c.toDate } : p)) };
-      } else if (c.type === "setTarget") {
-        next = setTarget(next, c.practiceId, action.value ?? c.value, action.today);
-      } else {
-        next = { ...next, entries: [...next.entries, { ...c.entry, id: uid("e") }] };
-      }
-      return next;
-    }
-    case "dismissSuggestion":
-      return { ...state, suggestions: state.suggestions.map((x) => (x.id === action.id ? { ...x, status: "dismissed" as const } : x)) };
+    case "updatePlan":
+      // A single workout is edited directly, while it is still unrecorded.
+      return { ...state, plans: state.plans.map((p) => (p.id === action.id && !p.outcome ? { ...p, ...structuredClone(action.revision) } : p)) };
+    case "addProposal":
+      return { ...state, proposals: [...state.proposals, action.proposal] };
+    case "applyProposal":
+      return applyProposal(state, action.id, action.today, action.value);
+    case "dismissProposal":
+      // A dismissed proposal changes nothing.
+      return { ...state, proposals: state.proposals.map((x) => (x.id === action.id ? { ...x, status: "dismissed" as const } : x)) };
+    case "undoChange":
+      return undoChange(state, action.id, action.today);
     case "reset":
       return sampleState();
   }

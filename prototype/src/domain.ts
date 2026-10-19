@@ -106,7 +106,30 @@ export interface PlanItem {
   /** Planned workouts only. */
   activity?: Activity;
   work?: Work;
+  /** Set when a program created this planned workout. */
+  programId?: string;
+  programWeek?: number;
   outcome?: Outcome;
+}
+
+// ---- Programs ----
+
+export interface ProgramSlot {
+  week: number;
+  /** 0 is Monday. */
+  weekday: number;
+  templateId: string;
+}
+
+/** A reusable sequence of workout templates by week and day. */
+export interface Program {
+  id: string;
+  name: string;
+  description: string;
+  weeks: number;
+  slots: ProgramSlot[];
+  /** Programs usually arrive as an agent suggestion. */
+  origin: "agent" | "you";
 }
 
 // ---- The log ----
@@ -358,19 +381,53 @@ export interface Profile {
   calorieAdjustment: number;
 }
 
-// ---- Suggestions ----
+// ---- Proposals, suggestions and changes ----
 
-export type SuggestionChange =
-  | { type: "movePlan"; planId: string; toDate: string }
-  | { type: "setTarget"; practiceId: string; value: number }
-  | { type: "addEntry"; entry: Entry };
+/** The parts of a planned workout a proposal may revise. */
+export type PlanRevision = Partial<Pick<PlanItem, "date" | "title" | "work">>;
 
-export interface Suggestion {
+/** One edit in a proposal, with the reason for it. Recorded plan items are never edited. */
+export type ProposalEdit = { why: string } & (
+  | { op: "add"; plan: PlanItem }
+  | { op: "revise"; planId: string; after: PlanRevision }
+  | { op: "remove"; planId: string }
+  | { op: "setTarget"; practiceId: string; value: number }
+  | { op: "addEntry"; entry: Entry }
+);
+
+/**
+ * Who drafted a proposal: the agent on its own (a suggestion), the agent at the
+ * person's request, or Koach from the person's "this and later weeks" edit.
+ */
+export type ProposalOrigin = "suggestion" | "requested" | "you";
+
+/** A previewed set of changes that takes effect only when the person applies it. */
+export interface Proposal {
   id: string;
   title: string;
   rationale: string;
-  change: SuggestionChange;
-  status: "open" | "accepted" | "dismissed";
+  origin: ProposalOrigin;
+  edits: ProposalEdit[];
+  status: "open" | "applied" | "dismissed";
+}
+
+/** What applying an edit did, kept so the change can be undone. */
+export type AppliedEdit =
+  | { op: "add"; planId: string; summary: string }
+  | { op: "revise"; planId: string; before: PlanRevision; summary: string }
+  | { op: "remove"; plan: PlanItem; summary: string }
+  | { op: "setTarget"; practiceId: string; before: TargetChange[]; summary: string }
+  | { op: "addEntry"; entryId: string; summary: string };
+
+/** An applied proposal: the unit of change history and undo. */
+export interface Change {
+  id: string;
+  proposalId: string;
+  title: string;
+  origin: ProposalOrigin;
+  appliedOn: string;
+  edits: AppliedEdit[];
+  undoneOn?: string;
 }
 
 export interface State {
@@ -382,7 +439,9 @@ export interface State {
   restDays: string[];
   entries: Entry[];
   checkIns: CheckIn[];
-  suggestions: Suggestion[];
+  programs: Program[];
+  proposals: Proposal[];
+  changes: Change[];
   usualMeals: UsualMeal[];
   exercises: Exercise[];
 }
@@ -775,17 +834,66 @@ export function sampleState(): State {
     entries.push({ id: `e-w${i}`, kind: "measurement", date: addDays(today, -7 * (4 - i)), time: "07:05", source: "you", name: "weight", value }),
   );
 
+  // A 12-week strength program, started three weeks ago: this is week 4.
+  const programStart = addDays(mon, -21);
+  const autumnStrength: Program = {
+    id: "prog-strength",
+    name: "Autumn strength",
+    description: "Two full-body sessions a week for 12 weeks, with a lighter week 8.",
+    weeks: 12,
+    origin: "agent",
+    slots: Array.from({ length: 12 }, (_, i) => [
+      { week: i + 1, weekday: 0, templateId: strengthA.id },
+      { week: i + 1, weekday: 3, templateId: strengthB.id },
+    ]).flat(),
+  };
+  const rideBase: Program = {
+    id: "prog-ride",
+    name: "Ride base",
+    description: "Six weeks of easy aerobic riding: one easy ride midweek and a long ride at the weekend.",
+    weeks: 6,
+    origin: "agent",
+    slots: Array.from({ length: 6 }, (_, i) => [
+      { week: i + 1, weekday: 1, templateId: easyRide.id },
+      { week: i + 1, weekday: 5, templateId: longRide.id },
+    ]).flat(),
+  };
+  const programPlans: PlanItem[] = autumnStrength.slots.map((slot) => {
+    const tpl = slot.templateId === strengthA.id ? strengthA : strengthB;
+    return {
+      ...workout(`p-w${slot.week}-${slot.weekday}`, addDays(programStart, (slot.week - 1) * 7 + slot.weekday), tpl),
+      programId: autumnStrength.id,
+      programWeek: slot.week,
+    };
+  });
+  const programPlan = (week: number, weekday: number) => programPlans.find((p) => p.programWeek === week && p.date === addDays(programStart, (week - 1) * 7 + weekday)) as PlanItem;
+  programPlan(2, 3).outcome = { kind: "done", entryId: "e-0" };
+  programPlan(3, 0).outcome = { kind: "partial", entryId: "e-1" };
+  programPlan(3, 3).outcome = { kind: "skipped", reason: "Slept badly; took it easy." };
+  // Week 8 was lightened by an applied change that can still be undone.
+  const deload = (work: Work): Work =>
+    work.kind !== "strength"
+      ? work
+      : {
+          ...work,
+          exercises: work.exercises.map((x) => ({
+            ...x,
+            sets: x.sets.map((st) =>
+              st.load?.kind === "absolute" ? { ...st, load: { kind: "absolute" as const, value: Math.round((st.load.value * 0.8) / 5) * 5 } } : st.load?.kind === "percent" ? { ...st, load: { kind: "percent" as const, value: Math.round(st.load.value * 0.8) } } : st,
+            ),
+          })),
+        };
+  const deloadBefore = [programPlan(8, 0), programPlan(8, 3)].map((p) => ({ planId: p.id, before: { work: structuredClone(p.work) }, title: p.title, date: p.date }));
+  for (const p of [programPlan(8, 0), programPlan(8, 3)]) p.work = deload(p.work as Work);
+
   const plans: PlanItem[] = [
-    workout("p-1", lastMon, strengthA, { kind: "partial", entryId: "e-1" }),
+    ...programPlans,
     workout("p-2", addDays(lastMon, 1), easyRide, { kind: "done", entryId: "e-2" }),
     { ...plan("p-3", addDays(lastMon, 3), "moment", "Coffee with Jo", { kind: "replaced", entryId: "e-4" }), tags: ["friends"] },
-    workout("p-4", addDays(lastMon, 3), strengthB, { kind: "skipped", reason: "Slept badly; took it easy." }),
     workout("p-5", addDays(lastMon, 4), easyRide),
     workout("p-6", addDays(lastMon, 5), longRide, { kind: "replaced", entryId: "e-5" }),
     plan("p-7", addDays(lastMon, 6), "meal", "Meal prep: chicken and rice", { kind: "skipped", reason: "Ate out instead." }),
-    workout("p-10", mon, strengthA),
     workout("p-11", addDays(mon, 1), easyRide),
-    workout("p-12", addDays(mon, 3), strengthB),
     workout("p-13", addDays(mon, 5), longRide),
     { ...plan("p-14", addDays(mon, 3), "moment", "Dinner with Sam"), tags: ["friends"] },
     plan("p-15", addDays(mon, 6), "meal", "Meal prep: chicken and rice"),
@@ -799,37 +907,97 @@ export function sampleState(): State {
     plans.push(workout("p-today", today, easyRide));
   }
 
-  const nextWorkout = plans
-    .filter((p) => p.kind === "workout" && p.date > today && !p.outcome)
+  // Rain matters for rides, so the agent suggests moving the next one.
+  const nextRide = plans
+    .filter((p) => p.kind === "workout" && p.activity === "ride" && p.date > today && !p.outcome)
     .sort((a, b) => a.date.localeCompare(b.date))[0];
-  const suggestions: Suggestion[] = [
+  const bench = (load: number, work: Work | undefined): Work | undefined =>
+    work?.kind !== "strength"
+      ? work
+      : {
+          ...work,
+          exercises: work.exercises.map((x) =>
+            x.exerciseId === "ex-bench" ? { ...x, sets: sets(3, { type: "working", reps: { kind: "range", min: 6, max: 8 }, load: lb(load), restSec: 150 }) } : x,
+          ),
+        };
+  const benchWeeks = [4, 5, 6, 7, 8, 9].filter((w) => !programPlan(w, 0).outcome);
+  const proposals: Proposal[] = [
+    {
+      id: "s-bench",
+      title: "Rebuild bench press with lighter, higher-rep sets",
+      rationale: "Bench has stalled at 115 lb: the last set fell short of its reps twice, the second time at effort 10. Six weeks of 3 × 6–8 at 105 lb should get it moving again.",
+      origin: "suggestion",
+      status: "open",
+      edits: benchWeeks.map((w) => {
+        const load = w === 8 ? 85 : 105;
+        return {
+          op: "revise" as const,
+          planId: programPlan(w, 0).id,
+          after: { work: bench(load, programPlan(w, 0).work) },
+          why: `Week ${w}${w === 8 ? " (lighter week)" : ""}: bench 3 × 6–8 at ${load} lb instead of 2 × 5 and an AMRAP set at ${w === 8 ? 90 : 115} lb.`,
+        };
+      }),
+    },
     {
       id: "s-1",
-      title: "Lower the calorie target to 2,150 kcal",
+      title: "Lower the calorie target to about 2,150 kcal",
       rationale: "Weight is down 2.8 lb over four weeks, slightly faster than your aim. A gentler deficit protects training.",
-      change: { type: "setTarget", practiceId: "pr-calories", value: 2150 },
+      origin: "suggestion",
       status: "open",
+      edits: [{ op: "setTarget", practiceId: "pr-calories", value: 2150, why: "Keeps the same ± 150 kcal tolerance." }],
     },
     {
       id: "s-2",
       title: "Log a 35-minute walk at lunch?",
       rationale: "Your phone counted about 4,000 steps between 12:10 and 12:45 today.",
-      change: {
-        type: "addEntry",
-        entry: { id: "e-sugg", kind: "training", date: today, time: "12:10", source: "agent", name: "Lunch walk", activity: "walk", durationMin: 35, exercises: [], estimates: ["durationMin"] },
-      },
+      origin: "suggestion",
       status: "open",
+      edits: [
+        {
+          op: "addEntry",
+          why: "Recorded as an estimate from your step count.",
+          entry: { id: "e-sugg", kind: "training", date: today, time: "12:10", source: "agent", name: "Lunch walk", activity: "walk", durationMin: 35, exercises: [], estimates: ["durationMin"] },
+        },
+      ],
     },
+    {
+      id: "s-start",
+      title: "Start Autumn strength",
+      rationale: "A 12-week strength block that fits around your rides.",
+      origin: "suggestion",
+      status: "applied",
+      edits: [],
+    },
+    { id: "s-deload", title: "Make week 8 a lighter week", rationale: "", origin: "suggestion", status: "applied", edits: [] },
   ];
-  if (nextWorkout) {
-    suggestions.unshift({
+  if (nextRide) {
+    proposals.splice(1, 0, {
       id: "s-0",
-      title: `Move ${nextWorkout.title} to ${shortDate(addDays(nextWorkout.date, 1))}`,
-      rationale: `Heavy rain is forecast for ${shortDate(nextWorkout.date)}, and the next day is clear.`,
-      change: { type: "movePlan", planId: nextWorkout.id, toDate: addDays(nextWorkout.date, 1) },
+      title: `Move ${nextRide.title} to ${shortDate(addDays(nextRide.date, 1))}`,
+      rationale: `Heavy rain is forecast for ${shortDate(nextRide.date)}, and the next day is clear.`,
+      origin: "suggestion",
       status: "open",
+      edits: [{ op: "revise", planId: nextRide.id, after: { date: addDays(nextRide.date, 1) }, why: "Only this ride moves; the rest of the week stays as planned." }],
     });
   }
+  const changes: Change[] = [
+    {
+      id: "c-start",
+      proposalId: "s-start",
+      title: "Started Autumn strength (12 weeks)",
+      origin: "suggestion",
+      appliedOn: addDays(programStart, -2),
+      edits: programPlans.map((p) => ({ op: "add" as const, planId: p.id, summary: `Added ${p.title} on ${shortDate(p.date)} (week ${p.programWeek})` })),
+    },
+    {
+      id: "c-deload",
+      proposalId: "s-deload",
+      title: "Made week 8 a lighter week",
+      origin: "suggestion",
+      appliedOn: addDays(today, -2),
+      edits: deloadBefore.map((d) => ({ op: "revise" as const, planId: d.planId, before: d.before, summary: `${d.title} on ${shortDate(d.date)}: loads about 20% lighter` })),
+    },
+  ];
 
   return {
     profile: { birthDate: "1990-04-12", sex: "male", heightIn: 70, activityLevel: "moderate", calorieAdjustment: -500 },
@@ -843,7 +1011,9 @@ export function sampleState(): State {
       { practiceId: "pr-protein", periodStart: yesterday, answer: true, source: "you" },
       { practiceId: "pr-protein", periodStart: addDays(today, -2), answer: false, source: "you" },
     ],
-    suggestions,
+    programs: [autumnStrength, rideBase],
+    proposals,
+    changes,
     usualMeals: [oats, bowl],
     exercises,
   };

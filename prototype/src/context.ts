@@ -12,7 +12,10 @@ export type SheetRequest =
   | { kind: "season"; seasonId?: string }
   | { kind: "profile" }
   | { kind: "usualMeal"; usualMealId: string }
-  | { kind: "exercises" };
+  | { kind: "exercises" }
+  | { kind: "proposal"; proposalId: string }
+  | { kind: "program"; programId: string }
+  | { kind: "plannedWorkout"; planId: string };
 
 export interface Toast {
   message: string;
@@ -25,6 +28,8 @@ export interface AppApi {
   dispatch: (action: Action) => void;
   open: (sheet: SheetRequest) => void;
   toast: (toast: Toast) => void;
+  /** Switch to the week view, showing the week containing the date. */
+  showWeek: (date: string) => void;
 }
 
 export const AppContext = createContext<AppApi | null>(null);
