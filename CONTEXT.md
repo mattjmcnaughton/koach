@@ -194,16 +194,6 @@ _Avoid_: Set log, rep
 How hard training felt, rated 1 to 10: optionally for a whole training session, and optionally for an individual recorded set (often called RPE). Neither is ever required.
 _Avoid_: Intensity, difficulty, exertion
 
-### Prompts and inspiration
-
-**Prompt**:
-A question Koach or the agent asks the person at a moment, either on a schedule ("each morning") or after something happens ("after a training session"). Answering creates a reflection or fills in a value such as effort; an unanswered prompt simply lapses.
-_Avoid_: Notification, reminder, nudge, clarifying question (asked while recording)
-
-**Inspiration**:
-A quote, passage, or text snippet the person saved because it moves them, with an optional source and tags. Koach offers saved inspiration back to them, such as on Today; the agent may suggest new inspiration, but only what the person saves is shown.
-_Avoid_: Quote of the day, affirmation, content
-
 ### Sources and suggestions
 
 **Source**:
@@ -216,7 +206,7 @@ _Avoid_: Bot, assistant
 
 **Clarifying question**:
 A question the agent asks while recording, such as "about a cup of rice, or more?", when the answer would materially change an estimate. It is part of recording, not a record of its own.
-_Avoid_: Prompt (a prompt is asked at a moment, not while recording)
+_Avoid_: Prompt
 
 **Estimate**:
 A value on an entry that was approximated rather than known, such as an agent's guess at a meal's calories. It stays marked as an estimate until the person sets the value themselves.

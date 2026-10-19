@@ -103,7 +103,7 @@ Warm, minimal, phone-first. See [design direction](design.md).
 morning check-in, "how did that feel?" after training, a weekly look back, with
 answers becoming reflections or journal notes; unanswered prompts lapse without
 nagging) and Koach *offers* (inspiration: quotes and passages the person saved,
-surfaced back to them). Whether both are in the first version is not yet decided.
+surfaced back to them). Both come after the first version.
 
 Agent coaching beyond food logging (plan changes, progression advice), trends and dashboards, device integrations (phone
 steps, Strava, wearables), detailed nutrition databases, data export, and
