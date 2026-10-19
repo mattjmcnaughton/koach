@@ -91,12 +91,12 @@ with the log continuing back as "Earlier"), **Season** (goals and practices), an
 **You** (profile, body weight, usual meals). A **Tell Koach** bar sits above the
 tabs on every screen: type, dictate, or attach a photo, and the conversation opens
 over whatever you were doing. Quick-add chips above it follow the day: today's
-steps at any time, the usual breakfast and a weigh-in in the morning, a reflection in the
-evening.
+steps at any time, the usual breakfast and a weigh-in in the morning, a reflection
+in the evening.
 
 Screens are **summary first, details on tap**. A planned workout is one line until
-you open it; progress is a compact number such as "4,100 / 8,000", with colour carrying
-the state and red never used. Missing values read as not recorded, never as zero.
+you open it; progress is a compact number such as "4,100 / 8,000", with colour
+carrying the state and red never used. Missing values read as not recorded, never as zero.
 
 The **conversation** shows its working quietly: what the agent looked at, what it
 recorded (each with Edit and Undo), and what it proposed. Every suggestion links
