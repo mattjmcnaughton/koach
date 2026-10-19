@@ -53,7 +53,7 @@ The one person who signs in and to whom all data belongs. Everyday definitions a
 _Avoid_: Account, Owner
 
 **Profile**:
-The steady facts about the person that calculations need, such as birth date, sex, height, activity level, preferred units, and time zone. Body weight is not part of the profile; it is a measurement, because it changes.
+The steady facts about the person that calculations need, such as birth date, sex, height, activity level, preferred units, time zone, and home location (for weather). Body weight is not part of the profile; it is a measurement, because it changes.
 _Avoid_: Account, settings, bio
 
 **Activity level**:
@@ -66,6 +66,10 @@ _Avoid_: Fitness level, training load
 An intention for something to happen on a date, such as a workout, a meal, dinner with a friend, or rest. It records what was intended and is never rewritten by what actually happened.
 _Avoid_: Task, event, appointment, reminder
 
+**Activity type**:
+The kind of training a planned workout or training session is, such as strength, ride, run, walk, or ruck.
+_Avoid_: Sport, discipline
+
 **Planned workout**:
 The structured kind of plan item for training, with an activity type and workout targets.
 _Avoid_: Workout (ambiguous between plan and actual), session
@@ -75,8 +79,12 @@ An intended amount of training work in a planned workout, such as three sets of 
 _Avoid_: Goal, practice target, prescription
 
 **Planned rest**:
-The kind of plan item that is an explicit intention to recover on a date. It is distinct from a date with nothing planned, can share its date with other plan items, and takes an outcome like any plan item; training instead means it was replaced.
+The kind of plan item that is an explicit intention to recover on a date. It is distinct from a date with nothing planned and from an off day, can share its date with other plan items, and takes an outcome like any plan item; training instead means it was replaced.
 _Avoid_: Day off, empty day
+
+**Off day**:
+A date the person sets aside from the season. Day practices are not judged, nothing is planned, and Koach neither asks for nor suggests anything about it. Week practices still count what is recorded, against an unchanged practice target.
+_Avoid_: Day off, skip day
 
 **Outcome**:
 The person's account of what became of a plan item: done, partly done, skipped, or replaced. A plan item with no outcome is unrecorded, which means unknown, never skipped.
@@ -183,7 +191,7 @@ A reusable sequence of workout templates arranged by week and day, such as a 12-
 _Avoid_: Plan (a plan item is one intention), routine, block
 
 **Progression rule**:
-A rule the person attaches to an exercise in a workout template that sets the next planned targets from what was recorded, such as "add 5 lb when every set hits its reps". Because the person chose it, applying it is not a silent change; anything beyond it comes from the agent as a suggestion.
+An instruction in the person's own words, attached to an activity type, a goal, or an exercise in a workout template, that the agent follows when suggesting next workout targets, such as "add 5 lb when every working set hits its reps". The most specific rule that fits applies. Progressions the agent drafts are always suggestions.
 _Avoid_: Auto-progression, algorithm
 
 **Personal record**:
@@ -201,7 +209,7 @@ _Avoid_: Intensity, difficulty, exertion
 ### Sources and suggestions
 
 **Source**:
-Who or what recorded an entry, answered a check-in, or recorded an outcome: the person, the agent on the person's behalf, or a device such as a phone counting steps. Each has exactly one source.
+Who or what recorded an entry, answered a check-in, or recorded an outcome: the person, the agent on the person's behalf, or a device such as a phone counting steps. Each has exactly one source. When the source is an agent, it also names which agent.
 _Avoid_: Origin, author, provider
 
 **Agent**:
@@ -221,7 +229,7 @@ A value on an entry that was approximated rather than known, such as an agent's 
 _Avoid_: Guess, approximation
 
 **Proposal**:
-A previewed set of changes, such as adding, revising, or removing unrecorded planned workouts across a program, that takes effect only when the person applies it. The agent drafts proposals at the person's request; Koach drafts one when the person chooses to change "this and later weeks". Anything with a recorded outcome is never part of one.
+A previewed set of changes, such as revising planned workouts across a program, or setting up a season's goals and practices, that takes effect only when the person applies it. The agent drafts proposals at the person's request; Koach drafts one when the person chooses to change "this and later weeks". Anything with a recorded outcome is never part of one.
 _Avoid_: Draft, plan change, edit
 
 **Suggestion**:
