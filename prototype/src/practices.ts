@@ -131,6 +131,8 @@ interface Judged {
 }
 
 export type Progress =
+  /** A day practice on an off day: not judged at all. */
+  | { kind: "off" }
   | { kind: "checkin"; answer: boolean | undefined }
   | ({ kind: "count"; value: number; unit: string; entries: Entry[] } & Judged)
   /** value undefined means nothing recorded, which is not zero. */
@@ -145,6 +147,7 @@ export function progress(state: State, p: Practice, date: string): Progress {
   const { start, end } = periodDates(p, date);
   const change = targetChangeOn(p, start);
   const judged: Judged = { target: change?.value, direction: change?.direction ?? "atLeast", tolerance: change?.tolerance ?? 0 };
+  if (p.period === "day" && state.offDays.includes(start)) return { kind: "off" };
   if (p.measure.kind === "checkin") {
     return { kind: "checkin", answer: state.checkIns.find((c) => c.practiceId === p.id && c.periodStart === start)?.answer };
   }
@@ -172,6 +175,8 @@ export function formatAmount(value: number, unit: string): string {
 /** In full, for the practice sheet and screen readers: "1 L, target at least 2 L · 1 L to go". */
 export function progressText(pr: Progress, periodOver = false): string {
   switch (pr.kind) {
+    case "off":
+      return "Off day";
     case "checkin":
       return pr.answer === undefined ? "Not answered" : pr.answer ? "Yes" : "No";
     case "count":
@@ -187,6 +192,7 @@ export function progressText(pr: Progress, periodOver = false): string {
 
 /** Compact, for rows: "1 / 2 L", "520 / ~2,200 kcal", "1 / ≤1 portion", "—" when nothing is recorded. */
 export function progressShort(pr: Progress): string {
+  if (pr.kind === "off") return "Off";
   if (pr.kind === "checkin") return pr.answer === undefined ? "—" : pr.answer ? "Yes" : "No";
   if (pr.value === undefined) return "—";
   const approx = pr.kind === "amount" && pr.estimated ? "≈" : "";
@@ -200,6 +206,7 @@ export function progressShort(pr: Progress): string {
 export type ProgressTone = "faint" | "ink" | "pine" | "honey";
 
 export function progressTone(pr: Progress, periodOver = false): ProgressTone {
+  if (pr.kind === "off") return "faint";
   if (pr.kind === "checkin") return pr.answer === undefined ? "faint" : "ink";
   if (pr.value === undefined) return "faint";
   const note = progressNote(pr, periodOver);
@@ -212,7 +219,7 @@ export type Tone = "pine" | "honey" | "muted";
 
 /** How the period reads against its target and direction, e.g. "Over by 1". */
 export function progressNote(pr: Progress, periodOver: boolean): { text: string; tone: Tone } | null {
-  if (pr.kind === "checkin" || pr.target === undefined || pr.value === undefined) return null;
+  if (pr.kind === "off" || pr.kind === "checkin" || pr.target === undefined || pr.value === undefined) return null;
   const { value: v, target: t, unit } = pr;
   const f = (n: number) => formatAmount(n, unit);
   switch (pr.direction) {
@@ -238,6 +245,7 @@ export interface Meter {
 }
 
 export function meter(pr: Progress, periodOver = false): Meter {
+  if (pr.kind === "off") return { fill: null, tone: "pine" };
   if (pr.kind === "checkin") return { fill: pr.answer === undefined ? null : pr.answer ? 1 : 0, tone: "pine" };
   if (pr.target === undefined || pr.target === 0 || pr.value === undefined) return { fill: null, tone: "pine" };
   const tone = progressNote(pr, periodOver)?.tone ?? "pine";

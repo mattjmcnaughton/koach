@@ -2,7 +2,7 @@ import { StrictMode, useCallback, useEffect, useMemo, useReducer, useRef, useSta
 import { createRoot } from "react-dom/client";
 import { AppContext, type AppApi, type SheetRequest, type Toast } from "./src/context";
 import { sampleState, todayISO } from "./src/domain";
-import { EntrySheet, GoalSheet, PlanSheet, PracticeSheet, ProfileSheet, RecordSheet, SeasonSheet, TemplateSheet, UsualMealSheet, ExerciseLibrarySheet } from "./src/sheets";
+import { EntrySheet, GoalSheet, PlanSheet, PracticeSheet, ProfileSheet, ProgressionRuleSheet, RecordSheet, SeasonSheet, TemplateSheet, UsualMealSheet, ExerciseLibrarySheet } from "./src/sheets";
 import { LibrarySheet, PlannedWorkoutSheet, ProgramSheet, ProposalSheet, SuggestionsSheet } from "./src/plans";
 import { reducer } from "./src/state";
 import { converse } from "./src/agent";
@@ -48,6 +48,8 @@ function SheetHost({ sheet, onClose }: { sheet: SheetRequest; onClose: () => voi
       return <PlannedWorkoutSheet planId={sheet.planId} onClose={onClose} />;
     case "usualMeal":
       return <UsualMealSheet usualMealId={sheet.usualMealId} onClose={onClose} />;
+    case "progressionRule":
+      return <ProgressionRuleSheet activity={sheet.activity} onClose={onClose} />;
     case "conversation":
       return <ConversationSheet focusId={sheet.turnId} compose={sheet.compose} onClose={onClose} />;
     case "suggestions":

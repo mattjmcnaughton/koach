@@ -1,4 +1,6 @@
 // What stays on every screen: quick-add chips and the "Tell Koach" bar.
+import { conversePhoto } from "./agent";
+import { PhotoButton } from "./agentView";
 import { useApp } from "./context";
 import { uid } from "./domain";
 import { Icon } from "./ui";
@@ -8,11 +10,11 @@ const nowTime = () => new Date().toTimeString().slice(0, 5);
 interface Chip {
   id: string;
   label: string;
-  icon: "drink" | "meal" | "reflection";
+  icon: "drink" | "meal" | "reflection" | "measurement";
   run: () => void;
 }
 
-/** One-tap adds that follow the day: water throughout, breakfast in the morning, a reflection in the evening. */
+/** One-tap adds that follow the day: water throughout, breakfast and a weigh-in in the morning, a reflection in the evening. */
 function useQuickChips(): Chip[] {
   const { state, today, dispatch, open, toast } = useApp();
   const hour = new Date().getHours();
@@ -42,7 +44,12 @@ function useQuickChips(): Chip[] {
           `${breakfast.name} logged`,
         ),
     });
-  if (hour >= 18 && !todays.some((e) => e.kind === "reflection"))
+  // Koach asks for nothing on an off day.
+  const offDay = state.offDays.includes(today);
+  const weighedIn = todays.some((e) => e.kind === "measurement" && e.name === "weight");
+  if (hour >= 5 && hour < 11 && !weighedIn && !offDay)
+    chips.push({ id: "weigh", label: "Weigh in", icon: "measurement", run: () => open({ kind: "entry", date: today, entryKind: "measurement" }) });
+  if (hour >= 18 && !offDay && !todays.some((e) => e.kind === "reflection"))
     chips.push({ id: "reflect", label: "How was today?", icon: "reflection", run: () => open({ kind: "entry", date: today, entryKind: "reflection" }) });
   return chips;
 }
@@ -61,9 +68,9 @@ export function QuickChips() {
   );
 }
 
-/** Opens the conversation, ready to type. Speaking is simulated by the same composer. */
+/** Opens the conversation, ready to type or dictate; the camera adds a meal photo. */
 export function TellKoachBar() {
-  const { open } = useApp();
+  const { state, today, dispatch, open } = useApp();
   return (
     <div className="flex items-center gap-2">
       <button
@@ -74,14 +81,13 @@ export function TellKoachBar() {
         <Icon name="spark" className="size-4 shrink-0 text-plum" />
         <span className="truncate">Tell Koach…</span>
       </button>
-      <button
-        type="button"
-        aria-label="Speak to Koach"
-        onClick={() => open({ kind: "conversation", compose: true })}
-        className="grid size-11 shrink-0 place-items-center rounded-2xl bg-pine text-white hover:bg-pine-strong"
-      >
-        <Icon name="mic" className="size-5" />
-      </button>
+      <PhotoButton
+        primary
+        onPhoto={() => {
+          conversePhoto(state, today, dispatch);
+          open({ kind: "conversation" });
+        }}
+      />
     </div>
   );
 }

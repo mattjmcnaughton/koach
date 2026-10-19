@@ -1,7 +1,7 @@
 // The conversation with the agent: what was asked, what it looked at, which
 // tools it used, and what it recorded or proposed.
 import { Fragment, useEffect, useRef, useState } from "react";
-import { answerQuestion, converse, starters } from "./agent";
+import { answerQuestion, conversePhoto, converse, starters } from "./agent";
 import { useApp } from "./context";
 import { type ToolCall, type Turn, addDays, entryTitle, shortDate } from "./domain";
 import { ProposalCard } from "./plans";
@@ -157,8 +157,13 @@ function ToolView({ turn, call }: { turn: Turn; call: ToolCall }) {
 function TurnView({ turn, focused }: { turn: Turn; focused: boolean }) {
   if (turn.from === "you")
     return (
-      <li id={`turn-${turn.id}`} className="flex justify-end">
-        <p className="max-w-[85%] rounded-2xl rounded-br-md bg-pine px-3.5 py-2 text-sm whitespace-pre-line text-white">{turn.text}</p>
+      <li id={`turn-${turn.id}`} className="flex flex-col items-end gap-1">
+        {turn.photo && (
+          <span className="inline-flex items-center gap-1.5 rounded-2xl rounded-br-md bg-pine-soft px-3 py-2 text-sm font-semibold text-pine-strong">
+            <Icon name="camera" className="size-4" /> Photo
+          </span>
+        )}
+        {turn.text && <p className="max-w-[85%] rounded-2xl rounded-br-md bg-pine px-3.5 py-2 text-sm whitespace-pre-line text-white">{turn.text}</p>}
       </li>
     );
   const reads = turn.tools?.filter((c) => c.tool.startsWith("read_")) ?? [];
@@ -230,6 +235,26 @@ function Conversation({ focusId }: { focusId?: string }) {
   );
 }
 
+/** Attach a photo of a meal. Speaking goes through the keyboard's own dictation. */
+export function PhotoButton({ onPhoto, primary = false }: { onPhoto: () => void; primary?: boolean }) {
+  const style = primary ? "bg-pine text-white hover:bg-pine-strong" : "border border-line-strong bg-card text-pine-strong hover:border-pine";
+  return (
+    <label className={`grid size-11 shrink-0 cursor-pointer place-items-center rounded-2xl ${style}`}>
+      <Icon name="camera" className="size-5" />
+      <span className="sr-only">Add a photo of a meal</span>
+      <input
+        type="file"
+        accept="image/*"
+        className="sr-only"
+        onChange={(e) => {
+          if (e.target.files?.length) onPhoto();
+          e.target.value = "";
+        }}
+      />
+    </label>
+  );
+}
+
 /** The message box and starter requests, at the foot of the conversation. */
 function AgentComposer({ autoFocus }: { autoFocus: boolean }) {
   const { state, today, dispatch } = useApp();
@@ -255,6 +280,12 @@ function AgentComposer({ autoFocus }: { autoFocus: boolean }) {
           send(text);
         }}
       >
+        <PhotoButton
+          onPhoto={() => {
+            conversePhoto(state, today, dispatch, text);
+            setText("");
+          }}
+        />
         <input
           aria-label="Message Koach"
           // biome-ignore lint/a11y/noAutofocus: opened from the Tell Koach bar to type straight away

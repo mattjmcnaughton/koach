@@ -1,24 +1,76 @@
 // Exercises, set targets and derived training numbers.
-import { type Entry, type Exercise, type ExerciseTarget, type LoadTarget, type RepTarget, type SetTarget, formatReps } from "./domain";
+import { type Entry, type Exercise, type ExerciseTarget, type LoadTarget, type RecordedSet, type RepTarget, type SetTarget, addDays, formatReps } from "./domain";
+
+/** Above this many reps the Epley estimate overstates strength, so those sets don't count. */
+export const E1RM_MAX_REPS = 10;
+/** Percentage loads use the best estimate from this many recent weeks, not the best ever. */
+export const RECENT_WEEKS = 8;
+/** Rep counts that get their own record: the heaviest load lifted for at least that many reps. */
+export const RECORD_REPS = [1, 3, 5, 8, 10];
+
+type Dated = { value: number; date: string };
+
+function workingSets(entries: Entry[], exerciseId: string, since?: string) {
+  const out: { entry: Extract<Entry, { kind: "training" }>; sets: RecordedSet[] }[] = [];
+  for (const e of entries) {
+    if (e.kind !== "training" || (since && e.date < since)) continue;
+    for (const x of e.exercises) if (x.exerciseId === exerciseId) out.push({ entry: e, sets: x.sets.filter((s) => s.type === "working") });
+  }
+  return out;
+}
 
 /**
- * Estimated one-rep max (Epley) from recorded working sets. Derived, never
- * entered; warm-up sets and sets with unknown reps or load never count.
+ * Best estimated one-rep max (Epley) from recorded working sets, optionally
+ * since a date. Derived, never entered; warm-up sets, sets over ten reps and
+ * sets with unknown reps or load never count. Bodyweight exercises get none,
+ * because the estimate would need body weight on the day.
  */
-export function estimatedOneRepMax(entries: Entry[], exerciseId: string): number | undefined {
-  let best: number | undefined;
-  for (const e of entries) {
-    if (e.kind !== "training") continue;
-    for (const x of e.exercises) {
-      if (x.exerciseId !== exerciseId) continue;
-      for (const s of x.sets) {
-        if (s.type !== "working" || s.reps === undefined || s.load === undefined || s.reps < 1 || s.reps > 12) continue;
-        const est = s.load * (1 + s.reps / 30);
-        if (best === undefined || est > best) best = est;
-      }
+export function bestOneRepMax(entries: Entry[], exercise: Exercise | undefined, since?: string): Dated | undefined {
+  if (!exercise || exercise.loadConvention === "bodyweight") return undefined;
+  let best: Dated | undefined;
+  for (const { entry, sets } of workingSets(entries, exercise.id, since)) {
+    for (const s of sets) {
+      if (s.reps === undefined || s.load === undefined || s.reps < 1 || s.reps > E1RM_MAX_REPS) continue;
+      const est = s.load * (1 + s.reps / 30);
+      if (!best || est > best.value) best = { value: est, date: entry.date };
     }
   }
-  return best === undefined ? undefined : Math.round(best);
+  return best && { ...best, value: Math.round(best.value) };
+}
+
+/** The estimate percentage loads use: the best from the last eight weeks, or unknown. */
+export function recentOneRepMax(state: { entries: Entry[]; exercises: Exercise[] }, exerciseId: string, today: string): number | undefined {
+  return bestOneRepMax(state.entries, state.exercises.find((x) => x.id === exerciseId), addDays(today, -7 * RECENT_WEEKS))?.value;
+}
+
+export interface PersonalRecords {
+  oneRepMax?: Dated;
+  /** Heaviest load for at least N reps. */
+  reps: { reps: number; load: number; date: string }[];
+  /** Heaviest load at which every working set in one session reached at least N reps, e.g. best 3 × 5. */
+  sets: { sets: number; reps: number; load: number; date: string }[];
+}
+
+/** Derived from recorded working sets only; unknown values never make a record. */
+export function personalRecords(entries: Entry[], exercise: Exercise): PersonalRecords {
+  const sessions = workingSets(entries, exercise.id);
+  const reps: PersonalRecords["reps"] = [];
+  for (const n of RECORD_REPS) {
+    let best: { load: number; date: string } | undefined;
+    for (const { entry, sets } of sessions)
+      for (const s of sets) if (s.reps !== undefined && s.load !== undefined && s.reps >= n && (!best || s.load > best.load)) best = { load: s.load, date: entry.date };
+    if (best) reps.push({ reps: n, ...best });
+  }
+  const schemes = new Map<string, { sets: number; reps: number; load: number; date: string }>();
+  for (const { entry, sets } of sessions) {
+    if (sets.length < 2 || sets.some((s) => s.reps === undefined || s.load === undefined)) continue;
+    const r = Math.min(...sets.map((s) => s.reps as number));
+    const load = Math.min(...sets.map((s) => s.load as number));
+    const key = `${sets.length}x${r}`;
+    const prev = schemes.get(key);
+    if (!prev || load > prev.load) schemes.set(key, { sets: sets.length, reps: r, load, date: entry.date });
+  }
+  return { oneRepMax: bestOneRepMax(entries, exercise), reps, sets: [...schemes.values()].sort((a, b) => b.sets - a.sets || a.reps - b.reps) };
 }
 
 export function recordedSetCount(entries: Entry[], exerciseId: string): number {
@@ -34,7 +86,7 @@ export function formatLoad(load: LoadTarget | undefined, ex: Exercise | undefine
   const suffix = ex?.loadConvention === "perHand" ? " per hand" : "";
   const plus = ex?.loadConvention === "bodyweight" ? "+" : "";
   if (load.kind === "absolute") return `${plus}${load.value} ${unit}${suffix}`;
-  return `${load.value}%${e1rm !== undefined ? ` (≈ ${plate((e1rm * load.value) / 100, unit)} ${unit})` : " of est. 1RM"}`;
+  return `${load.value}%${e1rm !== undefined ? ` (≈ ${plate((e1rm * load.value) / 100, unit)} ${unit})` : " of 1RM, no recent sets"}`;
 }
 
 export function formatRest(sec: number): string {

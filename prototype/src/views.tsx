@@ -43,7 +43,7 @@ import { mealNutrition, portionsNutrition } from "./food";
 import { GhostRow, ProposalCard } from "./plans";
 import type { EntryInput } from "./state";
 import { describeSets } from "./training";
-import { ghostsOn } from "./proposals";
+import { draftOffDay, ghostsOn } from "./proposals";
 import { CALORIE_AIMS, TargetsList, entryIcon, nutritionSummary } from "./sheets";
 import { Button, Card, Icon, KindBadge, OutcomePill, Pill, Ring, SourceBadge, UnrecordedPill } from "./ui";
 
@@ -102,7 +102,7 @@ function EntryRow({ entry, showDate = false }: { entry: Entry; showDate?: boolea
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-center gap-1.5">
             <span className="text-sm font-semibold">{entryTitle(entry)}</span>
-            <SourceBadge source={entry.source} />
+            <SourceBadge source={entry.source} agent={entry.agent} />
           </span>
           <span className="block text-xs text-muted">{entryDetail(entry)}</span>
           {entry.note && <span className="mt-0.5 block text-xs text-muted italic">“{entry.note}”</span>}
@@ -252,6 +252,7 @@ function stripPractices(practices: Practice[]): { practice: Practice; label: str
 }
 
 function compactValue(pr: ReturnType<typeof progress>): string {
+  if (pr.kind === "off") return "Off";
   if (pr.kind === "checkin" || pr.value === undefined) return "—";
   const v = pr.unit === "L" ? Math.round(pr.value * 10) / 10 : Math.round(pr.value);
   return `${pr.kind === "amount" && pr.estimated ? "≈" : ""}${v.toLocaleString()}${pr.unit === "L" ? " L" : ""}`;
@@ -266,7 +267,7 @@ function StatusStrip({ practices }: { practices: { practice: Practice; label: st
       {practices.map(({ practice, label }) => {
         const pr = progress(state, practice, today);
         const tone = progressTone(pr);
-        const fill = pr.kind === "checkin" || pr.value === undefined ? null : pr.target ? pr.value / pr.target : 1;
+        const fill = pr.kind === "off" || pr.kind === "checkin" || pr.value === undefined ? null : pr.target ? pr.value / pr.target : 1;
         return (
           <li key={practice.id}>
             <button
@@ -286,6 +287,23 @@ function StatusStrip({ practices }: { practices: { practice: Practice; label: st
       })}
     </ul>
   );
+}
+
+// ---- Off days ----
+
+/** Making a day an off day: directly when nothing is planned, through a proposal when plans would go. */
+function useOffDayToggle() {
+  const { state, dispatch, open, toast } = useApp();
+  return (date: string) => {
+    if (state.offDays.includes(date)) return dispatch({ type: "setOffDay", date, off: false });
+    const proposal = draftOffDay(state, date);
+    if (!proposal) {
+      dispatch({ type: "setOffDay", date, off: true });
+      return toast({ message: `${shortDate(date)} is an off day`, action: { label: "Undo", run: () => dispatch({ type: "setOffDay", date, off: false }) } });
+    }
+    dispatch({ type: "addProposal", proposal });
+    open({ kind: "proposal", proposalId: proposal.id });
+  };
 }
 
 // ---- Today ----
@@ -462,6 +480,8 @@ export function TodayView() {
   const workouts = plans.filter((p) => p.kind === "workout");
   const otherPlans = plans.filter((p) => p.kind !== "workout");
   const restDay = state.restDays.includes(today);
+  const offDay = state.offDays.includes(today);
+  const toggleOff = useOffDayToggle();
   const suggestions = state.proposals.filter((p) => p.status === "open" && p.origin === "suggestion");
   const entries = state.entries.filter((e) => e.date === today).sort((a, b) => (a.time ?? "99").localeCompare(b.time ?? "99"));
   const [showAllLog, setShowAllLog] = useState(false);
@@ -499,13 +519,22 @@ export function TodayView() {
           </div>
         </Card>
       )}
+      {offDay && (
+        <Card className="bg-stone-soft">
+          <p className="font-display text-lg font-semibold">Off day</p>
+          <p className="text-sm text-muted">Set aside from the season.</p>
+          <Button variant="ghost" className="mt-1 -ml-3 min-h-9" onClick={() => toggleOff(today)}>
+            Not an off day
+          </Button>
+        </Card>
+      )}
       {workouts.map((p) => (
         <WorkoutCard key={p.id} plan={p} />
       ))}
       {otherPlans.map((p) => (
         <PlanCard key={p.id} plan={p} />
       ))}
-      {plans.length === 0 && !restDay && (
+      {plans.length === 0 && !restDay && !offDay && (
         <Card className="bg-pine-soft/60">
           <p className="font-display text-lg font-semibold text-pine-strong">An open day</p>
           <p className="text-sm text-pine-strong">Nothing planned. Move, rest, or just see what happens.</p>
@@ -515,6 +544,9 @@ export function TodayView() {
             </Button>
             <Button variant="ghost" className="min-h-9" onClick={() => dispatch({ type: "toggleRest", date: today })}>
               <Icon name="rest" className="size-4" /> Make it a rest day
+            </Button>
+            <Button variant="ghost" className="min-h-9" onClick={() => toggleOff(today)}>
+              Off day
             </Button>
           </div>
         </Card>
@@ -580,6 +612,8 @@ function DayBlock({ date }: { date: string }) {
   const [adding, setAdding] = useState(false);
   const plans = state.plans.filter((p) => p.date === date);
   const rest = state.restDays.includes(date);
+  const off = state.offDays.includes(date);
+  const toggleOff = useOffDayToggle();
   const entries = state.entries.filter((e) => e.date === date);
   const unplannedTraining = entries.filter((e) => e.kind === "training" && !state.plans.some((p) => p.outcome?.entryId === e.id));
   const ghosts = ghostsOn(state, date);
@@ -599,7 +633,8 @@ function DayBlock({ date }: { date: string }) {
               <Icon name="rest" className="size-3.5" /> Rest
             </Pill>
           )}
-          {!rest && plans.length === 0 && ghosts.length === 0 && <span className="text-sm text-faint">Open</span>}
+          {off && <Pill tone="stone">Off day</Pill>}
+          {!rest && !off && plans.length === 0 && ghosts.length === 0 && <span className="text-sm text-faint">Open</span>}
         </div>
         {date <= today && entries.length > 0 && <span className="text-xs text-muted">{entries.length} in log</span>}
         <button
@@ -632,6 +667,9 @@ function DayBlock({ date }: { date: string }) {
           </Button>
           <Button variant="ghost" className="min-h-9 px-3" aria-pressed={rest} onClick={() => dispatch({ type: "toggleRest", date })}>
             <Icon name="rest" className="size-4" /> {rest ? "Not a rest day" : "Rest day"}
+          </Button>
+          <Button variant="ghost" className="min-h-9 px-3" aria-pressed={off} onClick={() => toggleOff(date)}>
+            {off ? "Not an off day" : "Off day"}
           </Button>
           {date <= today && (
             <Button variant="ghost" className="min-h-9 px-3" onClick={() => open({ kind: "entry", date })}>
@@ -746,6 +784,7 @@ function History({ before }: { before: string }) {
   const limit = before < today ? before : today;
   const dates = new Set<string>();
   if (plansShown) for (const p of state.plans) if (p.date < limit) dates.add(p.date);
+  if (plansShown) for (const d of state.offDays) if (d < limit) dates.add(d);
   if (filter !== "plans") for (const e of state.entries) if (e.date < limit && entryShown(e)) dates.add(e.date);
   const sorted = [...dates].sort().reverse();
 
@@ -785,17 +824,20 @@ function History({ before }: { before: string }) {
                   <Icon name="rest" className="size-3" /> Rest
                 </Pill>
               )}
+              {state.offDays.includes(date) && <Pill tone="stone">Off day</Pill>}
             </h3>
-            <Card className="p-2">
-              <ul>
-                {plans.map((p) => (
-                  <PlanRow key={p.id} plan={p} />
-                ))}
-                {entries.map((e) => (
-                  <EntryRow key={e.id} entry={e} showDate={false} />
-                ))}
-              </ul>
-            </Card>
+            {(plans.length > 0 || entries.length > 0) && (
+              <Card className="p-2">
+                <ul>
+                  {plans.map((p) => (
+                    <PlanRow key={p.id} plan={p} />
+                  ))}
+                  {entries.map((e) => (
+                    <EntryRow key={e.id} entry={e} showDate={false} />
+                  ))}
+                </ul>
+              </Card>
+            )}
           </div>
         );
       })}
@@ -852,6 +894,7 @@ export function SeasonView() {
                 <div>
                   <p className="text-xs font-semibold tracking-wide text-muted uppercase">Goal</p>
                   <h3 className="font-display text-xl font-semibold">{g.title}</h3>
+                  {g.progression && <p className="mt-0.5 text-xs text-faint">Progression: {g.progression}</p>}
                 </div>
                 <Button variant="ghost" className="min-h-9 px-3" aria-label={`Edit goal ${g.title}`} onClick={() => open({ kind: "goal", seasonId: current.id, goalId: g.id })}>
                   <Icon name="edit" className="size-4" />
@@ -1049,6 +1092,33 @@ export function YouView() {
       </Card>
 
       <Card>
+        <div className="flex items-center justify-between">
+          <h2 className="font-display text-lg font-semibold">Progression rules</h2>
+          <Button variant="ghost" className="-mr-2 min-h-9 px-3" aria-label="Add a progression rule" onClick={() => open({ kind: "progressionRule" })}>
+            <Icon name="plus" className="size-4" />
+          </Button>
+        </div>
+        {state.progressionRules.length === 0 ? (
+          <p className="mt-1 text-sm text-muted">None yet.</p>
+        ) : (
+          <ul className="mt-1 space-y-1">
+            {state.progressionRules.map((r) => (
+              <li key={r.activity}>
+                <button type="button" className="flex w-full items-start gap-3 rounded-2xl p-2 text-left hover:bg-cream" onClick={() => open({ kind: "progressionRule", activity: r.activity })}>
+                  <KindBadge icon={r.activity} small />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-semibold">{activityLabel(r.activity)}</span>
+                    <span className="block text-xs text-muted">{r.text}</span>
+                  </span>
+                  <Icon name="edit" className="size-4 shrink-0 text-muted" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+
+      <Card>
         <h2 className="font-display text-lg font-semibold">Usual meals</h2>
         {state.usualMeals.length === 0 ? (
           <p className="mt-2 text-sm text-muted">None yet. Tick “Remember as a usual meal” when you log one.</p>
@@ -1079,7 +1149,7 @@ export function YouView() {
       <section className="rounded-3xl border border-dashed border-line-strong p-4 text-sm text-muted">
         <p className="font-semibold text-ink">About this prototype</p>
         <p className="mt-1">
-          Sample data only. Koach's agent and the phone are simulated, and everything lives in this page's memory: reloading starts fresh and nothing is sent anywhere.
+          Sample data only. Koach's agent, the weather and meal photos are simulated, and everything lives in this page's memory: reloading starts fresh and nothing is sent anywhere.
         </p>
         <Button
           variant="danger"

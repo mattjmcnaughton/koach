@@ -25,8 +25,8 @@ const ORIGIN_LABELS: Record<ProposalOrigin, string> = {
   you: "Drafted by Koach for you to review",
 };
 
-const OP_LABELS = { add: "Add", revise: "Revise", remove: "Remove", setTarget: "Target", addEntry: "Log" } as const;
-const OP_TONES = { add: "pine", revise: "honey", remove: "stone", setTarget: "sage", addEntry: "sky" } as const;
+const OP_LABELS = { add: "Add", revise: "Revise", remove: "Remove", setTarget: "Target", addEntry: "Log", setOffDay: "Off day" } as const;
+const OP_TONES = { add: "pine", revise: "honey", remove: "stone", setTarget: "sage", addEntry: "sky", setOffDay: "stone" } as const;
 
 /** Links a proposal to the conversation where the agent drafted it and explains why. */
 export function WhyLink({ proposalId, label = "Why?", before }: { proposalId: string; label?: string; before?: () => void }) {
@@ -447,7 +447,7 @@ function ChangeRow({ change }: { change: Change }) {
         <div className="min-w-0">
           <p className={`text-sm font-semibold ${change.undoneOn ? "text-muted line-through" : ""}`}>{change.title}</p>
           <p className="text-xs text-muted">
-            Applied {shortDate(change.appliedOn)} · {change.origin === "suggestion" ? "from an agent suggestion" : change.origin === "requested" ? "drafted by the agent at your request" : "drafted by Koach from your choice"}{" "}
+            Applied {shortDate(change.appliedOn)} · {change.origin === "suggestion" ? "from an agent suggestion" : change.origin === "requested" ? `drafted by ${change.agent ?? "the agent"} at your request` : "drafted by Koach from your choice"}{" "}
             <WhyLink proposalId={change.proposalId} />
           </p>
         </div>
