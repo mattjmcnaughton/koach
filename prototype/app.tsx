@@ -23,7 +23,7 @@ const TABS: { id: Tab; label: string; icon: IconName }[] = [
 function SheetHost({ sheet, onClose }: { sheet: SheetRequest; onClose: () => void }) {
   switch (sheet.kind) {
     case "entry":
-      return <EntrySheet date={sheet.date} entryKind={sheet.entryKind} entryId={sheet.entryId} onClose={onClose} />;
+      return <EntrySheet date={sheet.date} entryKind={sheet.entryKind} entryId={sheet.entryId} measurement={sheet.measurement} onClose={onClose} />;
     case "record":
       return <RecordSheet planId={sheet.planId} preset={sheet.preset} onClose={onClose} />;
     case "plan":

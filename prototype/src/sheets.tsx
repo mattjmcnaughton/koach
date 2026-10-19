@@ -728,7 +728,13 @@ function parseTags(text: string): string[] {
   return [...new Set(text.split(",").map((t) => t.trim().toLowerCase()).filter(Boolean))];
 }
 
-export function EntrySheet({ date: initialDate, entryKind, entryId, onClose }: { date: string; entryKind?: EntryKind; entryId?: string; onClose: () => void }) {
+export function EntrySheet({
+  date: initialDate,
+  entryKind,
+  entryId,
+  measurement,
+  onClose,
+}: { date: string; entryKind?: EntryKind; entryId?: string; measurement?: MeasurementName; onClose: () => void }) {
   const { state, today, dispatch, toast, showConversation } = useApp();
   const existing = state.entries.find((e) => e.id === entryId);
   const fromTurn = existing ? turnForEntry(state, existing.id) : undefined;
@@ -750,7 +756,7 @@ export function EntrySheet({ date: initialDate, entryKind, entryId, onClose }: {
   const [training, setTraining] = useState<TrainingDraft>(() => trainingDraft(existing?.kind === "training" ? existing : undefined, undefined));
   const [tags, setTags] = useState(existing?.kind === "moment" ? existing.tags.join(", ") : "");
   const [minutes, setMinutes] = useState(existing?.kind === "moment" ? str(existing.durationMin) : "");
-  const [measure, setMeasure] = useState<MeasurementName>(existing?.kind === "measurement" ? existing.name : "weight");
+  const [measure, setMeasure] = useState<MeasurementName>(existing?.kind === "measurement" ? existing.name : (measurement ?? "weight"));
   const [value, setValue] = useState(existing?.kind === "measurement" ? str(existing.value) : "");
   const [ratings, setRatings] = useState<Partial<Record<RatingName, number>>>(existing?.kind === "reflection" ? existing.ratings : {});
   const [error, setError] = useState<string | null>(null);

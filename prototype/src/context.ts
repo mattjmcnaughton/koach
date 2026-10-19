@@ -1,9 +1,9 @@
 import { createContext, useContext } from "react";
-import type { Activity, EntryKind, OutcomeKind, State } from "./domain";
+import type { Activity, EntryKind, MeasurementName, OutcomeKind, State } from "./domain";
 import type { Action } from "./state";
 
 export type SheetRequest =
-  | { kind: "entry"; date: string; entryKind?: EntryKind; entryId?: string }
+  | { kind: "entry"; date: string; entryKind?: EntryKind; entryId?: string; measurement?: MeasurementName }
   | { kind: "record"; planId: string; preset?: OutcomeKind }
   | { kind: "plan"; date: string }
   | { kind: "template"; templateId?: string }

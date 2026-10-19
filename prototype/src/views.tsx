@@ -235,10 +235,10 @@ function PracticeRow({ practice, date }: { practice: Practice; date: string }) {
 }
 
 const STRIP: { label: string; test: (m: Matcher) => boolean }[] = [
-  { label: "Water", test: (m) => m.type === "water" },
+  { label: "Steps", test: (m) => m.type === "measurement" && m.name === "steps" },
   { label: "Calories", test: (m) => m.type === "calories" },
   { label: "Vegetables", test: (m) => m.type === "foodLabel" && m.label === "vegetable" },
-  { label: "Steps", test: (m) => m.type === "measurement" && m.name === "steps" },
+  { label: "Water", test: (m) => m.type === "water" },
 ];
 
 /** Up to four of today's measured practices, chosen in a fixed order. */

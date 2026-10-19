@@ -14,7 +14,7 @@ interface Chip {
   run: () => void;
 }
 
-/** One-tap adds that follow the day: water throughout, breakfast and a weigh-in in the morning, a reflection in the evening. */
+/** One-tap adds that follow the day: steps throughout, breakfast and a weigh-in in the morning, a reflection in the evening. */
 function useQuickChips(): Chip[] {
   const { state, today, dispatch, open, toast } = useApp();
   const hour = new Date().getHours();
@@ -24,13 +24,16 @@ function useQuickChips(): Chip[] {
     dispatch({ ...entry, id });
     toast({ message, action: { label: "Undo", run: () => dispatch({ type: "deleteEntry", id }) } });
   };
-  const water = (ml: number): Chip => ({
-    id: `water-${ml}`,
-    label: `+${ml} ml`,
-    icon: "drink",
-    run: () => add({ type: "saveEntry", entry: { kind: "drink", date: today, time: nowTime(), source: "you", what: "Water", volumeMl: ml } }, `${ml} ml water logged`),
-  });
-  const chips: Chip[] = [water(250), water(500)];
+  // Steps are a day's total: the chip updates today's entry once there is one.
+  const steps = todays.find((e): e is Extract<typeof e, { kind: "measurement" }> => e.kind === "measurement" && e.name === "steps");
+  const chips: Chip[] = [
+    {
+      id: "steps",
+      label: steps ? `Steps · ${steps.value.toLocaleString()}` : "Add steps",
+      icon: "measurement",
+      run: () => open(steps ? { kind: "entry", date: today, entryId: steps.id } : { kind: "entry", date: today, entryKind: "measurement", measurement: "steps" }),
+    },
+  ];
   const breakfast = state.usualMeals.find((m) => m.aliases.some((a) => a.includes("breakfast")));
   const hadBreakfast = todays.some((e) => e.kind === "meal" && (e.time ?? "99") < "11:00");
   if (breakfast && hour >= 5 && hour < 11 && !hadBreakfast)
