@@ -8,6 +8,7 @@ import {
   type Season,
   type Source,
   type State,
+  type UsualMeal,
   type WorkoutTemplate,
   sampleState,
   uid,
@@ -35,6 +36,8 @@ export type Action =
   | { type: "setCurrentSeason"; id: string }
   | { type: "saveTemplate"; template: WorkoutTemplate }
   | { type: "saveProfile"; profile: Profile }
+  | { type: "saveUsualMeal"; meal: UsualMeal }
+  | { type: "removeUsualMeal"; id: string }
   | { type: "acceptSuggestion"; id: string; today: string; value?: number }
   | { type: "dismissSuggestion"; id: string }
   | { type: "reset" };
@@ -165,6 +168,12 @@ export function reducer(state: State, action: Action): State {
     }
     case "saveProfile":
       return { ...state, profile: action.profile };
+    case "saveUsualMeal": {
+      const exists = state.usualMeals.some((m) => m.id === action.meal.id);
+      return { ...state, usualMeals: exists ? state.usualMeals.map((m) => (m.id === action.meal.id ? action.meal : m)) : [...state.usualMeals, action.meal] };
+    }
+    case "removeUsualMeal":
+      return { ...state, usualMeals: state.usualMeals.filter((m) => m.id !== action.id) };
     case "acceptSuggestion": {
       const s = state.suggestions.find((x) => x.id === action.id);
       if (!s || s.status !== "open") return state;

@@ -1,5 +1,6 @@
 import {
   ACTIVITY_LEVELS,
+  FOOD_LABELS,
   type Entry,
   type Matcher,
   type Practice,
@@ -12,6 +13,7 @@ import {
   daysBetween,
   periodStart,
 } from "./domain";
+import { labelCount, mealNutrition } from "./food";
 
 // ---- Matching ----
 
@@ -31,6 +33,8 @@ export function matcherLabel(m: Matcher): string {
       return "Calories from meals and drinks (kcal)";
     case "protein":
       return "Protein from meals (g)";
+    case "foodLabel":
+      return `Portions labelled “${FOOD_LABELS.find((l) => l.id === m.label)?.label.toLowerCase() ?? m.label}”`;
     case "measurement":
       return m.name === "steps" ? "Steps" : m.name === "sleep" ? "Sleep (h)" : "Body weight (lb)";
   }
@@ -44,6 +48,8 @@ export function unitFor(m: Matcher): string {
       return "kcal";
     case "protein":
       return "g";
+    case "foodLabel":
+      return "portions";
     case "measurement":
       return m.name === "steps" ? "steps" : m.name === "sleep" ? "h" : "lb";
     default:
@@ -65,9 +71,13 @@ export function matches(m: Matcher, e: Entry): boolean {
       // Only plain water counts toward a water practice; drinks have no labels.
       return e.kind === "drink" && e.what.trim().toLowerCase() === "water" && e.volumeMl !== undefined;
     case "calories":
-      return (e.kind === "meal" || e.kind === "drink") && e.calories !== undefined;
+      if (e.kind === "meal") return mealNutrition(e).values.calories !== undefined;
+      return e.kind === "drink" && e.calories !== undefined;
     case "protein":
-      return e.kind === "meal" && e.protein !== undefined;
+      return e.kind === "meal" && mealNutrition(e).values.protein !== undefined;
+    case "foodLabel":
+      // Only meals broken into portions say anything about labels; a totals-only meal is unknown.
+      return e.kind === "meal" && e.portions.length > 0;
     case "measurement":
       return e.kind === "measurement" && e.name === m.name;
   }
@@ -77,8 +87,12 @@ export function matches(m: Matcher, e: Entry): boolean {
 function quantity(m: Matcher, e: Entry): { value: number; estimated: boolean } {
   const est = (field: string) => e.estimates?.includes(field) ?? false;
   if (m.type === "water" && e.kind === "drink") return { value: (e.volumeMl ?? 0) / 1000, estimated: est("volumeMl") };
-  if (m.type === "calories" && (e.kind === "meal" || e.kind === "drink")) return { value: e.calories ?? 0, estimated: est("calories") };
-  if (m.type === "protein" && e.kind === "meal") return { value: e.protein ?? 0, estimated: est("protein") };
+  if (e.kind === "meal" && (m.type === "calories" || m.type === "protein")) {
+    const n = mealNutrition(e);
+    return { value: n.values[m.type] ?? 0, estimated: n.estimated.includes(m.type) };
+  }
+  if (m.type === "calories" && e.kind === "drink") return { value: e.calories ?? 0, estimated: est("calories") };
+  if (m.type === "foodLabel" && e.kind === "meal") return { value: labelCount(e, m.label), estimated: false };
   if (e.kind === "measurement") return { value: e.value, estimated: est("value") };
   return { value: 1, estimated: false };
 }
@@ -151,7 +165,8 @@ export function progress(state: State, p: Practice, date: string): Progress {
 
 export function formatAmount(value: number, unit: string): string {
   const rounded = unit === "L" || unit === "h" ? Math.round(value * 10) / 10 : Math.round(value);
-  return `${rounded.toLocaleString()}${unit === "steps" || unit === "" ? "" : ` ${unit}`}`;
+  const u = unit === "portions" && rounded === 1 ? "portion" : unit;
+  return `${rounded.toLocaleString()}${u === "steps" || u === "" ? "" : ` ${u}`}`;
 }
 
 export function progressText(pr: Progress): string {

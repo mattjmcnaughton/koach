@@ -10,7 +10,8 @@ export type SheetRequest =
   | { kind: "goal"; seasonId: string; goalId?: string }
   | { kind: "practice"; seasonId: string; goalId: string; practiceId?: string }
   | { kind: "season"; seasonId?: string }
-  | { kind: "profile" };
+  | { kind: "profile" }
+  | { kind: "usualMeal"; usualMealId: string };
 
 export interface Toast {
   message: string;

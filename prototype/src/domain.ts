@@ -113,6 +113,54 @@ export const MEASUREMENTS: Record<MeasurementName, { label: string; unit: string
   sleep: { label: "Sleep", unit: "h" },
 };
 
+// ---- Food ----
+
+/** A category on a portion that practices can count. */
+export type FoodLabel = "vegetable" | "fruit" | "wholeGrain" | "legume" | "ultraProcessed";
+
+export const FOOD_LABELS: { id: FoodLabel; label: string }[] = [
+  { id: "vegetable", label: "Vegetable" },
+  { id: "fruit", label: "Fruit" },
+  { id: "wholeGrain", label: "Whole grain" },
+  { id: "legume", label: "Legume" },
+  { id: "ultraProcessed", label: "Ultra-processed" },
+];
+
+export interface Nutrition {
+  calories?: number;
+  protein?: number;
+  carbs?: number;
+  fat?: number;
+}
+
+export type Nutrient = keyof Nutrition;
+
+export const NUTRIENTS: { id: Nutrient; label: string; unit: string }[] = [
+  { id: "calories", label: "kcal", unit: "kcal" },
+  { id: "protein", label: "Protein", unit: "g" },
+  { id: "carbs", label: "Carbs", unit: "g" },
+  { id: "fat", label: "Fat", unit: "g" },
+];
+
+/** One food within a meal. Usually filled in by the agent; always editable. */
+export interface Portion extends Nutrition {
+  food: string;
+  /** In words, such as "about 150 g" or "1 cup". */
+  amount: string;
+  labels: FoodLabel[];
+  /** True while its nutrition is the agent's estimate rather than the person's. */
+  estimated?: boolean;
+}
+
+/** A meal the person eats repeatedly: the agent's visible, editable memory of their eating. */
+export interface UsualMeal {
+  id: string;
+  name: string;
+  /** Words that identify it when the person describes a meal, e.g. "usual breakfast". */
+  aliases: string[];
+  portions: Portion[];
+}
+
 interface EntryBase {
   id: string;
   date: string;
@@ -135,7 +183,14 @@ export type Entry = EntryBase &
         /** Perceived effort, 1–10. */
         effort?: number;
       }
-    | { kind: "meal"; description: string; calories?: number; protein?: number }
+    | ({
+        kind: "meal";
+        description: string;
+        /** When there are portions, nutrition adds up from them; otherwise these fields hold totals. */
+        portions: Portion[];
+        /** The usual meal the agent recognized, if any. */
+        usualMealId?: string;
+      } & Nutrition)
     | { kind: "drink"; what: string; volumeMl?: number; calories?: number }
     | { kind: "measurement"; name: MeasurementName; value: number }
     | { kind: "reflection"; ratings: Partial<Record<RatingName, number>> }
@@ -186,6 +241,8 @@ export type Matcher =
   | { type: "water" }
   | { type: "calories" }
   | { type: "protein" }
+  /** Portions carrying a food label, from meals broken into portions. */
+  | { type: "foodLabel"; label: FoodLabel }
   | { type: "measurement"; name: MeasurementName };
 
 export type Measure =
@@ -288,6 +345,7 @@ export interface State {
   entries: Entry[];
   checkIns: CheckIn[];
   suggestions: Suggestion[];
+  usualMeals: UsualMeal[];
 }
 
 let counter = 0;
@@ -407,6 +465,20 @@ export function sampleState(): State {
         title: "Fuel training well",
         practices: [
           { id: "pr-water", title: "2 L of water a day", period: "day", measure: { kind: "amount", matcher: { type: "water" } }, targets: t(seasonStart, 2) },
+          {
+            id: "pr-veg",
+            title: "Three portions of vegetables a day",
+            period: "day",
+            measure: { kind: "amount", matcher: { type: "foodLabel", label: "vegetable" } },
+            targets: t(seasonStart, 3),
+          },
+          {
+            id: "pr-upf",
+            title: "Go easy on ultra-processed food",
+            period: "day",
+            measure: { kind: "amount", matcher: { type: "foodLabel", label: "ultraProcessed" } },
+            targets: [{ from: seasonStart, value: 1, direction: "atMost" }],
+          },
           { id: "pr-protein", title: "Protein at every meal", period: "day", measure: { kind: "checkin" }, targets: t(seasonStart, undefined) },
           {
             id: "pr-calories",
@@ -481,6 +553,31 @@ export function sampleState(): State {
   });
   const plan = (id: string, date: string, kind: PlanKind, title: string, outcome?: Outcome): PlanItem => ({ id, date, seasonId: autumnId, kind, title, outcome });
 
+  const oats: UsualMeal = {
+    id: "um-oats",
+    name: "Weekday oats",
+    aliases: ["oats", "usual breakfast", "porridge"],
+    portions: [
+      { food: "Rolled oats", amount: "½ cup dry", calories: 150, protein: 5, carbs: 27, fat: 3, labels: ["wholeGrain"] },
+      { food: "Greek yoghurt", amount: "170 g", calories: 100, protein: 17, carbs: 6, fat: 0, labels: [] },
+      { food: "Mixed berries", amount: "½ cup", calories: 40, protein: 1, carbs: 10, fat: 0, labels: ["fruit"] },
+      { food: "Honey", amount: "1 tsp", calories: 20, protein: 0, carbs: 6, fat: 0, labels: [] },
+    ],
+  };
+  const bowl: UsualMeal = {
+    id: "um-bowl",
+    name: "Burrito bowl",
+    aliases: ["burrito bowl", "chipotle"],
+    portions: [
+      { food: "Grilled chicken", amount: "about 4 oz", calories: 180, protein: 32, carbs: 0, fat: 7, labels: [] },
+      { food: "Brown rice", amount: "about 1 cup", calories: 215, protein: 5, carbs: 45, fat: 2, labels: ["wholeGrain"] },
+      { food: "Black beans", amount: "½ cup", calories: 115, protein: 8, carbs: 20, fat: 0, labels: ["legume"] },
+      { food: "Fajita vegetables", amount: "½ cup", calories: 20, protein: 1, carbs: 5, fat: 0, labels: ["vegetable"] },
+      { food: "Tomato salsa", amount: "¼ cup", calories: 20, protein: 1, carbs: 4, fat: 0, labels: ["vegetable"] },
+      { food: "Cheese", amount: "¼ cup", calories: 110, protein: 6, carbs: 1, fat: 9, labels: [] },
+    ],
+  };
+
   const entries: Entry[] = [
     // Last week
     {
@@ -506,9 +603,26 @@ export function sampleState(): State {
     // Yesterday
     { id: "e-10", kind: "measurement", date: yesterday, time: "07:00", source: "device", name: "sleep", value: 7.4 },
     { id: "e-11", kind: "drink", date: yesterday, time: "08:00", source: "you", what: "Water", volumeMl: 750 },
-    { id: "e-12", kind: "meal", date: yesterday, time: "12:30", source: "you", description: "Chicken salad", calories: 550, protein: 40 },
+    // A meal can simply hold totals.
+    { id: "e-12", kind: "meal", date: yesterday, time: "12:30", source: "you", description: "Chicken salad from the café", portions: [], calories: 550, protein: 40 },
     { id: "e-13", kind: "drink", date: yesterday, time: "15:00", source: "you", what: "Water", volumeMl: 1000 },
-    { id: "e-14", kind: "meal", date: yesterday, time: "20:00", source: "agent", description: "Salmon, rice and greens", calories: 750, protein: 45, estimates: ["calories", "protein"], note: "Dinner with Sam." },
+    // Dinner with Sam: one entry of each kind (meal, moment, drink).
+    {
+      id: "e-14",
+      kind: "meal",
+      date: yesterday,
+      time: "20:00",
+      source: "agent",
+      description: "Salmon, rice and greens",
+      note: "Dinner with Sam.",
+      portions: [
+        { food: "Roast salmon", amount: "about 150 g", calories: 310, protein: 33, carbs: 0, fat: 19, labels: [], estimated: true },
+        { food: "White rice", amount: "about 1 cup", calories: 205, protein: 4, carbs: 45, fat: 0, labels: [], estimated: true },
+        { food: "Sautéed greens", amount: "about 1 cup", calories: 80, protein: 3, carbs: 7, fat: 5, labels: ["vegetable"], estimated: true },
+        { food: "Bread roll with butter", amount: "1 roll", calories: 180, protein: 4, carbs: 24, fat: 7, labels: ["ultraProcessed"], estimated: true },
+        { food: "Chocolate mousse", amount: "small pot", calories: 220, protein: 4, carbs: 22, fat: 13, labels: ["ultraProcessed"], estimated: true },
+      ],
+    },
     { id: "e-15", kind: "moment", date: yesterday, time: "20:00", source: "agent", name: "Dinner with Sam", tags: ["friends"], durationMin: 120 },
     { id: "e-16", kind: "drink", date: yesterday, time: "20:00", source: "agent", what: "Kombucha", volumeMl: 330, calories: 50, estimates: ["calories"] },
     { id: "e-17", kind: "measurement", date: yesterday, time: "23:00", source: "device", name: "steps", value: 9240 },
@@ -517,7 +631,25 @@ export function sampleState(): State {
     { id: "e-21", kind: "reflection", date: today, time: "07:00", source: "you", ratings: { energy: 3, mood: 4, soreness: 2, stress: 3, sleepQuality: 2 }, note: "Woke up twice. Legs feel fine." },
     { id: "e-22", kind: "measurement", date: today, time: "07:05", source: "you", name: "weight", value: 172.4 },
     { id: "e-23", kind: "drink", date: today, time: "07:30", source: "you", what: "Water", volumeMl: 500 },
-    { id: "e-24", kind: "meal", date: today, time: "08:00", source: "you", description: "Oats, yoghurt and berries", calories: 520, protein: 28 },
+    {
+      id: "e-24",
+      kind: "meal",
+      date: today,
+      time: "08:00",
+      source: "agent",
+      description: "Usual oats",
+      usualMealId: "um-oats",
+      portions: structuredClone(oats.portions),
+    },
+    {
+      id: "e-26",
+      kind: "meal",
+      date: today,
+      time: "10:45",
+      source: "you",
+      description: "Granola bar",
+      portions: [{ food: "Granola bar", amount: "1 bar", calories: 190, protein: 3, carbs: 29, fat: 7, labels: ["ultraProcessed"] }],
+    },
     { id: "e-25", kind: "drink", date: today, time: "10:30", source: "you", what: "Water", volumeMl: 500 },
   ];
   // Earlier weigh-ins: a gentle downward trend.
@@ -594,5 +726,6 @@ export function sampleState(): State {
       { practiceId: "pr-protein", periodStart: addDays(today, -2), answer: false, source: "you" },
     ],
     suggestions,
+    usualMeals: [oats, bowl],
   };
 }

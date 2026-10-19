@@ -35,7 +35,8 @@ import {
   targetPhrase,
   unitFor,
 } from "./practices";
-import { CALORIE_AIMS, KIND_ICONS, entryIcon } from "./sheets";
+import { mealNutrition, portionsNutrition } from "./food";
+import { CALORIE_AIMS, KIND_ICONS, entryIcon, nutritionSummary } from "./sheets";
 import { Button, Card, Icon, KindBadge, OutcomePill, Pill, ProgressBar, SourceBadge, UnrecordedPill } from "./ui";
 
 // ---- Shared pieces ----
@@ -54,10 +55,12 @@ export function entryDetail(e: Entry): string {
       return parts.join(" · ");
     }
     case "meal": {
+      const n = mealNutrition(e);
       const parts = [];
-      if (e.calories !== undefined) parts.push(`${est(e, "calories")}${e.calories} kcal`);
-      if (e.protein !== undefined) parts.push(`${est(e, "protein")}${e.protein} g protein`);
-      return parts.join(" · ") || "Details not recorded";
+      if (n.values.calories !== undefined) parts.push(`${n.estimated.includes("calories") ? "≈ " : ""}${n.values.calories} kcal`);
+      if (n.values.protein !== undefined) parts.push(`${n.estimated.includes("protein") ? "≈ " : ""}${n.values.protein} g protein`);
+      parts.push(e.portions.length ? `${e.portions.length} portion${e.portions.length === 1 ? "" : "s"}` : "totals only");
+      return parts.join(" · ");
     }
     case "drink": {
       const parts = [];
@@ -959,6 +962,35 @@ export function YouView() {
           </>
         ) : (
           <p className="mt-1 text-sm text-muted">Record your body weight to get a suggestion.</p>
+        )}
+      </Card>
+
+      <Card>
+        <h2 className="font-display text-lg font-semibold">Usual meals</h2>
+        <p className="text-xs text-muted">Meals you eat often, with your corrected portions. The agent recognizes and reuses them; nothing hidden.</p>
+        {state.usualMeals.length === 0 ? (
+          <p className="mt-2 text-sm text-muted">None yet. Tick “Remember as a usual meal” when you log one.</p>
+        ) : (
+          <ul className="mt-2 space-y-1">
+            {state.usualMeals.map((m) => {
+              const n = portionsNutrition(m.portions);
+              return (
+                <li key={m.id}>
+                  <button type="button" className="flex w-full items-center gap-3 rounded-2xl p-2 text-left hover:bg-cream" onClick={() => open({ kind: "usualMeal", usualMealId: m.id })}>
+                    <KindBadge icon="meal" small />
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-semibold">{m.name}</span>
+                      <span className="block truncate text-xs text-muted">
+                        {m.portions.map((p) => p.food).join(", ")} · {nutritionSummary({ calories: n.values.calories }, n.estimated)}
+                      </span>
+                      <span className="block truncate text-xs text-faint">Recognized from “{m.aliases.join("”, “")}”</span>
+                    </span>
+                    <Icon name="edit" className="size-4 text-muted" />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
         )}
       </Card>
 
