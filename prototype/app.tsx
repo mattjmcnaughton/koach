@@ -107,10 +107,11 @@ function App() {
   const showConversation = useCallback((turnId?: string) => setSheets([{ kind: "conversation", turnId }]), []);
   const askAgent = useCallback(
     (text: string) => {
-      showConversation();
+      // On top of whatever is open, so closing the conversation returns there.
+      setSheets((s) => [...s, { kind: "conversation" }]);
       converse(state, today, dispatch, text);
     },
-    [state, today, showConversation],
+    [state, today],
   );
 
   const open = useCallback((sheet: SheetRequest) => setSheets((s) => [...s, sheet]), []);

@@ -262,7 +262,7 @@ function recordTraining(ctx: Ctx): Reply {
   // What the person did is what they asked to record; it fulfils today's matching plan.
   const action: Action = planned ? { type: "recordOutcome", planId: planned.id, kind: "done", entry, entryId: id } : { type: "saveEntry", id, entry };
   const text = planned
-    ? `Recorded, and marked today's planned ${planned.title} as done.${activity === "strength" ? " Add your sets with Edit when you have a moment." : ""}`
+    ? `Recorded, and marked today's ${planned.title} done. Undo puts the plan back to not recorded.${activity === "strength" ? " Add your sets with Edit when you have a moment." : ""}`
     : `Recorded. Nothing like it was planned today, so it stands on its own in the log.`;
   return reply(ctx, { tools: [read, call], text }, [action]);
 }
