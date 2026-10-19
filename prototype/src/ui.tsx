@@ -85,10 +85,10 @@ const ICON_PATHS: Record<string, ReactNode> = {
   down: <path d="M5 9l7 7 7-7" />,
   undo: <path d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" />,
   rest: <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" />,
-  mic: (
+  camera: (
     <>
-      <rect x="9" y="3" width="6" height="11" rx="3" />
-      <path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" />
+      <path d="M4 8h3l1.5-2.5h7L17 8h3v11H4z" />
+      <circle cx="12" cy="13" r="3.5" />
     </>
   ),
 };
@@ -121,13 +121,14 @@ export function KindBadge({ icon, small = false }: { icon: IconName | Activity; 
 }
 
 /** Where an entry came from. Shown only when it wasn't the person. */
-export function SourceBadge({ source }: { source: Source }) {
+/** Where an entry came from; an agent's entries name the agent, such as Koach or Claude. */
+export function SourceBadge({ source, agent }: { source: Source; agent?: string }) {
   if (source === "you") return null;
   const style = source === "agent" ? "bg-plum-soft text-plum" : "bg-sky-soft text-sky";
   return (
     <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${style}`}>
       {source === "agent" && <Icon name="spark" className="size-3" />}
-      {SOURCE_LABELS[source]}
+      {source === "agent" && agent ? agent : SOURCE_LABELS[source]}
     </span>
   );
 }

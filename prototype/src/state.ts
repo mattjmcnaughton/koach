@@ -1,4 +1,5 @@
 import {
+  type Activity,
   type Entry,
   type Exercise,
   type Goal,
@@ -30,11 +31,13 @@ export type Action =
   | { type: "addPlan"; plan: Omit<PlanItem, "id" | "seasonId"> }
   | { type: "removePlan"; id: string }
   | { type: "toggleRest"; date: string }
+  | { type: "setOffDay"; date: string; off: boolean }
+  | { type: "saveProgressionRule"; activity: Activity; text: string }
   | { type: "answerCheckIn"; practiceId: string; periodStart: string; answer: boolean | undefined; source: Source }
   | { type: "savePractice"; seasonId: string; goalId: string; practice: Practice }
   | { type: "removePractice"; seasonId: string; goalId: string; practiceId: string }
   | { type: "setPracticeTarget"; practiceId: string; value: number | undefined; from: string }
-  | { type: "saveGoal"; seasonId: string; goal: Pick<Goal, "id" | "title"> }
+  | { type: "saveGoal"; seasonId: string; goal: Pick<Goal, "id" | "title" | "progression"> }
   | { type: "removeGoal"; seasonId: string; goalId: string }
   | { type: "saveSeason"; id: string; name: string; start: string; end?: string }
   | { type: "startSeason"; name: string; start: string; end?: string }
@@ -116,7 +119,19 @@ export function reducer(state: State, action: Action): State {
       return {
         ...state,
         restDays: state.restDays.includes(action.date) ? state.restDays.filter((d) => d !== action.date) : [...state.restDays, action.date],
+        // Planned rest and an off day are different choices; picking one drops the other.
+        offDays: state.offDays.filter((d) => d !== action.date),
       };
+    case "setOffDay":
+      // An off day replaces planned rest; plan items on it are cleared through a proposal first.
+      return action.off
+        ? { ...state, offDays: [...state.offDays.filter((d) => d !== action.date), action.date], restDays: state.restDays.filter((d) => d !== action.date) }
+        : { ...state, offDays: state.offDays.filter((d) => d !== action.date) };
+    case "saveProgressionRule": {
+      const others = state.progressionRules.filter((r) => r.activity !== action.activity);
+      const text = action.text.trim();
+      return { ...state, progressionRules: text ? [...others, { activity: action.activity, text }] : others };
+    }
     case "answerCheckIn": {
       const others = state.checkIns.filter((c) => !(c.practiceId === action.practiceId && c.periodStart === action.periodStart));
       if (action.answer === undefined) return { ...state, checkIns: others };
@@ -140,7 +155,7 @@ export function reducer(state: State, action: Action): State {
       return mapSeason(state, action.seasonId, (s) => ({
         ...s,
         goals: s.goals.some((g) => g.id === action.goal.id)
-          ? s.goals.map((g) => (g.id === action.goal.id ? { ...g, title: action.goal.title } : g))
+          ? s.goals.map((g) => (g.id === action.goal.id ? { ...g, title: action.goal.title, progression: action.goal.progression } : g))
           : [...s.goals, { ...action.goal, practices: [] }],
       }));
     case "removeGoal":

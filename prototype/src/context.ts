@@ -1,5 +1,5 @@
 import { createContext, useContext } from "react";
-import type { EntryKind, OutcomeKind, State } from "./domain";
+import type { Activity, EntryKind, OutcomeKind, State } from "./domain";
 import type { Action } from "./state";
 
 export type SheetRequest =
@@ -18,6 +18,7 @@ export type SheetRequest =
   | { kind: "plannedWorkout"; planId: string }
   | { kind: "conversation"; turnId?: string; compose?: boolean }
   | { kind: "suggestions" }
+  | { kind: "progressionRule"; activity?: Activity }
   | { kind: "library"; section: "workouts" | "programs" | "changes" };
 
 export interface Toast {

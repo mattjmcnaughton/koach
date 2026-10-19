@@ -92,6 +92,8 @@ export function editSummary(state: State, e: ProposalEdit): string {
     }
     case "addEntry":
       return `Add “${entryTitle(e.entry)}” to the log`;
+    case "setOffDay":
+      return `Make ${shortDate(e.date)} an off day`;
   }
 }
 
@@ -122,7 +124,7 @@ export function proposalScale(state: State, p: Proposal): string | null {
 /** First date a proposal touches, for jumping to it in the week view. */
 export function firstDate(state: State, p: Proposal): string | undefined {
   return liveEdits(state, p)
-    .map((e) => planOf(state, e)?.date)
+    .map((e) => (e.op === "setOffDay" ? e.date : planOf(state, e)?.date))
     .filter((d): d is string => d !== undefined)
     .sort()[0];
 }
@@ -195,9 +197,14 @@ export function applyProposal(state: State, id: string, today: string, value?: n
         applied.push({ op: "addEntry", entryId, summary });
         break;
       }
+      case "setOffDay": {
+        applied.push({ op: "setOffDay", date: e.date, wasRest: next.restDays.includes(e.date), summary });
+        next = { ...next, offDays: [...next.offDays.filter((d) => d !== e.date), e.date], restDays: next.restDays.filter((d) => d !== e.date) };
+        break;
+      }
     }
   }
-  const change: Change = { id: uid("c"), proposalId: id, title: proposal.title, origin: proposal.origin, appliedOn: today, edits: applied };
+  const change: Change = { id: uid("c"), proposalId: id, title: proposal.title, origin: proposal.origin, appliedOn: today, edits: applied, agent: proposal.agent };
   return {
     ...next,
     changes: [...next.changes, change],
@@ -246,6 +253,9 @@ export function undoChange(state: State, id: string, today: string): State {
       case "addEntry":
         next = { ...next, entries: next.entries.filter((x) => x.id !== e.entryId) };
         break;
+      case "setOffDay":
+        next = { ...next, offDays: next.offDays.filter((d) => d !== e.date), restDays: e.wasRest ? [...next.restDays, e.date] : next.restDays };
+        break;
     }
   }
   return { ...next, changes: next.changes.map((c) => (c.id === change.id ? { ...c, undoneOn: today } : c)) };
@@ -267,6 +277,20 @@ export function draftLaterWeeks(state: State, planId: string, after: { title: st
     origin: "you",
     status: "open",
     edits: targets.map((p) => ({ op: "revise" as const, planId: p.id, after: { title: after.title, work: after.work }, why: `Week ${p.programWeek}: same targets as your edit.` })),
+  };
+}
+
+/** Koach drafts this when the person makes a date with plan items an off day: the plans go, the day is set aside. */
+export function draftOffDay(state: State, date: string): Proposal | null {
+  const plans = state.plans.filter((p) => p.date === date && !p.outcome);
+  if (plans.length === 0) return null;
+  return {
+    id: uid("prop"),
+    title: `Make ${shortDate(date)} an off day`,
+    rationale: "Nothing is planned on an off day, so its unrecorded plans are removed. Day practices aren't judged that day.",
+    origin: "you",
+    status: "open",
+    edits: [...plans.map((p) => ({ op: "remove" as const, planId: p.id, why: "Off day: nothing planned." })), { op: "setOffDay" as const, date, why: "Set aside from the season." }],
   };
 }
 

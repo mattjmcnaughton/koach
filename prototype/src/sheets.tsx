@@ -44,10 +44,10 @@ import {
   summarizeWork,
   uid,
 } from "./domain";
-import { describeSets, estimatedOneRepMax, loadText, parseLoad, parseReps, recordedSetCount, repsText } from "./training";
+import { RECENT_WEEKS, describeSets, loadText, parseLoad, parseReps, personalRecords, recentOneRepMax, recordedSetCount, repsText } from "./training";
 import { type AgentReply, portionsNutrition } from "./food";
 import { estimateMeal, turnForEntry } from "./agent";
-import { matcherLabel, progress, progressText, targetChangeOn, targetPhrase, unitFor } from "./practices";
+import { latestWeight, matcherLabel, progress, progressText, targetChangeOn, targetPhrase, unitFor } from "./practices";
 import type { EntryInput } from "./state";
 import { Button, ClarifyingQuestion, Field, Icon, type IconName, KindBadge, Pill, Sheet, SourceBadge, inputClass } from "./ui";
 
@@ -232,7 +232,7 @@ function ExerciseSelect({ value, onChange, label }: { value: string; onChange: (
 }
 
 function TrainingEditor({ draft, onChange, strength }: { draft: TrainingDraft; onChange: (d: TrainingDraft) => void; strength: boolean }) {
-  const { state } = useApp();
+  const { state, today } = useApp();
   const updateExercise = (key: string, f: (e: ExerciseDraft) => ExerciseDraft) =>
     onChange({ ...draft, exercises: draft.exercises.map((e) => (e.key === key ? f(e) : e)) });
   const updateSet = (ex: string, set: string, patch: Partial<SetDraft>) =>
@@ -258,7 +258,7 @@ function TrainingEditor({ draft, onChange, strength }: { draft: TrainingDraft; o
         <div className="space-y-3">
           {draft.exercises.map((e) => {
             const ex = state.exercises.find((x) => x.id === e.exerciseId);
-            const e1rm = estimatedOneRepMax(state.entries, e.exerciseId);
+            const e1rm = recentOneRepMax(state, e.exerciseId, today);
             let working = 0;
             return (
               <div key={e.key} className="rounded-2xl bg-cream p-3">
@@ -417,7 +417,7 @@ export function parseTargets(drafts: TargetDraft[], library: Exercise[]): Exerci
 const blankSetTarget = (type: SetType = "working"): SetTargetDraft => ({ key: uid("st"), type, reps: type === "warmup" ? "5" : "8-12", load: "", rest: type === "warmup" ? "60" : "120" });
 
 export function TargetsEditor({ targets, onChange }: { targets: TargetDraft[]; onChange: (t: TargetDraft[]) => void }) {
-  const { state } = useApp();
+  const { state, today } = useApp();
   const update = (key: string, f: (t: TargetDraft) => TargetDraft) => onChange(targets.map((t) => (t.key === key ? f(t) : t)));
   const updateSet = (t: string, s: string, patch: Partial<SetTargetDraft>) => update(t, (x) => ({ ...x, sets: x.sets.map((y) => (y.key === s ? { ...y, ...patch } : y)) }));
   return (
@@ -426,7 +426,7 @@ export function TargetsEditor({ targets, onChange }: { targets: TargetDraft[]; o
       <p className="text-xs text-muted">Reps: 5, a range such as 8-12, or AMRAP. Load: 135, or 75% of the estimated one-rep max. Rest in seconds, after the set.</p>
       {targets.map((x) => {
         const ex = state.exercises.find((e) => e.id === x.exerciseId);
-        const e1rm = estimatedOneRepMax(state.entries, x.exerciseId);
+        const e1rm = recentOneRepMax(state, x.exerciseId, today);
         let working = 0;
         return (
           <div key={x.key} className="space-y-2 rounded-2xl bg-cream p-3">
@@ -449,7 +449,7 @@ export function TargetsEditor({ targets, onChange }: { targets: TargetDraft[]; o
                 <Icon name="close" className="size-4" />
               </button>
             </div>
-            {e1rm !== undefined && <p className="text-xs text-muted">Estimated one-rep max {e1rm} {ex?.unit}, from your recorded working sets.</p>}
+            {e1rm !== undefined && <p className="text-xs text-muted">Estimated one-rep max {e1rm} {ex?.unit}, from working sets in the last {RECENT_WEEKS} weeks.</p>}
             <div className="grid grid-cols-[2.25rem_1fr_1fr_4.5rem_2.25rem] gap-1.5 text-[11px] font-medium text-muted" aria-hidden="true">
               <span>Set</span>
               <span>Reps</span>
@@ -531,7 +531,7 @@ export function TargetsEditor({ targets, onChange }: { targets: TargetDraft[]; o
 
 /** Read-only set targets, as on a planned workout card. */
 export function TargetsList({ work }: { work: Extract<Work, { kind: "strength" }> }) {
-  const { state } = useApp();
+  const { state, today } = useApp();
   return (
     <ul className="divide-y divide-line rounded-2xl border border-dashed border-line-strong">
       {work.exercises.map((t, i) => {
@@ -542,7 +542,7 @@ export function TargetsList({ work }: { work: Extract<Work, { kind: "strength" }
               {ex?.name ?? "Unknown exercise"}
               {t.superset && <Pill tone="sage">Superset {t.superset}</Pill>}
             </p>
-            {describeSets(t, ex, estimatedOneRepMax(state.entries, t.exerciseId)).map((line) => (
+            {describeSets(t, ex, recentOneRepMax(state, t.exerciseId, today)).map((line) => (
               <p key={line} className="text-muted tabular-nums">
                 {line}
               </p>
@@ -868,7 +868,7 @@ export function EntrySheet({ date: initialDate, entryKind, entryId, onClose }: {
         {existing ? (
           <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
             <span>Recorded by {existing.source === "you" ? "you" : existing.source === "agent" ? "the agent, for you" : "your phone"}</span>
-            <SourceBadge source={existing.source} />
+            <SourceBadge source={existing.source} agent={existing.agent} />
             {fromTurn && (
               <button type="button" className="font-semibold text-plum underline-offset-2 hover:underline" onClick={() => showConversation(fromTurn.id)}>
                 See the conversation
@@ -1004,7 +1004,14 @@ export function EntrySheet({ date: initialDate, entryKind, entryId, onClose }: {
               </select>
             </Field>
             <Field label={`Value (${MEASUREMENTS[measure].unit})`}>
-              <input className={inputClass} inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} />
+              <input
+                className={inputClass}
+                inputMode="decimal"
+                value={value}
+                // Your last weigh-in as a guide, never recorded unless you type it.
+                placeholder={measure === "weight" ? (latestWeight(state)?.value.toString() ?? "") : ""}
+                onChange={(e) => setValue(e.target.value)}
+              />
             </Field>
           </div>
         )}
@@ -1405,6 +1412,7 @@ export function GoalSheet({ seasonId, goalId, onClose }: { seasonId: string; goa
   const { state, dispatch } = useApp();
   const existing = state.seasons.find((s) => s.id === seasonId)?.goals.find((g) => g.id === goalId);
   const [title, setTitle] = useState(existing?.title ?? "");
+  const [progression, setProgression] = useState(existing?.progression ?? "");
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState(false);
   return (
@@ -1430,7 +1438,7 @@ export function GoalSheet({ seasonId, goalId, onClose }: { seasonId: string; goa
             className="ml-auto min-w-28"
             onClick={() => {
               if (!title.trim()) return setError("Describe the goal in a few words.");
-              dispatch({ type: "saveGoal", seasonId, goal: { id: existing?.id ?? uid("goal"), title: title.trim() } });
+              dispatch({ type: "saveGoal", seasonId, goal: { id: existing?.id ?? uid("goal"), title: title.trim(), progression: progression.trim() || undefined } });
               onClose();
             }}
           >
@@ -1443,7 +1451,73 @@ export function GoalSheet({ seasonId, goalId, onClose }: { seasonId: string; goa
         <Field label="Goal" hint="The “why”, in your own words. It needs no number and needn't involve exercise. Add practices for what you'll actually do.">
           <input className={inputClass} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Feel more connected" />
         </Field>
+        <Field label="Progression rule (optional)" hint="For this season. Rules on an exercise come first; rules for an activity type in You come after.">
+          <textarea
+            className={`${inputClass} min-h-20 py-2`}
+            value={progression}
+            placeholder="Hold bench if a set falls short twice"
+            onChange={(e) => setProgression(e.target.value)}
+          />
+        </Field>
         {confirm && existing && <Notice tone="danger">This also removes its {existing.practices.length} practice(s). Entries in the log stay.</Notice>}
+        <ErrorText error={error} />
+      </div>
+    </Sheet>
+  );
+}
+
+/** A progression rule for an activity type, kept across seasons. */
+export function ProgressionRuleSheet({ activity: initial, onClose }: { activity?: Activity; onClose: () => void }) {
+  const { state, dispatch } = useApp();
+  const free = ACTIVITIES.filter((a) => a.id === initial || !state.progressionRules.some((r) => r.activity === a.id));
+  const [activity, setActivity] = useState<Activity>(initial ?? free[0]?.id ?? "strength");
+  const existing = state.progressionRules.find((r) => r.activity === activity);
+  const [text, setText] = useState(existing?.text ?? "");
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <Sheet
+      title="Progression rule"
+      onClose={onClose}
+      footer={
+        <>
+          {initial && (
+            <Button
+              variant="danger"
+              onClick={() => {
+                dispatch({ type: "saveProgressionRule", activity, text: "" });
+                onClose();
+              }}
+            >
+              Remove
+            </Button>
+          )}
+          <Button
+            variant="primary"
+            className="ml-auto min-w-28"
+            onClick={() => {
+              if (!text.trim()) return setError("Write the rule in your own words.");
+              dispatch({ type: "saveProgressionRule", activity, text });
+              onClose();
+            }}
+          >
+            Save
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <Field label="Activity">
+          <select className={inputClass} value={activity} disabled={initial !== undefined} onChange={(e) => setActivity(e.target.value as Activity)}>
+            {free.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.label}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Rule" hint="Koach follows it when suggesting your next targets. Nothing changes until you apply a suggestion.">
+          <textarea className={`${inputClass} min-h-24 py-2`} value={text} placeholder="Add 5 lb when every working set hits its reps" onChange={(e) => setText(e.target.value)} />
+        </Field>
         <ErrorText error={error} />
       </div>
     </Sheet>
@@ -1704,6 +1778,7 @@ export function SeasonSheet({ seasonId, onClose }: { seasonId?: string; onClose:
 
 export function ExerciseLibrarySheet({ onClose }: { onClose: () => void }) {
   const { state, dispatch, toast } = useApp();
+  const [openId, setOpenId] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [convention, setConvention] = useState<LoadConvention>("total");
@@ -1728,24 +1803,68 @@ export function ExerciseLibrarySheet({ onClose }: { onClose: () => void }) {
   return (
     <Sheet title="Exercise library" onClose={onClose}>
       <div className="space-y-3">
-        <p className="text-sm text-muted">Your own movements, seeded with common ones. Templates and recorded sets refer to these, so renaming keeps history.</p>
+        <p className="text-sm text-muted">Your own movements, seeded with common ones. Renaming keeps history.</p>
         <ul className="divide-y divide-line">
           {state.exercises.map((x) => {
-            const e1rm = estimatedOneRepMax(state.entries, x.id);
+            const records = personalRecords(state.entries, x);
             const count = recordedSetCount(state.entries, x.id);
+            const hasRecords = records.reps.length > 0;
+            const isOpen = openId === x.id;
+            const day = (d: string) => shortDate(d);
             return (
-              <li key={x.id} className="flex items-center gap-3 py-2">
-                <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-semibold">{x.name}</span>
-                  <span className="block text-xs text-muted">
-                    {LOAD_CONVENTIONS.find((c) => c.id === x.loadConvention)?.label} · {x.unit}
-                    {count > 0 ? ` · ${count} recorded sets` : " · nothing recorded yet"}
-                    {e1rm !== undefined && ` · est. 1RM ${e1rm} ${x.unit}`}
-                  </span>
-                </span>
-                <Button variant="ghost" className="min-h-9 px-3" aria-label={`Edit ${x.name}`} onClick={() => startEdit(x)}>
-                  <Icon name="edit" className="size-4" />
-                </Button>
+              <li key={x.id} className="py-2">
+                <div className="flex items-center gap-3">
+                  <button type="button" className="min-w-0 flex-1 text-left" aria-expanded={hasRecords ? isOpen : undefined} disabled={!hasRecords} onClick={() => setOpenId(isOpen ? null : x.id)}>
+                    <span className="block text-sm font-semibold">{x.name}</span>
+                    <span className="block text-xs text-muted">
+                      {LOAD_CONVENTIONS.find((c) => c.id === x.loadConvention)?.label} · {x.unit}
+                      {count > 0 ? ` · ${count} recorded sets` : " · nothing recorded yet"}
+                      {records.oneRepMax && ` · est. 1RM ${records.oneRepMax.value} ${x.unit}`}
+                    </span>
+                  </button>
+                  {hasRecords && (
+                    <button type="button" className="grid size-9 shrink-0 place-items-center rounded-full text-muted hover:bg-cream" aria-label={isOpen ? `Hide records for ${x.name}` : `Show records for ${x.name}`} onClick={() => setOpenId(isOpen ? null : x.id)}>
+                      <Icon name="down" className={`size-4 transition-transform ${isOpen ? "rotate-180" : ""}`} />
+                    </button>
+                  )}
+                  <Button variant="ghost" className="min-h-9 px-3" aria-label={`Edit ${x.name}`} onClick={() => startEdit(x)}>
+                    <Icon name="edit" className="size-4" />
+                  </Button>
+                </div>
+                {isOpen && (
+                  <dl className="mt-2 space-y-1 rounded-2xl bg-cream p-3 text-xs">
+                    {records.oneRepMax && (
+                      <div className="flex justify-between gap-2">
+                        <dt className="text-muted">Est. one-rep max</dt>
+                        <dd className="tabular-nums">
+                          {records.oneRepMax.value} {x.unit} · {day(records.oneRepMax.date)}
+                        </dd>
+                      </div>
+                    )}
+                    {records.reps.map((r) => (
+                      <div key={r.reps} className="flex justify-between gap-2">
+                        <dt className="text-muted">
+                          {r.reps}+ rep{r.reps === 1 ? "" : "s"}
+                        </dt>
+                        <dd className="tabular-nums">
+                          {x.loadConvention === "bodyweight" ? "+" : ""}
+                          {r.load} {x.unit} · {day(r.date)}
+                        </dd>
+                      </div>
+                    ))}
+                    {records.sets.map((r) => (
+                      <div key={`${r.sets}x${r.reps}`} className="flex justify-between gap-2">
+                        <dt className="text-muted">
+                          {r.sets} × {r.reps}
+                        </dt>
+                        <dd className="tabular-nums">
+                          {x.loadConvention === "bodyweight" ? "+" : ""}
+                          {r.load} {x.unit} · {day(r.date)}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                )}
               </li>
             );
           })}
@@ -1858,13 +1977,14 @@ export function ProfileSheet({ onClose }: { onClose: () => void }) {
   const [inches, setInches] = useState(String(p.heightIn % 12));
   const [level, setLevel] = useState(p.activityLevel);
   const [aim, setAim] = useState(p.calorieAdjustment);
+  const [home, setHome] = useState(p.homeLocation);
   const [error, setError] = useState<string | null>(null);
   const save = () => {
     const ft = Number(feet);
     const inch = Number(inches);
     if (!birthDate) return setError("Add your birth date.");
     if (!Number.isFinite(ft) || !Number.isFinite(inch) || ft < 3 || ft > 8 || inch < 0 || inch >= 12) return setError("Check your height.");
-    dispatch({ type: "saveProfile", profile: { birthDate, sex, heightIn: ft * 12 + inch, activityLevel: level, calorieAdjustment: aim } });
+    dispatch({ type: "saveProfile", profile: { birthDate, sex, heightIn: ft * 12 + inch, activityLevel: level, calorieAdjustment: aim, homeLocation: home.trim() } });
     toast({ message: "Profile saved" });
     onClose();
   };
@@ -1879,7 +1999,7 @@ export function ProfileSheet({ onClose }: { onClose: () => void }) {
       }
     >
       <div className="space-y-4">
-        <p className="text-sm text-muted">Steady facts for calorie math. Body weight isn't here: it changes, so it's a measurement in your log.</p>
+        <p className="text-sm text-muted">Steady facts for calorie math and the weather. Body weight isn't here: it changes, so it's a measurement in your log.</p>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Birth date">
             <input type="date" className={inputClass} value={birthDate} onChange={(e) => setBirthDate(e.target.value)} />
@@ -1916,6 +2036,9 @@ export function ProfileSheet({ onClose }: { onClose: () => void }) {
               </option>
             ))}
           </select>
+        </Field>
+        <Field label="Home location" hint="For the forecast, when plans depend on the weather.">
+          <input className={inputClass} value={home} placeholder="City" onChange={(e) => setHome(e.target.value)} />
         </Field>
         <ErrorText error={error} />
       </div>

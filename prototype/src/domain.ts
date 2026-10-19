@@ -227,6 +227,8 @@ interface EntryBase {
   date: string;
   time?: string;
   source: Source;
+  /** Which agent recorded it, when the source is an agent: Koach's own or a connected one. */
+  agent?: string;
   /** Field names whose values are estimates, e.g. ["calories"]. */
   estimates?: string[];
   note?: string;
@@ -342,6 +344,14 @@ export interface Goal {
   id: string;
   title: string;
   practices: Practice[];
+  /** A progression rule for this season's work toward the goal, in the person's words. */
+  progression?: string;
+}
+
+/** A progression rule for an activity type. It outlives seasons. */
+export interface ActivityRule {
+  activity: Activity;
+  text: string;
 }
 
 export interface Season {
@@ -379,6 +389,8 @@ export interface Profile {
   activityLevel: ActivityLevel;
   /** Daily calorie adjustment for the person's aim, e.g. -500 for fat loss. */
   calorieAdjustment: number;
+  /** Where the weather comes from. */
+  homeLocation: string;
 }
 
 // ---- Proposals, suggestions and changes ----
@@ -393,6 +405,7 @@ export type ProposalEdit = { why: string } & (
   | { op: "remove"; planId: string }
   | { op: "setTarget"; practiceId: string; value: number }
   | { op: "addEntry"; entry: Entry }
+  | { op: "setOffDay"; date: string }
 );
 
 /**
@@ -409,6 +422,8 @@ export interface Proposal {
   origin: ProposalOrigin;
   edits: ProposalEdit[];
   status: "open" | "applied" | "dismissed";
+  /** Which agent drafted it, when an agent did. */
+  agent?: string;
 }
 
 /** What applying an edit did, kept so the change can be undone. */
@@ -417,7 +432,8 @@ export type AppliedEdit =
   | { op: "revise"; planId: string; before: PlanRevision; summary: string }
   | { op: "remove"; plan: PlanItem; summary: string }
   | { op: "setTarget"; practiceId: string; before: TargetChange[]; summary: string }
-  | { op: "addEntry"; entryId: string; summary: string };
+  | { op: "addEntry"; entryId: string; summary: string }
+  | { op: "setOffDay"; date: string; wasRest: boolean; summary: string };
 
 /** An applied proposal: the unit of change history and undo. */
 export interface Change {
@@ -428,6 +444,7 @@ export interface Change {
   appliedOn: string;
   edits: AppliedEdit[];
   undoneOn?: string;
+  agent?: string;
 }
 
 // ---- The conversation with the agent ----
@@ -436,7 +453,7 @@ export interface Change {
  * What the agent can do, mirroring the capabilities the API and MCP server will
  * offer: read, record (as the agent, on the person's behalf), ask, and propose.
  */
-export type AgentTool = "read_log" | "read_plans" | "read_season" | "read_profile" | "record_entry" | "ask_clarifying_question" | "draft_proposal";
+export type AgentTool = "read_log" | "read_plans" | "read_season" | "read_profile" | "read_weather" | "record_entry" | "ask_clarifying_question" | "draft_proposal";
 
 export type ReadTool = Extract<AgentTool, `read_${string}`>;
 
@@ -470,6 +487,8 @@ export interface Turn {
   showProposalId?: string;
   /** The agent spoke first, on its own initiative. */
   unprompted?: boolean;
+  /** The person attached a photo. It is used for the estimate and not kept. */
+  photo?: boolean;
 }
 
 export interface State {
@@ -479,6 +498,8 @@ export interface State {
   templates: WorkoutTemplate[];
   plans: PlanItem[];
   restDays: string[];
+  /** Dates set aside from the season: day practices aren't judged and nothing is planned. */
+  offDays: string[];
   entries: Entry[];
   checkIns: CheckIn[];
   programs: Program[];
@@ -486,6 +507,7 @@ export interface State {
   changes: Change[];
   usualMeals: UsualMeal[];
   exercises: Exercise[];
+  progressionRules: ActivityRule[];
   conversation: Turn[];
 }
 
@@ -613,6 +635,7 @@ export function sampleState(): State {
       {
         id: "goal-strength",
         title: "Get stronger",
+        progression: "Keep squat and deadlift moving first; hold bench if a set falls short twice.",
         practices: [
           { id: "pr-strength", title: "Strength twice a week", period: "week", measure: { kind: "count", matcher: { type: "training", activity: "strength" } }, targets: t(seasonStart, 2) },
         ],
@@ -773,7 +796,9 @@ export function sampleState(): State {
       id: "e-0",
       kind: "training",
       date: addDays(lastMon, -4),
-      source: "you",
+      // Imported from an old spreadsheet by a connected agent.
+      source: "agent",
+      agent: "Claude",
       name: "Strength B",
       activity: "strength",
       durationMin: 55,
@@ -822,6 +847,7 @@ export function sampleState(): State {
       date: lastMon,
       time: "20:40",
       source: "agent",
+      agent: "Koach",
       ratings: { soreness: 4, energy: 2 },
       note: "Knees a bit sore after squats, and bench felt awful. Missed the last rep again.",
     },
@@ -830,7 +856,7 @@ export function sampleState(): State {
     { id: "e-4", kind: "moment", date: addDays(lastMon, 3), source: "you", name: "Phone call with Jo", tags: ["friends"], durationMin: 30 },
     { id: "e-5", kind: "training", date: addDays(lastMon, 5), source: "you", name: "Trail run", activity: "run", durationMin: 35, distanceMi: 3.8, exercises: [], note: "Rain all morning, so ran instead." },
     // Yesterday
-    { id: "e-10", kind: "measurement", date: yesterday, time: "07:00", source: "device", name: "sleep", value: 7.4 },
+    { id: "e-10", kind: "measurement", date: yesterday, time: "07:00", source: "you", name: "sleep", value: 7.4 },
     { id: "e-11", kind: "drink", date: yesterday, time: "08:00", source: "you", what: "Water", volumeMl: 750 },
     // A meal can simply hold totals.
     { id: "e-12", kind: "meal", date: yesterday, time: "12:30", source: "you", description: "Chicken salad from the café", portions: [], calories: 550, protein: 40 },
@@ -842,6 +868,7 @@ export function sampleState(): State {
       date: yesterday,
       time: "20:00",
       source: "agent",
+      agent: "Koach",
       description: "Salmon, rice and greens",
       note: "Dinner with Sam.",
       portions: [
@@ -852,11 +879,11 @@ export function sampleState(): State {
         { food: "Chocolate mousse", amount: "small pot", calories: 220, protein: 4, carbs: 22, fat: 13, labels: ["ultraProcessed"], estimated: true },
       ],
     },
-    { id: "e-15", kind: "moment", date: yesterday, time: "20:00", source: "agent", name: "Dinner with Sam", tags: ["friends"], durationMin: 120 },
-    { id: "e-16", kind: "drink", date: yesterday, time: "20:00", source: "agent", what: "Kombucha", volumeMl: 330, calories: 50, estimates: ["calories"] },
-    { id: "e-17", kind: "measurement", date: yesterday, time: "23:00", source: "device", name: "steps", value: 9240 },
+    { id: "e-15", kind: "moment", date: yesterday, time: "20:00", source: "agent", agent: "Koach", name: "Dinner with Sam", tags: ["friends"], durationMin: 120 },
+    { id: "e-16", kind: "drink", date: yesterday, time: "20:00", source: "agent", agent: "Koach", what: "Kombucha", volumeMl: 330, calories: 50, estimates: ["calories"] },
+    { id: "e-17", kind: "measurement", date: yesterday, time: "22:30", source: "you", name: "steps", value: 9240 },
     // Today
-    { id: "e-20", kind: "measurement", date: today, time: "06:45", source: "device", name: "sleep", value: 6.3 },
+    { id: "e-20", kind: "measurement", date: today, time: "06:45", source: "you", name: "sleep", value: 6.3 },
     { id: "e-21", kind: "reflection", date: today, time: "07:00", source: "you", ratings: { energy: 3, mood: 4, soreness: 2, stress: 3, sleepQuality: 2 }, note: "Woke up twice. Legs feel fine." },
     { id: "e-22", kind: "measurement", date: today, time: "07:05", source: "you", name: "weight", value: 172.4 },
     { id: "e-23", kind: "drink", date: today, time: "07:30", source: "you", what: "Water", volumeMl: 500 },
@@ -866,6 +893,7 @@ export function sampleState(): State {
       date: today,
       time: "08:00",
       source: "agent",
+      agent: "Koach",
       description: "Usual oats",
       usualMealId: "um-oats",
       portions: structuredClone(oats.portions),
@@ -942,7 +970,6 @@ export function sampleState(): State {
     ...programPlans,
     workout("p-2", addDays(lastMon, 1), easyRide, { kind: "done", entryId: "e-2" }),
     { ...plan("p-3", addDays(lastMon, 3), "moment", "Coffee with Jo", { kind: "replaced", entryId: "e-4" }), tags: ["friends"] },
-    workout("p-5", addDays(lastMon, 4), easyRide),
     workout("p-6", addDays(lastMon, 5), longRide, { kind: "replaced", entryId: "e-5" }),
     plan("p-7", addDays(lastMon, 6), "meal", "Meal prep: chicken and rice", { kind: "skipped", reason: "Ate out instead." }),
     workout("p-11", addDays(mon, 1), easyRide),
@@ -955,13 +982,16 @@ export function sampleState(): State {
   if (dinner && dinner.date === yesterday) dinner.outcome = { kind: "done", entryId: "e-15" };
   // Give today a workout whatever weekday it is.
   const restDays = [addDays(lastMon, 2), addDays(lastMon, 6), addDays(mon, 2), addDays(mon, 6)];
+  // Last Friday was set aside: nothing planned, day practices not judged.
+  const offDays = [addDays(lastMon, 4)];
   if (!plans.some((p) => p.date === today && p.kind === "workout") && !restDays.includes(today)) {
     plans.push(workout("p-today", today, easyRide));
   }
 
   // Rain matters for rides, so the agent suggests moving the next one.
   const nextRide = plans
-    .filter((p) => p.kind === "workout" && p.activity === "ride" && p.date > today && !p.outcome)
+    // The agent leaves off days alone.
+    .filter((p) => p.kind === "workout" && p.activity === "ride" && p.date > today && !p.outcome && !offDays.includes(p.date))
     .sort((a, b) => a.date.localeCompare(b.date))[0];
   const bench = (load: number, work: Work | undefined): Work | undefined =>
     work?.kind !== "strength"
@@ -999,20 +1029,6 @@ export function sampleState(): State {
       edits: [{ op: "setTarget", practiceId: "pr-calories", value: 2150, why: "Keeps the same ± 150 kcal tolerance." }],
     },
     {
-      id: "s-2",
-      title: "Log a 35-minute walk at lunch?",
-      rationale: "Your phone counted about 4,000 steps between 12:10 and 12:45 today.",
-      origin: "suggestion",
-      status: "open",
-      edits: [
-        {
-          op: "addEntry",
-          why: "Recorded as an estimate from your step count.",
-          entry: { id: "e-sugg", kind: "training", date: today, time: "12:10", source: "agent", name: "Lunch walk", activity: "walk", durationMin: 35, exercises: [], estimates: ["durationMin"] },
-        },
-      ],
-    },
-    {
       id: "s-start",
       title: "Start Autumn strength",
       rationale: "A 12-week strength block that fits around your rides.",
@@ -1021,6 +1037,7 @@ export function sampleState(): State {
       edits: [],
     },
     { id: "s-deload", title: "Make week 8 a lighter week", rationale: "", origin: "suggestion", status: "applied", edits: [] },
+    { id: "s-setup", title: "Set up Autumn base", rationale: "", origin: "requested", status: "applied", edits: [], agent: "Claude" },
   ];
   if (nextRide) {
     proposals.splice(1, 0, {
@@ -1033,6 +1050,15 @@ export function sampleState(): State {
     });
   }
   const changes: Change[] = [
+    {
+      id: "c-setup",
+      proposalId: "s-setup",
+      title: "Set up Autumn base: 5 goals, 11 practices",
+      origin: "requested",
+      agent: "Claude",
+      appliedOn: addDays(seasonStart, -1),
+      edits: [],
+    },
     {
       id: "c-start",
       proposalId: "s-start",
@@ -1152,18 +1178,6 @@ export function sampleState(): State {
       tools: [{ tool: "record_entry", summary: "Meal · Usual oats · 310 kcal", input: { kind: "meal", "usual meal": "Weekday oats" }, entryId: "e-24" }],
       text: "Recorded your usual Weekday oats, with your own portions.",
     },
-    {
-      id: "t-10",
-      date: today,
-      time: "12:50",
-      from: "agent",
-      unprompted: true,
-      tools: [
-        { tool: "read_log", summary: "steps and training today", input: { date: shortDate(today), kinds: "measurement, training" }, read: ["About 4,000 steps between 12:10 and 12:45 (phone)", "No training session recorded around then"] },
-        { tool: "draft_proposal", proposalId: "s-2", input: { origin: "suggestion", edits: "1 entry" } },
-      ],
-      text: "Your phone counted a walk-sized burst of steps at lunch. I haven't recorded anything, since you didn't ask me to. Add it if it was a walk.",
-    },
   ];
   if (nextRide) {
     conversation.splice(7, 0, {
@@ -1174,6 +1188,12 @@ export function sampleState(): State {
       unprompted: true,
       tools: [
         { tool: "read_plans", summary: "rides in the next 7 days", input: { activity: "ride", days: "7" }, read: [`${nextRide.title} on ${shortDate(nextRide.date)}`, `${shortDate(addDays(nextRide.date, 1))}: nothing planned`] },
+        {
+          tool: "read_weather",
+          summary: "the forecast for Seattle",
+          input: { location: "Seattle, WA", days: "7" },
+          read: [`${shortDate(nextRide.date)}: heavy rain, 90%`, `${shortDate(addDays(nextRide.date, 1))}: clear, light wind`],
+        },
         { tool: "draft_proposal", proposalId: "s-0", input: { origin: "suggestion", edits: "1 moved workout" } },
       ],
       text: `The forecast shows heavy rain on ${shortDate(nextRide.date)}, and the next day is clear. I've suggested moving just that ride.`,
@@ -1182,12 +1202,13 @@ export function sampleState(): State {
 
   return {
     conversation,
-    profile: { birthDate: "1990-04-12", sex: "male", heightIn: 70, activityLevel: "moderate", calorieAdjustment: -500 },
+    profile: { birthDate: "1990-04-12", sex: "male", heightIn: 70, activityLevel: "moderate", calorieAdjustment: -500, homeLocation: "Seattle, WA" },
     seasons: [summer, autumn],
     currentSeasonId: autumnId,
     templates: [strengthA, strengthB, easyRide, longRide],
     plans,
     restDays,
+    offDays,
     entries,
     checkIns: [
       { practiceId: "pr-protein", periodStart: yesterday, answer: true, source: "you" },
@@ -1198,5 +1219,9 @@ export function sampleState(): State {
     changes,
     usualMeals: [oats, bowl],
     exercises,
+    progressionRules: [
+      { activity: "strength", text: "Add 5 lb to lower-body lifts and 2.5 lb to upper-body lifts when every working set hits its reps. Repeat the load otherwise." },
+      { activity: "ride", text: "Add 10 minutes to the long ride every other week, up to 2 hours." },
+    ],
   };
 }
