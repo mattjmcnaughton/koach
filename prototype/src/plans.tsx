@@ -65,9 +65,56 @@ function useProposalActions(p: Proposal) {
 }
 
 /** A proposal on Today or the week: what would change, why, and how much. */
-export function ProposalCard({ proposal: p, inChat = false }: { proposal: Proposal; inChat?: boolean }) {
+export function ProposalCard({ proposal: p, inChat = false, compact = false }: { proposal: Proposal; inChat?: boolean; compact?: boolean }) {
   const { state, today, open } = useApp();
   const { apply, dismiss } = useProposalActions(p);
+  if (compact) return <CompactProposal p={p} />;
+  return <FullProposal p={p} inChat={inChat} apply={apply} dismiss={dismiss} state={state} today={today} open={open} />;
+}
+
+/** Summary first: title, how much it changes, and Apply. The edits open on Review. */
+function CompactProposal({ p }: { p: Proposal }) {
+  const { state, open } = useApp();
+  const { apply } = useProposalActions(p);
+  const live = liveEdits(state, p);
+  const count = `${live.length} change${live.length === 1 ? "" : "s"}`;
+  return (
+    <li className="flex items-center gap-3 rounded-2xl bg-card p-3 shadow-soft">
+      <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-plum-soft text-plum">
+        <Icon name={p.origin === "you" ? "edit" : "spark"} className="size-4" />
+      </span>
+      <button type="button" className="min-w-0 flex-1 text-left" onClick={() => open({ kind: "proposal", proposalId: p.id })}>
+        <span className="block truncate text-sm font-semibold">{p.title}</span>
+        <span className="block text-xs text-muted">
+          {count} · <span className="font-semibold text-plum">Review</span>
+        </span>
+      </button>
+      {live.length > 0 && (
+        <Button variant="primary" className="min-h-9 shrink-0 px-3" onClick={() => apply()}>
+          Apply
+        </Button>
+      )}
+    </li>
+  );
+}
+
+function FullProposal({
+  p,
+  inChat,
+  apply,
+  dismiss,
+  state,
+  today,
+  open,
+}: {
+  p: Proposal;
+  inChat: boolean;
+  apply: (value?: number) => void;
+  dismiss: () => void;
+  state: ReturnType<typeof useApp>["state"];
+  today: string;
+  open: ReturnType<typeof useApp>["open"];
+}) {
   const [adjusting, setAdjusting] = useState(false);
   const target = p.edits.length === 1 && p.edits[0].op === "setTarget" ? p.edits[0] : undefined;
   const [value, setValue] = useState(target ? String(target.value) : "");
@@ -274,11 +321,11 @@ function programStatus(program: Program, plans: PlanItem[], today: string) {
   return { started, week, recorded: mine.filter((p) => p.outcome).length, total: mine.length };
 }
 
-export function ProgramsSection() {
+export function ProgramsSection({ heading = true }: { heading?: boolean }) {
   const { state, today, open } = useApp();
   return (
-    <section className="space-y-2 pt-4">
-      <h2 className="font-display text-xl font-semibold">Programs</h2>
+    <section className={heading ? "space-y-2 pt-4" : "space-y-2"}>
+      {heading && <h2 className="font-display text-xl font-semibold">Programs</h2>}
       <ul className="space-y-2">
         {state.programs.map((program) => {
           const status = programStatus(program, state.plans, today);
@@ -433,12 +480,12 @@ function ChangeRow({ change }: { change: Change }) {
   );
 }
 
-export function ChangeHistory() {
+export function ChangeHistory({ heading = true }: { heading?: boolean }) {
   const { state } = useApp();
   const changes = [...state.changes].reverse();
   return (
-    <Card>
-      <h2 className="font-display text-lg font-semibold">Change history</h2>
+    <Card className={heading ? "" : "p-0 shadow-none"}>
+      {heading && <h2 className="font-display text-lg font-semibold">Change history</h2>}
       <p className="text-xs text-muted">Every applied proposal, newest first. Undo works until any workout it touched gets an outcome.</p>
       {changes.length === 0 ? (
         <p className="mt-2 text-sm text-muted">No changes yet.</p>
@@ -573,6 +620,87 @@ export function PlannedWorkoutSheet({ planId, onClose }: { planId: string; onClo
         )}
         <ErrorText error={error} />
       </div>
+    </Sheet>
+  );
+}
+
+// ---- Suggestions, reviewed one at a time ----
+
+export function SuggestionsSheet({ onClose }: { onClose: () => void }) {
+  const { state } = useApp();
+  const open = state.proposals.filter((p) => p.status === "open" && p.origin === "suggestion");
+  const [index, setIndex] = useState(0);
+  const i = Math.min(index, open.length - 1);
+  const current = open[i];
+  return (
+    <Sheet title="Suggestions" onClose={onClose}>
+      {!current ? (
+        <div className="py-6 text-center">
+          <p className="font-display text-lg font-semibold">All caught up</p>
+          <p className="mt-1 text-sm text-muted">Nothing changed that you didn't apply.</p>
+          <Button variant="primary" className="mt-4" onClick={onClose}>
+            Done
+          </Button>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          <ul>
+            <ProposalCard key={current.id} proposal={current} />
+          </ul>
+          {open.length > 1 && (
+            <div className="flex items-center justify-between">
+              <Button variant="ghost" className="min-h-9 px-3" disabled={i === 0} onClick={() => setIndex(i - 1)} aria-label="Previous suggestion">
+                <Icon name="left" className="size-4" />
+              </Button>
+              <p className="text-xs text-muted tabular-nums">
+                {i + 1} of {open.length}
+              </p>
+              <Button variant="ghost" className="min-h-9 px-3" disabled={i === open.length - 1} onClick={() => setIndex(i + 1)} aria-label="Next suggestion">
+                <Icon name="right" className="size-4" />
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+    </Sheet>
+  );
+}
+
+// ---- Workouts, programs and change history, opened from the week ----
+
+const LIBRARY_TITLES = { workouts: "Your workouts", programs: "Programs", changes: "Change history" } as const;
+
+export function LibrarySheet({ section, onClose }: { section: keyof typeof LIBRARY_TITLES; onClose: () => void }) {
+  const { state, open } = useApp();
+  return (
+    <Sheet title={LIBRARY_TITLES[section]} onClose={onClose}>
+      {section === "programs" && <ProgramsSection heading={false} />}
+      {section === "changes" && <ChangeHistory heading={false} />}
+      {section === "workouts" && (
+        <div className="space-y-2">
+          <div className="flex gap-1">
+            <Button variant="ghost" className="-ml-3" onClick={() => open({ kind: "template" })}>
+              <Icon name="plus" className="size-4" /> New workout
+            </Button>
+            <Button variant="ghost" onClick={() => open({ kind: "exercises" })}>
+              Exercise library
+            </Button>
+          </div>
+          <ul className="space-y-1">
+            {state.templates.map((tpl) => (
+              <li key={tpl.id}>
+                <button type="button" className="flex w-full items-center gap-3 rounded-2xl p-2 text-left hover:bg-cream" onClick={() => open({ kind: "template", templateId: tpl.id })}>
+                  <KindBadge icon={tpl.activity} small />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-semibold">{tpl.name}</span>
+                    <span className="block truncate text-xs text-muted">{summarizeWork(tpl.work, state.exercises)}</span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </Sheet>
   );
 }

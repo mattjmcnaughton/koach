@@ -85,6 +85,12 @@ const ICON_PATHS: Record<string, ReactNode> = {
   down: <path d="M5 9l7 7 7-7" />,
   undo: <path d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" />,
   rest: <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" />,
+  mic: (
+    <>
+      <rect x="9" y="3" width="6" height="11" rx="3" />
+      <path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" />
+    </>
+  ),
 };
 
 export type IconName = keyof typeof ICON_PATHS;
@@ -213,11 +219,14 @@ export function Sheet({
   onClose,
   children,
   footer,
+  tall = false,
 }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
+  /** Full height, for the conversation. */
+  tall?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -233,7 +242,7 @@ export function Sheet({
     <dialog
       ref={ref}
       aria-labelledby={titleId}
-      className="sheet"
+      className={`sheet ${tall ? "sheet-tall" : ""}`}
       onCancel={(e) => {
         e.preventDefault();
         onClose();
@@ -256,7 +265,7 @@ export function Sheet({
             <Icon name="close" className="size-4" />
           </button>
         </header>
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-4">{children}</div>
+        <div className="sheet-body min-h-0 flex-1 overflow-y-auto px-5 pb-4">{children}</div>
         {footer && <footer className="flex flex-wrap gap-2 border-t border-line px-5 py-4 pb-safe">{footer}</footer>}
       </div>
     </dialog>
@@ -307,5 +316,20 @@ export function ClarifyingQuestion({
         </div>
       )}
     </div>
+  );
+}
+
+/** A small progress ring. Grey and empty when nothing is recorded: unknown, never zero. */
+export function Ring({ fill, tone = "pine", size = 44 }: { fill: number | null; tone?: "pine" | "honey" | "muted"; size?: number }) {
+  const r = 18;
+  const c = 2 * Math.PI * r;
+  const stroke = tone === "honey" ? "var(--color-honey)" : "var(--color-pine)";
+  return (
+    <svg viewBox="0 0 44 44" width={size} height={size} aria-hidden="true" className="-rotate-90">
+      <circle cx="22" cy="22" r={r} fill="none" stroke="var(--color-cream-deep)" strokeWidth="4" strokeDasharray={fill === null ? "3 4" : undefined} />
+      {fill !== null && fill > 0 && (
+        <circle cx="22" cy="22" r={r} fill="none" stroke={stroke} strokeOpacity={tone === "honey" ? 0.75 : 1} strokeWidth="4" strokeLinecap="round" strokeDasharray={`${Math.max(0.02, Math.min(1, fill)) * c} ${c}`} className="transition-[stroke-dasharray] duration-500" />
+      )}
+    </svg>
   );
 }

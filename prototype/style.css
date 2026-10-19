@@ -75,6 +75,9 @@
   color: var(--color-ink);
   box-shadow: 0 -8px 40px rgb(28 36 32 / 0.18);
 }
+.sheet-tall {
+  height: 92dvh;
+}
 .sheet::backdrop {
   background: rgb(28 36 32 / 0.4);
 }
@@ -84,5 +87,8 @@
     max-width: 32rem;
     max-height: 85dvh;
     border-radius: 1.5rem;
+  }
+  .sheet-tall {
+    height: 85dvh;
   }
 }
