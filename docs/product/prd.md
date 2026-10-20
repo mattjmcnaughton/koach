@@ -3,8 +3,9 @@
 Status: draft, 2026-10-19. Builds on the [product brief](brief.md), the domain
 language in [CONTEXT.md](../../CONTEXT.md), and the
 [clickable prototype](koach-prototype.html). Terms are used exactly as `CONTEXT.md`
-defines them. The engineering constitution, written in parallel, sets the system
-principles these requirements rely on.
+defines them. The [constitution](../constitution.md) sets the product and
+engineering principles these requirements rely on; where this PRD and the
+constitution differ, the constitution wins.
 
 Each requirement has an ID and a phase: **MVP** (in the first release) or **Later**
 (designed for, not built yet). An MVP requirement is done when the behaviour it
@@ -37,12 +38,12 @@ quick enough to use right after training with one hand.
 
 ### How we will know it works
 
-For a single owner these are judgements, not dashboards:
+For one person these are judgements, not dashboards:
 
-- The owner uses Koach daily for a full season instead of separate apps.
+- The person uses Koach daily for a full season instead of separate apps.
 - Recording a usual meal, a planned workout's outcome, or today's steps takes under
   ten seconds from opening the app.
-- After a season, the owner can answer "how did it go?" from Week and Earlier
+- After a season, the person can answer "how did it go?" from Week and Earlier
   without exporting anything.
 
 ## 2. Non-goals
@@ -68,7 +69,7 @@ own decision before it is built:
 
 ## 3. The user and the core loop
 
-One person, the owner, on their phone, often one-handed right after training.
+One person, on their phone, often one-handed right after training.
 Planning the week and looking back also happen on a larger screen.
 
 The core loop:
@@ -102,6 +103,11 @@ language held. It settled the following, which the requirements below build on:
 - Off days, progression rules the agent follows, and personal records, added during
   MVP scoping.
 
+The prototype is a reference for shape, not a target. Where it differs from the
+constitution, the constitution wins: planned rest is a plan item with an outcome,
+outcomes carry a source, a proposal applies whole or not at all, and connected
+agents' tool calls appear in the conversation.
+
 What the prototype cannot show: real agent quality and latency, estimates from real
 photos, real use on a phone over weeks, sign-in, and data at rest. Requirements on
 those come from the brief and the constitution.
@@ -118,7 +124,7 @@ those come from the brief and the constitution.
 | Progression | The agent follows progression rules on an activity type, a goal, or an exercise; always as suggestions |
 | Personal records | In the exercise library |
 | Installing | Installable to the home screen; online only |
-| Connected agents | Same tools as Koach's agent, plus season setup through one proposal |
+| Connected agents | Same tools as Koach's agent, plus season setup through one proposal; their tool calls appear in the conversation |
 | Weigh-in | A morning quick-add chip; notifications later |
 | Off days | Day practices not judged, nothing planned, Koach leaves the day alone |
 
@@ -126,10 +132,13 @@ those come from the brief and the constitution.
 
 ### 5.1 Access and profile
 
-- **ACC-1 (MVP).** Only the owner can use Koach. Every screen, API endpoint and MCP
-  tool requires the owner to be signed in, except the health probes.
-- **ACC-2 (MVP).** The owner stays signed in on their phone between uses and can
-  sign out everywhere.
+- **ACC-1 (MVP).** Koach admits one User, and only the User can use it. Every
+  screen, API endpoint and MCP tool requires the User's credential, except the
+  health probes.
+- **ACC-2 (MVP).** The person stays signed in on their phone between uses and can
+  sign out everywhere. Direct API access uses individually revocable API keys, shown
+  once; connected agents use OAuth through the MCP server. A revoked credential
+  loses access at once.
 - **ACC-3 (MVP).** The profile holds birth date, sex, height, activity level,
   calorie aim, preferred units, time zone and home location. Body weight is not
   part of it.
@@ -140,16 +149,18 @@ those come from the brief and the constitution.
   times the activity level's factor; plus the calorie aim; rounded to the nearest
   50 kcal. Calories burned in training are never added back. With no body weight
   recorded, it says a weight is needed instead of guessing.
-- **ACC-6 (MVP).** The suggested calorie target changes nothing until the owner
+- **ACC-6 (MVP).** The suggested calorie target changes nothing until the person
   adopts it. Adopting it sets the practice target from today; earlier days keep the
   target that applied then.
+- **ACC-7 (MVP).** "Delete all my data" permanently removes the User and all their
+  data after a confirmation. No agent can do it.
 
 ### 5.2 Seasons, goals and practices
 
-- **SEA-1 (MVP).** The owner can start a season with a name, a start date and an
+- **SEA-1 (MVP).** The person can start a season with a name, a start date and an
   optional end date, and make any season current. There is at most one current
   season.
-- **SEA-2 (MVP).** A goal has a title in the owner's words and zero or more
+- **SEA-2 (MVP).** A goal has a title in the person's words and zero or more
   practices. Removing a goal asks for confirmation when it has practices, and never
   removes entries.
 - **SEA-3 (MVP).** A practice has a title, a period (day or week), and exactly one
@@ -171,21 +182,25 @@ those come from the brief and the constitution.
 - **SEA-9 (MVP).** A goal can hold a progression rule for the season, shown under
   its title on Season (see TRN-9).
 - **SEA-10 (MVP).** Season lists other seasons with their dates and goals, and lets
-  the owner make one current.
+  the person make one current.
 
 ### 5.3 The log
 
-- **LOG-1 (MVP).** The owner can add, edit and delete entries of every kind: training
-  session, meal, drink, measurement, reflection and moment.
-- **LOG-2 (MVP).** Every entry has exactly one source: the owner, an agent, or a
-  device. An agent's entries name the agent, such as Koach or Claude. Entries show
-  their source when it isn't the owner.
-- **LOG-3 (MVP).** An estimated value shows as an estimate (≈) until the owner sets
+- **LOG-1 (MVP).** The person can add, edit and delete entries of every kind: training
+  session, meal, drink, measurement, reflection and moment. A deleted entry
+  disappears from every view, total and agent read.
+- **LOG-2 (MVP).** Every entry, check-in and outcome has exactly one source: the
+  person, an agent, or a device, set by Koach from the credential that made the
+  call. An agent's source names the agent, such as Koach or Claude. Entries and
+  outcomes show their source when it isn't the person.
+- **LOG-3 (MVP).** An estimated value shows as an estimate (≈) until the person sets
   it.
 - **LOG-4 (MVP).** A missing value on an entry is unknown and never treated as zero
   by any total, practice or personal record.
-- **LOG-5 (MVP).** Steps and sleep are a day's total. Entering them again for a day
-  updates that day's entry instead of adding a second one.
+- **LOG-5 (MVP).** Steps and sleep are a day's total: a day has at most one of each,
+  and entering one again replaces it, through any interface. Sleep belongs to the day
+  the person wakes. Body weight can be recorded several times a day; a practice on it
+  uses the day's latest.
 - **LOG-6 (MVP).** A reflection holds optional ratings (energy, mood, soreness,
   stress, sleep quality, each 1 to 5) and an optional note of any length.
 - **LOG-7 (MVP).** A moment has a name, tags, and an optional duration. Practices
@@ -204,20 +219,20 @@ those come from the brief and the constitution.
   carbs, fat, and food labels (vegetable, fruit, whole grain, legume,
   ultra-processed). Each portion can be corrected or entered by hand.
 - **FOOD-3 (MVP).** Usual meals are listed in You with their portions and the words
-  that identify them. The owner can edit or remove them, and can save any meal as a
+  that identify them. The person can edit or remove them, and can save any meal as a
   usual meal.
-- **FOOD-4 (MVP).** A recognized usual meal is recorded with the owner's own
+- **FOOD-4 (MVP).** A recognized usual meal is recorded with the person's own
   portions, which are not estimates.
 - **FOOD-5 (MVP).** A drink has what it was and optionally an amount and calories.
   Drinks have no food labels.
 
 ### 5.5 Plans, rest and off days
 
-- **PLAN-1 (MVP).** The owner can add a plan item to any date: a planned workout, a
-  planned meal, or a planned moment (with tags).
+- **PLAN-1 (MVP).** The person can add a plan item to any date: a planned workout, a
+  planned meal, a planned moment (with tags), or planned rest.
 - **PLAN-2 (MVP).** A plan item's outcome is done, partly done, skipped (with an
-  optional reason), or replaced (linked to the entry that happened instead). A plan
-  item without an outcome is unrecorded, never skipped.
+  optional reason), or replaced (linked to the entry that happened instead), and has
+  a source. A plan item without an outcome is unrecorded, never skipped.
 - **PLAN-3 (MVP).** Recording an outcome never changes what the plan item intended.
 - **PLAN-4 (MVP).** Done in one tap records an entry that fulfils the plan item and
   offers "Add details". Partly, Skipped and Something else open a short form with
@@ -226,21 +241,24 @@ those come from the brief and the constitution.
   unrecorded again.
 - **PLAN-6 (MVP).** An entry can fulfil a plan item on a different date, and the
   plan item shows when it was done.
-- **PLAN-7 (MVP).** The owner can make any date planned rest. Planned rest shows as a
-  positive state, distinct from an open day with nothing planned.
-- **PLAN-8 (MVP).** The owner can make any date an off day. If the date has
+- **PLAN-7 (MVP).** Planned rest is a plan item. It shows as a positive state,
+  distinct from an open day with nothing planned, can share its date with other plan
+  items, and takes an outcome like any plan item; training instead means it was
+  replaced.
+- **PLAN-8 (MVP).** The person can make any date an off day. If the date has
   unrecorded plan items, Koach drafts a proposal that removes them and sets the off
-  day; nothing changes until the owner applies it. Plan items with outcomes stay.
+  day; nothing changes until the person applies it. Plan items with outcomes stay.
 - **PLAN-9 (MVP).** On an off day, day practices show "Off" and aren't judged, the
   weigh-in and reflection chips don't appear, and no suggestion from the agent
   concerns that date. Entries recorded that day stay in the log and count toward
   week practices against an unchanged practice target.
-- **PLAN-10 (MVP).** Planned rest and an off day are exclusive: choosing one for a
-  date clears the other.
+- **PLAN-10 (MVP).** Nothing is planned on an off day, so making a date an off day
+  removes unrecorded planned rest along with any other unrecorded plan items
+  (PLAN-8).
 
 ### 5.6 Training
 
-- **TRN-1 (MVP).** The exercise library starts with common exercises. The owner can
+- **TRN-1 (MVP).** The exercise library starts with common exercises. The person can
   add exercises and rename them; renaming keeps history and targets.
 - **TRN-2 (MVP).** Each exercise has a load convention (total, per hand, or
   bodyweight plus added) and a unit (lb or kg).
@@ -256,6 +274,9 @@ those come from the brief and the constitution.
 - **TRN-5 (MVP).** A training session records an activity type, and optionally
   duration, distance, session effort (1 to 10), a note, and recorded sets with reps,
   load and optional effort per set.
+- **TRN-5a (MVP).** For a bodyweight-plus-added exercise, a set can record
+  "Bodyweight" (zero added load). The set form selects it by default when the
+  planned set target has no added load; an empty load stays unknown.
 - **TRN-6 (MVP).** The estimated one-rep max uses the Epley formula,
   load × (1 + reps ÷ 30), on recorded working sets of 1 to 10 reps with both reps and
   load known. Bodyweight-plus-added exercises have no estimate.
@@ -271,7 +292,7 @@ those come from the brief and the constitution.
     reached at least N reps, such as "3 × 5 at 205 lb".
   Warm-up sets and unknown values never make a record. Bodyweight-plus-added
   exercises keep records on the added load. There are no volume records.
-- **TRN-9 (MVP).** Progression rules can be written in the owner's words on an
+- **TRN-9 (MVP).** Progression rules can be written in the person's words on an
   activity type (in You, kept across seasons), on a goal (for this season), or on an
   exercise in a workout template. The most specific rule that fits applies.
 - **TRN-10 (Later).** Effort refines the estimated one-rep max.
@@ -286,19 +307,23 @@ those come from the brief and the constitution.
   "this and later weeks", which drafts a proposal covering the later unrecorded
   workouts of that program.
 - **PROP-3 (MVP).** A proposal previews each of its edits with a reason, in the week
-  where it applies, and changes nothing until the owner applies it. One short line
+  where it applies, and changes nothing until the person applies it. One short line
   says so: "Nothing changes until you apply."
-- **PROP-4 (MVP).** A proposal never includes anything with a recorded outcome. Edits
-  whose plan item gets an outcome before applying are left out and shown as left
-  out.
+- **PROP-4 (MVP).** A proposal never includes anything with a recorded outcome, and
+  applies whole, against what was previewed. If anything it touches has changed or
+  gained an outcome since it was drafted, nothing is applied and the person sees the
+  updated preview.
 - **PROP-5 (MVP).** A proposal can add, revise or remove plan items, set a practice
   target, add an entry, set an off day, and create or change seasons, goals,
   practices, exercises, workout templates and programs.
 - **PROP-6 (MVP).** Applying a proposal creates one change. Change history lists every
-  change in plain language with its date, who drafted it (Koach from the owner's
+  change in plain language with its date, who drafted it (Koach from the person's
   choice, or a named agent), and whether it was undone.
 - **PROP-7 (MVP).** A change can be undone until any plan item it created or altered
-  gets an outcome; after that it is permanent and says why.
+  gets an outcome; after that it is permanent and change history says why. Undo
+  reverts plan items and practice targets only; an entry a change added stays an
+  ordinary entry, deleted by hand if wrong. An undo is recorded in change history,
+  not erased.
 - **PROP-8 (MVP).** A dismissed proposal changes nothing.
 
 ### 5.8 Screens
@@ -308,8 +333,8 @@ those come from the brief and the constitution.
   1. the weekday, the date, and the season and its week;
   2. up to four rings for day practices, in this order when they exist: steps,
      calories, vegetables, water;
-  3. today's plan items, each with Done, Partly, Skipped and Something else, or
-     planned rest, an off day, or an open day, each shown as a positive state;
+  3. today's plan items, each with Done, Partly, Skipped and Something else, with
+     planned rest, an off day, or an open day each shown as a positive state;
   4. one line, "N suggestions", that opens a stack to review them one at a time;
   5. the remaining practices, one line each, with Yes and No for check-ins;
   6. today's log, newest five with "Show all".
@@ -347,7 +372,7 @@ those come from the brief and the constitution.
   - "How was today?", in the evening until a reflection is recorded.
   Chips that ask for something don't appear on an off day.
 - **UI-11 (MVP).** Explanatory text is kept out. One short line appears only where
-  the owner commits to something. There are no info buttons.
+  the person commits to something. There are no info buttons.
 - **UI-12 (MVP).** Missing outcomes and values never appear as failures; skipping and
   changing plans use quiet tints, and nothing counts streaks.
 
@@ -365,33 +390,41 @@ are the same capabilities the app uses.
 | `read_season` | Seasons, goals, practices, practice targets and progression rules |
 | `read_profile` | The profile |
 | `read_weather` | The forecast for the home location |
-| `record_entry` | Records an entry at the owner's request |
+| `record_entry` | Records an entry at the person's request |
 | `ask_clarifying_question` | Asks one question with tappable options while recording |
 | `draft_proposal` | Drafts a proposal, with a rationale and a reason for each edit |
 
 - **AGT-1 (MVP).** The agent never applies a proposal, even when asked; it shows the
-  proposal again for the owner to apply.
-- **AGT-2 (MVP).** Each conversation turn shows which tools the agent used: reads as
-  one quiet "Looked at …" line; each recorded entry as a row with Edit and Undo; each
-  proposal as a compact card.
+  proposal again for the person to apply.
+- **AGT-2 (MVP).** Every tool call, by Koach's agent or a connected agent, appears in
+  the conversation, linked to what it read, recorded or drafted: reads as one quiet
+  "Looked at …" line, each recorded entry as a row with Edit and Undo, and each
+  proposal as a compact card. A connected agent's calls appear as turns marked with
+  its name.
 
 ### 6.2 Recording
 
-- **AGT-3 (MVP).** The agent records any entry kind the owner asks for, from a
+- **AGT-3 (MVP).** The agent records any entry kind the person asks for, from a
   sentence or a meal photo. Recorded entries take effect at once with the agent as
   source and its name on them.
 - **AGT-4 (MVP).** When the agent records a training session that fulfils today's
   unrecorded planned workout of the same activity type, it marks the plan done
   without asking and says so. Undo removes the entry and makes the plan unrecorded
   again.
-- **AGT-5 (MVP).** When the owner gives steps or sleep for a day that already has
-  them, the agent updates that entry. Undo restores the previous value.
+- **AGT-5 (MVP).** When the person gives steps or sleep for a day that already has
+  them, the agent replaces that day's entry if it recorded it, and Undo restores the
+  previous value. If the person recorded it, changing it is a proposal (see open
+  question 3).
 - **AGT-6 (MVP).** A meal photo is sent to the model only to make the estimate and is
   not stored. The reply says the photo isn't kept.
-- **AGT-7 (MVP).** The agent recognizes usual meals and uses the owner's portions for
-  them.
-- **AGT-8 (MVP).** The agent does not answer check-ins or set outcomes other than as
-  in AGT-4. **(Later:** outcomes and check-ins on request.)
+- **AGT-7 (MVP).** The agent recognizes usual meals and uses the person's portions for
+  them. It saves or updates a usual meal when asked, and otherwise suggests one.
+- **AGT-8 (MVP).** At the person's explicit request, the agent may also correct or
+  undo entries it recorded. Changing or deleting an entry the person recorded is a
+  proposal.
+- **AGT-8a (Later).** Answering check-ins and recording outcomes beyond AGT-4 on
+  request. The constitution allows check-ins; the MVP leaves them out to keep the
+  agent's scope small.
 
 ### 6.3 Clarifying questions
 
@@ -412,7 +445,7 @@ are the same capabilities the app uses.
 
 - **AGT-13 (MVP).** Anything that changes plans, programs, practice targets,
   seasons, goals, practices, exercises or templates goes through `draft_proposal`,
-  whether the owner asked for it or the agent started it.
+  whether the person asked for it or the agent started it.
 - **AGT-14 (MVP).** On request, the agent drafts program changes, such as clearing a
   week for travel or swapping an exercise, and practice target changes.
 - **AGT-15 (MVP).** Progression is the agent's job; there is no rules engine. After
@@ -425,10 +458,9 @@ are the same capabilities the app uses.
   don't run it.
 - **AGT-17 (MVP).** The agent can suggest an entry it inferred, as a proposal that
   adds the entry with its estimates marked. With no device data in the MVP, this is
-  limited to what the owner has said or recorded.
+  limited to what the person has said or recorded.
 - **AGT-18 (MVP).** Every suggestion links back to the conversation turn that
-  explains it ("Why?"). A suggestion from a connected agent shows its rationale
-  instead.
+  explains it ("Why?"), whichever agent drafted it.
 - **AGT-19 (MVP).** Suggestions appear in "N suggestions" on Today, and those that
   touch plans also appear in Week.
 
@@ -444,9 +476,10 @@ are the same capabilities the app uses.
   to connected agents such as Claude or ChatGPT, with the same rules as Koach's
   agent.
 - **PLAT-5 (MVP).** Through the MCP server, a connected agent can help set up a
-  season (goals, practices, exercises, templates, programs) as one proposal the owner
-  reviews and applies in Koach, and can read data out for the owner.
-- **PLAT-6 (MVP).** The owner creates and revokes connected-agent access in You. Each
+  season (goals, practices, exercises, templates, programs) as one proposal the person
+  reviews and applies in Koach, and can read data out for the person. Its tool calls
+  appear in Koach's conversation (AGT-2).
+- **PLAT-6 (MVP).** The person creates and revokes connected-agent access in You. Each
   connected agent has a name that appears on what it records and drafts.
 - **PLAT-7 (Later).** A native iOS app using the same API.
 
@@ -455,14 +488,22 @@ are the same capabilities the app uses.
 - **PRIV-1 (MVP).** Personal health data stays server-side, in Koach's own database.
   The browser holds nothing beyond what the current screen needs and the sign-in.
 - **PRIV-2 (MVP).** No third-party analytics, advertising or tracking. Logs never
-  contain entry content, notes, photos or other personal health data.
-- **PRIV-3 (MVP).** Koach's agent sends a model provider only what the current
-  request needs. You says which provider is used and what is sent.
+  contain entry content, notes, photos or other personal health data; the one
+  exception is model traces in Logfire, which may contain conversation content.
+- **PRIV-3 (MVP).** Personal health data goes only to the named processors: Fly.io
+  (hosting and database), OpenRouter and the model providers it routes to, Logfire,
+  and agents the person connects. Koach's agent sends a model only what the current
+  request needs. You lists the processors.
 - **PRIV-4 (MVP).** Meal photos are not stored by Koach.
-- **PRIV-5 (MVP).** Before connecting an agent, the owner is told that everything the
+- **PRIV-5 (MVP).** Before connecting an agent, the person is told that everything the
   agent reads goes to that agent's provider. Revoking access stops it at once.
 - **PRIV-6 (MVP).** The weather tool sends only the home location, never health data.
+  The weather provider is not yet a named processor, so it needs an ADR before it is
+  built.
 - **PRIV-7 (MVP).** No personal health data is stored before ACC-1 is in place.
+- **PRIV-8 (MVP).** Every saved write goes into an internal audit log with its
+  before and after, source, interface and time. The audit log is not the change
+  history and is never shown as one.
 
 ## 9. Non-functional requirements
 
@@ -473,17 +514,18 @@ are the same capabilities the app uses.
   on a phone on a mobile connection. Proposed limits for Koach's agent: a reply to a
   text request within 5 seconds, and to a photo within 10 seconds, for 95% of
   requests.
-- **NFR-3 (MVP).** No lost input: if a save or an agent request fails, what the owner
+- **NFR-3 (MVP).** No lost input: if a save or an agent request fails, what the person
   typed stays on screen to retry.
 - **NFR-4 (MVP).** Accessibility: tap targets at least 44 points; colour is never the
   only carrier of meaning to assistive technology; every compact number has its full
   sentence for screen readers; text meets WCAG AA contrast.
-- **NFR-5 (MVP).** Dates and days follow the profile's time zone. Units are stored
-  canonically and shown in the owner's preferred units.
+- **NFR-5 (MVP).** Dates and days follow the profile's time zone, and a week runs
+  Monday to Sunday. Changing the time zone never moves existing entries. Quantities
+  are stored in metric and shown in the person's preferred units.
 - **NFR-6 (MVP).** Supported browsers: current Safari on iOS and current Chrome and
   Safari on desktop.
-- **NFR-7 (MVP).** Data is backed up daily, and a restore has been tested before the
-  owner relies on Koach.
+- **NFR-7 (MVP).** Data is backed up automatically, encrypted and off-host, before any
+  personal data is stored, and a restore is rehearsed before launch.
 - **NFR-8 (MVP).** Hosting on Fly.io as one service with its database, with health
   probes for liveness and readiness.
 
@@ -498,7 +540,7 @@ breaks one of these:
 - **AC-3.** Planned rest is a real choice, different from an empty day.
 - **AC-4.** Every entry shows where it came from; estimates stay marked as
   estimates.
-- **AC-5.** Nothing the agent originates takes effect without the owner's agreement.
+- **AC-5.** Nothing the agent originates takes effect without the person's agreement.
 - **AC-6.** Recording is really easy: a tap, a sentence, or a photo, in seconds on a
   phone. When ease and precision conflict, ease wins and precision comes from the
   agent and later corrections.
@@ -508,46 +550,52 @@ breaks one of these:
 
 ### Gaps found in the prototype and `CONTEXT.md`
 
-1. **Bodyweight sets with no added load.** A chin-up set with no load could mean no
-   added weight or unknown. The prototype treats it as unknown, so chin-ups show no
-   records. Should "bodyweight only" be recordable as an explicit zero added load?
-2. **Outcome source.** `CONTEXT.md` defines an outcome as the person's account, yet
-   AGT-4 lets the agent mark a plan done. Should outcomes carry a source, like
-   entries and check-ins?
-3. **Day totals.** LOG-5 makes steps and sleep a day's total, but `CONTEXT.md`
-   defines a measurement as one dated number and an amount as a sum. This needs a
-   term or a change to Measurement.
-4. **Planned rest as data.** The prototype stores planned rest as marked dates, not
-   plan items, and a rest day can still hold a planned meal. Is planned rest a plan
-   item (with an outcome) or a mark on a date?
-5. **Undo for non-plan changes.** PROP-7's rule covers plan items. When do changes
-   that set a practice target, add an entry, set an off day, or set up a season become
-   permanent?
-6. **Labels that differ from terms.** Today's buttons say "Partly" and "Something
+1. **Training on a rest day.** Planned rest takes an outcome, and training instead
+   means it was replaced. When a training session is recorded on a date with
+   unrecorded planned rest, should Koach mark the rest replaced automatically, as
+   AGT-4 does for a planned workout, or leave it for the person?
+2. **Undoing an off day.** Undo reverts plan items and practice targets only. An off
+   day applied through a proposal is neither. Should undoing that change restore the
+   removed plan items and leave the off day, or should an off day count as
+   revertible?
+3. **The agent and day totals.** Under the constitution, changing an entry the person
+   recorded is a proposal. If the person entered 4,100 steps and later tells the
+   agent "8,400 steps today", that becomes a proposal to apply rather than an
+   instant update. Is that acceptable, or should day totals be an exception, which
+   would need a constitution amendment?
+4. **Labels that differ from terms.** Today's buttons say "Partly" and "Something
    else", while the outcomes are partly done and replaced. Proposal cards say
    "6 changes", while a change is an applied proposal. Are these accepted UI labels,
    or should the screens use the terms?
-7. **Proposal reach.** `CONTEXT.md` now lets a proposal set up a season. Can a
-   proposal also remove goals or practices, and what happens to their history?
+5. **Proposal reach.** A proposal can set up a season. Can it also remove goals or
+   practices? Deletion is soft, so history survives, but removed practices would
+   disappear from past weeks.
+6. **The prototype.** It still stores planned rest as marked dates, applies proposals
+   in part, gives outcomes no source, keeps connected agents out of the
+   conversation, and updates steps the person entered. Should it be brought in line
+   with the constitution, or left as a reference for shape?
 
 ### Agent
 
-8. **Daily review.** What time does it run, how many suggestions may it leave a day,
+7. **Daily review.** What time does it run, how many suggestions may it leave a day,
    and what is the cost ceiling?
-9. **Connected agents and clarifying questions.** May a connected agent ask its
+8. **Connected agents and clarifying questions.** May a connected agent ask its
    clarifying questions through Koach, or only in its own app?
-10. **Progression timing.** Does a progression suggestion follow every recorded
-    strength session, or arrive batched by week? (AGT-15 allows both.)
-11. **Weather.** Which provider, and how precise must the home location be?
+9. **Progression timing.** Does a progression suggestion follow every recorded
+   strength session, or arrive batched by week? (AGT-15 allows both.)
+10. **Weather.** Which provider, and how precise must the home location be? Its ADR
+    should answer both.
 
 ### Product
 
-12. **Model provider.** Which provider runs Koach's agent and photo estimates, and on
-    what data terms? (Shared with the constitution.)
-13. **Off days and week practices.** PLAN-9 keeps off-day entries counting toward week
+11. **Off days and week practices.** PLAN-9 keeps off-day entries counting toward week
     practices with unchanged targets. Confirm that a week with off days is judged the
     same as any other.
-14. **Travel and time zones.** When the owner travels, do days follow the profile's
-    time zone or the phone's?
-15. **What comes after the MVP.** The device endpoint (LOG-9), notifications, and the
+12. **What comes after the MVP.** The device endpoint (LOG-9), notifications, and the
     speak button are the leading candidates. Which comes first?
+
+### Settled since the first draft
+
+Bodyweight sets record zero added load explicitly (TRN-5a). Steps and sleep are day
+totals (LOG-5). The constitution settles outcome sources, planned rest as a plan
+item, undo, the model provider (OpenRouter), and time zones.
