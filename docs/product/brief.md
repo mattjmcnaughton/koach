@@ -51,7 +51,7 @@ devices come later, and the model leaves room for them.
 
 ## Who it is for
 
-One person, its owner, using a private app for their own health and training.
+One person using a private app for their own health and training.
 Shared coaching, multiple users, and social features are out of scope.
 
 ## Core experience
@@ -117,8 +117,8 @@ commits to something, such as "Nothing changes until you apply".
   and precision comes from the agent and later corrections.
 - Personal health data stays private and server-side.
 
-The PRD treats these as acceptance constraints. A separate engineering
-constitution states what they mean for the system.
+The PRD treats these as acceptance constraints. The
+[constitution](../constitution.md) states what they mean for the system.
 
 ## Platforms
 
@@ -154,8 +154,9 @@ accommodate these; each needs its own decision before it is built.
 1. **Prototype ↔ domain design, cycled.** A browser-local clickable prototype with
    synthetic data, built alongside `CONTEXT.md`, until the interactions and
    language were settled. Done; what it settled is recorded in the PRD.
-2. **PRD and constitution, in parallel.** The PRD sets MVP scope and
-   requirements; the constitution sets the engineering principles.
+2. **PRD and constitution, in parallel.** The [constitution](../constitution.md)
+   (agreed 2026-10-19) sets the product and engineering principles; the PRD sets MVP
+   scope and requirements within them.
 3. **TDD** for the MVP.
 4. **Tickets**, delivered in waves; the prototype is then retired as a reference.
 
