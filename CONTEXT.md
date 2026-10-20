@@ -137,7 +137,7 @@ An entry for something drunk, with what it was and optionally how much and its c
 _Avoid_: Beverage, hydration
 
 **Measurement**:
-An entry holding one dated number with a unit, such as steps, body weight, or hours of sleep.
+An entry holding one dated number with a unit, such as steps, body weight, or hours of sleep. Some measurements, such as steps and sleep, are a day's total: a day has at most one of each, entering it again replaces it, and sleep belongs to the day the person wakes. Others, such as body weight, can be taken several times a day.
 _Avoid_: Metric, stat, reading
 
 **Moment**:
@@ -199,7 +199,7 @@ The best recorded result for an exercise by a defined measure, such as the heavi
 _Avoid_: PB, best, max
 
 **Recorded set**:
-One set actually performed for an exercise within a training session, with whatever was recorded, such as reps and load. Missing values are unknown, not zero.
+One set actually performed for an exercise within a training session, with whatever was recorded, such as reps and load. Missing values are unknown, not zero; a set at bodyweight alone records zero added load explicitly.
 _Avoid_: Set log, rep
 
 **Effort**:
