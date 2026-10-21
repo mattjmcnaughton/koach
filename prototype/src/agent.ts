@@ -12,6 +12,7 @@ import {
   type ToolCall,
   type Turn,
   MEASUREMENTS,
+  OUTCOME_LABELS,
   activityLabel,
   addDays,
   entryTitle,
@@ -275,8 +276,10 @@ function recordTraining(ctx: Ctx): Reply {
     tool: "read_plans",
     summary: "today's plans",
     input: { date: shortDate(today) },
-    read: todays.length ? todays.map((p: PlanItem) => `${p.title}${p.outcome ? ` (${p.outcome.kind})` : " (unrecorded)"}`) : ["Nothing planned today"],
+    read: todays.length ? todays.map((p: PlanItem) => `${p.title}${p.outcome ? ` (${OUTCOME_LABELS[p.outcome.kind].toLowerCase()})` : " (not recorded)"}`) : ["Nothing planned today"],
   };
+  // Training on a day with planned rest: offered as a suggestion, never assumed.
+  const rest = todays.find((p) => p.kind === "rest" && !p.outcome);
   const entry: EntryInput = { kind: "training", date: today, time: ctx.time, source: "agent", agent: AGENT_NAME, name: planned?.title ?? activityLabel(activity), activity, durationMin, distanceMi, exercises: [] };
   const id = uid("e");
   const detail = [durationMin && `${durationMin} min`, distanceMi && `${distanceMi} mi`].filter(Boolean).join(", ");
@@ -287,6 +290,23 @@ function recordTraining(ctx: Ctx): Reply {
   const call: ToolCall = { tool: "record_entry", summary: `Training · ${entry.name}${detail ? ` · ${detail}` : ""}`, input, entryId: id, planId: planned?.id };
   // What the person did is what they asked to record; it fulfils today's matching plan.
   const action: Action = planned ? { type: "recordOutcome", planId: planned.id, kind: "done", entry, entryId: id } : { type: "saveEntry", id, entry };
+  if (rest && !planned) {
+    const proposal: Proposal = {
+      id: uid("prop"),
+      title: "Planned rest: mark as replaced",
+      rationale: `You had rest planned today, and ${entry.name.toLowerCase()} happened instead.`,
+      origin: "suggestion",
+      status: "open",
+      agent: AGENT_NAME,
+      edits: [{ op: "setOutcome", planId: rest.id, kind: "replaced", entryId: id, why: `Linked to ${entry.name}, which happened instead.` }],
+    };
+    const drafted = propose(proposal, { origin: "suggestion", plan: `Rest day, ${shortDate(today)}`, outcome: "replaced" });
+    return reply(
+      ctx,
+      { tools: [read, call, drafted.call], text: "Recorded. You had rest planned today, so I've suggested marking it replaced by this session. Nothing changes unless you apply it." },
+      [action, drafted.action],
+    );
+  }
   const text = planned
     ? `Recorded, and marked today's ${planned.title} done. Undo puts the plan back to not recorded.${activity === "strength" ? " Add your sets with Edit when you have a moment." : ""}`
     : `Recorded. Nothing like it was planned today, so it stands on its own in the log.`;
@@ -417,11 +437,11 @@ function programRequest(ctx: Ctx, request: "travel" | "rdl"): Reply {
   }
   const proposal = program ? draftRequest(state, program.id, request, today) : null;
   if (!proposal) return reply(ctx, { tools: reads, text: "Nothing in your plans needs to change for that." });
-  const { call, action } = propose(proposal, { origin: "requested", program: program?.name ?? "", edits: String(proposal.edits.length) });
+  const { call, action } = propose(proposal, { origin: "requested", program: program?.name ?? "", edits: `${proposal.edits.length} ${request === "travel" ? "removed" : "revised"} workouts` });
   const text =
     request === "travel"
       ? `Here's what I'd change. ${program?.name} carries on as before when you're back. Review it or see it in the week; nothing changes until you apply it.`
-      : `I've started below your deadlift working weight, so the first sessions should feel easy. Review the ${proposal.edits.length} edits; nothing changes until you apply it.`;
+      : `I've started below your deadlift working weight, so the first sessions should feel easy. Review the ${proposal.edits.length} workouts; nothing changes until you apply it.`;
   return reply(ctx, { tools: [...reads, call], text }, [action]);
 }
 

@@ -18,6 +18,10 @@ import {
   daysBetween,
   entryTitle,
   fromISO,
+  isOffDay,
+  openPause,
+  pauseOn,
+  restOn,
   shortDate,
   summarizeWork,
   weekStart,
@@ -43,9 +47,9 @@ import { mealNutrition, portionsNutrition } from "./food";
 import { GhostRow, ProposalCard } from "./plans";
 import type { EntryInput } from "./state";
 import { describeSets } from "./training";
-import { draftOffDay, ghostsOn } from "./proposals";
+import { draftOffDay, draftPause, draftResume, ghostsOn } from "./proposals";
 import { CALORIE_AIMS, TargetsList, entryIcon, nutritionSummary } from "./sheets";
-import { Button, Card, Icon, KindBadge, OutcomePill, Pill, Ring, SourceBadge, UnrecordedPill } from "./ui";
+import { Button, Card, Field, Icon, KindBadge, OutcomePill, Pill, Ring, SourceBadge, UnrecordedPill, inputClass } from "./ui";
 
 // ---- Shared pieces ----
 
@@ -140,7 +144,9 @@ function PlanRow({ plan }: { plan: PlanItem }) {
           ? summarizeWork(plan.work, state.exercises)
           : plan.kind === "meal"
             ? "Planned meal"
-            : plan.tags?.length
+            : plan.kind === "rest"
+              ? "Planned rest"
+              : plan.tags?.length
               ? plan.tags.map((t) => `#${t}`).join(" ")
               : "Planned moment";
   return (
@@ -306,6 +312,69 @@ function useOffDayToggle() {
   };
 }
 
+// ---- Pause ----
+
+/** Pausing and unpausing both go through a proposal the person applies. */
+function usePause() {
+  const { state, today, dispatch, open } = useApp();
+  const pending = (op: "pause" | "unpause") => state.proposals.find((p) => p.status === "open" && p.edits.some((e) => e.op === op));
+  return {
+    start: (date: string) => {
+      // A new start date replaces an earlier preview.
+      const earlier = pending("pause");
+      if (earlier) dispatch({ type: "dismissProposal", id: earlier.id });
+      const proposal = draftPause(state, date);
+      dispatch({ type: "addProposal", proposal });
+      open({ kind: "proposal", proposalId: proposal.id });
+    },
+    end: () => {
+      const existing = pending("unpause");
+      const proposal = existing ?? draftResume(state, today);
+      if (!proposal) return;
+      if (!existing) dispatch({ type: "addProposal", proposal });
+      open({ kind: "proposal", proposalId: proposal.id });
+    },
+  };
+}
+
+function PauseControls() {
+  const { state, today } = useApp();
+  const { start, end } = usePause();
+  const pause = openPause(state);
+  const [picking, setPicking] = useState(false);
+  const [from, setFrom] = useState(today);
+  if (pause)
+    return (
+      <div className="mt-3 flex items-center justify-between gap-2 rounded-2xl bg-stone-soft px-3 py-2">
+        <p className="text-sm font-semibold">
+          {pause.start <= today ? "Paused since" : "Paused from"} {shortDate(pause.start)}
+        </p>
+        <Button className="min-h-9 shrink-0 px-3" onClick={end}>
+          Unpause
+        </Button>
+      </div>
+    );
+  if (!picking)
+    return (
+      <Button variant="ghost" className="mt-1 -ml-3 min-h-9" onClick={() => setPicking(true)}>
+        Pause the season
+      </Button>
+    );
+  return (
+    <div className="mt-3 space-y-2 rounded-2xl bg-cream p-3">
+      <Field label="Pause from" hint="Every day from then on is an off day until you unpause.">
+        <input type="date" className={inputClass} value={from} min={state.seasons.find((s) => s.id === state.currentSeasonId)?.start} onChange={(e) => setFrom(e.target.value)} />
+      </Field>
+      <div className="flex gap-2">
+        <Button onClick={() => setPicking(false)}>Cancel</Button>
+        <Button variant="primary" className="ml-auto" disabled={!from} onClick={() => start(from)}>
+          Preview the pause
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 // ---- Today ----
 
 const OUTCOME_BUTTONS: { kind: OutcomeKind; label: string }[] = [
@@ -314,10 +383,19 @@ const OUTCOME_BUTTONS: { kind: OutcomeKind; label: string }[] = [
   { kind: "replaced", label: "Something else" },
 ];
 
+/** Planned rest: done, or something else (such as training) happened instead. */
+const REST_BUTTONS: { kind: OutcomeKind; label: string }[] = [{ kind: "replaced", label: "Something else" }];
+
 /** Done in one tap; the others open the record sheet with that outcome chosen. */
 function OutcomeButtons({ plan, onRecorded }: { plan: PlanItem; onRecorded?: () => void }) {
   const { dispatch, open, toast } = useApp();
+  const rest = plan.kind === "rest";
   const markDone = () => {
+    if (rest) {
+      dispatch({ type: "recordOutcome", planId: plan.id, kind: "done" });
+      onRecorded?.();
+      return toast({ message: "Rest day marked done" });
+    }
     const base = { date: plan.date, source: "you" as const };
     const entry: EntryInput =
       plan.kind === "workout"
@@ -330,11 +408,11 @@ function OutcomeButtons({ plan, onRecorded }: { plan: PlanItem; onRecorded?: () 
     toast({ message: `${plan.title} marked done`, action: { label: "Add details", run: () => open({ kind: "record", planId: plan.id }) } });
   };
   return (
-    <div className="mt-3 grid grid-cols-4 gap-1.5" role="group" aria-label={`How did ${plan.title} go?`}>
+    <div className={`mt-3 grid gap-1.5 ${rest ? "grid-cols-2" : "grid-cols-4"}`} role="group" aria-label={`How did ${plan.title} go?`}>
       <Button variant="primary" className="min-h-11 px-2" onClick={markDone}>
         <Icon name="check" className="size-4 shrink-0" /> Done
       </Button>
-      {OUTCOME_BUTTONS.map((o) => (
+      {(rest ? REST_BUTTONS : OUTCOME_BUTTONS).map((o) => (
         <Button
           key={o.kind}
           className="min-h-11 min-w-0 px-1 text-[13px] leading-tight whitespace-normal!"
@@ -436,7 +514,7 @@ function RecordedLine({ plan, entry }: { plan: PlanItem; entry?: Entry }) {
   return (
     <button type="button" className="mt-3 flex w-full items-center gap-2 rounded-2xl bg-cream px-3 py-2 text-left hover:bg-cream-deep" onClick={() => open({ kind: "record", planId: plan.id })}>
       <OutcomePill kind={plan.outcome.kind} />
-      <span className="min-w-0 flex-1 truncate text-xs text-muted">{entry ? entryDetail(entry) || entryTitle(entry) : (plan.outcome.reason ?? "")}</span>
+      <span className="min-w-0 flex-1 truncate text-xs text-muted">{entry ? (plan.outcome.kind === "replaced" ? `Instead: ${entryTitle(entry)}` : entryDetail(entry) || entryTitle(entry)) : (plan.outcome.reason ?? "")}</span>
       <Icon name="edit" className="size-4 shrink-0 text-muted" />
     </button>
   );
@@ -470,6 +548,36 @@ function PlanCard({ plan }: { plan: PlanItem }) {
   );
 }
 
+/** Planned rest: a positive state, with an outcome like any plan item. */
+function RestCard({ plan }: { plan: PlanItem }) {
+  const { state, dispatch } = useApp();
+  const entry = state.entries.find((e) => e.id === plan.outcome?.entryId);
+  return (
+    <Card className="bg-sky-soft">
+      <div className="flex items-center gap-3">
+        <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-card text-sky">
+          <Icon name="rest" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="font-display text-lg font-semibold text-sky">Rest day</p>
+          <p className="text-sm text-sky">Recovery is part of the plan.</p>
+        </div>
+        {!plan.outcome && (
+          <button
+            type="button"
+            className="grid size-9 shrink-0 place-items-center rounded-full text-sky hover:bg-card"
+            aria-label="Remove the rest day"
+            onClick={() => dispatch({ type: "removePlan", id: plan.id })}
+          >
+            <Icon name="close" className="size-4" />
+          </button>
+        )}
+      </div>
+      {plan.outcome ? <RecordedLine plan={plan} entry={entry} /> : <OutcomeButtons plan={plan} />}
+    </Card>
+  );
+}
+
 export function TodayView() {
   const { state, today, dispatch, open } = useApp();
   const season = state.seasons.find((s) => s.id === state.currentSeasonId);
@@ -478,10 +586,12 @@ export function TodayView() {
   const rest = practices.filter((p) => !strip.some((s) => s.practice.id === p.id));
   const plans = state.plans.filter((p) => p.date === today);
   const workouts = plans.filter((p) => p.kind === "workout");
-  const otherPlans = plans.filter((p) => p.kind !== "workout");
-  const restDay = state.restDays.includes(today);
-  const offDay = state.offDays.includes(today);
+  const otherPlans = plans.filter((p) => p.kind !== "workout" && p.kind !== "rest");
+  const restPlan = restOn(plans, today);
+  const pause = pauseOn(state, today);
+  const offDay = isOffDay(state, today);
   const toggleOff = useOffDayToggle();
+  const { end: unpause } = usePause();
   const suggestions = state.proposals.filter((p) => p.status === "open" && p.origin === "suggestion");
   const entries = state.entries.filter((e) => e.date === today).sort((a, b) => (a.time ?? "99").localeCompare(b.time ?? "99"));
   const [showAllLog, setShowAllLog] = useState(false);
@@ -506,20 +616,16 @@ export function TodayView() {
 
       <StatusStrip practices={strip} />
 
-      {restDay && (
-        <Card className="bg-sky-soft">
-          <div className="flex items-center gap-3">
-            <span className="grid size-10 place-items-center rounded-2xl bg-card text-sky">
-              <Icon name="rest" />
-            </span>
-            <div>
-              <p className="font-display text-lg font-semibold text-sky">Rest day</p>
-              <p className="text-sm text-sky">Recovery is part of the plan.</p>
-            </div>
-          </div>
+      {pause && (
+        <Card className="bg-stone-soft">
+          <p className="font-display text-lg font-semibold">Paused since {shortDate(pause.start)}</p>
+          <Button variant="ghost" className="mt-1 -ml-3 min-h-9" onClick={unpause}>
+            Unpause
+          </Button>
         </Card>
       )}
-      {offDay && (
+      {restPlan && <RestCard plan={restPlan} />}
+      {offDay && !pause && (
         <Card className="bg-stone-soft">
           <p className="font-display text-lg font-semibold">Off day</p>
           <p className="text-sm text-muted">Set aside from the season.</p>
@@ -534,7 +640,7 @@ export function TodayView() {
       {otherPlans.map((p) => (
         <PlanCard key={p.id} plan={p} />
       ))}
-      {plans.length === 0 && !restDay && !offDay && (
+      {plans.length === 0 && !offDay && (
         <Card className="bg-pine-soft/60">
           <p className="font-display text-lg font-semibold text-pine-strong">An open day</p>
           <p className="text-sm text-pine-strong">Nothing planned. Move, rest, or just see what happens.</p>
@@ -611,8 +717,11 @@ function DayBlock({ date }: { date: string }) {
   const { state, today, dispatch, open } = useApp();
   const [adding, setAdding] = useState(false);
   const plans = state.plans.filter((p) => p.date === date);
-  const rest = state.restDays.includes(date);
+  const rest = restOn(plans, date);
+  const paused = pauseOn(state, date) !== undefined;
   const off = state.offDays.includes(date);
+  // Rest never shares a date with a planned workout, and recorded rest stays.
+  const canToggleRest = !paused && !rest?.outcome && !plans.some((p) => p.kind === "workout");
   const toggleOff = useOffDayToggle();
   const entries = state.entries.filter((e) => e.date === date);
   const unplannedTraining = entries.filter((e) => e.kind === "training" && !state.plans.some((p) => p.outcome?.entryId === e.id));
@@ -628,13 +737,9 @@ function DayBlock({ date }: { date: string }) {
         </div>
         <div className="flex flex-1 flex-wrap items-center gap-2">
           {isToday && <span className="rounded-full bg-pine px-2 py-0.5 text-xs font-semibold text-white">Today</span>}
-          {rest && (
-            <Pill tone="sky">
-              <Icon name="rest" className="size-3.5" /> Rest
-            </Pill>
-          )}
-          {off && <Pill tone="stone">Off day</Pill>}
-          {!rest && !off && plans.length === 0 && ghosts.length === 0 && <span className="text-sm text-faint">Open</span>}
+          {paused && <Pill tone="stone">Paused</Pill>}
+          {off && !paused && <Pill tone="stone">Off day</Pill>}
+          {!off && !paused && plans.length === 0 && ghosts.length === 0 && <span className="text-sm text-faint">Open</span>}
         </div>
         {date <= today && entries.length > 0 && <span className="text-xs text-muted">{entries.length} in log</span>}
         <button
@@ -665,12 +770,16 @@ function DayBlock({ date }: { date: string }) {
           <Button variant="ghost" className="min-h-9 px-3" onClick={() => open({ kind: "plan", date })}>
             Plan something
           </Button>
-          <Button variant="ghost" className="min-h-9 px-3" aria-pressed={rest} onClick={() => dispatch({ type: "toggleRest", date })}>
-            <Icon name="rest" className="size-4" /> {rest ? "Not a rest day" : "Rest day"}
-          </Button>
-          <Button variant="ghost" className="min-h-9 px-3" aria-pressed={off} onClick={() => toggleOff(date)}>
-            {off ? "Not an off day" : "Off day"}
-          </Button>
+          {canToggleRest && (
+            <Button variant="ghost" className="min-h-9 px-3" aria-pressed={rest !== undefined} onClick={() => dispatch({ type: "toggleRest", date })}>
+              <Icon name="rest" className="size-4" /> {rest ? "Not a rest day" : "Rest day"}
+            </Button>
+          )}
+          {!paused && (
+            <Button variant="ghost" className="min-h-9 px-3" aria-pressed={off} onClick={() => toggleOff(date)}>
+              {off ? "Not an off day" : "Off day"}
+            </Button>
+          )}
           {date <= today && (
             <Button variant="ghost" className="min-h-9 px-3" onClick={() => open({ kind: "entry", date })}>
               Log something
@@ -819,12 +928,7 @@ function History({ before }: { before: string }) {
           <div key={date}>
             <h3 className="mb-1 flex items-center gap-2 text-sm font-semibold text-muted">
               {shortDate(date)}
-              {state.restDays.includes(date) && (
-                <Pill tone="sky">
-                  <Icon name="rest" className="size-3" /> Rest
-                </Pill>
-              )}
-              {state.offDays.includes(date) && <Pill tone="stone">Off day</Pill>}
+              {pauseOn(state, date) ? <Pill tone="stone">Paused</Pill> : state.offDays.includes(date) && <Pill tone="stone">Off day</Pill>}
             </h3>
             {(plans.length > 0 || entries.length > 0) && (
               <Card className="p-2">
@@ -887,6 +991,7 @@ export function SeasonView() {
                 <Icon name="edit" className="size-4" /> Edit
               </Button>
             </div>
+            <PauseControls />
           </Card>
           {current.goals.map((g) => (
             <Card key={g.id}>

@@ -112,9 +112,11 @@ export function Icon({ name, className = "size-5" }: { name: IconName | Activity
   );
 }
 
+/** Planned rest shows in sky blue, a positive state of its own. */
 export function KindBadge({ icon, small = false }: { icon: IconName | Activity; small?: boolean }) {
+  const tone = icon === "rest" ? "bg-sky-soft text-sky" : "bg-pine-soft text-pine";
   return (
-    <span className={`grid shrink-0 place-items-center bg-pine-soft text-pine ${small ? "size-8 rounded-xl" : "size-10 rounded-2xl"}`}>
+    <span className={`grid shrink-0 place-items-center ${tone} ${small ? "size-8 rounded-xl" : "size-10 rounded-2xl"}`}>
       <Icon name={icon} className={small ? "size-4" : "size-5"} />
     </span>
   );

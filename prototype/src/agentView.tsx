@@ -171,13 +171,23 @@ function TurnView({ turn, focused }: { turn: Turn; focused: boolean }) {
   const reads = turn.tools?.filter((c) => c.tool.startsWith("read_")) ?? [];
   const acts = turn.tools?.filter((c) => !c.tool.startsWith("read_")) ?? [];
   const shown = new Set(acts.flatMap((c) => (c.tool === "draft_proposal" ? [c.proposalId] : [])));
+  // A connected agent, such as Claude through the MCP server, is named on its turns.
+  const name = turn.agent ?? "Koach";
   return (
-    <li id={`turn-${turn.id}`} className={`flex gap-2 rounded-2xl ${focused ? "bg-plum-soft/50 p-2 ring-2 ring-plum/30" : ""}`} aria-label={focused ? "Koach's reasoning" : undefined}>
-      <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-full bg-plum text-white" aria-hidden="true">
-        <Icon name="spark" className="size-4" />
-      </span>
+    <li id={`turn-${turn.id}`} className={`flex gap-2 rounded-2xl ${focused ? "bg-plum-soft/50 p-2 ring-2 ring-plum/30" : ""}`} aria-label={focused ? `${name}'s reasoning` : undefined}>
+      {turn.agent ? (
+        <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-full bg-ink text-xs font-bold text-cream" aria-hidden="true">
+          {name.charAt(0)}
+        </span>
+      ) : (
+        <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-full bg-plum text-white" aria-hidden="true">
+          <Icon name="spark" className="size-4" />
+        </span>
+      )}
       <div className="min-w-0 flex-1 space-y-2">
-        <p className="text-xs text-faint">Koach · {turn.time}</p>
+        <p className="text-xs text-faint">
+          {name} · {turn.time}
+        </p>
         <ReadLine calls={reads} />
         {acts.map((c, i) => (
           <ToolView key={i} turn={turn} call={c} />

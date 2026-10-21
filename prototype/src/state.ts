@@ -93,6 +93,9 @@ export function reducer(state: State, action: Action): State {
         // Re-recording updates the linked entry rather than adding a duplicate.
         entryId = existingId ?? action.entryId ?? uid("e");
         entries = upsertEntry(entries, entryId, action.entry);
+      } else if (action.entryId && entries.some((e) => e.id === action.entryId)) {
+        // Links an entry already in the log, such as training on a rest day.
+        entryId = action.entryId;
       }
       return {
         ...state,
@@ -102,7 +105,8 @@ export function reducer(state: State, action: Action): State {
     }
     case "clearOutcome": {
       const plan = state.plans.find((p) => p.id === action.planId);
-      const eid = plan?.outcome?.entryId;
+      // Training that replaced planned rest stays in the log: it happened either way.
+      const eid = plan?.kind === "rest" ? undefined : plan?.outcome?.entryId;
       return {
         ...state,
         entries: eid ? state.entries.filter((e) => e.id !== eid) : state.entries,
@@ -111,22 +115,27 @@ export function reducer(state: State, action: Action): State {
     }
     case "addPlan": {
       if (!state.currentSeasonId) return state;
-      return { ...state, plans: [...state.plans, { ...structuredClone(action.plan), id: uid("p"), seasonId: state.currentSeasonId }] };
+      // A planned workout replaces unrecorded planned rest on its date; the two never share a date.
+      const plans = action.plan.kind === "workout" ? state.plans.filter((p) => !(p.kind === "rest" && p.date === action.plan.date && !p.outcome)) : state.plans;
+      return { ...state, plans: [...plans, { ...structuredClone(action.plan), id: uid("p"), seasonId: state.currentSeasonId }] };
     }
     case "removePlan":
       return { ...state, plans: state.plans.filter((p) => p.id !== action.id || p.outcome !== undefined) };
-    case "toggleRest":
+    case "toggleRest": {
+      // Planned rest is a plan item: added here, or removed while it is unrecorded.
+      const rest = state.plans.find((p) => p.kind === "rest" && p.date === action.date);
+      if (rest) return rest.outcome ? state : { ...state, plans: state.plans.filter((p) => p.id !== rest.id) };
+      if (!state.currentSeasonId) return state;
       return {
         ...state,
-        restDays: state.restDays.includes(action.date) ? state.restDays.filter((d) => d !== action.date) : [...state.restDays, action.date],
+        plans: [...state.plans, { id: uid("p"), date: action.date, seasonId: state.currentSeasonId, kind: "rest", title: "Rest day" }],
         // Planned rest and an off day are different choices; picking one drops the other.
         offDays: state.offDays.filter((d) => d !== action.date),
       };
+    }
     case "setOffDay":
-      // An off day replaces planned rest; plan items on it are cleared through a proposal first.
-      return action.off
-        ? { ...state, offDays: [...state.offDays.filter((d) => d !== action.date), action.date], restDays: state.restDays.filter((d) => d !== action.date) }
-        : { ...state, offDays: state.offDays.filter((d) => d !== action.date) };
+      // Plan items on an off day, planned rest included, are cleared through a proposal first.
+      return action.off ? { ...state, offDays: [...state.offDays.filter((d) => d !== action.date), action.date] } : { ...state, offDays: state.offDays.filter((d) => d !== action.date) };
     case "saveProgressionRule": {
       const others = state.progressionRules.filter((r) => r.activity !== action.activity);
       const text = action.text.trim();

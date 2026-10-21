@@ -11,12 +11,17 @@ import {
   type SetTarget,
   type State,
   type Work,
+  OUTCOME_LABELS,
   addDays,
+  daysBetween,
   entryTitle,
   exerciseName,
+  fromISO,
+  openPause,
   shortDate,
   summarizeWork,
   uid,
+  weekStart,
 } from "./domain";
 import { allPractices, formatAmount, unitFor } from "./practices";
 
@@ -43,7 +48,10 @@ const weekLabel = (p: PlanItem) => (p.programWeek ? ` (week ${p.programWeek})` :
 
 /** Plan edits whose plan item is gone or now has an outcome drop out: recorded plans are never touched. */
 export function isLive(state: State, e: ProposalEdit): boolean {
-  if (e.op !== "revise" && e.op !== "remove") return true;
+  if (e.op === "pause") return openPause(state) === undefined;
+  if (e.op === "unpause") return openPause(state) !== undefined;
+  if (e.op === "setOutcome" && !state.entries.some((x) => x.id === e.entryId)) return false;
+  if (e.op !== "revise" && e.op !== "remove" && e.op !== "setOutcome") return true;
   const plan = state.plans.find((p) => p.id === e.planId);
   return plan !== undefined && plan.outcome === undefined;
 }
@@ -94,13 +102,41 @@ export function editSummary(state: State, e: ProposalEdit): string {
       return `Add “${entryTitle(e.entry)}” to the log`;
     case "setOffDay":
       return `Make ${shortDate(e.date)} an off day`;
+    case "pause":
+      return `Pause from ${shortDate(e.start)}: every day is an off day until you unpause`;
+    case "unpause":
+      return `End the pause: back from ${shortDate(e.date)}`;
+    case "setOutcome": {
+      const plan = state.plans.find((p) => p.id === e.planId);
+      const entry = state.entries.find((x) => x.id === e.entryId);
+      const label = plan?.kind === "rest" ? "Planned rest" : (plan?.title ?? "A plan item");
+      return `${label} on ${plan ? shortDate(plan.date) : "its date"}: ${OUTCOME_LABELS[e.kind].toLowerCase()}${entry ? ` by ${entryTitle(entry)}` : ""}`;
+    }
   }
 }
 
 function planOf(state: State, e: ProposalEdit): PlanItem | undefined {
   if (e.op === "add") return e.plan;
-  if (e.op === "revise" || e.op === "remove") return state.plans.find((p) => p.id === e.planId);
+  if (e.op === "revise" || e.op === "remove" || e.op === "setOutcome") return state.plans.find((p) => p.id === e.planId);
   return undefined;
+}
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** What a proposal touches, e.g. "6 workouts", "1 practice target" or "14 plan items · 1 pause". */
+export function proposalCount(state: State, p: Proposal): string {
+  const live = liveEdits(state, p);
+  const parts: string[] = [];
+  const plans = live.filter((e) => e.op === "add" || e.op === "revise" || e.op === "remove" || e.op === "setOutcome").map((e) => planOf(state, e));
+  if (plans.length) parts.push(plural(plans.length, plans.every((x) => x?.kind === "workout") ? "workout" : "plan item"));
+  const targets = live.filter((e) => e.op === "setTarget").length;
+  if (targets) parts.push(plural(targets, "practice target"));
+  const entries = live.filter((e) => e.op === "addEntry").length;
+  if (entries) parts.push(plural(entries, "entry", "entries"));
+  const offDays = live.filter((e) => e.op === "setOffDay").length;
+  if (offDays) parts.push(plural(offDays, "off day"));
+  if (live.some((e) => e.op === "pause" || e.op === "unpause")) parts.push("1 pause");
+  return parts.join(" · ") || "Nothing left to change";
 }
 
 /** The scale of a proposal's plan edits, e.g. "changes 6 workouts in weeks 4–9". */
@@ -124,7 +160,7 @@ export function proposalScale(state: State, p: Proposal): string | null {
 /** First date a proposal touches, for jumping to it in the week view. */
 export function firstDate(state: State, p: Proposal): string | undefined {
   return liveEdits(state, p)
-    .map((e) => (e.op === "setOffDay" ? e.date : planOf(state, e)?.date))
+    .map((e) => (e.op === "setOffDay" || e.op === "unpause" ? e.date : e.op === "pause" ? e.start : planOf(state, e)?.date))
     .filter((d): d is string => d !== undefined)
     .sort()[0];
 }
@@ -198,8 +234,27 @@ export function applyProposal(state: State, id: string, today: string, value?: n
         break;
       }
       case "setOffDay": {
-        applied.push({ op: "setOffDay", date: e.date, wasRest: next.restDays.includes(e.date), summary });
-        next = { ...next, offDays: [...next.offDays.filter((d) => d !== e.date), e.date], restDays: next.restDays.filter((d) => d !== e.date) };
+        applied.push({ op: "setOffDay", date: e.date, summary });
+        next = { ...next, offDays: [...next.offDays.filter((d) => d !== e.date), e.date] };
+        break;
+      }
+      case "pause": {
+        applied.push({ op: "pause", start: e.start, summary });
+        next = { ...next, pauses: [...next.pauses, { start: e.start }] };
+        break;
+      }
+      case "unpause": {
+        const pause = openPause(next);
+        if (!pause) break;
+        const end = addDays(e.date, -1);
+        applied.push({ op: "unpause", before: pause, summary });
+        // Ended before it began: nothing was ever paused.
+        next = { ...next, pauses: end < pause.start ? next.pauses.filter((x) => x !== pause) : next.pauses.map((x) => (x === pause ? { ...x, end } : x)) };
+        break;
+      }
+      case "setOutcome": {
+        applied.push({ op: "setOutcome", planId: e.planId, summary });
+        next = { ...next, plans: next.plans.map((p) => (p.id === e.planId ? { ...p, outcome: { kind: e.kind, entryId: e.entryId } } : p)) };
         break;
       }
     }
@@ -221,6 +276,8 @@ export function undoBlocker(state: State, change: Change): string | null {
       if (plan?.outcome) return `Permanent: ${plan.title} on ${shortDate(plan.date)} has an outcome`;
     }
     if (e.op === "addEntry" && state.plans.some((p) => p.outcome?.entryId === e.entryId)) return "Permanent: the entry it added fulfils a plan";
+    if (e.op === "pause" && state.pauses.some((p) => p.start === e.start && p.end !== undefined)) return "The pause has ended; undo ending it first";
+    if (e.op === "unpause" && openPause(state)) return "A pause is open";
   }
   return null;
 }
@@ -254,7 +311,16 @@ export function undoChange(state: State, id: string, today: string): State {
         next = { ...next, entries: next.entries.filter((x) => x.id !== e.entryId) };
         break;
       case "setOffDay":
-        next = { ...next, offDays: next.offDays.filter((d) => d !== e.date), restDays: e.wasRest ? [...next.restDays, e.date] : next.restDays };
+        next = { ...next, offDays: next.offDays.filter((d) => d !== e.date) };
+        break;
+      case "pause":
+        next = { ...next, pauses: next.pauses.filter((p) => !(p.start === e.start && p.end === undefined)) };
+        break;
+      case "unpause":
+        next = { ...next, pauses: [...next.pauses.filter((p) => p.start !== e.before.start), e.before] };
+        break;
+      case "setOutcome":
+        next = { ...next, plans: next.plans.map((p) => (p.id === e.planId ? { ...p, outcome: undefined } : p)) };
         break;
     }
   }
@@ -291,6 +357,56 @@ export function draftOffDay(state: State, date: string): Proposal | null {
     origin: "you",
     status: "open",
     edits: [...plans.map((p) => ({ op: "remove" as const, planId: p.id, why: "Off day: nothing planned." })), { op: "setOffDay" as const, date, why: "Set aside from the season." }],
+  };
+}
+
+/** Koach drafts this when the person pauses the season: unrecorded plan items from the start date on go; recorded ones stay. */
+export function draftPause(state: State, start: string): Proposal {
+  const plans = state.plans.filter((p) => p.date >= start && !p.outcome).sort((a, b) => a.date.localeCompare(b.date));
+  return {
+    id: uid("prop"),
+    title: `Pause the season from ${shortDate(start)}`,
+    rationale: "Every day from then on is an off day until you unpause.",
+    origin: "you",
+    status: "open",
+    edits: [{ op: "pause", start, why: "Day practices aren't judged, and weeks entirely inside the pause aren't either." }, ...plans.map((p) => ({ op: "remove" as const, planId: p.id, why: "Paused: nothing planned." }))],
+  };
+}
+
+/**
+ * Koach drafts this when the person ends the pause. Each program picks up from
+ * its first removed workout, on that workout's weekday in the following week,
+ * keeping its week numbers; other plan items dated from the first day back are
+ * offered back unchanged. Ones dated inside the pause are not.
+ */
+export function draftResume(state: State, back: string): Proposal | null {
+  const pause = openPause(state);
+  if (!pause) return null;
+  const change = [...state.changes].reverse().find((c) => !c.undoneOn && c.edits.some((e) => e.op === "pause" && e.start === pause.start));
+  const removed = (change?.edits ?? []).flatMap((e) => (e.op === "remove" ? [e.plan] : []));
+  // Ended before it began: everything comes back as it was.
+  const early = back <= pause.start;
+  const copy = (p: PlanItem, date: string): PlanItem => ({ ...structuredClone(p), id: uid("p"), date, outcome: undefined });
+  const edits: ProposalEdit[] = [{ op: "unpause", date: back, why: "Days from then on count again." }];
+  const programIds = [...new Set(removed.flatMap((p) => (p.programId ? [p.programId] : [])))];
+  for (const programId of programIds) {
+    const mine = removed.filter((p) => p.programId === programId).sort((a, b) => a.date.localeCompare(b.date));
+    const first = mine[0];
+    const weekday = (fromISO(first.date).getDay() + 6) % 7;
+    const shift = early ? 0 : Math.max(0, daysBetween(first.date, addDays(weekStart(back), 7 + weekday)));
+    const name = state.programs.find((x) => x.id === programId)?.name ?? "The program";
+    for (const p of mine) edits.push({ op: "add", plan: copy(p, addDays(p.date, shift)), why: `${name} picks up where it stopped, at week ${first.programWeek}.` });
+  }
+  for (const p of removed.filter((x) => !x.programId && (early || x.date >= back)).sort((a, b) => a.date.localeCompare(b.date))) {
+    edits.push({ op: "add", plan: copy(p, p.date), why: "Back as planned." });
+  }
+  return {
+    id: uid("prop"),
+    title: `Unpause from ${shortDate(back)}`,
+    rationale: "Programs pick up from their first workout not done, the following week.",
+    origin: "you",
+    status: "open",
+    edits,
   };
 }
 
