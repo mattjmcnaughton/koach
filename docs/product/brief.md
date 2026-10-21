@@ -1,8 +1,8 @@
 # Product brief
 
-Status: draft, updated 2026-10-19 after the prototype phase. Direction, not
-requirements. Domain meanings live in [CONTEXT.md](../../CONTEXT.md); MVP scope and
-requirements live in the [PRD](prd.md).
+Status: draft, updated 2026-10-21. Direction, not requirements. Domain meanings
+live in [CONTEXT.md](../../CONTEXT.md); MVP scope and requirements live in the
+[PRD](prd.md).
 
 ## What Koach is
 
@@ -122,13 +122,13 @@ The PRD treats these as acceptance constraints. The
 
 ## Platforms
 
-From the start: a responsive web app that installs to the phone's home screen, an
-API, and an MCP server (built with FastMCP). The MCP server lets an external AI
-agent, such as Claude or ChatGPT, help the person set up seasons, practices and
-programs, pull their data out, or record for them. The web app, Koach's own agent,
-and connected agents all go through the same capabilities, so anything one can do,
-the others can too, and everything an agent records shows which agent recorded
-it. A dedicated iOS app follows later.
+From the start: a responsive web app the person can add to the phone's Home Screen
+as the Home Screen app, an API, and an MCP server (built with FastMCP). The MCP
+server lets an external AI agent, such as Claude or ChatGPT, help the person set up
+seasons, practices and programs, pull their data out, or record for them. The web
+app, Koach's own agent, and connected agents all go through the same capabilities,
+so anything one can do, the others can too, and everything an agent records shows
+which agent recorded it. A dedicated iOS app follows later.
 
 ## Design direction
 
@@ -140,8 +140,9 @@ Warm, minimal, phone-first. See [design direction](design.md).
 "how did that feel?" after training, a weekly look back, with answers becoming
 reflections; unanswered ones lapse without nagging) and Koach *offers*
 (inspiration: quotes and passages the person saved, surfaced back to them). The
-first version has only quick-add chips, including the morning weigh-in;
-notifications and the rest come later.
+first version has only quick-add chips, including the morning weigh-in.
+Notifications come first after it: an opt-in weigh-in reminder, an evening
+reflection reminder, and word that suggestions are ready. The rest come later.
 
 Also later: a dedicated speak button, device data (a measurement endpoint for
 phone steps and sleep, then Strava and wearables), endurance depth, trends and

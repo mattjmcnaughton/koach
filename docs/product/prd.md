@@ -1,6 +1,6 @@
 # Koach MVP: product requirements
 
-Status: draft, 2026-10-19. Builds on the [product brief](brief.md), the domain
+Status: draft, updated 2026-10-21. Builds on the [product brief](brief.md), the domain
 language in [CONTEXT.md](../../CONTEXT.md), and the
 [clickable prototype](koach-prototype.html). Terms are used exactly as `CONTEXT.md`
 defines them. The [constitution](../constitution.md) sets the product and
@@ -50,11 +50,14 @@ For one person these are judgements, not dashboards:
 
 Out of scope for good: multiple users, shared coaching, and social features.
 
+Notifications are the first slice after the MVP. They are specified now, in 7.3, so
+the MVP leaves room for them, but the first release sends none.
+
 Later, not now (from the brief). The domain leaves room for each, and each needs its
 own decision before it is built:
 
-- Prompts beyond quick-add chips (morning questions, "how did that feel?", a weekly
-  look back), notifications, and inspiration.
+- Questions Koach asks beyond quick-add chips and the three Notification kinds
+  (morning questions, "how did that feel?", a weekly look back), and inspiration.
 - A dedicated speak button; the MVP relies on keyboard dictation.
 - Device data: a measurement endpoint for phone steps and sleep, then Strava and
   wearables.
@@ -62,9 +65,9 @@ own decision before it is built:
 - Trends and dashboards.
 - Food databases and barcode lookup.
 - Stored meal photos.
-- Offline recording.
+- Offline recording, and any offline caching of pages or data.
 - Data export beyond what a connected agent can read.
-- A native iOS app.
+- A native iOS app; on the phone, the Home Screen app serves instead (PLAT-2).
 - A program editor built by hand; programs arrive as proposals.
 
 ## 3. The user and the core loop
@@ -104,29 +107,41 @@ language held. It settled the following, which the requirements below build on:
   MVP scoping.
 
 The prototype is a reference for shape, not a target. Where it differs from the
-constitution, the constitution wins: planned rest is a plan item with an outcome,
-outcomes carry a source, a proposal applies whole or not at all, and connected
-agents' tool calls appear in the conversation.
+constitution, the constitution wins. It is updated to show what the decisions in
+this PRD look like: planned rest with outcomes, the offer to mark planned rest
+replaced, a pause, the Bodyweight choice for a set, proposal cards that count what
+they touch, and a connected agent's turn in the conversation. Two differences
+remain: the prototype applies proposals in part and gives outcomes no source. The
+real build follows PROP-4 and PLAN-2 instead, and tests in the real build prove
+both.
 
 What the prototype cannot show: real agent quality and latency, estimates from real
-photos, real use on a phone over weeks, sign-in, and data at rest. Requirements on
-those come from the brief and the constitution.
+photos, real use on a phone over weeks, sign-in, the Home Screen app on a real
+iPhone, Notifications, and data at rest. Requirements on those come from the brief,
+the constitution, and the decisions recorded here.
 
 ### MVP scope decisions
 
 | Decision | Choice |
 |---|---|
 | Agent recording | Any entry kind the person asks for, including marking the planned workout it fulfils |
+| Day totals through the agent | The agent replaces a day's total with the value the person states, whoever recorded it; Undo restores the old value |
 | Suggestions the agent starts | Yes: a scheduled daily review, the weather, and inferred entries |
+| Daily review | 05:30 in the profile's time zone, at most 3 suggestions, its own $10 monthly budget; adjustable in You |
 | Meal photos | Attached in Tell Koach, used for the estimate, not stored |
 | Speaking | Keyboard dictation; no speak button |
 | Steps and sleep | Entered by hand or through the agent |
-| Progression | The agent follows progression rules on an activity type, a goal, or an exercise; always as suggestions |
+| Progression | The agent follows progression rules on an activity type, a goal, or an exercise; a suggestion after each strength session and from the daily review |
 | Personal records | In the exercise library |
-| Installing | Installable to the home screen; online only |
-| Connected agents | Same tools as Koach's agent, plus season setup through one proposal; their tool calls appear in the conversation |
-| Weigh-in | A morning quick-add chip; notifications later |
-| Off days | Day practices not judged, nothing planned, Koach leaves the day alone |
+| Installing | The Home Screen app, added from Safari, full screen, online only; a spike proves sign-in inside it first |
+| Staying signed in | 90 days since the last visit, renewed on every response |
+| Connected agents | Same tools as Koach's agent, plus season setup through one proposal; they ask clarifying questions in their own app; their tool calls appear in the conversation |
+| Weigh-in | A morning quick-add chip; an opt-in reminder comes with Notifications |
+| Notifications | The first slice after the MVP: three kinds, through Web Push |
+| Training on planned rest | Koach offers to mark the rest replaced; nothing is assumed |
+| Off days | Day practices not judged, nothing planned, Koach leaves the day alone; week practices judged as usual |
+| Pause | An open-ended span of off days; starting and ending it each draft a proposal |
+| Outcome labels | Short on buttons ("Partly", "Something else"), full terms wherever read back |
 
 ## 5. Functional requirements
 
@@ -135,10 +150,14 @@ those come from the brief and the constitution.
 - **ACC-1 (MVP).** Koach admits one User, and only the User can use it. Every
   screen, API endpoint and MCP tool requires the User's credential, except the
   health probes.
-- **ACC-2 (MVP).** The person stays signed in on their phone between uses and can
-  sign out everywhere. Direct API access uses individually revocable API keys, shown
-  once; connected agents use OAuth through the MCP server. A revoked credential
-  loses access at once.
+- **ACC-2 (MVP).** The person stays signed in between uses: a session lasts 90 days
+  since the last visit and is renewed on every response. The person can sign out
+  everywhere. Direct API access uses individually revocable API keys, shown once;
+  connected agents use OAuth through the MCP server. A revoked credential loses
+  access at once.
+- **ACC-8 (MVP).** The Home Screen app keeps its own cookies, separate from Safari's,
+  so the person signs in once more after adding it. Sign-in completes inside the
+  Home Screen app, without escaping to Safari, and lands on Today.
 - **ACC-3 (MVP).** The profile holds birth date, sex, height, activity level,
   calorie aim, preferred units, time zone and home location. Body weight is not
   part of it.
@@ -226,7 +245,7 @@ those come from the brief and the constitution.
 - **FOOD-5 (MVP).** A drink has what it was and optionally an amount and calories.
   Drinks have no food labels.
 
-### 5.5 Plans, rest and off days
+### 5.5 Plans, rest, off days and pauses
 
 - **PLAN-1 (MVP).** The person can add a plan item to any date: a planned workout, a
   planned meal, a planned moment (with tags), or planned rest.
@@ -250,11 +269,47 @@ those come from the brief and the constitution.
   day; nothing changes until the person applies it. Plan items with outcomes stay.
 - **PLAN-9 (MVP).** On an off day, day practices show "Off" and aren't judged, the
   weigh-in and reflection chips don't appear, and no suggestion from the agent
-  concerns that date. Entries recorded that day stay in the log and count toward
-  week practices against an unchanged practice target.
+  concerns that date. The person can still record entries, and the agent still
+  answers. Entries recorded that day stay in the log and count toward week
+  practices. A week with off days is judged as usual, against an unchanged practice
+  target.
 - **PLAN-10 (MVP).** Nothing is planned on an off day, so making a date an off day
   removes unrecorded planned rest along with any other unrecorded plan items
-  (PLAN-8).
+  (PLAN-8). Undoing that change restores the removed plan items and clears the off
+  day together (PROP-7).
+- **PLAN-11 (MVP).** After a training session is recorded on a date with unrecorded
+  planned rest, Koach offers "Planned rest: mark as replaced?", which records the
+  outcome replaced, linked to that session, in one tap. When the agent records the
+  session, its reply offers the same as a suggestion the person can apply. Nothing
+  is assumed: without that tap the planned rest stays unrecorded.
+
+#### Pause
+
+- **PLAN-12 (MVP).** The person can start a pause from a start date. It lasts until
+  the person ends it, and every day in it is an off day (PLAN-9).
+- **PLAN-13 (MVP).** Starting a pause drafts one proposal that sets the pause and
+  removes every unrecorded plan item from the start date on. Plan items with
+  outcomes stay. Nothing changes until the person applies it.
+- **PLAN-14 (MVP).** While paused, Today shows "Paused since <date>" with Unpause.
+  Each day in the pause behaves as PLAN-9 says of an off day: day practices are not
+  judged, chips that ask for something don't appear, the agent makes no suggestions
+  about those dates, the person can still record entries, and the agent still
+  answers.
+- **PLAN-15 (MVP).** A week entirely inside a pause shows "Paused" for its week
+  practices and is not judged. A week partly inside a pause is judged as usual
+  (PLAN-9).
+- **PLAN-16 (MVP).** Unpause ends the pause and drafts a resume proposal:
+  - each program picks up from its first workout not done, on that workout's usual
+    weekday, from the week after the unpause, and its later weeks follow in order;
+  - other plan items the pause removed that are dated after the unpause are offered
+    back unchanged; those dated inside the pause are not.
+  The person reviews it, can untick items, and applies what remains, which applies
+  whole as previewed (PROP-4).
+  Example: a person pauses on Wednesday, October 21, during week 4 of a program, with
+  Strength A done and Strength B not. They unpause on Thursday, October 29. Strength
+  B of week 4 is offered on Thursday, November 5, and week 5 starts on Monday,
+  November 9. A lighter week 8 stays week 8, and the program ends about two weeks
+  later than first planned.
 
 ### 5.6 Training
 
@@ -314,16 +369,19 @@ those come from the brief and the constitution.
   gained an outcome since it was drafted, nothing is applied and the person sees the
   updated preview.
 - **PROP-5 (MVP).** A proposal can add, revise or remove plan items, set a practice
-  target, add an entry, set an off day, and create or change seasons, goals,
-  practices, exercises, workout templates and programs.
+  target, add an entry, set an off day or a pause, and create or change seasons,
+  goals, practices, exercises, workout templates and programs. It can also remove a
+  goal or practice; removing one ends it from today rather than deleting it, so past
+  weeks still show it as it was.
 - **PROP-6 (MVP).** Applying a proposal creates one change. Change history lists every
   change in plain language with its date, who drafted it (Koach from the person's
   choice, or a named agent), and whether it was undone.
 - **PROP-7 (MVP).** A change can be undone until any plan item it created or altered
   gets an outcome; after that it is permanent and change history says why. Undo
-  reverts plan items and practice targets only; an entry a change added stays an
-  ordinary entry, deleted by hand if wrong. An undo is recorded in change history,
-  not erased.
+  reverts plan items, practice targets and off days only, so undoing the change that
+  cleared plans for an off day restores those plan items and clears the off day
+  together. An entry a change added stays an ordinary entry, deleted by hand if
+  wrong. An undo is recorded in change history, not erased.
 - **PROP-8 (MVP).** A dismissed proposal changes nothing.
 
 ### 5.8 Screens
@@ -334,7 +392,8 @@ those come from the brief and the constitution.
   2. up to four rings for day practices, in this order when they exist: steps,
      calories, vegetables, water;
   3. today's plan items, each with Done, Partly, Skipped and Something else, with
-     planned rest, an off day, or an open day each shown as a positive state;
+     planned rest, an off day, a pause ("Paused since <date>" with Unpause), or an
+     open day each shown as a positive state;
   4. one line, "N suggestions", that opens a stack to review them one at a time;
   5. the remaining practices, one line each, with Yes and No for check-ins;
   6. today's log, newest five with "Show all".
@@ -351,16 +410,19 @@ those come from the brief and the constitution.
   Red is never used. The full sentence ("1 portion, target at most 1 portion · At
   the limit") appears in the practice detail and to screen readers.
 - **UI-5 (MVP).** Week shows the week's days with plan items, planned rest, off days
-  and open days, a single "+" per day, week practices, and open proposals as compact
-  cards (title, change count, Review, Apply) with their edits previewed on the days
-  they touch.
+  and open days, a single "+" per day, week practices ("Paused" for a week entirely
+  inside a pause), and open proposals as compact cards with their edits previewed on
+  the days they touch. A card shows its title, a count of what it touches, such as
+  "6 workouts · Review" or "1 practice target · Review", and Apply. It never says
+  "N changes"; a change is an applied proposal.
 - **UI-6 (MVP).** Below the week, Earlier continues the log back in time, a week at a
   time, with filters: Everything, Training, Meals, Drinks, Moments, Reflections,
   Measurements, Plans.
 - **UI-7 (MVP).** Season shows the current season, its goals and practices with their
   progress, and other seasons.
 - **UI-8 (MVP).** You shows the profile, body weight, the suggested calorie target,
-  progression rules by activity type, and usual meals.
+  progression rules by activity type, usual meals, connected agents (PLAT-6), and the
+  daily review's settings (AGT-16).
 - **UI-9 (MVP).** A Tell Koach bar sits above the tabs on every screen. Typing in it
   opens the conversation as a sheet over the current screen. A camera button beside
   it attaches a meal photo.
@@ -375,6 +437,9 @@ those come from the brief and the constitution.
   the person commits to something. There are no info buttons.
 - **UI-12 (MVP).** Missing outcomes and values never appear as failures; skipping and
   changing plans use quiet tints, and nothing counts streaks.
+- **UI-13 (MVP).** Outcome buttons keep short labels: Done, Partly, Skipped,
+  Something else. Wherever an outcome is read back, such as the pill on a plan item,
+  Week and Earlier, the full term is used: done, partly done, skipped, replaced.
 
 ## 6. Agent requirements
 
@@ -401,6 +466,8 @@ are the same capabilities the app uses.
   "Looked at …" line, each recorded entry as a row with Edit and Undo, and each
   proposal as a compact card. A connected agent's calls appear as turns marked with
   its name.
+- **AGT-2a (MVP).** A connected agent asks its clarifying questions in its own app,
+  not through Koach; Koach's conversation shows the tool calls that result.
 
 ### 6.2 Recording
 
@@ -411,17 +478,17 @@ are the same capabilities the app uses.
   unrecorded planned workout of the same activity type, it marks the plan done
   without asking and says so. Undo removes the entry and makes the plan unrecorded
   again.
-- **AGT-5 (MVP).** When the person gives steps or sleep for a day that already has
-  them, the agent replaces that day's entry if it recorded it, and Undo restores the
-  previous value. If the person recorded it, changing it is a proposal (see open
-  question 3).
+- **AGT-5 (MVP).** When the person explicitly gives steps or sleep for a day that
+  already has them, the agent replaces that day's total with the value the person
+  states, at once, even if the person recorded the earlier value. Undo restores the
+  previous value, and the audit log keeps both.
 - **AGT-6 (MVP).** A meal photo is sent to the model only to make the estimate and is
   not stored. The reply says the photo isn't kept.
 - **AGT-7 (MVP).** The agent recognizes usual meals and uses the person's portions for
   them. It saves or updates a usual meal when asked, and otherwise suggests one.
 - **AGT-8 (MVP).** At the person's explicit request, the agent may also correct or
   undo entries it recorded. Changing or deleting an entry the person recorded is a
-  proposal.
+  proposal, except replacing a day's total (AGT-5).
 - **AGT-8a (Later).** Answering check-ins and recording outcomes beyond AGT-4 on
   request. The constitution allows check-ins; the MVP leaves them out to keep the
   agent's scope small.
@@ -449,13 +516,18 @@ are the same capabilities the app uses.
 - **AGT-14 (MVP).** On request, the agent drafts program changes, such as clearing a
   week for travel or swapping an exercise, and practice target changes.
 - **AGT-15 (MVP).** Progression is the agent's job; there is no rules engine. After
-  a strength session is recorded, in the daily review, or on request, it suggests the
-  next workout targets by following the most specific progression rule that fits,
-  names the rule it followed, and drafts the change as a suggestion.
+  each recorded strength session, in the daily review when it finds something, or on
+  request, it suggests the next workout targets by following the most specific
+  progression rule that fits, names the rule it followed, and drafts the change as a
+  suggestion. Progression suggestions are not batched by week.
 - **AGT-16 (MVP).** A scheduled daily review lets Koach's agent read the log, plans,
   season and weather and leave suggestions, such as moving a ride for rain, easing a
   calorie target, or next loads. It never touches an off day. Connected agents
-  don't run it.
+  don't run it. Its starting values, each adjustable in You:
+  - it runs once a day at 05:30 in the profile's time zone;
+  - it leaves at most 3 suggestions, and none when nothing is worth saying;
+  - it has its own monthly budget of $10. When the budget is used up, the review
+    stops for the rest of the month and You says so; the conversation keeps working.
 - **AGT-17 (MVP).** The agent can suggest an entry it inferred, as a proposal that
   adds the entry with its estimates marked. With no device data in the MVP, this is
   limited to what the person has said or recorded.
@@ -466,15 +538,34 @@ are the same capabilities the app uses.
 
 ## 7. Platforms
 
+### 7.1 Web app and Home Screen app
+
 - **PLAT-1 (MVP).** A responsive web app, designed for a phone first and usable on a
   desktop browser.
-- **PLAT-2 (MVP).** The web app installs to the phone's home screen with its own icon
-  and opens full screen. It requires a connection; nothing is recorded offline.
+- **PLAT-2 (MVP).** The person can add Koach to the phone's Home Screen as the Home
+  Screen app. Koach ships a web app manifest and Home Screen icons; opened from its
+  icon, it runs full screen with no browser bar. It is the same web app, with no
+  separate build. It requires a connection; nothing is recorded offline.
+- **PLAT-8 (MVP).** In the Home Screen app, content clears the notch and the home
+  indicator, and every screen, including sheets, the conversation and sign-in
+  errors, can be left without a browser back button.
+- **PLAT-9 (MVP).** Only in iPhone Safari outside the Home Screen app, Today shows an
+  install card: "Add Koach to your Home Screen", with the one instruction iOS needs:
+  tap Share, then Add to Home Screen. It never appears inside the Home Screen app or
+  in other browsers. "Not now" hides it for 30 days in that browser.
+- **PLAT-10 (MVP).** The first build step is a spike, run on the person's iPhone
+  before other work: a throwaway build added to the Home Screen proves that sign-in
+  completes inside the Home Screen app, and that a test Notification arrives and
+  opens a given screen. Its findings are recorded in the TDD, and it is a release
+  gate (section 10).
+
+### 7.2 API and MCP
+
 - **PLAT-3 (MVP).** An HTTP API offers every capability the web app uses. The web app
   uses nothing the API doesn't offer.
-- **PLAT-4 (MVP).** An MCP server, built with FastMCP, offers the agent tools in 6.1
-  to connected agents such as Claude or ChatGPT, with the same rules as Koach's
-  agent.
+- **PLAT-4 (MVP).** An MCP server, built with FastMCP, offers the agent tools in 6.1,
+  except `ask_clarifying_question` (AGT-2a), to connected agents such as Claude or
+  ChatGPT, with the same rules as Koach's agent.
 - **PLAT-5 (MVP).** Through the MCP server, a connected agent can help set up a
   season (goals, practices, exercises, templates, programs) as one proposal the person
   reviews and applies in Koach, and can read data out for the person. Its tool calls
@@ -483,10 +574,58 @@ are the same capabilities the app uses.
   connected agent has a name that appears on what it records and drafts.
 - **PLAT-7 (Later).** A native iOS app using the same API.
 
+### 7.3 Notifications
+
+Notifications are the first slice after the MVP. They are specified here so the MVP
+leaves room for them.
+
+- **NOTE-1 (Later).** Koach sends Notifications through Web Push to Devices. On an
+  iPhone they work only from the Home Screen app (iOS 16.4 or later); in desktop
+  and Android browsers, wherever the browser supports Web Push. Elsewhere, the
+  Notification settings say they are not available in this browser.
+- **NOTE-2 (Later).** There are exactly three kinds, and nothing else is ever sent:
+  - **Weigh-in reminder.** Opt-in, at an hour the person picks. None when body
+    weight is already recorded that day, and none on an off day. Tapping opens
+    "Weigh in".
+  - **Evening reflection.** Opt-in, at an hour the person picks. None when a
+    reflection is already recorded that day, and none on an off day. Tapping opens
+    "How was today?".
+  - **Suggestions ready.** Sent after the daily review leaves at least one
+    suggestion, worded only as a count, such as "2 suggestions from Koach". On once
+    Notifications are allowed, and can be turned off. Tapping opens the suggestions
+    on Today.
+  Each kind is sent at most once a day.
+- **NOTE-3 (Later).** Koach never asks for Notification permission at launch. The
+  browser's permission request appears only after the person taps Yes on a one-line
+  question in Koach, at a natural moment such as turning on a reminder. If the
+  person declines the browser's request, Koach respects it and never asks again in
+  that browser or Home Screen app; the settings show that Notifications are off and
+  how to turn them on in the system settings.
+- **NOTE-4 (Later).** Notification settings in You hold each reminder's toggle and
+  hour and the suggestions-ready toggle. These preferences are stored on the server
+  and shared by all Devices. The settings also show whether this browser or Home
+  Screen app receives Notifications, with a way to turn that on.
+- **NOTE-5 (Later).** Each Device receives every Notification the preferences
+  allow. A Device re-confirms its registration every time Koach opens there; one the
+  push service reports gone is removed; signing out removes that Device.
+- **NOTE-6 (Later).** A Notification is plain words with a same-origin link back
+  into Koach. It never contains personal health data, such as a weight, an entry or
+  a suggestion's content, because push services relay it and are not named
+  processors.
+- **NOTE-7 (Later).** Koach sends only to an allowlist of push services: Apple,
+  Google (FCM), Mozilla and Microsoft. A Device registration naming any other host
+  is rejected.
+- **NOTE-8 (Later).** Koach's service worker exists for Notifications only: it
+  shows a Notification and opens its link. It caches nothing and does not intercept
+  page loads or requests.
+- **NOTE-9 (Later).** The hourly scheduled job that runs the daily review also sends
+  the reminders. Reminder hours follow the profile's time zone, not the browser's.
+
 ## 8. Privacy
 
 - **PRIV-1 (MVP).** Personal health data stays server-side, in Koach's own database.
-  The browser holds nothing beyond what the current screen needs and the sign-in.
+  The browser holds nothing beyond what the current screen needs, the sign-in, and
+  the install card's dismissal (PLAT-9).
 - **PRIV-2 (MVP).** No third-party analytics, advertising or tracking. Logs never
   contain entry content, notes, photos or other personal health data; the one
   exception is model traces in Logfire, which may contain conversation content.
@@ -497,9 +636,10 @@ are the same capabilities the app uses.
 - **PRIV-4 (MVP).** Meal photos are not stored by Koach.
 - **PRIV-5 (MVP).** Before connecting an agent, the person is told that everything the
   agent reads goes to that agent's provider. Revoking access stops it at once.
-- **PRIV-6 (MVP).** The weather tool sends only the home location, never health data.
-  The weather provider is not yet a named processor, so it needs an ADR before it is
-  built.
+- **PRIV-6 (MVP).** The weather tool sends only the home location, never health data,
+  and a city-level location is enough. The weather provider is not yet a named
+  processor, so the weather ADR chooses it, and how precise the location sent must
+  be, before the tool is built.
 - **PRIV-7 (MVP).** No personal health data is stored before ACC-1 is in place.
 - **PRIV-8 (MVP).** Every saved write goes into an internal audit log with its
   before and after, source, interface and time. The audit log is not the change
@@ -522,8 +662,8 @@ are the same capabilities the app uses.
 - **NFR-5 (MVP).** Dates and days follow the profile's time zone, and a week runs
   Monday to Sunday. Changing the time zone never moves existing entries. Quantities
   are stored in metric and shown in the person's preferred units.
-- **NFR-6 (MVP).** Supported browsers: current Safari on iOS and current Chrome and
-  Safari on desktop.
+- **NFR-6 (MVP).** Supported browsers: current Safari on iOS, in a tab and as the
+  Home Screen app, and current Chrome and Safari on desktop.
 - **NFR-7 (MVP).** Data is backed up automatically, encrypted and off-host, before any
   personal data is stored, and a restore is rehearsed before launch.
 - **NFR-8 (MVP).** Hosting on Fly.io as one service with its database, with health
@@ -546,56 +686,62 @@ breaks one of these:
   agent and later corrections.
 - **AC-7.** Personal health data stays private and server-side.
 
+### Release gates
+
+Some behaviour can't be driven from CI, because iOS Safari as a Home Screen app is
+not drivable there. Before the MVP is released, on the person's iPhone:
+
+- **RG-1 (MVP).** The spike (PLAT-10) has passed and its findings are recorded.
+- **RG-2 (MVP).** Koach, added to the Home Screen, opens full screen from its icon,
+  and every screen can be left without a browser back button (PLAT-2, PLAT-8).
+- **RG-3 (MVP).** Sign-in completes inside the Home Screen app and lands on Today
+  (ACC-8).
+
 ## 11. Open questions
 
-### Gaps found in the prototype and `CONTEXT.md`
+### Settled
 
-1. **Training on a rest day.** Planned rest takes an outcome, and training instead
-   means it was replaced. When a training session is recorded on a date with
-   unrecorded planned rest, should Koach mark the rest replaced automatically, as
-   AGT-4 does for a planned workout, or leave it for the person?
-2. **Undoing an off day.** Undo reverts plan items and practice targets only. An off
-   day applied through a proposal is neither. Should undoing that change restore the
-   removed plan items and leave the off day, or should an off day count as
-   revertible?
-3. **The agent and day totals.** Under the constitution, changing an entry the person
-   recorded is a proposal. If the person entered 4,100 steps and later tells the
-   agent "8,400 steps today", that becomes a proposal to apply rather than an
-   instant update. Is that acceptable, or should day totals be an exception, which
-   would need a constitution amendment?
-4. **Labels that differ from terms.** Today's buttons say "Partly" and "Something
-   else", while the outcomes are partly done and replaced. Proposal cards say
-   "6 changes", while a change is an applied proposal. Are these accepted UI labels,
-   or should the screens use the terms?
-5. **Proposal reach.** A proposal can set up a season. Can it also remove goals or
-   practices? Deletion is soft, so history survives, but removed practices would
-   disappear from past weeks.
-6. **The prototype.** It still stores planned rest as marked dates, applies proposals
-   in part, gives outcomes no source, keeps connected agents out of the
-   conversation, and updates steps the person entered. Should it be brought in line
-   with the constitution, or left as a reference for shape?
+Since the last draft: training on planned rest is offered as replaced, never
+assumed (PLAN-11); undo reverts off days too (PROP-7, constitution 2.3); the agent
+replaces a day's total the person states (AGT-5, constitution 4.1); outcome buttons
+keep short labels and read-backs use the terms, and proposal cards count what they
+touch (UI-5, UI-13); a proposal can remove a goal or practice, ending it from today
+(PROP-5); the daily review's time, suggestion limit and budget (AGT-16); connected
+agents ask clarifying questions in their own app (AGT-2a); progression follows each
+strength session, without weekly batching (AGT-15); the weather ADR owns the
+provider and location precision (PRIV-6); weeks with off days are judged as usual
+(PLAN-9); pauses (PLAN-12 to PLAN-16); the Home Screen app (PLAT-2, PLAT-8 to
+PLAT-10, ACC-2, ACC-8); Notifications come first after the MVP (7.3); and the two
+remaining prototype differences (section 4).
 
-### Agent
+Earlier: bodyweight sets record zero added load explicitly (TRN-5a); steps and
+sleep are day totals (LOG-5); the constitution settles outcome sources, planned
+rest as a plan item, undo, the model provider (OpenRouter), and time zones.
 
-7. **Daily review.** What time does it run, how many suggestions may it leave a day,
-   and what is the cost ceiling?
-8. **Connected agents and clarifying questions.** May a connected agent ask its
-   clarifying questions through Koach, or only in its own app?
-9. **Progression timing.** Does a progression suggestion follow every recorded
-   strength session, or arrive batched by week? (AGT-15 allows both.)
-10. **Weather.** Which provider, and how precise must the home location be? Its ADR
-    should answer both.
+### Still open
 
-### Product
-
-11. **Off days and week practices.** PLAN-9 keeps off-day entries counting toward week
-    practices with unchanged targets. Confirm that a week with off days is judged the
-    same as any other.
-12. **What comes after the MVP.** The device endpoint (LOG-9), notifications, and the
-    speak button are the leading candidates. Which comes first?
-
-### Settled since the first draft
-
-Bodyweight sets record zero added load explicitly (TRN-5a). Steps and sleep are day
-totals (LOG-5). The constitution settles outcome sources, planned rest as a plan
-item, undo, the model provider (OpenRouter), and time zones.
+1. **Weather provider.** The weather ADR chooses the provider and how precise the
+   location sent must be (PRIV-6).
+2. **If the spike fails.** If sign-in can't complete inside the Home Screen app
+   (PLAT-10), does the MVP ship in a Safari tab without the Home Screen app, or does
+   the native iOS app (PLAT-7) move forward?
+3. **After Notifications.** Which comes next: the device endpoint (LOG-9) or the
+   speak button?
+4. **Ending a pause.** PLAN-16 reads Unpause as taking effect at once, with the
+   unpause date as the first day back, so that dismissing the resume proposal leaves
+   the pause ended with nothing put back. Confirm, and say whether ending a pause is
+   a change that can be undone.
+5. **Planning during a pause.** Every day in a pause is an off day, and nothing is
+   planned on an off day, but a pause has no end date. Can the person plan a date
+   after today while paused, or only once they unpause?
+6. **"First workout not done."** If a program's workout was skipped before the
+   pause, does the resume proposal pick up from it (it was not done) or from the
+   first workout the pause removed?
+7. **Applying the agent's rest-day suggestion.** PLAN-11 has the agent offer
+   "mark as replaced?" as a suggestion. A proposal that records an outcome is not in
+   PROP-5's list, and under PROP-7 such a change would be permanent at once. Is it a
+   proposal of its own kind, or the same one-tap offer Koach shows, recorded by the
+   person?
+8. **Removing a goal or practice by hand.** PROP-5 ends a removed goal or practice
+   from today. Should removing one by hand (SEA-2) do the same, so past weeks still
+   show it, or delete it?
