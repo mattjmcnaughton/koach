@@ -1,28 +1,40 @@
 # koach
 
 A comprehensive companion for your current health season: training, food, water,
-movement, sleep, how you feel, and time with people, in one place. Choose a few
-goals, decide how to practise them, plan the days, and record what actually happened.
+movement, sleep, how you feel, and time with people, in one place.
 
-Koach treats the plan as a helpful default, not a contract. It keeps plans and
-reality distinct, never turns a missing record into a "no", and shows where every
-number came from. It is a private, single-owner, phone-first app, designed so an
-AI agent can operate it alongside you.
+A health season is a phase of life organized around a few goals. Each goal has
+practices, with optional practice targets. Plans are plan items, each with an
+honest outcome, and one log holds every entry of what actually happened. An agent,
+Koach's own or one you connect through the MCP server, records what you ask it to
+and proposes everything else as a suggestion that only you can apply.
+
+Koach is for a single person. It is phone-first, installs to your phone as a Home
+Screen app, and keeps your data private and server-side.
 
 ## Status
 
-Prototype phase. The app is still the infrastructure bootstrap (a starter page
-and health probes). The product is being shaped in a browser-local clickable
-prototype with sample data, developed alongside the domain language in
-[CONTEXT.md](CONTEXT.md). See the [product brief](docs/product/brief.md) and
-[design direction](docs/product/design.md).
+The product is defined: a [product brief](docs/product/brief.md), an
+[MVP PRD](docs/product/prd.md), a [constitution](docs/constitution.md), and a
+clickable prototype. The app itself is still the FastAPI/React bootstrap: a
+starter page and health probes.
+
+## Documents
+
+- [Product brief](docs/product/brief.md): what Koach is and where it is going.
+- [MVP PRD](docs/product/prd.md): scope and requirements for the first version.
+- [Constitution](docs/constitution.md): agreed product and engineering principles.
+- [CONTEXT.md](CONTEXT.md): the ubiquitous language; use its terms exactly.
+- [Design direction](docs/product/design.md): how Koach should look and feel.
+- [Architecture](docs/architecture.md) and [development](docs/development.md).
 
 ## Prototype
 
 Open [`docs/product/koach-prototype.html`](docs/product/koach-prototype.html) in
-a browser; it is a single self-contained file. Its source lives in `prototype/`.
-After changing it, run `prototype/build.sh` (needs Node 22+ and pnpm) to
-type-check and rebuild the HTML, and commit the rebuilt file with the change.
+a browser; it is a single self-contained file with sample data that stays in the
+browser. Its source lives in `prototype/`. After changing it, run
+`prototype/build.sh` (needs Node 22+ and pnpm) to type-check and rebuild the HTML,
+and commit the rebuilt file with the change.
 
 ## Stack
 
@@ -65,8 +77,8 @@ Set `DATABASE_URL` to a Postgres URL reachable from the container, using the
 port 8000. `/healthz` checks liveness; `/readyz` also checks the database.
 
 Fly.io is the deployment target. No Fly app, database, secrets, or deployment
-has been provisioned by this bootstrap. Authentication and access configuration
-will be addressed before storing personal health data.
+has been provisioned yet. Every interface will be authenticated before personal
+health data is stored (constitution 5.2).
 
 ## Template provenance
 
@@ -76,5 +88,3 @@ Generated from `repos/templates/templates/python-web` and composed with
 frontend `.copier-answers.yml` files. Aleph influenced the nested frontend,
 router → service → repository layering, async migrations, and single-container
 production build. The earlier standalone frontend mock has been discarded.
-
-See [architecture](docs/architecture.md) and [development](docs/development.md).
