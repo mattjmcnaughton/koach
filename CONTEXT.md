@@ -60,6 +60,20 @@ _Avoid_: Account, settings, bio
 The person's own description of how active they generally are, from sedentary to very active, used to estimate daily energy needs. It already accounts for training, so calories burned in a session are never added back to a day's calorie target.
 _Avoid_: Fitness level, training load
 
+### On the phone
+
+**Home Screen app**:
+Koach added to the phone's Home Screen: the same web app, opened full screen from its own icon.
+_Avoid_: PWA, native app
+
+**Notification**:
+A short message Koach sends to a Device, of a fixed set of kinds. It carries no personal health data and links back into Koach.
+_Avoid_: Push, alert, prompt
+
+**Device**:
+One browser or Home Screen app where the person allowed Notifications.
+_Avoid_: Subscription, endpoint
+
 ### Plans
 
 **Plan item**:
@@ -85,6 +99,10 @@ _Avoid_: Day off, empty day
 **Off day**:
 A date the person sets aside from the season. Day practices are not judged, nothing is planned, and Koach neither asks for nor suggests anything about it. Week practices still count what is recorded, against an unchanged practice target.
 _Avoid_: Day off, skip day
+
+**Pause**:
+A span of off days from a start date until the person ends it: a break from the whole season. Weeks entirely inside a pause are not judged.
+_Avoid_: Break, hiatus, holiday mode
 
 **Outcome**:
 The person's account of what became of a plan item: done, partly done, skipped, or replaced. A plan item with no outcome is unrecorded, which means unknown, never skipped.
@@ -237,7 +255,7 @@ A proposal the agent originates on its own, such as a moved workout, a new pract
 _Avoid_: Recommendation, nudge
 
 **Change**:
-An applied proposal: the unit of change history and undo. A change can be undone until any plan item it created or altered gets an outcome; after that it is permanent history. Undo reverts plan items and practice targets only; an entry a change added is an ordinary entry, deleted by hand if wrong.
+An applied proposal: the unit of change history and undo. A change can be undone until any plan item it created or altered gets an outcome; after that it is permanent history. Undo reverts plan items, practice targets and off days only; an entry a change added is an ordinary entry, deleted by hand if wrong.
 _Avoid_: Revision, update, edit
 
 **Change history**:
