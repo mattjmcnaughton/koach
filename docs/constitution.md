@@ -100,8 +100,8 @@ effect.
 
 **2.3 Every applied change is in the change history and undoable within its
 rules.** A change can be undone until any plan item it created or altered gets
-an outcome; an undo is recorded, not erased. Undo reverts plan items and
-practice targets only; an entry a change added stays an ordinary entry.
+an outcome; an undo is recorded, not erased. Undo reverts plan items, practice
+targets and off days only; an entry a change added stays an ordinary entry.
 _Why:_ the User must be able to see and reverse what they agreed to.
 _Check:_ tests apply, undo and attempt a late undo of a change, and read the
 change history after each.
@@ -144,7 +144,8 @@ _Check:_ tests cover a stale edit and a retried entry.
 **4.1 Agents record directly only what the User explicitly asks.** At the User's
 explicit request, an agent may record entries, record the outcome that links an
 entry to the plan item it fulfils, answer check-ins, correct or undo entries it
-recorded, and create or update a usual meal. Everything else is a proposal: changes to plans, programs, practice
+recorded, replace a day's total, such as steps, with a value the User states,
+and create or update a usual meal. Everything else is a proposal: changes to plans, programs, practice
 targets, the season or the profile; changes to or deletion of entries the User
 recorded; and anything the agent originates. No agent may delete the User.
 _Why:_ recording stays fast, while previews guard the changes that cost most if
@@ -342,3 +343,7 @@ that keep the meaning can be made directly.
 ### Amendment notes
 
 - 2026-10-19: First version.
+- 2026-10-21: 2.3 undo also reverts off days, so a change that cleared plans for
+  an off day is undone whole. 4.1 lets an agent replace a day's total, such as
+  steps, with a value the User states; the User has said the number, Undo
+  restores the old one, and the audit log keeps both.
