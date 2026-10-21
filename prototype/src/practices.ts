@@ -11,6 +11,8 @@ import {
   activityLabel,
   addDays,
   daysBetween,
+  isOffDay,
+  pauseOn,
   periodStart,
 } from "./domain";
 import { labelCount, mealNutrition } from "./food";
@@ -131,8 +133,8 @@ interface Judged {
 }
 
 export type Progress =
-  /** A day practice on an off day: not judged at all. */
-  | { kind: "off" }
+  /** A day practice on an off day, or a week entirely inside a pause: not judged at all. */
+  | { kind: "off"; paused?: boolean }
   | { kind: "checkin"; answer: boolean | undefined }
   | ({ kind: "count"; value: number; unit: string; entries: Entry[] } & Judged)
   /** value undefined means nothing recorded, which is not zero. */
@@ -147,7 +149,10 @@ export function progress(state: State, p: Practice, date: string): Progress {
   const { start, end } = periodDates(p, date);
   const change = targetChangeOn(p, start);
   const judged: Judged = { target: change?.value, direction: change?.direction ?? "atLeast", tolerance: change?.tolerance ?? 0 };
-  if (p.period === "day" && state.offDays.includes(start)) return { kind: "off" };
+  if (p.period === "day" && isOffDay(state, start)) return { kind: "off" };
+  // Partly paused weeks are judged as usual.
+  const pause = pauseOn(state, start);
+  if (p.period === "week" && pause && pause === pauseOn(state, end)) return { kind: "off", paused: true };
   if (p.measure.kind === "checkin") {
     return { kind: "checkin", answer: state.checkIns.find((c) => c.practiceId === p.id && c.periodStart === start)?.answer };
   }
@@ -176,7 +181,7 @@ export function formatAmount(value: number, unit: string): string {
 export function progressText(pr: Progress, periodOver = false): string {
   switch (pr.kind) {
     case "off":
-      return "Off day";
+      return pr.paused ? "Paused" : "Off day";
     case "checkin":
       return pr.answer === undefined ? "Not answered" : pr.answer ? "Yes" : "No";
     case "count":
@@ -192,7 +197,7 @@ export function progressText(pr: Progress, periodOver = false): string {
 
 /** Compact, for rows: "1 / 2 L", "520 / ~2,200 kcal", "1 / ≤1 portion", "—" when nothing is recorded. */
 export function progressShort(pr: Progress): string {
-  if (pr.kind === "off") return "Off";
+  if (pr.kind === "off") return pr.paused ? "Paused" : "Off";
   if (pr.kind === "checkin") return pr.answer === undefined ? "—" : pr.answer ? "Yes" : "No";
   if (pr.value === undefined) return "—";
   const approx = pr.kind === "amount" && pr.estimated ? "≈" : "";

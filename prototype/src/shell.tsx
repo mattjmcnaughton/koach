@@ -2,7 +2,7 @@
 import { conversePhoto } from "./agent";
 import { PhotoButton } from "./agentView";
 import { useApp } from "./context";
-import { uid } from "./domain";
+import { isOffDay, uid } from "./domain";
 import { Icon } from "./ui";
 
 const nowTime = () => new Date().toTimeString().slice(0, 5);
@@ -47,8 +47,8 @@ function useQuickChips(): Chip[] {
           `${breakfast.name} logged`,
         ),
     });
-  // Koach asks for nothing on an off day.
-  const offDay = state.offDays.includes(today);
+  // Koach asks for nothing on an off day, paused days included.
+  const offDay = isOffDay(state, today);
   const weighedIn = todays.some((e) => e.kind === "measurement" && e.name === "weight");
   if (hour >= 5 && hour < 11 && !weighedIn && !offDay)
     chips.push({ id: "weigh", label: "Weigh in", icon: "measurement", run: () => open({ kind: "entry", date: today, entryKind: "measurement" }) });

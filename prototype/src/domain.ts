@@ -93,7 +93,8 @@ export interface Outcome {
   entryId?: string;
 }
 
-export type PlanKind = "workout" | "meal" | "moment";
+/** Planned rest is an intention to recover: it takes an outcome like any plan item, and never shares its date with a planned workout. */
+export type PlanKind = "workout" | "meal" | "moment" | "rest";
 
 export interface PlanItem {
   id: string;
@@ -406,6 +407,12 @@ export type ProposalEdit = { why: string } & (
   | { op: "setTarget"; practiceId: string; value: number }
   | { op: "addEntry"; entry: Entry }
   | { op: "setOffDay"; date: string }
+  /** Start a pause: every day from this date is an off day until the person ends it. */
+  | { op: "pause"; start: string }
+  /** End the open pause; this date is the first day back. */
+  | { op: "unpause"; date: string }
+  /** Record that an entry happened instead of a plan item, such as training on a rest day. */
+  | { op: "setOutcome"; planId: string; kind: OutcomeKind; entryId: string }
 );
 
 /**
@@ -433,7 +440,10 @@ export type AppliedEdit =
   | { op: "remove"; plan: PlanItem; summary: string }
   | { op: "setTarget"; practiceId: string; before: TargetChange[]; summary: string }
   | { op: "addEntry"; entryId: string; summary: string }
-  | { op: "setOffDay"; date: string; wasRest: boolean; summary: string };
+  | { op: "setOffDay"; date: string; summary: string }
+  | { op: "pause"; start: string; summary: string }
+  | { op: "unpause"; before: Pause; summary: string }
+  | { op: "setOutcome"; planId: string; summary: string };
 
 /** An applied proposal: the unit of change history and undo. */
 export interface Change {
@@ -489,6 +499,15 @@ export interface Turn {
   unprompted?: boolean;
   /** The person attached a photo. It is used for the estimate and not kept. */
   photo?: boolean;
+  /** Agent turns: a connected agent, such as Claude through the MCP server. Koach's own when absent. */
+  agent?: string;
+}
+
+/** A span of off days from a start date until the person ends it. */
+export interface Pause {
+  start: string;
+  /** The last paused date; open while absent. */
+  end?: string;
 }
 
 export interface State {
@@ -497,9 +516,10 @@ export interface State {
   currentSeasonId: string | null;
   templates: WorkoutTemplate[];
   plans: PlanItem[];
-  restDays: string[];
   /** Dates set aside from the season: day practices aren't judged and nothing is planned. */
   offDays: string[];
+  /** Every day in a pause is an off day. */
+  pauses: Pause[];
   entries: Entry[];
   checkIns: CheckIn[];
   programs: Program[];
@@ -509,6 +529,24 @@ export interface State {
   exercises: Exercise[];
   progressionRules: ActivityRule[];
   conversation: Turn[];
+}
+
+export function pauseOn(state: Pick<State, "pauses">, date: string): Pause | undefined {
+  return state.pauses.find((p) => date >= p.start && (p.end === undefined || date <= p.end));
+}
+
+/** The pause still open, if any. */
+export function openPause(state: Pick<State, "pauses">): Pause | undefined {
+  return state.pauses.find((p) => p.end === undefined);
+}
+
+/** An off day on its own, or a day in a pause. */
+export function isOffDay(state: Pick<State, "offDays" | "pauses">, date: string): boolean {
+  return state.offDays.includes(date) || pauseOn(state, date) !== undefined;
+}
+
+export function restOn(plans: PlanItem[], date: string): PlanItem | undefined {
+  return plans.find((p) => p.date === date && p.kind === "rest");
 }
 
 let counter = 0;
@@ -812,7 +850,8 @@ export function sampleState(): State {
           ],
         },
         { exerciseId: "ex-ohp", sets: [{ type: "working", reps: 5, load: 75 }, { type: "working", reps: 5, load: 75 }, { type: "working", reps: 5, load: 75 }] },
-        { exerciseId: "ex-chinup", sets: [{ type: "working", reps: 7 }, { type: "working", reps: 6 }, { type: "working", reps: 5 }] },
+        // Chin-ups at bodyweight: zero added load, recorded explicitly.
+        { exerciseId: "ex-chinup", sets: [{ type: "working", reps: 7, load: 0 }, { type: "working", reps: 6, load: 0 }, { type: "working", reps: 5, load: 0 }] },
       ],
     },
     // Last week
@@ -973,22 +1012,26 @@ export function sampleState(): State {
     workout("p-13", addDays(mon, 5), longRide),
     { ...plan("p-14", addDays(mon, 3), "moment", "Dinner with Sam"), tags: ["friends"] },
     plan("p-15", addDays(mon, 6), "meal", "Meal prep: chicken and rice"),
+    // Planned rest, which can share its date with other plan items but never with a planned workout.
+    plan("p-r1", addDays(lastMon, 2), "rest", "Rest day", { kind: "done" }),
+    plan("p-r2", addDays(lastMon, 6), "rest", "Rest day", { kind: "done" }),
+    plan("p-r3", addDays(mon, 2), "rest", "Rest day"),
+    plan("p-r4", addDays(mon, 6), "rest", "Rest day"),
   ];
   // Yesterday's dinner with Sam fulfils the plan when the plan was for yesterday.
   const dinner = plans.find((p) => p.id === "p-14");
   if (dinner && dinner.date === yesterday) dinner.outcome = { kind: "done", entryId: "e-15" };
-  // Give today a workout whatever weekday it is.
-  const restDays = [addDays(lastMon, 2), addDays(lastMon, 6), addDays(mon, 2), addDays(mon, 6)];
   // Last Friday was set aside: nothing planned, day practices not judged.
   const offDays = [addDays(lastMon, 4)];
-  if (!plans.some((p) => p.date === today && p.kind === "workout") && !restDays.includes(today)) {
+  // Give today a workout whatever weekday it is, unless rest is planned.
+  if (!plans.some((p) => p.date === today && (p.kind === "workout" || p.kind === "rest"))) {
     plans.push(workout("p-today", today, easyRide));
   }
 
   // Rain matters for rides, so the agent suggests moving the next one.
   const nextRide = plans
     // The agent leaves off days alone.
-    .filter((p) => p.kind === "workout" && p.activity === "ride" && p.date > today && !p.outcome && !offDays.includes(p.date))
+    .filter((p) => p.kind === "workout" && p.activity === "ride" && p.date > today && !p.outcome && !offDays.includes(p.date) && !offDays.includes(addDays(p.date, 1)))
     .sort((a, b) => a.date.localeCompare(b.date))[0];
   const bench = (load: number, work: Work | undefined): Work | undefined =>
     work?.kind !== "strength"
@@ -1036,6 +1079,8 @@ export function sampleState(): State {
     { id: "s-deload", title: "Make week 8 a lighter week", rationale: "", origin: "suggestion", status: "applied", edits: [] },
     { id: "s-setup", title: "Set up Autumn base", rationale: "", origin: "requested", status: "applied", edits: [], agent: "Claude" },
   ];
+  // Rest never shares a date with a planned workout, so rest planned on the clear day swaps with the ride.
+  const restAfterRide = nextRide ? plans.find((p) => p.kind === "rest" && p.date === addDays(nextRide.date, 1) && !p.outcome) : undefined;
   if (nextRide) {
     proposals.splice(1, 0, {
       id: "s-0",
@@ -1043,7 +1088,10 @@ export function sampleState(): State {
       rationale: `Heavy rain is forecast for ${shortDate(nextRide.date)}, and the next day is clear.`,
       origin: "suggestion",
       status: "open",
-      edits: [{ op: "revise", planId: nextRide.id, after: { date: addDays(nextRide.date, 1) }, why: "Only this ride moves; the rest of the week stays as planned." }],
+      edits: [
+        { op: "revise", planId: nextRide.id, after: { date: addDays(nextRide.date, 1) }, why: restAfterRide ? "Only this ride moves." : "Only this ride moves; the rest of the week stays as planned." },
+        ...(restAfterRide ? [{ op: "revise" as const, planId: restAfterRide.id, after: { date: nextRide.date }, why: "Your rest day moves to the rainy day." }] : []),
+      ],
     });
   }
   const changes: Change[] = [
@@ -1077,6 +1125,38 @@ export function sampleState(): State {
   // The conversation where those suggestions came from, so each has a visible origin.
   const benchCount = benchWeeks.length;
   const conversation: Turn[] = [
+    // Claude, a connected agent, working through Koach's MCP server: its turns carry its name.
+    {
+      id: "t-c1",
+      date: addDays(seasonStart, -1),
+      time: "19:20",
+      from: "agent",
+      agent: "Claude",
+      tools: [
+        { tool: "read_profile", summary: "your profile", input: {}, read: ["Moderately active", "Aim: about 500 kcal a day below maintenance"] },
+        { tool: "read_season", summary: "your seasons", input: { seasons: "all" }, read: ["Summer reset ended " + shortDate(summer.end as string)] },
+        { tool: "draft_proposal", proposalId: "s-setup", input: { origin: "requested", goals: "5", practices: "10" } },
+      ],
+      text: "I've drafted Autumn base from what we talked about: five goals and ten practices. Nothing changes until you apply it in Koach.",
+    },
+    {
+      id: "t-c2",
+      date: addDays(lastMon, -4),
+      time: "21:15",
+      from: "agent",
+      agent: "Claude",
+      tools: [
+        { tool: "read_plans", summary: `Autumn strength, week 2`, input: { program: "Autumn strength", week: "2" }, read: [`Strength B on ${shortDate(addDays(lastMon, -4))} (not recorded)`] },
+        {
+          tool: "record_entry",
+          summary: "Training · Strength B · 3 exercises",
+          input: { kind: "training", from: "your spreadsheet", fulfils: "Strength B (week 2)" },
+          entryId: "e-0",
+          planId: "p-w2-3",
+        },
+      ],
+      text: "Imported today's Strength B from your spreadsheet: deadlift 3 × 5 at 205 lb, overhead press 3 × 5 at 75 lb, and chin-ups at bodyweight. It fulfils week 2's Strength B.",
+    },
     {
       id: "t-1",
       date: lastMon,
@@ -1177,23 +1257,23 @@ export function sampleState(): State {
     },
   ];
   if (nextRide) {
-    conversation.splice(7, 0, {
+    conversation.splice(9, 0, {
       id: "t-rain",
       date: today,
       time: "07:20",
       from: "agent",
       unprompted: true,
       tools: [
-        { tool: "read_plans", summary: "rides in the next 7 days", input: { activity: "ride", days: "7" }, read: [`${nextRide.title} on ${shortDate(nextRide.date)}`, `${shortDate(addDays(nextRide.date, 1))}: nothing planned`] },
+        { tool: "read_plans", summary: "rides in the next 7 days", input: { activity: "ride", days: "7" }, read: [`${nextRide.title} on ${shortDate(nextRide.date)}`, `${shortDate(addDays(nextRide.date, 1))}: ${restAfterRide ? "rest day" : "nothing planned"}`] },
         {
           tool: "read_weather",
           summary: "the forecast for Seattle",
           input: { location: "Seattle, WA", days: "7" },
           read: [`${shortDate(nextRide.date)}: heavy rain, 90%`, `${shortDate(addDays(nextRide.date, 1))}: clear, light wind`],
         },
-        { tool: "draft_proposal", proposalId: "s-0", input: { origin: "suggestion", edits: "1 moved workout" } },
+        { tool: "draft_proposal", proposalId: "s-0", input: { origin: "suggestion", edits: restAfterRide ? "1 moved workout, 1 moved rest day" : "1 moved workout" } },
       ],
-      text: `The forecast shows heavy rain on ${shortDate(nextRide.date)}, and the next day is clear. I've suggested moving just that ride.`,
+      text: `The forecast shows heavy rain on ${shortDate(nextRide.date)}, and the next day is clear. ${restAfterRide ? "I've suggested swapping that ride with your rest day." : "I've suggested moving just that ride."}`,
     });
   }
 
@@ -1204,8 +1284,8 @@ export function sampleState(): State {
     currentSeasonId: autumnId,
     templates: [strengthA, strengthB, easyRide, longRide],
     plans,
-    restDays,
     offDays,
+    pauses: [],
     entries,
     checkIns: [
       { practiceId: "pr-protein", periodStart: yesterday, answer: true, source: "you" },

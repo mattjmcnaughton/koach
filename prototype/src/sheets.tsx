@@ -40,6 +40,7 @@ import {
   type Work,
   type WorkoutTemplate,
   entryTitle,
+  restOn,
   shortDate,
   summarizeWork,
   uid,
@@ -52,6 +53,23 @@ import type { EntryInput } from "./state";
 import { Button, ClarifyingQuestion, Field, Icon, type IconName, KindBadge, Pill, Sheet, SourceBadge, inputClass } from "./ui";
 
 // ---- Small helpers ----
+
+/**
+ * After training is recorded on a date with unrecorded planned rest, offer to
+ * mark the rest replaced in one tap. Nothing is assumed. Returns whether it offered.
+ */
+export function useRestOffer() {
+  const { state, dispatch, toast } = useApp();
+  return (entryId: string, date: string): boolean => {
+    const rest = restOn(state.plans, date);
+    if (!rest || rest.outcome) return false;
+    toast({
+      message: "Planned rest: mark as replaced?",
+      action: { label: "Mark replaced", run: () => dispatch({ type: "recordOutcome", planId: rest.id, kind: "replaced", entryId }) },
+    });
+    return true;
+  };
+}
 
 const str = (n: number | undefined) => (n === undefined ? "" : String(n));
 
@@ -140,6 +158,8 @@ interface SetDraft {
   reps: string;
   load: string;
   effort: string;
+  /** Bodyweight-plus-added exercises: zero added load, recorded explicitly. A blank load stays unknown. */
+  bodyweight: boolean;
   target?: SetTarget;
 }
 
@@ -157,7 +177,8 @@ interface TrainingDraft {
   exercises: ExerciseDraft[];
 }
 
-const emptySet = (type: SetType = "working", target?: SetTarget): SetDraft => ({ key: uid("set"), type, reps: "", load: "", effort: "", target });
+// Bodyweight is chosen by default unless the set target adds load.
+const emptySet = (type: SetType = "working", target?: SetTarget): SetDraft => ({ key: uid("set"), type, reps: "", load: "", effort: "", bodyweight: !target?.load, target });
 
 /** Prefill exercises and set rows from the plan, never actual values. */
 function trainingDraft(entry: Extract<Entry, { kind: "training" }> | undefined, work: Work | undefined): TrainingDraft {
@@ -169,7 +190,7 @@ function trainingDraft(entry: Extract<Entry, { kind: "training" }> | undefined, 
         key: uid("ex"),
         exerciseId: e.exerciseId,
         target,
-        sets: e.sets.map((s, i) => ({ key: uid("set"), type: s.type, reps: str(s.reps), load: str(s.load), effort: str(s.effort), target: target?.sets[i] })),
+        sets: e.sets.map((s, i) => ({ key: uid("set"), type: s.type, reps: str(s.reps), load: str(s.load), effort: str(s.effort), bodyweight: s.load === 0, target: target?.sets[i] })),
       };
     });
     for (const t of targets) {
@@ -198,14 +219,17 @@ function parseTraining(d: TrainingDraft, library: Exercise[]): TrainingDetails |
   const exercises: RecordedExercise[] = [];
   for (const e of d.exercises) {
     const name = exerciseName(library, e.exerciseId);
+    const bodyweightExercise = library.find((x) => x.id === e.exerciseId)?.loadConvention === "bodyweight";
     const sets: RecordedSet[] = [];
     for (const s of e.sets) {
+      const bodyweight = bodyweightExercise && s.bodyweight;
       const reps = parseAmount(s.reps);
-      const load = parseAmount(s.load);
+      const load = bodyweight ? undefined : parseAmount(s.load);
       const rpe = parseAmount(s.effort);
       if (reps === "invalid" || load === "invalid") return `Check the numbers for ${name}.`;
       if (rpe === "invalid" || !validEffort(rpe)) return `Effort (RPE) for ${name} is from 1 to 10.`;
-      if (reps !== undefined || load !== undefined || rpe !== undefined) sets.push({ type: s.type, reps, load, effort: rpe });
+      // Bodyweight on its own isn't a typed value, so a set with nothing else stays out.
+      if (reps !== undefined || load !== undefined || rpe !== undefined) sets.push({ type: s.type, reps, load: bodyweight ? 0 : load, effort: rpe });
     }
     if (sets.length > 0) exercises.push({ exerciseId: e.exerciseId, sets });
   }
@@ -292,7 +316,10 @@ function TrainingEditor({ draft, onChange, strength }: { draft: TrainingDraft; o
                           : `${s.target.load.value}%`
                       : "load";
                     return (
-                      <li key={s.key} className="grid grid-cols-[2.25rem_1fr_auto_1fr_1fr_2.25rem] items-center gap-1.5">
+                      <li
+                        key={s.key}
+                        className={`grid items-center gap-1.5 ${ex?.loadConvention === "bodyweight" ? "grid-cols-[2.25rem_1fr_auto_1.6fr_1fr_2.25rem]" : "grid-cols-[2.25rem_1fr_auto_1fr_1fr_2.25rem]"}`}
+                      >
                         <button
                           type="button"
                           className={`grid size-9 shrink-0 place-items-center rounded-xl text-xs font-bold ${s.type === "warmup" ? "bg-honey-soft text-honey" : "bg-card text-muted"}`}
@@ -310,14 +337,39 @@ function TrainingEditor({ draft, onChange, strength }: { draft: TrainingDraft; o
                           onChange={(ev) => updateSet(e.key, s.key, { reps: ev.target.value })}
                         />
                         <span className="text-xs text-muted">×</span>
-                        <input
-                          className={`${inputClass} px-2`}
-                          inputMode="decimal"
-                          value={s.load}
-                          placeholder={loadPh}
-                          aria-label={`${ex?.name} set ${label} load in ${ex?.unit ?? "lb"}`}
-                          onChange={(ev) => updateSet(e.key, s.key, { load: ev.target.value })}
-                        />
+                        {ex?.loadConvention === "bodyweight" && s.bodyweight ? (
+                          <button
+                            type="button"
+                            aria-pressed="true"
+                            aria-label={`${ex.name} set ${label}: bodyweight. Tap to add load.`}
+                            className="min-h-11 min-w-0 rounded-xl border border-pine bg-pine-soft px-1 text-xs font-semibold text-pine-strong"
+                            onClick={() => updateSet(e.key, s.key, { bodyweight: false, load: "" })}
+                          >
+                            Bodyweight
+                          </button>
+                        ) : (
+                          <span className="flex min-w-0 gap-1">
+                            {ex?.loadConvention === "bodyweight" && (
+                              <button
+                                type="button"
+                                aria-pressed="false"
+                                aria-label={`${ex.name} set ${label}: bodyweight`}
+                                className="min-h-11 shrink-0 rounded-xl border border-line-strong bg-card px-1.5 text-[11px] font-semibold text-muted hover:bg-cream"
+                                onClick={() => updateSet(e.key, s.key, { bodyweight: true, load: "" })}
+                              >
+                                BW
+                              </button>
+                            )}
+                            <input
+                              className={`${inputClass} min-w-0 px-2`}
+                              inputMode="decimal"
+                              value={s.load}
+                              placeholder={ex?.loadConvention === "bodyweight" && loadPh === "load" ? "+" : loadPh}
+                              aria-label={`${ex?.name} set ${label} load in ${ex?.unit ?? "lb"}${ex?.loadConvention === "bodyweight" ? ", added" : ""}`}
+                              onChange={(ev) => updateSet(e.key, s.key, { load: ev.target.value })}
+                            />
+                          </span>
+                        )}
                         {s.type === "warmup" ? (
                           <span />
                         ) : (
@@ -736,6 +788,7 @@ export function EntrySheet({
   onClose,
 }: { date: string; entryKind?: EntryKind; entryId?: string; measurement?: MeasurementName; onClose: () => void }) {
   const { state, today, dispatch, toast, showConversation } = useApp();
+  const offerRest = useRestOffer();
   const existing = state.entries.find((e) => e.id === entryId);
   const fromTurn = existing ? turnForEntry(state, existing.id) : undefined;
   const [kind, setKind] = useState<EntryKind>(existing?.kind ?? entryKind ?? "drink");
@@ -837,7 +890,10 @@ export function EntrySheet({
         entry = { ...base, kind, ratings };
         break;
     }
-    dispatch({ type: "saveEntry", id: existing?.id, entry });
+    const id = existing?.id ?? uid("e");
+    dispatch({ type: "saveEntry", id, entry });
+    const linked = state.plans.some((p) => p.outcome?.entryId === id);
+    if (entry.kind === "training" && !linked && offerRest(id, entry.date)) return onClose();
     toast({ message: existing ? "Entry updated" : `${ENTRY_KINDS.find((k) => k.id === kind)?.label} added to the log` });
     onClose();
   };
@@ -1080,9 +1136,11 @@ export function EntrySheet({
 // ---- Record what became of a plan item ----
 
 const OUTCOME_ORDER: OutcomeKind[] = ["done", "partial", "skipped", "replaced"];
+const REST_OUTCOMES: OutcomeKind[] = ["done", "replaced"];
 
 export function RecordSheet({ planId, preset, onClose }: { planId: string; preset?: OutcomeKind; onClose: () => void }) {
   const { state, today, dispatch, toast } = useApp();
+  const offerRest = useRestOffer();
   const plan = state.plans.find((p) => p.id === planId);
   const existing = state.entries.find((e) => e.id === plan?.outcome?.entryId);
   const wasReplaced = plan?.outcome?.kind === "replaced";
@@ -1103,8 +1161,18 @@ export function RecordSheet({ planId, preset, onClose }: { planId: string; prese
   const replaced = kind === "replaced";
   const activity = replaced ? altActivity : (plan.activity ?? "other");
   const discards = kind === "skipped" && existing !== undefined;
+  const rest = plan.kind === "rest";
+  // Rest is done, or something else (such as training) happened instead.
+  const restDone = rest && kind === "done";
+  // Training instead of planned rest stays in the log if the outcome is cleared.
+  const confirmsClear = existing !== undefined && !rest;
 
   const save = () => {
+    if (restDone) {
+      dispatch({ type: "recordOutcome", planId: plan.id, kind });
+      toast({ message: "Rest day: done" });
+      return onClose();
+    }
     if (kind === "skipped") {
       dispatch({ type: "recordOutcome", planId: plan.id, kind, reason: reason.trim() || undefined });
       toast({ message: discards ? "Marked skipped · its entry was removed" : "Marked skipped" });
@@ -1114,7 +1182,7 @@ export function RecordSheet({ planId, preset, onClose }: { planId: string; prese
     if (date > today) return setError("Outcomes are for things that already happened.");
     const base = { date, source: "you" as const, note: note.trim() || undefined };
     let entry: EntryInput;
-    if (plan.kind === "workout") {
+    if (plan.kind === "workout" || rest) {
       const details = parseTraining(training, state.exercises);
       if (typeof details === "string") return setError(details);
       entry = { ...base, kind: "training", name: replaced ? altName.trim() : plan.title, activity, ...details };
@@ -1125,7 +1193,10 @@ export function RecordSheet({ planId, preset, onClose }: { planId: string; prese
     } else {
       entry = { ...base, kind: "moment", name: replaced ? altName.trim() : plan.title, tags: parseTags(tags) };
     }
-    dispatch({ type: "recordOutcome", planId: plan.id, kind, entry });
+    const entryId = existing?.id ?? uid("e");
+    dispatch({ type: "recordOutcome", planId: plan.id, kind, entry, entryId });
+    // Training recorded for another plan item can fall on a date with planned rest.
+    if (!rest && entry.kind === "training" && restOn(state.plans, entry.date)?.id !== plan.id && offerRest(entryId, entry.date)) return onClose();
     toast({ message: `${plan.title}: ${OUTCOME_LABELS[kind].toLowerCase()}` });
     onClose();
   };
@@ -1140,7 +1211,7 @@ export function RecordSheet({ planId, preset, onClose }: { planId: string; prese
             <Button
               variant="danger"
               onClick={() => {
-                if (existing && !confirmClear) return setConfirmClear(true);
+                if (confirmsClear && !confirmClear) return setConfirmClear(true);
                 dispatch({ type: "clearOutcome", planId: plan.id });
                 toast({ message: "Outcome cleared · back to not recorded" });
                 onClose();
@@ -1170,7 +1241,7 @@ export function RecordSheet({ planId, preset, onClose }: { planId: string; prese
         <fieldset>
           <legend className="mb-2 text-sm font-medium">Outcome</legend>
           <div className="grid grid-cols-2 gap-2">
-            {OUTCOME_ORDER.map((k) => (
+            {(rest ? REST_OUTCOMES : OUTCOME_ORDER).map((k) => (
               <button
                 key={k}
                 type="button"
@@ -1186,7 +1257,7 @@ export function RecordSheet({ planId, preset, onClose }: { planId: string; prese
             ))}
           </div>
         </fieldset>
-        {kind === "skipped" ? (
+        {restDone ? null : kind === "skipped" ? (
           <>
             <Field label="Reason (optional)" hint="Skipping adds nothing to the log and leaves your other plans alone.">
               <input className={inputClass} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Busy day, sore, travelling…" />
@@ -1196,16 +1267,16 @@ export function RecordSheet({ planId, preset, onClose }: { planId: string; prese
         ) : (
           <>
             {replaced && (
-              <div className={plan.kind === "workout" ? "grid grid-cols-[1fr_8rem] gap-3" : ""}>
+              <div className={plan.kind === "workout" || rest ? "grid grid-cols-[1fr_8rem] gap-3" : ""}>
                 <Field label="What happened instead?">
                   <input
                     className={inputClass}
                     value={altName}
                     onChange={(e) => setAltName(e.target.value)}
-                    placeholder={plan.kind === "workout" ? "Trail run" : plan.kind === "meal" ? "Takeaway curry" : "Phone call with Sam"}
+                    placeholder={plan.kind === "workout" || rest ? "Trail run" : plan.kind === "meal" ? "Takeaway curry" : "Phone call with Sam"}
                   />
                 </Field>
-                {plan.kind === "workout" && (
+                {(plan.kind === "workout" || rest) && (
                   <Field label="Type">
                     <ActivitySelect value={altActivity} onChange={setAltActivity} />
                   </Field>
@@ -1228,7 +1299,7 @@ export function RecordSheet({ planId, preset, onClose }: { planId: string; prese
             <Field label="Note (optional)">
               <textarea className={`${inputClass} min-h-20 py-2`} value={note} onChange={(e) => setNote(e.target.value)} />
             </Field>
-            {plan.kind === "workout" && <TrainingEditor draft={training} onChange={setTraining} strength={activity === "strength"} />}
+            {(plan.kind === "workout" || rest) && <TrainingEditor draft={training} onChange={setTraining} strength={activity === "strength"} />}
           </>
         )}
         <ErrorText error={error} />
@@ -1242,6 +1313,7 @@ export function RecordSheet({ planId, preset, onClose }: { planId: string; prese
 export function PlanSheet({ date, onClose }: { date: string; onClose: () => void }) {
   const { state, dispatch, toast, open } = useApp();
   const [kind, setKind] = useState<"workout" | "meal" | "moment">("workout");
+  const rest = restOn(state.plans, date);
   const [title, setTitle] = useState("");
   const [tags, setTags] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -1293,6 +1365,7 @@ export function PlanSheet({ date, onClose }: { date: string; onClose: () => void
             { id: "moment", label: "Moment" },
           ]}
         />
+        {kind === "workout" && rest && !rest.outcome && <p className="text-sm text-muted">A workout replaces the rest planned for this day.</p>}
         {kind === "workout" ? (
           <ul className="space-y-2">
             {state.templates.map((tpl) => (

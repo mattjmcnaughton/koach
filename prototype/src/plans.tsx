@@ -13,6 +13,7 @@ import {
   firstDate,
   isLive,
   liveEdits,
+  proposalCount,
   proposalScale,
   undoBlocker,
 } from "./proposals";
@@ -25,8 +26,8 @@ const ORIGIN_LABELS: Record<ProposalOrigin, string> = {
   you: "Drafted by Koach for you to review",
 };
 
-const OP_LABELS = { add: "Add", revise: "Revise", remove: "Remove", setTarget: "Target", addEntry: "Log", setOffDay: "Off day" } as const;
-const OP_TONES = { add: "pine", revise: "honey", remove: "stone", setTarget: "sage", addEntry: "sky", setOffDay: "stone" } as const;
+const OP_LABELS = { add: "Add", revise: "Revise", remove: "Remove", setTarget: "Target", addEntry: "Log", setOffDay: "Off day", pause: "Pause", unpause: "Unpause", setOutcome: "Outcome" } as const;
+const OP_TONES = { add: "pine", revise: "honey", remove: "stone", setTarget: "sage", addEntry: "sky", setOffDay: "stone", pause: "stone", unpause: "pine", setOutcome: "plum" } as const;
 
 /** Links a proposal to the conversation where the agent drafted it and explains why. */
 export function WhyLink({ proposalId, label = "Why?", before }: { proposalId: string; label?: string; before?: () => void }) {
@@ -77,7 +78,7 @@ function CompactProposal({ p }: { p: Proposal }) {
   const { state, open } = useApp();
   const { apply } = useProposalActions(p);
   const live = liveEdits(state, p);
-  const count = `${live.length} change${live.length === 1 ? "" : "s"}`;
+  const count = proposalCount(state, p);
   return (
     <li className="flex items-center gap-3 rounded-2xl bg-card p-3 shadow-soft">
       <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-plum-soft text-plum">
@@ -131,7 +132,7 @@ function FullProposal({
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold">{p.title}</p>
           <p className="mt-0.5 text-sm text-muted">{p.rationale}</p>
-          {scale && <p className="mt-1 text-xs font-semibold text-plum">This {scale}.</p>}
+          <p className="mt-1 text-xs font-semibold text-plum">{scale ? `This ${scale}.` : proposalCount(state, p)}</p>
           {practice && (
             <p className="mt-1 text-xs text-muted">
               {practice.title}: now {targetOn(practice, today)?.toLocaleString() ?? "no target"}
@@ -174,7 +175,7 @@ function FullProposal({
           )}
           {planEdits && (
             <Button className="min-h-9" onClick={() => open({ kind: "proposal", proposalId: p.id })}>
-              Review {live.length > 1 ? `${live.length} edits` : "edit"}
+              Review
             </Button>
           )}
           <Button variant="ghost" className="min-h-9" onClick={dismiss}>
@@ -251,7 +252,7 @@ function ProposalSheetBody({ p, onClose, showWeek }: { p: Proposal; onClose: () 
           </p>
           <h3 className="mt-1 font-display text-xl font-semibold">{p.title}</h3>
           <p className="mt-1 text-sm text-muted">{p.rationale}</p>
-          {scale && <p className="mt-2 text-sm font-semibold text-plum">This {scale}.</p>}
+          <p className="mt-2 text-sm font-semibold text-plum">{scale ? `This ${scale}.` : proposalCount(state, p)}</p>
         </div>
         {open ? (
           <p className="text-sm text-muted">Nothing changes until you apply.</p>
