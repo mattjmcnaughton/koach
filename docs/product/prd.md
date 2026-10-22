@@ -180,8 +180,10 @@ the constitution, and the decisions recorded here.
   optional end date, and make any season current. There is at most one current
   season.
 - **SEA-2 (MVP).** A goal has a title in the person's words and zero or more
-  practices. Removing a goal asks for confirmation when it has practices, and never
-  removes entries.
+  practices. Removing a goal or practice, by hand or through a proposal, ends it from
+  today rather than deleting it: earlier days and weeks still show and judge it.
+  Removing a goal asks for confirmation when it has practices, and never removes
+  entries.
 - **SEA-3 (MVP).** A practice has a title, a period (day or week), and exactly one
   measure:
   - a check-in;
@@ -280,13 +282,16 @@ the constitution, and the decisions recorded here.
 - **PLAN-11 (MVP).** After a training session is recorded on a date with unrecorded
   planned rest, Koach offers "Planned rest: mark as replaced?", which records the
   outcome replaced, linked to that session, in one tap. When the agent records the
-  session, its reply offers the same as a suggestion the person can apply. Nothing
-  is assumed: without that tap the planned rest stays unrecorded.
+  session, its reply shows the same one-tap offer; the person's tap records the
+  outcome, with the person as its source. It is not a proposal or a suggestion.
+  Nothing is assumed: without that tap the planned rest stays unrecorded.
 
 #### Pause
 
 - **PLAN-12 (MVP).** The person can start a pause from a start date. It lasts until
-  the person ends it, and every day in it is an off day (PLAN-9).
+  the person ends it, and every day in it is an off day (PLAN-9). While a pause
+  lasts, nothing can be planned: where the person would plan, Koach says "Unpause to
+  plan", and program starts and "this and later weeks" proposals are not drafted.
 - **PLAN-13 (MVP).** Starting a pause drafts one proposal that sets the pause and
   removes every unrecorded plan item from the start date on. Plan items with
   outcomes stay. Nothing changes until the person applies it.
@@ -298,9 +303,14 @@ the constitution, and the decisions recorded here.
 - **PLAN-15 (MVP).** A week entirely inside a pause shows "Paused" for its week
   practices and is not judged. A week partly inside a pause is judged as usual
   (PLAN-9).
-- **PLAN-16 (MVP).** Unpause ends the pause and drafts a resume proposal:
-  - each program picks up from its first workout not done, on that workout's usual
-    weekday, from the week after the unpause, and its later weeks follow in order;
+- **PLAN-16 (MVP).** Unpause ends the pause at once; the unpause date is the first
+  day back. Ending a pause can't be undone; the person starts a new pause instead.
+  Once a pause has ended, the change that started it is permanent. Unpause also
+  drafts a separate resume proposal, and dismissing it leaves the pause ended with
+  nothing put back:
+  - each program picks up from the first workout the pause removed, on that
+    workout's usual weekday, from the week after the unpause, and its later weeks
+    follow in order; unrecorded workouts dated before the pause stay where they are;
   - other plan items the pause removed that are dated after the unpause are offered
     back unchanged; those dated inside the pause are not.
   The person reviews it, can untick items, and applies what remains, which applies
@@ -705,8 +715,11 @@ Since the last draft: training on planned rest is offered as replaced, never
 assumed (PLAN-11); undo reverts off days too (PROP-7, constitution 2.3); the agent
 replaces a day's total the person states (AGT-5, constitution 4.1); outcome buttons
 keep short labels and read-backs use the terms, and proposal cards count what they
-touch (UI-5, UI-13); a proposal can remove a goal or practice, ending it from today
-(PROP-5); the daily review's time, suggestion limit and budget (AGT-16); connected
+touch (UI-5, UI-13); removing a goal or practice, by hand or through a proposal,
+ends it from today (SEA-2, PROP-5); the agent's rest-day offer is the same one-tap
+offer, recorded by the person (PLAN-11); a pause ends at once when the person
+unpauses, can't be undone, allows no planning while it lasts, and resumes programs
+from the first workout it removed (PLAN-12, PLAN-16); the daily review's time, suggestion limit and budget (AGT-16); connected
 agents ask clarifying questions in their own app (AGT-2a); progression follows each
 strength session, without weekly batching (AGT-15); the weather ADR owns the
 provider and location precision (PRIV-6); weeks with off days are judged as usual
@@ -727,21 +740,3 @@ rest as a plan item, undo, the model provider (OpenRouter), and time zones.
    the native iOS app (PLAT-7) move forward?
 3. **After Notifications.** Which comes next: the device endpoint (LOG-9) or the
    speak button?
-4. **Ending a pause.** PLAN-16 reads Unpause as taking effect at once, with the
-   unpause date as the first day back, so that dismissing the resume proposal leaves
-   the pause ended with nothing put back. Confirm, and say whether ending a pause is
-   a change that can be undone.
-5. **Planning during a pause.** Every day in a pause is an off day, and nothing is
-   planned on an off day, but a pause has no end date. Can the person plan a date
-   after today while paused, or only once they unpause?
-6. **"First workout not done."** If a program's workout was skipped before the
-   pause, does the resume proposal pick up from it (it was not done) or from the
-   first workout the pause removed?
-7. **Applying the agent's rest-day suggestion.** PLAN-11 has the agent offer
-   "mark as replaced?" as a suggestion. A proposal that records an outcome is not in
-   PROP-5's list, and under PROP-7 such a change would be permanent at once. Is it a
-   proposal of its own kind, or the same one-tap offer Koach shows, recorded by the
-   person?
-8. **Removing a goal or practice by hand.** PROP-5 ends a removed goal or practice
-   from today. Should removing one by hand (SEA-2) do the same, so past weeks still
-   show it, or delete it?
