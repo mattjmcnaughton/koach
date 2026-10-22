@@ -339,6 +339,8 @@ export interface Practice {
   measure: Measure;
   /** Practice target history; each period is judged against the one that applied then. */
   targets: TargetChange[];
+  /** The first date it no longer applies, once removed by hand. Earlier days and weeks keep it. */
+  ended?: string;
 }
 
 export interface Goal {
@@ -347,6 +349,13 @@ export interface Goal {
   practices: Practice[];
   /** A progression rule for this season's work toward the goal, in the person's words. */
   progression?: string;
+  /** The first date it, and its practices, no longer apply, once removed by hand. */
+  ended?: string;
+}
+
+/** Whether a goal or practice still applies on a date: it applies until the date it ended. */
+export function appliesOn(item: { ended?: string }, date: string): boolean {
+  return item.ended === undefined || date < item.ended;
 }
 
 /** A progression rule for an activity type. It outlives seasons. */
@@ -407,12 +416,8 @@ export type ProposalEdit = { why: string } & (
   | { op: "setTarget"; practiceId: string; value: number }
   | { op: "addEntry"; entry: Entry }
   | { op: "setOffDay"; date: string }
-  /** Start a pause: every day from this date is an off day until the person ends it. */
+  /** Start a pause: every day from this date is an off day until the person ends it. Ending it takes effect at once, outside any proposal. */
   | { op: "pause"; start: string }
-  /** End the open pause; this date is the first day back. */
-  | { op: "unpause"; date: string }
-  /** Record that an entry happened instead of a plan item, such as training on a rest day. */
-  | { op: "setOutcome"; planId: string; kind: OutcomeKind; entryId: string }
 );
 
 /**
@@ -441,9 +446,7 @@ export type AppliedEdit =
   | { op: "setTarget"; practiceId: string; before: TargetChange[]; summary: string }
   | { op: "addEntry"; entryId: string; summary: string }
   | { op: "setOffDay"; date: string; summary: string }
-  | { op: "pause"; start: string; summary: string }
-  | { op: "unpause"; before: Pause; summary: string }
-  | { op: "setOutcome"; planId: string; summary: string };
+  | { op: "pause"; start: string; summary: string };
 
 /** An applied proposal: the unit of change history and undo. */
 export interface Change {
@@ -471,7 +474,16 @@ export type ReadTool = Extract<AgentTool, `read_${string}`>;
 export type ToolCall =
   | { tool: ReadTool; summary: string; input: Record<string, string>; read: string[] }
   /** Recorded at the person's request: takes effect at once, with the agent as source. */
-  | { tool: "record_entry"; summary: string; input: Record<string, string>; entryId: string; planId?: string; replaced?: Entry }
+  | {
+      tool: "record_entry";
+      summary: string;
+      input: Record<string, string>;
+      entryId: string;
+      planId?: string;
+      replaced?: Entry;
+      /** Unrecorded planned rest on the entry's date: the reply offers to mark it replaced in one tap. */
+      restId?: string;
+    }
   | {
       tool: "ask_clarifying_question";
       key: string;
@@ -538,6 +550,12 @@ export function pauseOn(state: Pick<State, "pauses">, date: string): Pause | und
 /** The pause still open, if any. */
 export function openPause(state: Pick<State, "pauses">): Pause | undefined {
   return state.pauses.find((p) => p.end === undefined);
+}
+
+/** On or after the start of the pause still open: nothing can be planned there until the person unpauses. */
+export function inOpenPause(state: Pick<State, "pauses">, date: string): boolean {
+  const pause = openPause(state);
+  return pause !== undefined && date >= pause.start;
 }
 
 /** An off day on its own, or a day in a pause. */

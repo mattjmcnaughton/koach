@@ -10,6 +10,7 @@ import {
   type TargetDirection,
   activityLabel,
   addDays,
+  appliesOn,
   daysBetween,
   isOffDay,
   pauseOn,
@@ -263,9 +264,12 @@ export function meter(pr: Progress, periodOver = false): Meter {
   return { fill: Math.min(1, v / max), tone: tone === "muted" ? "pine" : tone, band };
 }
 
-export function allPractices(state: State, seasonId: string | null): { practice: Practice; goalTitle: string }[] {
+/** A season's practices; given a date, only those still applying then (ended ones keep earlier days and weeks). */
+export function allPractices(state: State, seasonId: string | null, on?: string): { practice: Practice; goalTitle: string }[] {
   const season = state.seasons.find((s) => s.id === seasonId);
-  return season ? season.goals.flatMap((g) => g.practices.map((practice) => ({ practice, goalTitle: g.title }))) : [];
+  if (!season) return [];
+  const applies = (item: { ended?: string }) => on === undefined || appliesOn(item, on);
+  return season.goals.filter(applies).flatMap((g) => g.practices.filter(applies).map((practice) => ({ practice, goalTitle: g.title })));
 }
 
 // ---- Calorie math (Mifflin–St Jeor) ----

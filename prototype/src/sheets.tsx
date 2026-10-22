@@ -40,6 +40,7 @@ import {
   type Work,
   type WorkoutTemplate,
   entryTitle,
+  inOpenPause,
   restOn,
   shortDate,
   summarizeWork,
@@ -1318,10 +1319,10 @@ export function PlanSheet({ date, onClose }: { date: string; onClose: () => void
   const [tags, setTags] = useState("");
   const [error, setError] = useState<string | null>(null);
 
-  if (!state.currentSeasonId) {
+  if (!state.currentSeasonId || inOpenPause(state, date)) {
     return (
       <Sheet title={`Plan for ${shortDate(date)}`} onClose={onClose}>
-        <p className="text-sm text-muted">Start a season before planning.</p>
+        <p className="text-sm text-muted">{state.currentSeasonId ? "Unpause to plan." : "Start a season before planning."}</p>
       </Sheet>
     );
   }
@@ -1488,7 +1489,7 @@ export function TemplateSheet({ templateId, onClose }: { templateId?: string; on
 // ---- Seasons, goals and practices ----
 
 export function GoalSheet({ seasonId, goalId, onClose }: { seasonId: string; goalId?: string; onClose: () => void }) {
-  const { state, dispatch } = useApp();
+  const { state, today, dispatch, toast } = useApp();
   const existing = state.seasons.find((s) => s.id === seasonId)?.goals.find((g) => g.id === goalId);
   const [title, setTitle] = useState(existing?.title ?? "");
   const [progression, setProgression] = useState(existing?.progression ?? "");
@@ -1505,7 +1506,8 @@ export function GoalSheet({ seasonId, goalId, onClose }: { seasonId: string; goa
               variant="danger"
               onClick={() => {
                 if (existing.practices.length > 0 && !confirm) return setConfirm(true);
-                dispatch({ type: "removeGoal", seasonId, goalId: existing.id });
+                dispatch({ type: "removeGoal", seasonId, goalId: existing.id, today });
+                toast({ message: `${existing.title} ends from today` });
                 onClose();
               }}
             >
@@ -1538,7 +1540,7 @@ export function GoalSheet({ seasonId, goalId, onClose }: { seasonId: string; goa
             onChange={(e) => setProgression(e.target.value)}
           />
         </Field>
-        {confirm && existing && <Notice tone="danger">This also removes its {existing.practices.length} practice(s). Entries in the log stay.</Notice>}
+        {confirm && existing && <Notice tone="honey">Ends this goal and its practices from today; past days and weeks keep them.</Notice>}
         <ErrorText error={error} />
       </div>
     </Sheet>
@@ -1695,7 +1697,8 @@ export function PracticeSheet({ seasonId, goalId, practiceId, onClose }: { seaso
             <Button
               variant="danger"
               onClick={() => {
-                dispatch({ type: "removePractice", seasonId, goalId, practiceId: existing.id });
+                dispatch({ type: "removePractice", seasonId, goalId, practiceId: existing.id, today });
+                toast({ message: `${existing.title} ends from today` });
                 onClose();
               }}
             >
