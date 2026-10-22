@@ -15,10 +15,11 @@ import {
   type Turn,
   type UsualMeal,
   type WorkoutTemplate,
+  inOpenPause,
   sampleState,
   uid,
 } from "./domain";
-import { applyProposal, setTarget, undoChange } from "./proposals";
+import { applyProposal, endPause, setTarget, undoChange } from "./proposals";
 
 /** An entry as a form supplies it, before it has an ID. */
 export type EntryInput = Entry extends infer E ? (E extends Entry ? Omit<E, "id"> : never) : never;
@@ -32,13 +33,17 @@ export type Action =
   | { type: "removePlan"; id: string }
   | { type: "toggleRest"; date: string }
   | { type: "setOffDay"; date: string; off: boolean }
+  /** Ends the open pause at once; the date is the first day back. Not undoable. */
+  | { type: "endPause"; date: string }
   | { type: "saveProgressionRule"; activity: Activity; text: string }
   | { type: "answerCheckIn"; practiceId: string; periodStart: string; answer: boolean | undefined; source: Source }
   | { type: "savePractice"; seasonId: string; goalId: string; practice: Practice }
-  | { type: "removePractice"; seasonId: string; goalId: string; practiceId: string }
+  /** Ends the practice from today; earlier days and weeks keep it. */
+  | { type: "removePractice"; seasonId: string; goalId: string; practiceId: string; today: string }
   | { type: "setPracticeTarget"; practiceId: string; value: number | undefined; from: string }
   | { type: "saveGoal"; seasonId: string; goal: Pick<Goal, "id" | "title" | "progression"> }
-  | { type: "removeGoal"; seasonId: string; goalId: string }
+  /** Ends the goal, and so its practices, from today; earlier days and weeks keep them. */
+  | { type: "removeGoal"; seasonId: string; goalId: string; today: string }
   | { type: "saveSeason"; id: string; name: string; start: string; end?: string }
   | { type: "startSeason"; name: string; start: string; end?: string }
   | { type: "setCurrentSeason"; id: string }
@@ -114,7 +119,7 @@ export function reducer(state: State, action: Action): State {
       };
     }
     case "addPlan": {
-      if (!state.currentSeasonId) return state;
+      if (!state.currentSeasonId || inOpenPause(state, action.plan.date)) return state;
       // A planned workout replaces unrecorded planned rest on its date; the two never share a date.
       const plans = action.plan.kind === "workout" ? state.plans.filter((p) => !(p.kind === "rest" && p.date === action.plan.date && !p.outcome)) : state.plans;
       return { ...state, plans: [...plans, { ...structuredClone(action.plan), id: uid("p"), seasonId: state.currentSeasonId }] };
@@ -125,7 +130,7 @@ export function reducer(state: State, action: Action): State {
       // Planned rest is a plan item: added here, or removed while it is unrecorded.
       const rest = state.plans.find((p) => p.kind === "rest" && p.date === action.date);
       if (rest) return rest.outcome ? state : { ...state, plans: state.plans.filter((p) => p.id !== rest.id) };
-      if (!state.currentSeasonId) return state;
+      if (!state.currentSeasonId || inOpenPause(state, action.date)) return state;
       return {
         ...state,
         plans: [...state.plans, { id: uid("p"), date: action.date, seasonId: state.currentSeasonId, kind: "rest", title: "Rest day" }],
@@ -136,6 +141,8 @@ export function reducer(state: State, action: Action): State {
     case "setOffDay":
       // Plan items on an off day, planned rest included, are cleared through a proposal first.
       return action.off ? { ...state, offDays: [...state.offDays.filter((d) => d !== action.date), action.date] } : { ...state, offDays: state.offDays.filter((d) => d !== action.date) };
+    case "endPause":
+      return endPause(state, action.date);
     case "saveProgressionRule": {
       const others = state.progressionRules.filter((r) => r.activity !== action.activity);
       const text = action.text.trim();
@@ -157,7 +164,7 @@ export function reducer(state: State, action: Action): State {
           : [...g.practices, action.practice],
       }));
     case "removePractice":
-      return mapGoal(state, action.seasonId, action.goalId, (g) => ({ ...g, practices: g.practices.filter((p) => p.id !== action.practiceId) }));
+      return mapGoal(state, action.seasonId, action.goalId, (g) => ({ ...g, practices: g.practices.map((p) => (p.id === action.practiceId ? { ...p, ended: action.today } : p)) }));
     case "setPracticeTarget":
       return setTarget(state, action.practiceId, action.value, action.from);
     case "saveGoal":
@@ -168,7 +175,7 @@ export function reducer(state: State, action: Action): State {
           : [...s.goals, { ...action.goal, practices: [] }],
       }));
     case "removeGoal":
-      return mapSeason(state, action.seasonId, (s) => ({ ...s, goals: s.goals.filter((g) => g.id !== action.goalId) }));
+      return mapGoal(state, action.seasonId, action.goalId, (g) => ({ ...g, ended: action.today }));
     case "saveSeason":
       return mapSeason(state, action.id, (s) => ({ ...s, name: action.name, start: action.start, end: action.end }));
     case "startSeason": {
@@ -198,6 +205,7 @@ export function reducer(state: State, action: Action): State {
       return { ...state, usualMeals: state.usualMeals.filter((m) => m.id !== action.id) };
     case "updatePlan":
       // A single workout is edited directly, while it is still unrecorded.
+      if (action.revision.date && inOpenPause(state, action.revision.date)) return state;
       return { ...state, plans: state.plans.map((p) => (p.id === action.id && !p.outcome ? { ...p, ...structuredClone(action.revision) } : p)) };
     case "addProposal":
       return { ...state, proposals: [...state.proposals, action.proposal] };

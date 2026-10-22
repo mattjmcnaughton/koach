@@ -15,6 +15,7 @@ import {
   OUTCOME_LABELS,
   activityLabel,
   addDays,
+  appliesOn,
   entryTitle,
   shortDate,
   uid,
@@ -37,7 +38,7 @@ export const AGENT_TOOLS: { id: AgentTool; label: string; description: string }[
 
 /** Tappable requests that make the demo easy to drive. */
 export function starters(state: State, today: string): string[] {
-  const calories = caloriePractice(state);
+  const calories = caloriePractice(state, today);
   const target = calories ? targetChangeOn(calories, today)?.value : undefined;
   return [
     "Chicken burrito bowl, extra rice",
@@ -278,8 +279,8 @@ function recordTraining(ctx: Ctx): Reply {
     input: { date: shortDate(today) },
     read: todays.length ? todays.map((p: PlanItem) => `${p.title}${p.outcome ? ` (${OUTCOME_LABELS[p.outcome.kind].toLowerCase()})` : " (not recorded)"}`) : ["Nothing planned today"],
   };
-  // Training on a day with planned rest: offered as a suggestion, never assumed.
-  const rest = todays.find((p) => p.kind === "rest" && !p.outcome);
+  // Training on a day with planned rest: the reply offers to mark it replaced in one tap, never assumed.
+  const rest = planned ? undefined : todays.find((p) => p.kind === "rest" && !p.outcome);
   const entry: EntryInput = { kind: "training", date: today, time: ctx.time, source: "agent", agent: AGENT_NAME, name: planned?.title ?? activityLabel(activity), activity, durationMin, distanceMi, exercises: [] };
   const id = uid("e");
   const detail = [durationMin && `${durationMin} min`, distanceMi && `${distanceMi} mi`].filter(Boolean).join(", ");
@@ -287,27 +288,12 @@ function recordTraining(ctx: Ctx): Reply {
   if (durationMin) input.duration = `${durationMin} min`;
   if (distanceMi) input.distance = `${distanceMi} mi`;
   if (planned) input.fulfils = `${planned.title} (today's plan)`;
-  const call: ToolCall = { tool: "record_entry", summary: `Training · ${entry.name}${detail ? ` · ${detail}` : ""}`, input, entryId: id, planId: planned?.id };
+  const call: ToolCall = { tool: "record_entry", summary: `Training · ${entry.name}${detail ? ` · ${detail}` : ""}`, input, entryId: id, planId: planned?.id, restId: rest?.id };
   // What the person did is what they asked to record; it fulfils today's matching plan.
   const action: Action = planned ? { type: "recordOutcome", planId: planned.id, kind: "done", entry, entryId: id } : { type: "saveEntry", id, entry };
-  if (rest && !planned) {
-    const proposal: Proposal = {
-      id: uid("prop"),
-      title: "Planned rest: mark as replaced",
-      rationale: `You had rest planned today, and ${entry.name.toLowerCase()} happened instead.`,
-      origin: "suggestion",
-      status: "open",
-      agent: AGENT_NAME,
-      edits: [{ op: "setOutcome", planId: rest.id, kind: "replaced", entryId: id, why: `Linked to ${entry.name}, which happened instead.` }],
-    };
-    const drafted = propose(proposal, { origin: "suggestion", plan: `Rest day, ${shortDate(today)}`, outcome: "replaced" });
-    return reply(
-      ctx,
-      { tools: [read, call, drafted.call], text: "Recorded. You had rest planned today, so I've suggested marking it replaced by this session. Nothing changes unless you apply it." },
-      [action, drafted.action],
-    );
-  }
-  const text = planned
+  const text = rest
+    ? "Recorded. You had rest planned today; I've left it as it is."
+    : planned
     ? `Recorded, and marked today's ${planned.title} done. Undo puts the plan back to not recorded.${activity === "strength" ? " Add your sets with Edit when you have a moment." : ""}`
     : `Recorded. Nothing like it was planned today, so it stands on its own in the log.`;
   return reply(ctx, { tools: [read, call], text }, [action]);
@@ -465,7 +451,7 @@ function progressionRequest(ctx: Ctx): Reply {
   const target = next?.work?.kind === "strength" ? next.work.exercises.find((x) => x.exerciseId === exerciseId) : undefined;
   const goal = state.seasons
     .find((x) => x.id === state.currentSeasonId)
-    ?.goals.find((g) => g.progression && g.practices.some((p) => p.measure.kind !== "checkin" && p.measure.matcher.type === "training" && p.measure.matcher.activity === "strength"));
+    ?.goals.find((g) => appliesOn(g, today) && g.progression && g.practices.some((p) => appliesOn(p, today) && p.measure.kind !== "checkin" && p.measure.matcher.type === "training" && p.measure.matcher.activity === "strength"));
   const activityRule = state.progressionRules.find((r) => r.activity === "strength");
   const rule = target?.progression
     ? { where: `your rule on ${name} in ${next?.title}`, text: target.progression }
@@ -529,15 +515,16 @@ function progressionRequest(ctx: Ctx): Reply {
   );
 }
 
-function caloriePractice(state: State) {
-  return allPractices(state, state.currentSeasonId).find((x) => x.practice.measure.kind === "amount" && x.practice.measure.matcher.type === "calories")?.practice;
+/** The calorie practice that applies today; an ended one is history, not something to read or change. */
+function caloriePractice(state: State, today: string) {
+  return allPractices(state, state.currentSeasonId, today).find((x) => x.practice.measure.kind === "amount" && x.practice.measure.matcher.type === "calories")?.practice;
 }
 
 function calorieReads(ctx: Ctx): { tools: ToolCall[]; calc: ReturnType<typeof estimateCalories> } {
   const { state, today } = ctx;
   const p = state.profile;
   const calc = estimateCalories(p, state, today);
-  const practice = caloriePractice(state);
+  const practice = caloriePractice(state, today);
   const change = practice ? targetChangeOn(practice, today) : undefined;
   const tools: ToolCall[] = [
     {
@@ -566,7 +553,7 @@ function openTargetProposal(state: State, practiceId: string): Proposal | undefi
 function explainCalories(ctx: Ctx): Reply {
   const { state, today } = ctx;
   const { tools, calc } = calorieReads(ctx);
-  const practice = caloriePractice(state);
+  const practice = caloriePractice(state, today);
   if (!practice) return reply(ctx, { tools, text: "You don't have a calorie practice this season, so there's no calorie target. Add one to a goal if you'd like one." });
   const change = targetChangeOn(practice, today);
   const lines = [`Your target is ${targetPhrase(change, "kcal")} a day, since ${change ? shortDate(change.from) : "the start of the season"}. Targets only change when you change them.`];
@@ -595,7 +582,7 @@ function explainCalories(ctx: Ctx): Reply {
 function suggestCalorieTarget(ctx: Ctx): Reply {
   const { state, today } = ctx;
   const { tools, calc } = calorieReads(ctx);
-  const practice = caloriePractice(state);
+  const practice = caloriePractice(state, today);
   if (!practice || !calc) return reply(ctx, { tools, text: "I need a calorie practice and a body weight before I can suggest a target." });
   const current = targetChangeOn(practice, today);
   if (calc.suggested === current?.value) return reply(ctx, { tools, text: `Your target already matches the math: ${calc.suggested.toLocaleString()} kcal.` });

@@ -14,10 +14,12 @@ import {
   type Season,
   activityLabel,
   addDays,
+  appliesOn,
   dayMonth,
   daysBetween,
   entryTitle,
   fromISO,
+  inOpenPause,
   isOffDay,
   openPause,
   pauseOn,
@@ -314,24 +316,25 @@ function useOffDayToggle() {
 
 // ---- Pause ----
 
-/** Pausing and unpausing both go through a proposal the person applies. */
+/** Pausing goes through a proposal the person applies. Unpausing takes effect at once, then offers the removed plans back. */
 function usePause() {
-  const { state, today, dispatch, open } = useApp();
-  const pending = (op: "pause" | "unpause") => state.proposals.find((p) => p.status === "open" && p.edits.some((e) => e.op === op));
+  const { state, today, dispatch, open, toast } = useApp();
   return {
     start: (date: string) => {
       // A new start date replaces an earlier preview.
-      const earlier = pending("pause");
+      const earlier = state.proposals.find((p) => p.status === "open" && p.edits.some((e) => e.op === "pause"));
       if (earlier) dispatch({ type: "dismissProposal", id: earlier.id });
       const proposal = draftPause(state, date);
       dispatch({ type: "addProposal", proposal });
       open({ kind: "proposal", proposalId: proposal.id });
     },
     end: () => {
-      const existing = pending("unpause");
-      const proposal = existing ?? draftResume(state, today);
+      // Drafted from the open pause, before it ends.
+      const proposal = draftResume(state, today);
+      dispatch({ type: "endPause", date: today });
+      toast({ message: `Unpaused: back from ${shortDate(today)}` });
       if (!proposal) return;
-      if (!existing) dispatch({ type: "addProposal", proposal });
+      dispatch({ type: "addProposal", proposal });
       open({ kind: "proposal", proposalId: proposal.id });
     },
   };
@@ -581,7 +584,7 @@ function RestCard({ plan }: { plan: PlanItem }) {
 export function TodayView() {
   const { state, today, dispatch, open } = useApp();
   const season = state.seasons.find((s) => s.id === state.currentSeasonId);
-  const practices = allPractices(state, state.currentSeasonId).map((p) => p.practice);
+  const practices = allPractices(state, state.currentSeasonId, today).map((p) => p.practice);
   const strip = stripPractices(practices);
   const rest = practices.filter((p) => !strip.some((s) => s.practice.id === p.id));
   const plans = state.plans.filter((p) => p.date === today);
@@ -719,6 +722,8 @@ function DayBlock({ date }: { date: string }) {
   const plans = state.plans.filter((p) => p.date === date);
   const rest = restOn(plans, date);
   const paused = pauseOn(state, date) !== undefined;
+  // Nothing is planned from the start of the pause still open.
+  const planBlocked = inOpenPause(state, date);
   const off = state.offDays.includes(date);
   // Rest never shares a date with a planned workout, and recorded rest stays.
   const canToggleRest = !paused && !rest?.outcome && !plans.some((p) => p.kind === "workout");
@@ -767,9 +772,15 @@ function DayBlock({ date }: { date: string }) {
       )}
       {adding && (
         <div className="mt-2 flex flex-wrap gap-1 border-t border-line pt-2">
-          <Button variant="ghost" className="min-h-9 px-3" onClick={() => open({ kind: "plan", date })}>
-            Plan something
-          </Button>
+          {planBlocked ? (
+            <p className="flex min-h-9 items-center px-3 text-sm text-muted">Unpause to plan</p>
+          ) : (
+            !paused && (
+              <Button variant="ghost" className="min-h-9 px-3" onClick={() => open({ kind: "plan", date })}>
+                Plan something
+              </Button>
+            )
+          )}
           {canToggleRest && (
             <Button variant="ghost" className="min-h-9 px-3" aria-pressed={rest !== undefined} onClick={() => dispatch({ type: "toggleRest", date })}>
               <Icon name="rest" className="size-4" /> {rest ? "Not a rest day" : "Rest day"}
@@ -796,7 +807,8 @@ export function WeekView({ focus }: { focus: string }) {
   const [start, setStart] = useState(() => weekStart(focus));
   const proposals = state.proposals.filter((p) => p.status === "open" && p.edits.some((e) => e.op === "add" || e.op === "revise" || e.op === "remove"));
   const days = Array.from({ length: 7 }, (_, i) => addDays(start, i));
-  const weekly = allPractices(state, state.currentSeasonId).filter((p) => p.practice.period === "week");
+  // Week practices that applied through this week; ended ones stay on the weeks before they ended.
+  const weekly = allPractices(state, state.currentSeasonId, addDays(start, 6)).filter((p) => p.practice.period === "week");
   const isThisWeek = start === weekStart(today);
   const fmt = (iso: string) => fromISO(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" });
   return (
@@ -993,7 +1005,7 @@ export function SeasonView() {
             </div>
             <PauseControls />
           </Card>
-          {current.goals.map((g) => (
+          {current.goals.filter((g) => appliesOn(g, today)).map((g) => (
             <Card key={g.id}>
               <div className="flex items-start justify-between gap-2">
                 <div>
@@ -1005,9 +1017,9 @@ export function SeasonView() {
                   <Icon name="edit" className="size-4" />
                 </Button>
               </div>
-              {g.practices.length === 0 && <p className="mt-2 text-sm text-muted">No practices. That's fine; this goal is intent.</p>}
+              {!g.practices.some((p) => appliesOn(p, today)) && <p className="mt-2 text-sm text-muted">No practices. That's fine; this goal is intent.</p>}
               <ul className="mt-2 space-y-2">
-                {g.practices.map((p) => {
+                {g.practices.filter((p) => appliesOn(p, today)).map((p) => {
                   const pr = progress(state, p, today);
                   return (
                     <li key={p.id}>
@@ -1076,7 +1088,7 @@ export function YouView() {
     .filter((e): e is Extract<Entry, { kind: "measurement" }> => e.kind === "measurement" && e.name === "weight")
     .sort((a, b) => b.date.localeCompare(a.date))
     .slice(0, 5);
-  const caloriePractice = allPractices(state, state.currentSeasonId).find(
+  const caloriePractice = allPractices(state, state.currentSeasonId, today).find(
     (x) => x.practice.measure.kind === "amount" && x.practice.measure.matcher.type === "calories",
   )?.practice;
   const currentTarget = caloriePractice ? targetOn(caloriePractice, today) : undefined;

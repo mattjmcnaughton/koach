@@ -1,7 +1,7 @@
 // Programs, proposals (and suggestions), change history and planned-workout editing.
 import { useState } from "react";
 import { useApp } from "./context";
-import { type Change, type PlanItem, type Program, type Proposal, type ProposalOrigin, type Work, addDays, shortDate, summarizeWork, weekStart } from "./domain";
+import { type Change, type PlanItem, type Program, type Proposal, type ProposalOrigin, type Work, addDays, inOpenPause, shortDate, summarizeWork, weekStart } from "./domain";
 import { targetOn } from "./practices";
 import { turnForProposal } from "./agent";
 import {
@@ -12,6 +12,7 @@ import {
   editSummary,
   firstDate,
   isLive,
+  leftOutReason,
   liveEdits,
   proposalCount,
   proposalScale,
@@ -26,8 +27,8 @@ const ORIGIN_LABELS: Record<ProposalOrigin, string> = {
   you: "Drafted by Koach for you to review",
 };
 
-const OP_LABELS = { add: "Add", revise: "Revise", remove: "Remove", setTarget: "Target", addEntry: "Log", setOffDay: "Off day", pause: "Pause", unpause: "Unpause", setOutcome: "Outcome" } as const;
-const OP_TONES = { add: "pine", revise: "honey", remove: "stone", setTarget: "sage", addEntry: "sky", setOffDay: "stone", pause: "stone", unpause: "pine", setOutcome: "plum" } as const;
+const OP_LABELS = { add: "Add", revise: "Revise", remove: "Remove", setTarget: "Target", addEntry: "Log", setOffDay: "Off day", pause: "Pause" } as const;
+const OP_TONES = { add: "pine", revise: "honey", remove: "stone", setTarget: "sage", addEntry: "sky", setOffDay: "stone", pause: "stone" } as const;
 
 /** Links a proposal to the conversation where the agent drafted it and explains why. */
 export function WhyLink({ proposalId, label = "Why?", before }: { proposalId: string; label?: string; before?: () => void }) {
@@ -269,7 +270,7 @@ function ProposalSheetBody({ p, onClose, showWeek }: { p: Proposal; onClose: () 
                   <p className="min-w-0 flex-1 text-sm font-medium">{editSummary(state, e)}</p>
                 </div>
                 <p className="mt-1 text-xs text-muted">{e.why}</p>
-                {!live_ && <p className="mt-1 text-xs text-faint">Left out: it has been recorded, and recorded plans are never changed.</p>}
+                {!live_ && <p className="mt-1 text-xs text-faint">{leftOutReason(state, e)}</p>}
               </li>
             );
           })}
@@ -395,7 +396,7 @@ export function ProgramSheet({ programId, onClose }: { programId: string; onClos
             <Field label="Start on" hint="Starting creates ordinary planned workouts. You'll see them previewed before anything is added.">
               <input type="date" className={inputClass} value={start} min={today} onChange={(e) => setStart(e.target.value)} />
             </Field>
-            <Button variant="primary" className="w-full" onClick={() => draft(draftStartProgram(state, program.id, start), "Start a season before starting a program.")}>
+            <Button variant="primary" className="w-full" onClick={() => draft(draftStartProgram(state, program.id, start), state.currentSeasonId ? "Unpause to plan." : "Start a season before starting a program.")}>
               Preview the start
             </Button>
           </div>
@@ -563,6 +564,7 @@ export function PlannedWorkoutSheet({ planId, onClose }: { planId: string; onClo
               onClick={() => {
                 const next = parsed();
                 if (!next) return;
+                if (date !== plan.date && inOpenPause(state, date)) return setError("Unpause to plan.");
                 dispatch({ type: "updatePlan", id: plan.id, revision: { ...next, date } });
                 toast({ message: `${next.title} on ${shortDate(date)} updated` });
                 onClose();

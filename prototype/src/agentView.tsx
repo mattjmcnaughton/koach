@@ -58,6 +58,42 @@ function ReadLine({ calls }: { calls: ToolCall[] }) {
   );
 }
 
+/**
+ * Training recorded on a date with planned rest: one tap, by the person, marks the
+ * rest replaced by this entry. No proposal. Once tapped it reads back, with Undo.
+ */
+function RestOffer({ restId, entryId }: { restId: string; entryId: string }) {
+  const { state, dispatch, toast } = useApp();
+  const rest = state.plans.find((p) => p.id === restId);
+  const link = "font-semibold text-pine-strong hover:underline";
+  if (!rest) return null;
+  if (rest.outcome?.kind === "replaced" && rest.outcome.entryId === entryId)
+    return (
+      <p className="text-xs text-muted">
+        Planned rest marked replaced<span className="text-faint"> · </span>
+        <button
+          type="button"
+          className={link}
+          onClick={() => {
+            dispatch({ type: "clearOutcome", planId: rest.id });
+            toast({ message: "Undone: planned rest is unrecorded again" });
+          }}
+        >
+          Undo
+        </button>
+      </p>
+    );
+  if (rest.outcome) return null;
+  return (
+    <p className="text-xs text-muted">
+      Planned rest: mark as replaced?<span className="text-faint"> · </span>
+      <button type="button" className={link} onClick={() => dispatch({ type: "recordOutcome", planId: rest.id, kind: "replaced", entryId })}>
+        Mark replaced
+      </button>
+    </p>
+  );
+}
+
 /** What the agent recorded: a light row with Edit and Undo as text links. */
 function RecordRow({ call }: { call: Extract<ToolCall, { tool: "record_entry" }> }) {
   const { state, dispatch, open, toast } = useApp();
@@ -92,6 +128,7 @@ function RecordRow({ call }: { call: Extract<ToolCall, { tool: "record_entry" }>
             Undo
           </button>
         </p>
+        {call.restId && <RestOffer restId={call.restId} entryId={entry.id} />}
       </div>
     </div>
   );

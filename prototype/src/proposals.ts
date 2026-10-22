@@ -11,12 +11,12 @@ import {
   type SetTarget,
   type State,
   type Work,
-  OUTCOME_LABELS,
   addDays,
   daysBetween,
   entryTitle,
   exerciseName,
   fromISO,
+  inOpenPause,
   openPause,
   shortDate,
   summarizeWork,
@@ -46,14 +46,24 @@ export function setTarget(state: State, practiceId: string, value: number | unde
 
 const weekLabel = (p: PlanItem) => (p.programWeek ? ` (week ${p.programWeek})` : "");
 
-/** Plan edits whose plan item is gone or now has an outcome drop out: recorded plans are never touched. */
+/**
+ * Plan edits whose plan item is gone or now has an outcome drop out: recorded plans are never touched.
+ * Nothing is added or moved into the pause still open.
+ */
 export function isLive(state: State, e: ProposalEdit): boolean {
   if (e.op === "pause") return openPause(state) === undefined;
-  if (e.op === "unpause") return openPause(state) !== undefined;
-  if (e.op === "setOutcome" && !state.entries.some((x) => x.id === e.entryId)) return false;
-  if (e.op !== "revise" && e.op !== "remove" && e.op !== "setOutcome") return true;
+  if (e.op === "add") return !inOpenPause(state, e.plan.date);
+  if (e.op !== "revise" && e.op !== "remove") return true;
   const plan = state.plans.find((p) => p.id === e.planId);
+  if (e.op === "revise" && e.after.date !== undefined && inOpenPause(state, e.after.date)) return false;
   return plan !== undefined && plan.outcome === undefined;
+}
+
+/** Why an edit drops out of a proposal, for the review sheet. */
+export function leftOutReason(state: State, e: ProposalEdit): string {
+  if (e.op === "pause") return "Left out: a pause is already open.";
+  if (e.op === "add" || (e.op === "revise" && e.after.date !== undefined && inOpenPause(state, e.after.date))) return "Left out: the season is paused then.";
+  return "Left out: it has been recorded, and recorded plans are never changed.";
 }
 
 export function liveEdits(state: State, p: Proposal): ProposalEdit[] {
@@ -104,20 +114,12 @@ export function editSummary(state: State, e: ProposalEdit): string {
       return `Make ${shortDate(e.date)} an off day`;
     case "pause":
       return `Pause from ${shortDate(e.start)}: every day is an off day until you unpause`;
-    case "unpause":
-      return `End the pause: back from ${shortDate(e.date)}`;
-    case "setOutcome": {
-      const plan = state.plans.find((p) => p.id === e.planId);
-      const entry = state.entries.find((x) => x.id === e.entryId);
-      const label = plan?.kind === "rest" ? "Planned rest" : (plan?.title ?? "A plan item");
-      return `${label} on ${plan ? shortDate(plan.date) : "its date"}: ${OUTCOME_LABELS[e.kind].toLowerCase()}${entry ? ` by ${entryTitle(entry)}` : ""}`;
-    }
   }
 }
 
 function planOf(state: State, e: ProposalEdit): PlanItem | undefined {
   if (e.op === "add") return e.plan;
-  if (e.op === "revise" || e.op === "remove" || e.op === "setOutcome") return state.plans.find((p) => p.id === e.planId);
+  if (e.op === "revise" || e.op === "remove") return state.plans.find((p) => p.id === e.planId);
   return undefined;
 }
 
@@ -127,7 +129,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 export function proposalCount(state: State, p: Proposal): string {
   const live = liveEdits(state, p);
   const parts: string[] = [];
-  const plans = live.filter((e) => e.op === "add" || e.op === "revise" || e.op === "remove" || e.op === "setOutcome").map((e) => planOf(state, e));
+  const plans = live.filter((e) => e.op === "add" || e.op === "revise" || e.op === "remove").map((e) => planOf(state, e));
   if (plans.length) parts.push(plural(plans.length, plans.every((x) => x?.kind === "workout") ? "workout" : "plan item"));
   const targets = live.filter((e) => e.op === "setTarget").length;
   if (targets) parts.push(plural(targets, "practice target"));
@@ -135,7 +137,7 @@ export function proposalCount(state: State, p: Proposal): string {
   if (entries) parts.push(plural(entries, "entry", "entries"));
   const offDays = live.filter((e) => e.op === "setOffDay").length;
   if (offDays) parts.push(plural(offDays, "off day"));
-  if (live.some((e) => e.op === "pause" || e.op === "unpause")) parts.push("1 pause");
+  if (live.some((e) => e.op === "pause")) parts.push("1 pause");
   return parts.join(" · ") || "Nothing left to change";
 }
 
@@ -160,7 +162,7 @@ export function proposalScale(state: State, p: Proposal): string | null {
 /** First date a proposal touches, for jumping to it in the week view. */
 export function firstDate(state: State, p: Proposal): string | undefined {
   return liveEdits(state, p)
-    .map((e) => (e.op === "setOffDay" || e.op === "unpause" ? e.date : e.op === "pause" ? e.start : planOf(state, e)?.date))
+    .map((e) => (e.op === "setOffDay" ? e.date : e.op === "pause" ? e.start : planOf(state, e)?.date))
     .filter((d): d is string => d !== undefined)
     .sort()[0];
 }
@@ -243,20 +245,6 @@ export function applyProposal(state: State, id: string, today: string, value?: n
         next = { ...next, pauses: [...next.pauses, { start: e.start }] };
         break;
       }
-      case "unpause": {
-        const pause = openPause(next);
-        if (!pause) break;
-        const end = addDays(e.date, -1);
-        applied.push({ op: "unpause", before: pause, summary });
-        // Ended before it began: nothing was ever paused.
-        next = { ...next, pauses: end < pause.start ? next.pauses.filter((x) => x !== pause) : next.pauses.map((x) => (x === pause ? { ...x, end } : x)) };
-        break;
-      }
-      case "setOutcome": {
-        applied.push({ op: "setOutcome", planId: e.planId, summary });
-        next = { ...next, plans: next.plans.map((p) => (p.id === e.planId ? { ...p, outcome: { kind: e.kind, entryId: e.entryId } } : p)) };
-        break;
-      }
     }
   }
   const change: Change = { id: uid("c"), proposalId: id, title: proposal.title, origin: proposal.origin, appliedOn: today, edits: applied, agent: proposal.agent };
@@ -276,8 +264,8 @@ export function undoBlocker(state: State, change: Change): string | null {
       if (plan?.outcome) return `Permanent: ${plan.title} on ${shortDate(plan.date)} has an outcome`;
     }
     if (e.op === "addEntry" && state.plans.some((p) => p.outcome?.entryId === e.entryId)) return "Permanent: the entry it added fulfils a plan";
-    if (e.op === "pause" && state.pauses.some((p) => p.start === e.start && p.end !== undefined)) return "The pause has ended; undo ending it first";
-    if (e.op === "unpause" && openPause(state)) return "A pause is open";
+    // Ending a pause takes effect at once and is never undone; the person starts a new pause instead.
+    if (e.op === "pause" && !state.pauses.some((p) => p.start === e.start && p.end === undefined)) return "Permanent: the pause has ended";
   }
   return null;
 }
@@ -315,12 +303,6 @@ export function undoChange(state: State, id: string, today: string): State {
         break;
       case "pause":
         next = { ...next, pauses: next.pauses.filter((p) => !(p.start === e.start && p.end === undefined)) };
-        break;
-      case "unpause":
-        next = { ...next, pauses: [...next.pauses.filter((p) => p.start !== e.before.start), e.before] };
-        break;
-      case "setOutcome":
-        next = { ...next, plans: next.plans.map((p) => (p.id === e.planId ? { ...p, outcome: undefined } : p)) };
         break;
     }
   }
@@ -373,11 +355,21 @@ export function draftPause(state: State, start: string): Proposal {
   };
 }
 
+/** Ends the open pause at once: the date given is the first day back. Ended before it began, nothing was ever paused. */
+export function endPause(state: State, back: string): State {
+  const pause = openPause(state);
+  if (!pause) return state;
+  const end = addDays(back, -1);
+  return { ...state, pauses: end < pause.start ? state.pauses.filter((x) => x !== pause) : state.pauses.map((x) => (x === pause ? { ...x, end } : x)) };
+}
+
 /**
- * Koach drafts this when the person ends the pause. Each program picks up from
- * its first removed workout, on that workout's weekday in the following week,
- * keeping its week numbers; other plan items dated from the first day back are
- * offered back unchanged. Ones dated inside the pause are not.
+ * Koach drafts this as the person ends the pause, before it ends. Each program
+ * picks up from the first workout the pause removed, on that workout's weekday
+ * in the following week, keeping its week numbers; workouts dated before the
+ * pause were never removed and stay where they are. Other plan items dated
+ * from the first day back are offered back unchanged; ones inside the pause are
+ * not. Dismissing it brings nothing back. Null when there is nothing to bring back.
  */
 export function draftResume(state: State, back: string): Proposal | null {
   const pause = openPause(state);
@@ -387,7 +379,7 @@ export function draftResume(state: State, back: string): Proposal | null {
   // Ended before it began: everything comes back as it was.
   const early = back <= pause.start;
   const copy = (p: PlanItem, date: string): PlanItem => ({ ...structuredClone(p), id: uid("p"), date, outcome: undefined });
-  const edits: ProposalEdit[] = [{ op: "unpause", date: back, why: "Days from then on count again." }];
+  const edits: ProposalEdit[] = [];
   const programIds = [...new Set(removed.flatMap((p) => (p.programId ? [p.programId] : [])))];
   for (const programId of programIds) {
     const mine = removed.filter((p) => p.programId === programId).sort((a, b) => a.date.localeCompare(b.date));
@@ -400,10 +392,11 @@ export function draftResume(state: State, back: string): Proposal | null {
   for (const p of removed.filter((x) => !x.programId && (early || x.date >= back)).sort((a, b) => a.date.localeCompare(b.date))) {
     edits.push({ op: "add", plan: copy(p, p.date), why: "Back as planned." });
   }
+  if (edits.length === 0) return null;
   return {
     id: uid("prop"),
-    title: `Unpause from ${shortDate(back)}`,
-    rationale: "Programs pick up from their first workout not done, the following week.",
+    title: `Bring plans back from ${shortDate(back)}`,
+    rationale: "Programs pick up from the first workout the pause removed, the following week.",
     origin: "you",
     status: "open",
     edits,
@@ -414,6 +407,8 @@ export function draftResume(state: State, back: string): Proposal | null {
 export function draftStartProgram(state: State, programId: string, start: string): Proposal | null {
   const program = state.programs.find((p) => p.id === programId);
   if (!program || !state.currentSeasonId) return null;
+  // Nothing is planned inside the pause still open.
+  if (program.slots.some((slot) => inOpenPause(state, addDays(start, (slot.week - 1) * 7 + slot.weekday)))) return null;
   const seasonId = state.currentSeasonId;
   const edits: ProposalEdit[] = [];
   for (const slot of program.slots) {
