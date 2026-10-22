@@ -17,7 +17,7 @@ A desired change the person is working toward during a season, stated in human t
 _Avoid_: Objective, target, resolution
 
 **Practice**:
-A specific, trackable thing the person does in pursuit of a goal, such as "2 L of water a day" or "see a friend twice a week". A goal has zero or more practices; practices can change while the goal stays the same.
+A specific, trackable thing the person does in pursuit of a goal, such as "2 L of water a day" or "see a friend twice a week". A goal has zero or more practices; practices can change while the goal stays the same. Removing a goal or practice ends it from that date: earlier periods still show and judge it.
 _Avoid_: Habit, commitment, target, approach, strategy
 
 **Measure**:
@@ -101,7 +101,7 @@ A date the person sets aside from the season. Day practices are not judged, noth
 _Avoid_: Day off, skip day
 
 **Pause**:
-A span of off days from a start date until the person ends it: a break from the whole season. Weeks entirely inside a pause are not judged.
+A span of off days from a start date until the person ends it: time away from the whole season. Nothing can be planned while it lasts, weeks entirely inside it are not judged, and ending it takes effect at once.
 _Avoid_: Break, hiatus, holiday mode
 
 **Outcome**:
@@ -247,7 +247,7 @@ A value on an entry that was approximated rather than known, such as an agent's 
 _Avoid_: Guess, approximation
 
 **Proposal**:
-A previewed set of changes, such as revising planned workouts across a program, or setting up a season's goals and practices, that takes effect only when the person applies it. The agent drafts proposals at the person's request; Koach drafts one when the person chooses to change "this and later weeks". Anything with a recorded outcome is never part of one.
+A previewed set of changes, such as revising planned workouts across a program, or setting up a season's goals and practices, that takes effect only when the person applies it. The agent drafts proposals at the person's request; Koach drafts one from the person's own choices, such as changing "this and later weeks", making a planned date an off day, or starting or ending a pause. Anything with a recorded outcome is never part of one.
 _Avoid_: Draft, plan change, edit
 
 **Suggestion**:
