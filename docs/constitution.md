@@ -76,10 +76,12 @@ test.
 
 **1.9 Failures are explicit.** A failed load is never shown as an empty log or a
 zero; a save is reported as successful only once it is durably stored; values
-the User entered survive a failed save.
+the User entered survive a failed save. Work that runs in the background, such as
+the daily review or a photo estimate, reports waiting, done or failed, and is safe
+to run twice.
 _Why:_ a silent failure looks like an honest record and is not one.
 _Check:_ the UI and API distinguish errors from empty results; tests cover a
-failed save.
+failed save, an interrupted background run and a run repeated for the same day.
 
 ## 2. Proposals and changes
 
@@ -99,8 +101,9 @@ _Check:_ tests apply a proposal after a conflicting edit and confirm no partial
 effect.
 
 **2.3 Every applied change is in the change history and undoable within its
-rules.** A change can be undone until any plan item it created or altered gets
-an outcome; an undo is recorded, not erased. Undo reverts plan items, practice
+rules.** A change can be undone until something it created or altered is
+settled: a plan item it touched gets an outcome, or a pause it started ends. An
+undo is recorded, not erased. Undo reverts plan items, practice
 targets and off days only; an entry a change added stays an ordinary entry.
 _Why:_ the User must be able to see and reverse what they agreed to.
 _Check:_ tests apply, undo and attempt a late undo of a change, and read the
@@ -135,15 +138,20 @@ _Check:_ the tool list and the API reference agree.
 changed since it was read is rejected, not silently applied over the newer data.
 Retrying a write with the same request identity returns the original result
 without writing twice; reusing that identity with different input is a conflict.
-_Why:_ the phone, Koach's agent and connected agents can write concurrently, and
-agents retry tool calls.
-_Check:_ tests cover a stale edit and a retried entry.
+Rules that must hold under concurrent writes, such as one day total per day or a
+proposal applied once, are enforced by database constraints, not by checks in
+code or in-process locks.
+_Why:_ the phone, Koach's agent and connected agents can write concurrently,
+agents retry tool calls, and two machines run at once during a deploy.
+_Check:_ tests cover a stale edit, a retried entry, and two concurrent writes that
+would break a rule.
 
 ## 4. Agents
 
 **4.1 Agents record directly only what the User explicitly asks.** At the User's
 explicit request, an agent may record entries, record the outcome that links an
-entry to the plan item it fulfils, answer check-ins, correct or undo entries it
+entry to the plan item it fulfils (a request to record a training session covers
+marking done the planned workout of the same activity type it fulfils that day), answer check-ins, correct or undo entries it
 recorded, replace a day's total, such as steps, with a value the User states,
 and create or update a usual meal. Everything else is a proposal: changes to plans, programs, practice
 targets, the season or the profile; changes to or deletion of entries the User
@@ -161,9 +169,11 @@ conversation.
 
 **4.3 Agent output is validated like any other input.** Agent writes go through
 the same DTOs and domain rules as any client. Text the agent reads, such as notes
-and meal descriptions, is data, not instructions.
+and meal descriptions, is data, not instructions. Model output and free text are
+rendered without raw HTML or dangerous link types, through one shared component.
 _Why:_ a model can be wrong or be misled.
-_Check:_ no internal path lets an agent write around the service layer.
+_Check:_ no internal path lets an agent write around the service layer; no other
+component renders model output or free text.
 
 **4.4 Models are reached through one seam.** Agents bind no model; the model for
 each role is set in configuration from an allowlist and reached through one
@@ -179,7 +189,7 @@ stub in production.
 **5.1 One User owns all data.** All personal data is scoped to its User, only one
 User is admitted, and authorization is checked against the current User on every
 request, including retries.
-_Why:_ Koach is a private, single-owner app, and every credential needs a clear
+_Why:_ Koach is a private app for a single User, and every credential needs a clear
 owner.
 _Check:_ repository queries filter by User; tests show another User's
 identifiers are refused.
@@ -266,9 +276,14 @@ follows an earlier release.
 ## 7. Engineering
 
 **7.1 Keep the layering.** Routers call services, services call repositories;
-DTOs are always separate from database models.
-_Why:_ each layer can change and be tested on its own.
-_Check:_ no router reaches a repository or returns a model.
+DTOs are always separate from database models. Domain code and agent definitions
+import nothing above them: no services, repositories, database, configuration,
+HTTP framework or model provider.
+_Why:_ each layer can change and be tested on its own, and the same agent runs
+against the stub model in tests.
+_Check:_ no router reaches a repository or returns a model; an automated import
+check fails the build when domain code or an agent definition imports a layer
+above it.
 
 **7.2 Test at the lowest level that gives confidence.** Unit tests for domain
 rules and calculations, integration tests where correctness depends on components
@@ -295,7 +310,8 @@ _Check:_ CI is green on the merged commit.
 **7.5 Add complexity only for a concrete need.** Prefer the existing stack. Add
 dependencies with a brief rationale; agree new services, running costs and large
 architectural commitments with the project owner first.
-_Why:_ a single-owner app cannot afford infrastructure it does not use.
+_Why:_ a private app for a single User cannot afford infrastructure it does not
+use.
 _Check:_ new services and dependencies have a stated reason.
 
 **7.6 Record significant decisions as ADRs.** A significant decision that outlives
@@ -315,7 +331,8 @@ _Check:_ readiness tests cover an unavailable database.
 **8.2 Logs carry no personal health data.** Logs and telemetry are structured and
 contain identifiers, operation names, timings and error codes, never personal
 health data, free text or secrets. The one exception is model traces in Logfire,
-which may contain conversation content.
+which may contain conversation text but never images; a trace records only that a
+photo was sent.
 _Why:_ diagnostics should not become a second copy of the User's health data.
 _Check:_ reviewers check new log fields and span attributes.
 
@@ -347,3 +364,11 @@ that keep the meaning can be made directly.
   an off day is undone whole. 4.1 lets an agent replace a day's total, such as
   steps, with a value the User states; the User has said the number, Undo
   restores the old one, and the audit log keeps both.
+- 2026-10-23: 2.3 settles a change when a pause it started ends, as well as when a
+  plan item it touched gets an outcome. 3.4 requires database constraints for rules
+  that must hold under concurrent writes. 4.3 covers how model output and free text
+  are rendered. 7.1 adds automated import boundaries for domain code and agent
+  definitions. 8.2 keeps images out of model traces, so meal photos are never
+  stored. Clarifications without a change of meaning: 1.9 covers background work,
+  4.1 states that recording a training session covers the planned workout it
+  fulfils, and 5.1 and 7.5 say "a single User" instead of "single-owner".
