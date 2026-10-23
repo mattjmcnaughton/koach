@@ -1,0 +1,102 @@
+# R0 and R1 design decisions (working list)
+
+Status: working draft, 2026-10-23. Not yet agreed. This list feeds the ADRs and
+the R0 and R1 TDDs; once those are written it will be removed or folded into
+their decision records.
+
+Each decision shows the AI recommendation. Nothing here is approved until the
+project owner says so; approved choices are marked **Approved** with the date.
+
+## Contested: walk through one at a time
+
+| # | Decision | Options | Recommendation | Status |
+|---|---|---|---|---|
+| C1 | Sign-in sessions | A server-side sessions table (opaque cookie, hashed token); B signed cookie plus a per-User session version; C signed cookie only (aleph) | A | **Approved** 2026-10-23: A. A row per Sign-in |
+| C2 | Admitting exactly one User | A configuration pins the OIDC issuer and subject; B first sign-in claims Koach, then it is closed; C verified-email allowlist | A, plus a database constraint allowing one User row | Open |
+| C3 | Postgres hosting | Neon, as in aleph | — | **Approved** 2026-10-23: Neon, as in aleph. Needs an ADR under constitution 5.4; how backups meet 8.3 is still open (C3b) |
+| C4 | Audit log mechanism | A services write one audit row per operation; B Postgres triggers on every User-data table, actor set per transaction, writes without an actor rejected; C services write, triggers only guard | B | Open |
+| C5 | Stale writes and retries | A `Idempotency-Key` on every write plus a `version` per row with `expected_version`; B client-generated IDs for creates plus `version`; C idempotency only for agent tool calls | A | Open |
+| C6 | Entry storage | A one `entries` table plus a typed child table per entry kind; B one table with a JSON payload per kind; C a separate table per kind | A | Open |
+| C7 | How Koach's agent replies reach the phone | A server-sent events over POST (aleph); B one POST returning the whole turn; C start, then poll | A, with every turn persisted so a dropped stream loses nothing | Open |
+| C8 | CSRF protection for cookie sign-in | A SameSite=Lax plus an Origin check and JSON-only bodies on writes; B double-submit token; C SameSite=Strict | A (C breaks the sign-in callback) | Open |
+| C9 | Deploys | A deploy on green CI on `main` for `feat`/`fix`/`perf` commits (aleph, with semantic-release); B deploy every green `main`; C manual deploys | B, without semantic-release | Open |
+
+## Uncontested: proposed defaults, agreed unless you object
+
+| # | Decision | Proposed choice | Source |
+|---|---|---|---|
+| U1 | Stack | Existing FastAPI, async SQLAlchemy, Alembic, React, TanStack Router and Query | Bootstrap |
+| U2 | Domain and agent code | `src/koach/domain/` holds pure rules and calculations; `src/koach/agents/` holds agent definitions; a subprocess import test fails the build if either imports services, repositories, models, db, config, FastAPI, SQLAlchemy or a provider | 7.1, aleph `test_agents_layering.py` |
+| U3 | Transactions | Repositories never commit; one service operation is one transaction, including its audit rows | 3.4, 6.4, aleph |
+| U4 | Sign-in provider | OIDC through Authlib; Keycloak in development and CI, Auth0 in production; uvicorn `--proxy-headers` | Task brief, aleph |
+| U5 | Agent framework | pydantic-ai; agents bind no model; one OpenRouter service resolves the model per role from an allowlist; a deterministic stub model, refused when `ENV=production` | 4.4, aleph |
+| U6 | Migrations | Alembic, hand-numbered, forward-only (no `downgrade`), run by Fly `release_command` with retries | 6.5 |
+| U7 | Soft delete | `deleted_at` on every User-owned row; repositories filter it by default; partial unique indexes include `WHERE deleted_at IS NULL` | 6.3 |
+| U8 | Delete all my data | One service operation deletes the User row with `ON DELETE CASCADE`, including the audit log, inside a guarded transaction; then all sign-ins end | 6.3, ACC-7 |
+| U9 | Quantities | Postgres `numeric` in metric units; exact conversion factors (1 lb = 0.45359237 kg, 1 in = 2.54 cm, 1 mi = 1.609344 km, 1 US fl oz = 29.5735295625 ml); rounding only in display | 6.2 |
+| U10 | Dates | Local `date` plus optional local `time` on entries and plan items; "today" and week boundaries from the profile's time zone; system timestamps `timestamptz` UTC | 6.1 |
+| U11 | Source | `source` enum (person, agent, device) plus `agent_id`, set by the service from the credential; write DTOs have no source field; an `interface` (web, agent, mcp) recorded in the audit log | 1.4, LOG-2 |
+| U12 | Logfire | Request attributes dropped on every route; SQL instrumented without parameters; pydantic-ai traced with content, with image parts replaced by a "photo sent" marker before export | 8.2, AGT-6 |
+| U13 | OpenAPI | `docs/openapi.json` committed; a unit test regenerates it and fails on drift; a second test checks that each agent tool names one API operation | 3.3 |
+| U14 | Concurrent rules | Partial unique indexes: one current season per User, one day total per kind per day, one check-in per practice and period, one current outcome per plan item, one off day per date, one User | 3.4 |
+| U15 | Practice progress | Computed on read by domain code from entries, check-ins and practice target history; nothing derived is stored | 1.6 |
+| U16 | Home Screen app | Manifest, icons, `viewport-fit=cover` and safe areas in R0; no service worker until Notifications | PLAT-2, NOTE-8 |
+| U17 | Machines | One app machine kept running (`min_machines_running = 1`) so taps respond within NFR-2 | NFR-2, 7.5 |
+| U18 | Integration tests | Fresh database per test, cloned from a migrated template database (aleph `conftest.py`) | 7.2 |
+| U19 | Error shape | One error envelope `{error: {code, message, details}}`, a request ID, and 404 for anything not the User's | aleph |
+
+## Follow-ups from C3 (Neon)
+
+- Constitution 5.4 names "Fly.io, including its Postgres" as the database
+  processor. Neon is allowed through 5.4's own route (an ADR plus the owner's
+  agreement), but the text will then be out of date. Whether to amend it is the
+  owner's call.
+- C3b, still open: how backups meet constitution 8.3 (automated, encrypted,
+  off-host, a stated retention window, a rehearsed restore) on Neon.
+
+## Gaps and contradictions found so far
+
+None of these edit `CONTEXT.md`, the constitution or the PRD. Each needs your call.
+
+1. **Approved 2026-10-23: Sign-in.** **"Session" is an avoided term.** `CONTEXT.md` lists "session" under Avoid for
+   Conversation, and uses it in "training session". A signed-in browser or Home
+   Screen app needs a name. Proposal: **Sign-in**, "one browser or Home Screen
+   app where the User is signed in". Code names: `sign_ins` table, `SignIn`.
+2. **"Turn" is not a defined term.** The conversation needs a unit: one message
+   from the person, or one reply from the agent with its tool calls. Proposal:
+   add **Turn** to `CONTEXT.md`.
+3. **Exercise unit versus metric storage.** TRN-2 gives each exercise a unit (lb
+   or kg); constitution 6.2 stores metric. Proposed reading: the exercise's unit
+   is how its loads are entered and shown, and loads are stored in kg exactly.
+   The profile's preferred units apply everywhere else.
+4. **"Calorie aim" is not in `CONTEXT.md`.** ACC-3 puts it in the profile; the
+   prototype calls it a calorie adjustment. Proposal: add it to the Profile
+   definition.
+5. **Planning on an off day in R1.** PLAN-1 allows a plan item on any date, but
+   `CONTEXT.md` says nothing is planned on an off day. Proposed: R1 refuses to add
+   a plan item to an off day and says why. Also unstated: whether the person can
+   clear an off day by hand in R1. Proposed: yes, directly, because it removes
+   nothing.
+6. **Making a season current: R1 or R2?** SEA-1 (R1) says "make any season
+   current"; SEA-10 (R2) lists other seasons "and lets the person make one
+   current"; UI-7 (R1) shows other seasons. Proposed: R1 lists other seasons and
+   can make one current; SEA-10 adds their goals and dates in full.
+7. **Which day a recorded session fulfils.** AGT-4 says "today's unrecorded
+   planned workout"; constitution 4.1 says "that day". When the agent records
+   yesterday's ride, does it mark yesterday's planned ride done? Proposed: the
+   planned workout on the session's own date.
+8. **Percentage loads anchor date.** TRN-7 says "the last 8 weeks" without saying
+   from when. Proposed: the 8 weeks before the planned workout's date, or before
+   today if that date is in the future.
+9. **Undoing a day-total replacement (AGT-5).** Undo restores the previous value,
+   but the audit log is internal. Proposed: the tool call stores the value it
+   replaced, so Undo does not read the audit log.
+10. **Logfire retention and Delete all my data.** Model traces may hold
+    conversation text (8.2), and deleting the User cannot remove them. Proposed:
+    state Logfire's retention window next to the backup window in the deletion
+    copy and in the backups ADR.
+11. **Undo beyond plan items** (PRD open question 5, constitution 2.3 versus
+    PROP-7). Flagged, not resolved; needed before R2.
+12. **Prototype difference not in the PRD's list:** the prototype never lets
+    planned rest share a date with a planned workout; `CONTEXT.md` and PLAN-7 say
+    it can. The design follows `CONTEXT.md`.
