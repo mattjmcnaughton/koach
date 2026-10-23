@@ -73,7 +73,7 @@ None of these edit `CONTEXT.md`, the constitution or the PRD. Each needs your ca
 2. **Approved 2026-10-23: Turn.** **"Turn" is not a defined term.** The conversation needs a unit: one message
    from the person, or one reply from the agent with its tool calls. Proposal:
    add **Turn** to `CONTEXT.md`.
-3. **Exercise unit versus metric storage.** TRN-2 gives each exercise a unit (lb
+3. **Approved 2026-10-23: as proposed.** **Exercise unit versus metric storage.** TRN-2 gives each exercise a unit (lb
    or kg); constitution 6.2 stores metric. Proposed reading: the exercise's unit
    is how its loads are entered and shown, and loads are stored in kg exactly.
    The profile's preferred units apply everywhere else.
