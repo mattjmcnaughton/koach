@@ -77,7 +77,7 @@ None of these edit `CONTEXT.md`, the constitution or the PRD. Each needs your ca
    or kg); constitution 6.2 stores metric. Proposed reading: the exercise's unit
    is how its loads are entered and shown, and loads are stored in kg exactly.
    The profile's preferred units apply everywhere else.
-4. **Approved 2026-10-23: Calorie aim, in the profile.** 4a approved: maintenance calories and the eating target are derived and shown in You from R1 (the display part of ACC-5 moves to R1; adopting stays R2). 4b and 4c open: more nutrients, a protein aim. **"Calorie aim" is not in `CONTEXT.md`.** ACC-3 puts it in the profile; the
+4. **Approved 2026-10-23: Calorie aim, in the profile.** 4a approved: maintenance calories and the eating target are derived and shown in You from R1 (the display part of ACC-5 moves to R1; adopting stays R2). 4b approved: portions and meals also carry fibre, sugar, saturated fat and sodium (eight nutrients; FOOD-2 needs the matching change). 4c open: a protein aim. **"Calorie aim" is not in `CONTEXT.md`.** ACC-3 puts it in the profile; the
    prototype calls it a calorie adjustment. Proposal: add it to the Profile
    definition.
 5. **Planning on an off day in R1.** PLAN-1 allows a plan item on any date, but
