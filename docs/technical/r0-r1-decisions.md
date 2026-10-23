@@ -14,7 +14,7 @@ project owner says so; approved choices are marked **Approved** with the date.
 | C1 | Sign-in sessions | A server-side sessions table (opaque cookie, hashed token); B signed cookie plus a per-User session version; C signed cookie only (aleph) | A | **Approved** 2026-10-23: A. A row per Sign-in |
 | C0 | How many Users | A several people, each with their own private data; B one User (constitution 5.1 as written); C shared data | B for the MVP | **Approved** 2026-10-23: A, several Users with private data, no admins. Supersedes constitution 5.1's "only one User is admitted"; needs amendments to the constitution, PRD and `CONTEXT.md` |
 | C2 | Who may sign up | An environment variable lists who may sign up; no admins, no invitations | — | **Approved** 2026-10-23 |
-| C3 | Postgres hosting | Neon, as in aleph | — | **Approved** 2026-10-23: Neon, as in aleph. Needs an ADR under constitution 5.4; how backups meet 8.3 is still open (C3b) |
+| C3 | Postgres hosting | Neon, as in aleph | — | **Approved** 2026-10-23: Neon, as in aleph. Needs an ADR under constitution 5.4; no backups (C3b) |
 | C4 | Audit log mechanism | A services write one audit row per operation; B Postgres triggers on every User-data table, actor set per transaction, writes without an actor rejected; C services write, triggers only guard | B | Open |
 | C5 | Stale writes and retries | A `Idempotency-Key` on every write plus a `version` per row with `expected_version`; B client-generated IDs for creates plus `version`; C idempotency only for agent tool calls | A | Open |
 | C6 | Entry storage | A one `entries` table plus a typed child table per entry kind; B one table with a JSON payload per kind; C a separate table per kind | A | Open |
@@ -60,8 +60,9 @@ User ("the one person who signs in"); README. There is no admin class (C2).
   processor. Neon is allowed through 5.4's own route (an ADR plus the owner's
   agreement), but the text will then be out of date. Whether to amend it is the
   owner's call.
-- C3b, still open: how backups meet constitution 8.3 (automated, encrypted,
-  off-host, a stated retention window, a rehearsed restore) on Neon.
+- C3b, **approved** 2026-10-23: no backups. Constitution 8.3 removed, and 6.3
+  and 6.5 amended. PRD NFR-7 and the R0 row (backups, "a restore has been
+  rehearsed") still need the matching change.
 
 ## Gaps and contradictions found so far
 
