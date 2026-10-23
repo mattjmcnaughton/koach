@@ -70,7 +70,7 @@ None of these edit `CONTEXT.md`, the constitution or the PRD. Each needs your ca
    Conversation, and uses it in "training session". A signed-in browser or Home
    Screen app needs a name. Proposal: **Sign-in**, "one browser or Home Screen
    app where the User is signed in". Code names: `sign_ins` table, `SignIn`.
-2. **"Turn" is not a defined term.** The conversation needs a unit: one message
+2. **Approved 2026-10-23: Turn.** **"Turn" is not a defined term.** The conversation needs a unit: one message
    from the person, or one reply from the agent with its tool calls. Proposal:
    add **Turn** to `CONTEXT.md`.
 3. **Exercise unit versus metric storage.** TRN-2 gives each exercise a unit (lb
