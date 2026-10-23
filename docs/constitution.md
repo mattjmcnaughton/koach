@@ -249,7 +249,8 @@ quantities.
 **6.3 Deletion is soft; deleting the User removes everything.** A deleted item is
 excluded from every view, calculation and agent read but stays stored. Deleting
 the User permanently removes the User and all their data, including the audit
-log; backups age out within a stated retention window.
+log. No backups are kept; the only other copy is the database provider's own
+restore history, which expires within its stated window.
 _Why:_ ordinary deletes stay recoverable, and the User can still erase everything.
 _Check:_ tests show deleted items absent from reads and totals; User deletion is
 covered end to end.
@@ -266,9 +267,9 @@ _Check:_ tests show a write and its audit log addition succeed or fail together.
 **6.5 Migrations are forward-only and safe.** There are no downgrade migrations.
 Each migration works with the release already running (expand, then contract in
 a later release). No migration discards data the User entered without an
-explicit, agreed step and a verified backup. Migrations are tested against
+explicit, agreed step. Migrations are tested against
 synthetic data only.
-_Why:_ the way back is fixing forward or restoring a backup, and deploys must not
+_Why:_ the way back is fixing forward, since there are no backups, and deploys must not
 break the running release.
 _Check:_ reviewers confirm a migration is additive or that its contract step
 follows an earlier release.
@@ -336,12 +337,6 @@ photo was sent.
 _Why:_ diagnostics should not become a second copy of the User's health data.
 _Check:_ reviewers check new log fields and span attributes.
 
-**8.3 Backups exist and restores work.** Automated, encrypted, off-host backups
-run before any personal data is stored, with a stated retention window. A
-restore is rehearsed before launch and periodically after.
-_Why:_ a backup that has never been restored is not a backup.
-_Check:_ the last restore rehearsal is recorded.
-
 ## Governance
 
 When proposed work conflicts with these principles, raise and resolve the conflict
@@ -372,3 +367,5 @@ that keep the meaning can be made directly.
   stored. Clarifications without a change of meaning: 1.9 covers background work,
   4.1 states that recording a training session covers the planned workout it
   fulfils, and 5.1 and 7.5 say "a single User" instead of "single-owner".
+- 2026-10-23 (later): 8.3 removed: Koach keeps no backups; the database provider's
+  restore history is the only other copy. 6.3 and 6.5 no longer mention backups.
