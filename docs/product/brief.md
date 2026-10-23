@@ -1,8 +1,9 @@
 # Product brief
 
-Status: draft, updated 2026-10-21. Direction, not requirements. Domain meanings
+Status: draft, updated 2026-10-23. Direction, not requirements. Domain meanings
 live in [CONTEXT.md](../../CONTEXT.md); MVP scope and requirements live in the
-[PRD](prd.md).
+[PRD](prd.md). "The first version" here means the MVP, which the PRD builds in
+several releases.
 
 ## What Koach is
 
@@ -122,7 +123,7 @@ The PRD treats these as acceptance constraints. The
 
 ## Platforms
 
-From the start: a responsive web app the person can add to the phone's Home Screen
+In the first version: a responsive web app the person can add to the phone's Home Screen
 as the Home Screen app, an API, and an MCP server (built with FastMCP). The MCP
 server lets an external AI agent, such as Claude or ChatGPT, help the person set up
 seasons, practices and programs, pull their data out, or record for them. The web
