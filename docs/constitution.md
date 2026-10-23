@@ -134,16 +134,17 @@ _Why:_ the conversation can show exactly which capability was used, and
 connected agents get the same tools as Koach's own.
 _Check:_ the tool list and the API reference agree.
 
-**3.4 Stale writes are rejected and retries are safe.** A write against data that
-changed since it was read is rejected, not silently applied over the newer data.
-Retrying a write with the same request identity returns the original result
-without writing twice; reusing that identity with different input is a conflict.
-Rules that must hold under concurrent writes, such as one day total per day or a
-proposal applied once, are enforced by database constraints, not by checks in
-code or in-process locks.
-_Why:_ the phone, Koach's agent and connected agents can write concurrently,
-agents retry tool calls, and two machines run at once during a deploy.
-_Check:_ tests cover a stale edit, a retried entry, and two concurrent writes that
+**3.4 Retries are safe, and concurrent rules hold.** Every write is safe to
+repeat: a create carries a client-chosen ID, and repeating it returns the
+original; reusing that ID with different input is a conflict; setting an
+outcome, a day total or a check-in answer again sets the same value; deleting
+again changes nothing. When two writes edit the same thing, the later one wins,
+and the audit log keeps both. Rules that must hold under concurrent writes, such
+as one day total per day or a proposal applied once, are enforced by database
+constraints, not by checks in code or in-process locks.
+_Why:_ the phone, Koach's agent and connected agents retry, and two machines run
+at once during a deploy.
+_Check:_ tests cover a retried write of each kind, and two concurrent writes that
 would break a rule.
 
 ## 4. Agents
@@ -371,3 +372,5 @@ that keep the meaning can be made directly.
   restore history is the only other copy. 6.3 and 6.5 no longer mention backups.
 - 2026-10-23 (later): 5.4 names Neon as the database provider instead of Fly.io's
   Postgres, recorded in an ADR.
+- 2026-10-23 (later): 3.4 drops stale-write rejection: writes are safe to repeat,
+  the later of two edits wins, and the audit log keeps both.

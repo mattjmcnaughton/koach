@@ -16,7 +16,7 @@ project owner says so; approved choices are marked **Approved** with the date.
 | C2 | Who may sign up | An environment variable lists who may sign up; no admins, no invitations | — | **Approved** 2026-10-23 |
 | C3 | Postgres hosting | Neon, as in aleph | — | **Approved** 2026-10-23: Neon, as in aleph. Needs an ADR under constitution 5.4; no backups (C3b) |
 | C4 | Audit log mechanism | A services write one audit row per operation; B Postgres triggers on every User-data table, actor set per transaction, writes without an actor rejected; C services write, triggers only guard | B | **Approved** 2026-10-23: B |
-| C5 | Stale writes and retries | A `Idempotency-Key` on every write plus a `version` per row with `expected_version`; B client-generated IDs for creates plus `version`; C idempotency only for agent tool calls | A | Open |
+| C5 | Stale writes and retries | A `Idempotency-Key` on every write plus a `version` per row with `expected_version`; B client-generated IDs for creates plus `version`; C idempotency only for agent tool calls | A | **Approved** 2026-10-23: repeat-safe writes only; last write wins; constitution 3.4 amended |
 | C6 | Entry storage | A one `entries` table plus a typed child table per entry kind; B one table with a JSON payload per kind; C a separate table per kind | A | Open |
 | C7 | How Koach's agent replies reach the phone | A server-sent events over POST (aleph); B one POST returning the whole turn; C start, then poll | A, with every turn persisted so a dropped stream loses nothing | Open |
 | C8 | CSRF protection for cookie sign-in | A SameSite=Lax plus an Origin check and JSON-only bodies on writes; B double-submit token; C SameSite=Strict | A (C breaks the sign-in callback) | Open |
