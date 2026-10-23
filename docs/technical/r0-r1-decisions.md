@@ -19,7 +19,7 @@ project owner says so; approved choices are marked **Approved** with the date.
 | C5 | Stale writes and retries | A `Idempotency-Key` on every write plus a `version` per row with `expected_version`; B client-generated IDs for creates plus `version`; C idempotency only for agent tool calls | A | **Approved** 2026-10-23: repeat-safe writes only; last write wins; constitution 3.4 amended |
 | C6 | Entry storage | A one `entries` table plus a typed child table per entry kind; B one table with a JSON payload per kind; C a separate table per kind | A | **Approved** 2026-10-23: A, class table. Schema rule: shared identity in one table, typed columns where rules or sums live, JSON only for snapshots read back whole |
 | C7 | How Koach's agent replies reach the phone | A server-sent events over POST (aleph); B one POST returning the whole turn; C start, then poll | A, with every turn persisted so a dropped stream loses nothing | **Approved** 2026-10-23: A |
-| C8 | CSRF protection for cookie sign-in | A SameSite=Lax plus an Origin check and JSON-only bodies on writes; B double-submit token; C SameSite=Strict | A (C breaks the sign-in callback) | Open |
+| C8 | CSRF protection for cookie sign-in | A SameSite=Lax plus an Origin check and JSON-only bodies on writes; B double-submit token; C SameSite=Strict | A (C breaks the sign-in callback) | **Approved** 2026-10-23: A |
 | C9 | Deploys | A deploy on green CI on `main` for `feat`/`fix`/`perf` commits (aleph, with semantic-release); B deploy every green `main`; C manual deploys | B, without semantic-release | Open |
 
 ## Uncontested: proposed defaults, agreed unless you object
