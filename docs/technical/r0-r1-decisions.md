@@ -56,10 +56,8 @@ User ("the one person who signs in"); README. There is no admin class (C2).
 
 ## Follow-ups from C3 (Neon)
 
-- Constitution 5.4 names "Fly.io, including its Postgres" as the database
-  processor. Neon is allowed through 5.4's own route (an ADR plus the owner's
-  agreement), but the text will then be out of date. Whether to amend it is the
-  owner's call.
+- Constitution 5.4, **approved** 2026-10-23: amended to name Neon as the
+  database provider.
 - C3b, **approved** 2026-10-23: no backups. Constitution 8.3 removed, and 6.3
   and 6.5 amended. PRD NFR-7 and the R0 row (backups, "a restore has been
   rehearsed") still need the matching change.
