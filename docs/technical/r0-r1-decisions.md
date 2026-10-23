@@ -12,8 +12,8 @@ project owner says so; approved choices are marked **Approved** with the date.
 | # | Decision | Options | Recommendation | Status |
 |---|---|---|---|---|
 | C1 | Sign-in sessions | A server-side sessions table (opaque cookie, hashed token); B signed cookie plus a per-User session version; C signed cookie only (aleph) | A | **Approved** 2026-10-23: A. A row per Sign-in |
-| C0 | How many Users | A several people, each with their own private data; B one User (constitution 5.1 as written); C shared data | B for the MVP | **Approved** 2026-10-23: A, invite-only. Supersedes constitution 5.1's "only one User is admitted"; needs amendments to the constitution, PRD and `CONTEXT.md` |
-| C2 | How invitations are issued | Reworked after C0 | — | Open |
+| C0 | How many Users | A several people, each with their own private data; B one User (constitution 5.1 as written); C shared data | B for the MVP | **Approved** 2026-10-23: A, several Users with private data, no admins. Supersedes constitution 5.1's "only one User is admitted"; needs amendments to the constitution, PRD and `CONTEXT.md` |
+| C2 | Who may sign up | An environment variable lists who may sign up; no admins, no invitations | — | **Approved** 2026-10-23 |
 | C3 | Postgres hosting | Neon, as in aleph | — | **Approved** 2026-10-23: Neon, as in aleph. Needs an ADR under constitution 5.4; how backups meet 8.3 is still open (C3b) |
 | C4 | Audit log mechanism | A services write one audit row per operation; B Postgres triggers on every User-data table, actor set per transaction, writes without an actor rejected; C services write, triggers only guard | B | Open |
 | C5 | Stale writes and retries | A `Idempotency-Key` on every write plus a `version` per row with `expected_version`; B client-generated IDs for creates plus `version`; C idempotency only for agent tool calls | A | Open |
@@ -46,14 +46,13 @@ project owner says so; approved choices are marked **Approved** with the date.
 | U18 | Integration tests | Fresh database per test, cloned from a migrated template database (aleph `conftest.py`) | 7.2 |
 | U19 | Error shape | One error envelope `{error: {code, message, details}}`, a request ID, and 404 for anything not the User's | aleph |
 
-## Follow-ups from C0 (several Users, invite-only)
+## Follow-ups from C0 (several Users)
 
 Documents that say Koach has one User, and need amending with the owner's
 agreement: constitution 5.1 (and its "Why"), 5.2's "its User is deleted"
 wording, 7.5's "a single User"; PRD section 2 non-goals ("multiple users"),
 ACC-1, ACC-7, section 3 ("One person"); the brief's "Who it is for"; `CONTEXT.md`
-User ("the one person who signs in"); README. The task brief's "no admin class"
-also needs a ruling, since someone has to issue invitations (C2).
+User ("the one person who signs in"); README. There is no admin class (C2).
 
 ## Follow-ups from C3 (Neon)
 
