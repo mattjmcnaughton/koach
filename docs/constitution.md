@@ -211,7 +211,7 @@ deletable.
 _Check:_ no personal data in browser storage beyond the session.
 
 **5.4 Personal health data goes only to named processors.** These are the
-hosting provider (Fly.io, including its Postgres), OpenRouter and the model
+hosting provider (Fly.io), the database provider (Neon), OpenRouter and the model
 providers it routes to, Logfire, and agents the User connects, which receive
 only what their granted tools return. There are no third-party analytics. Any
 other recipient needs an ADR and the project owner's agreement.
@@ -369,3 +369,5 @@ that keep the meaning can be made directly.
   fulfils, and 5.1 and 7.5 say "a single User" instead of "single-owner".
 - 2026-10-23 (later): 8.3 removed: Koach keeps no backups; the database provider's
   restore history is the only other copy. 6.3 and 6.5 no longer mention backups.
+- 2026-10-23 (later): 5.4 names Neon as the database provider instead of Fly.io's
+  Postgres, recorded in an ADR.
