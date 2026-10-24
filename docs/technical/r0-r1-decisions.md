@@ -115,6 +115,6 @@ None of these edit `CONTEXT.md`, the constitution or the PRD. Each needs your ca
     copy and in the backups ADR.
 11. **Resolved 2026-10-24 by removing undo.** **Undo beyond plan items** (PRD open question 5, constitution 2.3 versus
     PROP-7). Flagged, not resolved; needed before R2.
-12. **Prototype difference not in the PRD's list:** the prototype never lets
+12. **Approved 2026-10-24: A, follow `CONTEXT.md`.** **Prototype difference not in the PRD's list:** the prototype never lets
     planned rest share a date with a planned workout; `CONTEXT.md` and PLAN-7 say
     it can. The design follows `CONTEXT.md`.
