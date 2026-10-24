@@ -54,6 +54,16 @@ wording, 7.5's "a single User"; PRD section 2 non-goals ("multiple users"),
 ACC-1, ACC-7, section 3 ("One person"); the brief's "Who it is for"; `CONTEXT.md`
 User ("the one person who signs in"); README. There is no admin class (C2).
 
+## Undo removed (approved 2026-10-24)
+
+Undo is removed everywhere until it earns its place. In R1, agent-recorded rows
+in the conversation offer Edit and Delete; deleting an entry that fulfils a plan
+item makes it unrecorded (PLAN-5); a replaced day total is corrected by Edit.
+A Change remains the record of an applied proposal; whether change history
+stays is decided in the R2 TDD. Amend: constitution 2.3 (and 4.1's "correct or
+undo"), `CONTEXT.md` Change and Change history, PRD AGT-2, AGT-4, AGT-5, AGT-8,
+PROP-6, PROP-7, PLAN-10, PLAN-16, section 4 and open question 5.
+
 ## Follow-ups from C3 (Neon)
 
 - Constitution 5.4, **approved** 2026-10-23: amended to name Neon as the
@@ -96,14 +106,14 @@ None of these edit `CONTEXT.md`, the constitution or the PRD. Each needs your ca
 8. **Approved 2026-10-24: A, and every percentage load shows the estimated one-rep max it used.** 8a approved: a **Training max**, a per-exercise value the person sets, with an effective date; percentage loads use it when set, otherwise the estimated one-rep max, and show which. Needs a new `CONTEXT.md` term, amended Set target, and a constitution 1.6 clarification. (Editing one planned workout's load to an absolute value is already ordinary plan editing.) **Percentage loads anchor date.** TRN-7 says "the last 8 weeks" without saying
    from when. Proposed: the 8 weeks before the planned workout's date, or before
    today if that date is in the future.
-9. **Undoing a day-total replacement (AGT-5).** Undo restores the previous value,
+9. **Moot 2026-10-24: undo removed everywhere (see below).** **Undoing a day-total replacement (AGT-5).** Undo restores the previous value,
    but the audit log is internal. Proposed: the tool call stores the value it
    replaced, so Undo does not read the audit log.
 10. **Logfire retention and Delete all my data.** Model traces may hold
     conversation text (8.2), and deleting the User cannot remove them. Proposed:
     state Logfire's retention window next to the backup window in the deletion
     copy and in the backups ADR.
-11. **Undo beyond plan items** (PRD open question 5, constitution 2.3 versus
+11. **Resolved 2026-10-24 by removing undo.** **Undo beyond plan items** (PRD open question 5, constitution 2.3 versus
     PROP-7). Flagged, not resolved; needed before R2.
 12. **Prototype difference not in the PRD's list:** the prototype never lets
     planned rest share a date with a planned workout; `CONTEXT.md` and PLAN-7 say
