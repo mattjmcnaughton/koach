@@ -54,7 +54,9 @@ _Check:_ tests cover User and agent edits of an estimated field.
 
 **1.6 Derived values are derived, never entered.** Estimated one-rep max,
 personal records, practice progress and calorie calculations are computed from
-the log and profile. A calculated practice target is only ever suggested.
+the log and profile. A calculated practice target is only ever suggested. A
+training max is not derived: it is a value the User sets, always shown as theirs,
+never as an estimate.
 _Why:_ a derived value that can be typed in can disagree with the log it claims
 to summarize.
 _Check:_ no write path accepts a derived value; any stored copy can be rebuilt
@@ -100,14 +102,12 @@ _Why:_ the User agreed to what they saw, not to a partial or different change.
 _Check:_ tests apply a proposal after a conflicting edit and confirm no partial
 effect.
 
-**2.3 Every applied change is in the change history and undoable within its
-rules.** A change can be undone until something it created or altered is
-settled: a plan item it touched gets an outcome, or a pause it started ends. An
-undo is recorded, not erased. Undo reverts plan items, practice
-targets and off days only; an entry a change added stays an ordinary entry.
-_Why:_ the User must be able to see and reverse what they agreed to.
-_Check:_ tests apply, undo and attempt a late undo of a change, and read the
-change history after each.
+**2.3 Every applied change is in the change history.** Applying a proposal
+creates one change, recorded with what it did, who drafted it and when. There is
+no undo: a change is reversed by hand or by another proposal.
+_Why:_ the User must be able to see what they agreed to; undo adds rules that have
+not yet earned their place.
+_Check:_ tests apply a proposal and read the change history.
 
 ## 3. One capability layer
 
@@ -152,7 +152,7 @@ would break a rule.
 **4.1 Agents record directly only what the User explicitly asks.** At the User's
 explicit request, an agent may record entries, record the outcome that links an
 entry to the plan item it fulfils (a request to record a training session covers
-marking done the planned workout of the same activity type it fulfils that day), answer check-ins, correct or undo entries it
+marking done the planned workout of the same activity type it fulfils that day), answer check-ins, correct or delete entries it
 recorded, replace a day's total, such as steps, with a value the User states,
 and create or update a usual meal. Everything else is a proposal: changes to plans, programs, practice
 targets, the season or the profile; changes to or deletion of entries the User
@@ -187,18 +187,21 @@ stub in production.
 
 ## 5. Privacy and security
 
-**5.1 One User owns all data.** All personal data is scoped to its User, only one
-User is admitted, and authorization is checked against the current User on every
+**5.1 Each User owns their own data.** Koach admits several Users, each private
+to themselves: all personal data is scoped to its User, and no User can read or
+change another's. Only people on the sign-up allowlist can become Users, and
+there are no admins. Authorization is checked against the current User on every
 request, including retries.
-_Why:_ Koach is a private app for a single User, and every credential needs a clear
-owner.
+_Why:_ Koach is a private app for each person who uses it, and every credential
+needs a clear owner.
 _Check:_ repository queries filter by User; tests show another User's
-identifiers are refused.
+identifiers are refused and an address not on the allowlist cannot sign up.
 
 **5.2 Every interface is authenticated before personal health data is stored.**
-Direct API access uses individually revocable API keys, shown once and stored
-only as hashes; hosted MCP access uses OAuth. A credential loses access as soon
-as it is revoked or its User is deleted. Production refuses to start with
+Each Sign-in in a browser is individually revocable; direct API access uses
+individually revocable API keys, shown once and stored only as hashes; hosted MCP
+access uses OAuth. A credential loses access as soon as it is revoked, its User is
+deleted, or its User is removed from the sign-up allowlist. Production refuses to start with
 development secrets. The sign-in provider and browser flows belong in the TDD.
 _Why:_ health data is sensitive, and every client and connected agent must be
 identifiable and revocable on its own.
@@ -312,7 +315,7 @@ _Check:_ CI is green on the merged commit.
 **7.5 Add complexity only for a concrete need.** Prefer the existing stack. Add
 dependencies with a brief rationale; agree new services, running costs and large
 architectural commitments with the project owner first.
-_Why:_ a private app for a single User cannot afford infrastructure it does not
+_Why:_ a private app for a few Users cannot afford infrastructure it does not
 use.
 _Check:_ new services and dependencies have a stated reason.
 
@@ -374,3 +377,8 @@ that keep the meaning can be made directly.
   Postgres, recorded in an ADR.
 - 2026-10-23 (later): 3.4 drops stale-write rejection: writes are safe to repeat,
   the later of two edits wins, and the audit log keeps both.
+- 2026-10-24: Koach admits several Users, each private to themselves, from a
+  sign-up allowlist with no admins (5.1, 5.2, 7.5). Undo is removed: 2.3 keeps the
+  change history without undo, and 4.1 lets an agent delete, rather than undo,
+  entries it recorded. 1.6 says a training max is set by the User, not derived.
+  5.2 names Sign-ins as individually revocable.

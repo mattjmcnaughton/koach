@@ -1,6 +1,6 @@
 # Koach MVP: product requirements
 
-Status: draft, updated 2026-10-23. Builds on the [product brief](brief.md), the domain
+Status: draft, updated 2026-10-24. Builds on the [product brief](brief.md), the domain
 language in [CONTEXT.md](../../CONTEXT.md), and the
 [clickable prototype](koach-prototype.html). Terms are used exactly as `CONTEXT.md`
 defines them. The [constitution](../constitution.md) sets the product and
@@ -48,7 +48,7 @@ quick enough to use right after training with one hand.
 
 ### How we will know it works
 
-For one person these are judgements, not dashboards:
+For each person these are judgements, not dashboards:
 
 - The person uses Koach daily for a full season instead of separate apps.
 - Recording a usual meal, a planned workout's outcome, or today's steps takes under
@@ -58,7 +58,9 @@ For one person these are judgements, not dashboards:
 
 ## 2. Non-goals
 
-Out of scope for good: multiple users, shared coaching, and social features.
+Out of scope for good: Users seeing or sharing each other's data, admins, shared
+coaching, and social features. Koach admits several Users, each private to
+themselves (ACC-1).
 
 Notifications are the first slice outside the MVP, built after R4 and before R5.
 They are specified now, in 7.3, so the MVP leaves room for them, but no MVP release
@@ -83,7 +85,7 @@ own decision before it is built:
 
 ## 3. The user and the core loop
 
-One person, on their phone, often one-handed right after training.
+Each person who uses Koach, on their phone, often one-handed right after training.
 Planning the week and looking back also happen on a larger screen.
 
 The core loop:
@@ -109,11 +111,10 @@ language held. It settled the following, which the requirements below build on:
 - Summary first, details on tap; compact progress numbers whose colour carries the
   state, never red.
 - The conversation shows what the agent looked at, recorded and proposed, with Edit,
-  Undo and "Why?".
+  Delete and "Why?".
 - The agent records what it is asked and proposes the rest; applying is always the
   person's tap.
-- Proposals previewed in the week, applied as one change, undone until anything they
-  touched has an outcome.
+- Proposals previewed in the week and applied as one change.
 - Off days, progression rules the agent follows, and personal records, added during
   MVP scoping.
 
@@ -121,10 +122,10 @@ The prototype is a reference for shape, not a target. Where it differs from the
 constitution, the constitution wins. It is updated to show what the decisions in
 this PRD look like: planned rest with outcomes, the offer to mark planned rest
 replaced, a pause, the Bodyweight choice for a set, proposal cards that count what
-they touch, and a connected agent's turn in the conversation. Two differences
-remain: the prototype applies proposals in part and gives outcomes no source. The
-real build follows PROP-4 and PLAN-2 instead, and tests in the real build prove
-both.
+they touch, and a connected agent's turn in the conversation. Three differences
+remain: the prototype applies proposals in part, gives outcomes no source, and
+offers Undo. The real build follows PROP-4 and PLAN-2 instead, with tests that prove
+both, and has no undo (PROP-7).
 
 What the prototype cannot show: real agent quality and latency, estimates from real
 photos, real use on a phone over weeks, sign-in, the Home Screen app on a real
@@ -140,7 +141,9 @@ them (PLAT-10).
 |---|---|
 | Releases | R0 foundation, R1 daily driver, R2 proposals and programs, R3 connected agents, R4 daily review, R5 pause; Notifications follow R4 (see Releases) |
 | Agent recording | Any entry kind the person asks for, including marking the planned workout it fulfils (R1) |
-| Day totals through the agent | The agent replaces a day's total with the value the person states, whoever recorded it; Undo restores the old value |
+| Users | Several Users, each private to themselves; an operator-set sign-up allowlist; no admins (ACC-1) |
+| Undo | None; a change or an entry is corrected by hand (PROP-7) |
+| Day totals through the agent | The agent replaces a day's total with the value the person states, whoever recorded it; the audit log keeps the old value |
 | Agent changes to the person's entries | A proposal, from R2; before then the agent cannot change or delete them |
 | Suggestions the agent starts | Progression suggestions (R2); the daily review and the weather (R4). Inferred entries are cut |
 | Daily review | 05:30 in the profile's time zone, claimed once by the hourly scheduled job; at most 3 suggestions; its own $10 monthly budget counted from OpenRouter's reported cost; adjustable in You (R4) |
@@ -170,11 +173,11 @@ its own, and no personal health data is stored until R0 is done (PRIV-7).
 
 | Release | Contents | Exit criterion | Why in this order |
 |---|---|---|---|
-| R0 Foundation | Access: sign-in, sign out everywhere (ACC-1, ACC-2 without API keys or OAuth, ACC-8). Platform: the Home Screen app shell with manifest, full screen, safe areas and four tabs (PLAT-1 to PLAT-3, PLAT-8, PLAT-10, UI-1). Shared write path: server-set source, audit log, stale-write and retry safety, database constraints for concurrent rules (LOG-2, PRIV-8, constitution 3.4). Operations: Fly.io with health probes, backups with a rehearsed restore (NFR-7, NFR-8). Agent: the OpenRouter seam with the stub model (constitution 4.4). Privacy and accessibility rules (PRIV-1 to PRIV-3, PRIV-7, NFR-4, NFR-6) | RG-2 and RG-3 pass on the person's iPhone, a restore has been rehearsed, and the probes report accurately | Every later release writes through it, and PRIV-7 and NFR-7 forbid storing data without it |
-| R1 Daily driver | Profile, weigh-in, Delete all my data (ACC-3, ACC-4, ACC-7). Seasons, goals, practices (SEA-1 to SEA-8). Every entry kind (LOG-1, LOG-3 to LOG-8). Food with portions, food labels, usual meals (FOOD-1 to FOOD-5). Plan items with one-tap outcomes, planned rest, off days on dates with no unrecorded plan items (PLAN-1 to PLAN-9, PLAN-11). Exercise library, workout templates without supersets, set-by-set logging, percentage loads, estimated one-rep max, personal records (TRN-1 to TRN-8). Today, Week, Earlier, Season, You, quick-add chips (UI-2 to UI-13). Koach's agent recording from a sentence or photo, with clarifying questions (AGT-1 to AGT-11 except AGT-2a, AGT-13). PRIV-4, NFR-1 to NFR-3, NFR-5 | The person records a usual meal, a planned workout's outcome and today's steps on the phone, and uses Koach daily instead of separate apps | It is the smallest thing that replaces the separate apps for daily recording; everything later is planning help |
-| R2 Proposals and programs | The proposal engine, change history and undo (PROP-3 to PROP-8, AGT-13 `draft_proposal`). Full off days (PLAN-8, PLAN-10). Programs and "this and later weeks", with Koach's agent drafting the first program (PROP-1, PROP-2, AGT-14). Progression rules and suggestions (TRN-9, SEA-9, AGT-15). Suggestions with "Why?" (AGT-18, AGT-19). The suggested calorie target and its adoption (ACC-5, ACC-6, AGT-12). Agent changes to the person's entries as proposals (AGT-8, PROP-5). Other seasons (SEA-10) | A program started from a proposal runs for a week, a progression suggestion is applied, and a change is undone | Builds the engine with its real consumers, completes plans that bend and lifting depth, and unblocks R3 to R5 |
+| R0 Foundation | Access: sign-in for allowlisted Users, sign out everywhere (ACC-1, ACC-2 without API keys or OAuth, ACC-8). Platform: the Home Screen app shell with manifest, full screen, safe areas and four tabs (PLAT-1 to PLAT-3, PLAT-8, PLAT-10, UI-1). Shared write path: server-set source, audit log, repeat-safe writes, database constraints for concurrent rules (LOG-2, PRIV-8, constitution 3.4). Operations: Fly.io and Neon with health probes (NFR-8). Agent: the OpenRouter seam with the stub model (constitution 4.4). Privacy and accessibility rules (PRIV-1 to PRIV-3, PRIV-7, NFR-4, NFR-6) | RG-2 and RG-3 pass on the person's iPhone, and the probes report accurately | Every later release writes through it, and PRIV-7 forbids storing data without it |
+| R1 Daily driver | Profile, weigh-in, maintenance calories and the suggested calorie target, Delete all my data (ACC-3 to ACC-5, ACC-7). Seasons, goals, practices (SEA-1 to SEA-8). Every entry kind (LOG-1, LOG-3 to LOG-8). Food with portions, food labels, usual meals (FOOD-1 to FOOD-5). Plan items with one-tap outcomes, planned rest, off days on dates with no unrecorded plan items (PLAN-1 to PLAN-9, PLAN-11). Exercise library, workout templates without supersets, set-by-set logging, percentage loads, estimated one-rep max, training max, personal records (TRN-1 to TRN-8). Today, Week, Earlier, Season, You, quick-add chips (UI-2 to UI-13). Koach's agent recording from a sentence or photo, with clarifying questions (AGT-1 to AGT-11 except AGT-2a, AGT-13). PRIV-4, NFR-1 to NFR-3, NFR-5 | The person records a usual meal, a planned workout's outcome and today's steps on the phone, and uses Koach daily instead of separate apps | It is the smallest thing that replaces the separate apps for daily recording; everything later is planning help |
+| R2 Proposals and programs | The proposal engine and change history (PROP-3 to PROP-6, PROP-8, AGT-13 `draft_proposal`). Full off days (PLAN-8, PLAN-10). Programs and "this and later weeks", with Koach's agent drafting the first program (PROP-1, PROP-2, AGT-14). Progression rules and suggestions (TRN-9, SEA-9, AGT-15). Suggestions with "Why?" (AGT-18, AGT-19). Adopting the suggested calorie target (ACC-6, AGT-12). Agent changes to the person's entries as proposals (AGT-8, PROP-5). Other seasons (SEA-10) | A program started from a proposal runs for a week, and a progression suggestion is applied | Builds the engine with its real consumers, completes plans that bend and lifting depth, and unblocks R3 to R5 |
 | R3 Connected agents | The MCP server (FastMCP) with OAuth, season setup through one proposal, data out, connected agents in You, their turns in the conversation (PLAT-4 to PLAT-6, AGT-2 connected turns, AGT-2a, PRIV-5) | Claude, connected through OAuth, reads data out and drafts a season setup that the person applies in Koach | Setup through one proposal needs R2, and data out is worth more once a season of data exists |
-| R4 Daily review | The scheduled job, the daily review and its budget, its settings in You, the weather tool after the weather ADR (AGT-16, PRIV-6, `read_weather`) | The review leaves suggestions on schedule for a week within its budget, and stops when the budget is used up | It is the first agent work the person did not ask for, safest once proposals, undo and "Why?" are in use; Notifications reuse its job |
+| R4 Daily review | The scheduled job, the daily review and its budget, its settings in You, the weather tool after the weather ADR (AGT-16, PRIV-6, `read_weather`) | The review leaves suggestions on schedule for a week within its budget, and stops when the budget is used up | It is the first agent work the person did not ask for, safest once proposals and "Why?" are in use; Notifications reuse its job |
 | R5 Pause | Pause and resume (PLAN-12 to PLAN-16) | A pause started and ended mid-program resumes the program as PLAN-16 says | Resume depends on programs and proposals; off days per date cover short absences until then |
 
 Notifications, all three kinds together (7.3), are built after R4 and before R5:
@@ -184,7 +187,7 @@ R5 follows them.
 
 What R1 gives up until later releases: programs (workouts are planned from templates
 by hand), progression suggestions (loads are adjusted by hand), off days that clear
-plan items in one step, the suggested calorie target, agent changes to the person's
+plan items in one step, adopting the suggested calorie target, agent changes to the person's
 entries, Claude through MCP, the daily review, the weather, pauses (off days per date
 instead), and supersets. The person may keep a lifting app for program tracking until
 R2, so R2 should follow R1 closely.
@@ -193,9 +196,11 @@ R2, so R2 should follow R1 closely.
 
 ### 5.1 Access and profile
 
-- **ACC-1 (R0).** Koach admits one User, and only the User can use it. Every
-  screen, API endpoint and MCP tool requires the User's credential, except the
-  health probes.
+- **ACC-1 (R0).** Koach admits several Users, each private to themselves. Only an
+  address on the sign-up allowlist, a setting the operator controls, can become a
+  User, and there are no admins. Every screen, API endpoint and MCP tool requires a
+  User's credential, except the health probes, and returns only that User's data.
+  Removing an address from the allowlist ends that User's access.
 - **ACC-2 (R0).** The person stays signed in between uses: a session lasts 90 days
   since the last visit and is renewed on every response. The person can sign out
   everywhere. A revoked credential loses access at once. Connected agents use OAuth
@@ -211,21 +216,25 @@ R2, so R2 should follow R1 closely.
   part of it.
 - **ACC-4 (R1).** You shows body weight measurements newest first and a "Weigh in"
   action.
-- **ACC-5 (R2).** You shows a suggested calorie target with the calculation:
-  resting energy (Mifflin–St Jeor) from the latest body weight, height, age and sex;
-  times the activity level's factor; plus the calorie aim; rounded to the nearest
-  50 kcal. Calories burned in training are never added back. With no body weight
+- **ACC-5 (R1).** You shows maintenance calories and the suggested calorie target,
+  each with its calculation: resting energy (Mifflin–St Jeor) from the latest body
+  weight, height, age and sex, times the activity level's factor, gives maintenance
+  calories; plus the calorie aim gives the suggested calorie target; both rounded to
+  the nearest 50 kcal. With no calorie aim set, only maintenance calories show. Calories burned in training are never added back. With no body weight
   recorded, it says a weight is needed instead of guessing.
 - **ACC-6 (R2).** The suggested calorie target changes nothing until the person
   adopts it. Adopting it sets the practice target from today; earlier days keep the
   target that applied then.
 - **ACC-7 (R1).** "Delete all my data" permanently removes the User and all their
-  data after a confirmation. No agent can do it.
+  data after a confirmation. No agent can do it. The confirmation says that copies
+  in the database provider's restore history and in Logfire's model traces expire on
+  those services' own schedules, with no earlier guarantee.
 
 ### 5.2 Seasons, goals and practices
 
 - **SEA-1 (R1).** The person can start a season with a name, a start date and an
-  optional end date, and make any season current. There is at most one current
+  optional end date, and make any season current; Season lists the other seasons by
+  name and dates (SEA-10 adds their goals in R2). There is at most one current
   season.
 - **SEA-2 (R1).** A goal has a title in the person's words and zero or more
   practices. Removing a goal or practice, by hand or (from R2) through a proposal,
@@ -285,7 +294,7 @@ R2, so R2 should follow R1 closely.
 - **FOOD-1 (R1).** A meal has a description and either portions or totals only.
   With portions, its calories and nutrients add up from them.
 - **FOOD-2 (R1).** A portion has a food, an amount in words, calories, protein,
-  carbs, fat, and food labels (vegetable, fruit, whole grain, legume,
+  carbs, fat, fibre, sugar, saturated fat, sodium, and food labels (vegetable, fruit, whole grain, legume,
   ultra-processed). Each portion can be corrected or entered by hand.
 - **FOOD-3 (R1).** Usual meals are listed in You with their portions and the words
   that identify them. The person can edit or remove them, and can save any meal as a
@@ -297,8 +306,9 @@ R2, so R2 should follow R1 closely.
 
 ### 5.5 Plans, rest, off days and pauses
 
-- **PLAN-1 (R1).** The person can add a plan item to any date: a planned workout, a
-  planned meal, a planned moment (with tags), or planned rest.
+- **PLAN-1 (R1).** The person can add a plan item to any date that is not an off
+  day: a planned workout, a planned meal, a planned moment (with tags), or planned
+  rest. On an off day, Koach says so and offers to clear the off day.
 - **PLAN-2 (R1).** A plan item's outcome is done, partly done, skipped (with an
   optional reason), or replaced (linked to the entry that happened instead), and has
   a source. A plan item without an outcome is unrecorded, never skipped.
@@ -319,7 +329,7 @@ R2, so R2 should follow R1 closely.
   Koach says so, and the person records or removes them first. From R2, if the date
   has unrecorded plan items, Koach drafts a proposal that removes them and sets the
   off day; nothing changes until the person applies it. Plan items with outcomes
-  stay either way.
+  stay either way. The person can clear an off day directly at any time.
 - **PLAN-9 (R1).** On an off day, day practices show "Off" and aren't judged, the
   weigh-in and reflection chips don't appear, and no suggestion from the agent
   concerns that date. The person can still record entries, and the agent still
@@ -329,8 +339,7 @@ R2, so R2 should follow R1 closely.
   against an unchanged practice target.
 - **PLAN-10 (R2).** Nothing is planned on an off day, so making a date an off day
   removes unrecorded planned rest along with any other unrecorded plan items
-  (PLAN-8). Undoing that change restores the removed plan items and clears the off
-  day together (PROP-7).
+  (PLAN-8).
 - **PLAN-11 (R1).** After a training session is recorded on a date with unrecorded
   planned rest, Koach offers "Planned rest: mark as replaced?", which records the
   outcome replaced, linked to that session, in one tap. When the agent records the
@@ -356,9 +365,7 @@ R2, so R2 should follow R1 closely.
   practices and is not judged. A week partly inside a pause is judged as usual
   (PLAN-9).
 - **PLAN-16 (R5).** Unpause ends the pause at once; the unpause date is the first
-  day back. Ending a pause can't be undone; the person starts a new pause instead.
-  Once a pause has ended, the change that started it is permanent (constitution
-  2.3). Unpause also drafts a separate resume proposal, and dismissing it leaves
+  day back. Ending a pause is final; the person starts a new pause instead. Unpause also drafts a separate resume proposal, and dismissing it leaves
   the pause ended with nothing put back:
   - each program picks up from the first workout the pause removed, on that
     workout's usual weekday, from the week after the unpause, and its later weeks
@@ -382,7 +389,8 @@ R2, so R2 should follow R1 closely.
 - **TRN-3 (R1).** A workout template lists exercises with set targets. Each set
   target has:
   - reps: exact, a range, or as many as possible;
-  - load: absolute, or a percentage of the estimated one-rep max;
+  - load: absolute, or a percentage of the training max when one is set, otherwise
+    of the estimated one-rep max;
   - a set type (warm-up or working);
   - optional rest after the set.
   Grouping exercises into supersets is deferred out of R1; its release is not yet
@@ -398,9 +406,15 @@ R2, so R2 should follow R1 closely.
 - **TRN-6 (R1).** The estimated one-rep max uses the Epley formula,
   load × (1 + reps ÷ 30), on recorded working sets of 1 to 10 reps with both reps and
   load known. Bodyweight-plus-added exercises have no estimate.
-- **TRN-7 (R1).** Percentage loads use the best estimate from the last 8 weeks.
-  With no recent sets, the load shows as unknown ("75% of 1RM, no recent sets"),
-  never a guess.
+- **TRN-7 (R1).** A percentage load uses the exercise's training max that applied
+  on the planned workout's date, when one is set. Otherwise it uses the best
+  estimated one-rep max from the 8 weeks before the planned workout's date, or
+  before today when that date is in the future. The load always shows which max it
+  used and its value, such as "75% of training max 215 lb ≈ 160 lb". With neither,
+  the load shows as unknown ("75% of 1RM, no recent sets"), never a guess.
+- **TRN-7a (R1).** The person can set an exercise's training max from a date, in the
+  exercise library. It is their own value, never an estimate, and changing it never
+  changes how earlier planned workouts read.
 - **TRN-8 (R1).** The exercise library shows each exercise's personal records,
   derived from recorded working sets only:
   - the best estimated one-rep max and its date;
@@ -440,16 +454,11 @@ R2, so R2 should follow R1 closely.
   a pause comes with R5; drafting through the MCP server comes with R3.
 - **PROP-6 (R2).** Applying a proposal creates one change. Change history lists every
   change in plain language with its date, who drafted it (Koach from the person's
-  choice, or a named agent), and whether it was undone.
-- **PROP-7 (R2).** A change can be undone until any plan item it created or altered
-  gets an outcome; after that it is permanent and change history says why. Undo
-  reverts plan items, practice targets and off days, so undoing the change that
-  cleared plans for an off day restores those plan items and clears the off day
-  together. Undoing a change that created goals, practices, workout templates or
-  programs ends them from today, as removal does (SEA-2). An entry a change added
-  stays an ordinary entry, deleted by hand if wrong. An undo is recorded in change
-  history, not erased. A change that started a pause (R5) is also settled once the
-  pause ends (PLAN-16).
+  choice, or a named agent).
+- **PROP-7 (Cut).** Undoing a change. Cut: undo has not earned its place. A change
+  is reversed by hand or by another proposal (constitution 2.3), and an entry a
+  change added is an ordinary entry, deleted by hand if wrong. It returns only if a
+  real need appears.
 - **PROP-8 (R2).** A dismissed proposal changes nothing.
 
 ### 5.8 Screens
@@ -458,9 +467,10 @@ R2, so R2 should follow R1 closely.
 - **UI-2 (R1).** Today shows, top to bottom:
   1. the weekday, the date, and the season and its week;
   2. up to four rings: the first four day practices that exist in the fixed order
-     steps, calories, vegetables, water, where a steps practice sums steps, a
-     calories practice sums calories, a vegetables practice sums portions labelled
-     vegetable, and a water practice sums plain water;
+     steps, calories, protein, vegetables, water, where a steps practice sums steps,
+     a calories practice sums calories, a protein practice sums protein, a
+     vegetables practice sums portions labelled vegetable, and a water practice sums
+     plain water;
   3. today's plan items, each with Done, Partly, Skipped and Something else, with
      planned rest, an off day, a pause ("Paused since <date>" with Unpause, from
      R5), or an open day each shown as a positive state;
@@ -491,9 +501,10 @@ R2, so R2 should follow R1 closely.
   Measurements, Plans.
 - **UI-7 (R1).** Season shows the current season, its goals and practices with their
   progress, and other seasons.
-- **UI-8 (R1).** You shows the profile, body weight, usual meals and the
-  processors (PRIV-3). Later releases add the suggested calorie target and
-  progression rules by activity type (R2), connected agents (PLAT-6, R3), and the
+- **UI-8 (R1).** You shows the profile, body weight, maintenance calories and the
+  suggested calorie target (ACC-5), usual meals and the processors (PRIV-3). Later
+  releases add adopting the suggested calorie target and progression rules by
+  activity type (R2), connected agents (PLAT-6, R3), and the
   daily review's settings (AGT-16, R4).
 - **UI-9 (R1).** A Tell Koach bar sits above the tabs on every screen. Typing in it
   opens the conversation as a sheet over the current screen. A camera button beside
@@ -537,7 +548,7 @@ are the same capabilities the app uses.
   proposal again for the person to apply.
 - **AGT-2 (R1).** Every tool call, by Koach's agent or a connected agent, appears in
   the conversation, linked to what it read, recorded or drafted: reads as one quiet
-  "Looked at …" line, each recorded entry as a row with Edit and Undo, and each
+  "Looked at …" line, each recorded entry as a row with Edit and Delete, and each
   proposal as a compact card (from R2). A connected agent's calls appear as turns
   marked with its name (from R3).
 - **AGT-2a (R3).** A connected agent asks its clarifying questions in its own app,
@@ -548,15 +559,15 @@ are the same capabilities the app uses.
 - **AGT-3 (R1).** The agent records any entry kind the person asks for, from a
   sentence or a meal photo. Recorded entries take effect at once with the agent as
   source and its name on them.
-- **AGT-4 (R1).** When the agent records a training session that fulfils today's
-  unrecorded planned workout of the same activity type, it marks the plan done
-  without asking and says so; the request to record the session covers it
-  (constitution 4.1). Undo removes the entry and makes the plan unrecorded
-  again.
+- **AGT-4 (R1).** When the agent records a training session that fulfils an
+  unrecorded planned workout of the same activity type on the session's date, it
+  marks the plan done without asking and says so; the request to record the session
+  covers it (constitution 4.1). Deleting the entry makes the plan unrecorded again
+  (PLAN-5).
 - **AGT-5 (R1).** When the person explicitly gives steps or sleep for a day that
   already has them, the agent replaces that day's total with the value the person
-  states, at once, even if the person recorded the earlier value. Undo restores the
-  previous value, and the audit log keeps both.
+  states, at once, even if the person recorded the earlier value. The audit log
+  keeps both values; a wrong total is corrected with Edit.
 - **AGT-6 (R1).** A meal photo is sent to the model only to make the estimate and is
   not stored. Model traces never include it; a trace records only that a photo was
   sent (constitution 8.2). The reply says the photo isn't kept.
@@ -564,7 +575,7 @@ are the same capabilities the app uses.
   them. It saves or updates a usual meal when asked. Otherwise it may offer to save
   one in its reply, and saves it only when the person says yes.
 - **AGT-8 (R1, proposals in R2).** At the person's explicit request, the agent may
-  also correct or undo entries it recorded, and replace a day's total (AGT-5). In R1
+  also correct or delete entries it recorded, and replace a day's total (AGT-5). In R1
   it cannot change or delete an entry the person recorded; it says so and points to
   Edit. From R2, changing or deleting an entry the person recorded is a proposal
   (PROP-5).
@@ -638,7 +649,7 @@ are the same capabilities the app uses.
   indicator, and every screen, including sheets, the conversation and sign-in
   errors, can be left without a browser back button.
 - **PLAT-9 (Cut).** An install card in iPhone Safari: "Add Koach to your Home
-  Screen". Cut: the one person who uses Koach already knows how to add it.
+  Screen". Cut: the people who use Koach already know how to add it.
 - **PLAT-10 (R0).** The first R0 ticket checks, on the person's iPhone, that Koach's
   own sign-in provider completes inside the Home Screen app (ACC-8, RG-3). It is not
   a separate spike or release gate: sign-in and Notifications from a Home Screen app
@@ -716,7 +727,7 @@ them.
   exception is model traces in Logfire, which may contain conversation text but never
   images (AGT-6).
 - **PRIV-3 (R0).** Personal health data goes only to the named processors: Fly.io
-  (hosting and database), OpenRouter and the model providers it routes to, Logfire,
+  (hosting), Neon (database), OpenRouter and the model providers it routes to, Logfire,
   and agents the person connects. Koach's agent sends a model only what the current
   request needs. You lists the processors (from R1).
 - **PRIV-4 (R1).** Meal photos are not stored by Koach, including in model traces.
@@ -751,10 +762,11 @@ them.
   are stored in metric and shown in the person's preferred units.
 - **NFR-6 (R0).** Supported browsers: current Safari on iOS, in a tab and as the
   Home Screen app, and current Chrome and Safari on desktop.
-- **NFR-7 (R0).** Data is backed up automatically, encrypted and off-host, before any
-  personal data is stored, and a restore is rehearsed before launch.
-- **NFR-8 (R0).** Hosting on Fly.io as one service with its database, with health
-  probes for liveness and readiness.
+- **NFR-7 (Cut).** Backups and a rehearsed restore. Cut: Koach keeps no backups
+  (constitution 6.3); the database provider's restore history is the only other
+  copy, and losing the database loses the data.
+- **NFR-8 (R0).** Hosting on Fly.io as one service, with its database on Neon, and
+  health probes for liveness and readiness.
 
 ## 10. Acceptance constraints
 
@@ -789,6 +801,16 @@ screens it adds, on the person's iPhone:
 ## 11. Open questions
 
 ### Settled
+
+On 2026-10-24, while designing R0 and R1: Koach admits several Users, each private
+to themselves, from an operator-set sign-up allowlist with no admins (ACC-1); undo
+is cut (PROP-7, constitution 2.3); backups are cut (NFR-7, constitution 6.3); the
+database is on Neon (PRIV-3, NFR-8, constitution 5.4); maintenance calories and the
+suggested calorie target show in R1, and adopting it stays in R2 (ACC-5, ACC-6);
+portions carry eight nutrients (FOOD-2); protein joins Today's rings (UI-2); a
+percentage load can use a training max (TRN-7, TRN-7a); planning on an off day is
+refused and an off day can be cleared directly (PLAN-1, PLAN-8); and the agent marks
+done the planned workout on the session's own date (AGT-4).
 
 Since the 2026-10-21 draft: the MVP is built as releases R0 to R5 (section 4,
 Releases), with Notifications, all three kinds together, after R4 and before R5;
@@ -839,8 +861,4 @@ provider (OpenRouter), and time zones.
 3. **Evals.** Deferred: Koach's agent has no quality bar yet, and its quality is
    not measured (NFR-2).
 4. **Supersets.** Deferred out of R1 (TRN-3); no release is chosen.
-5. **Undo beyond plan items.** PROP-7 ends goals, practices, workout templates and
-   programs that an undone change created, but constitution 2.3 says undo reverts
-   plan items, practice targets and off days only; it needs a clarifying amendment
-   before R2. Also undecided: what undoing a change does to seasons and exercises it
-   created, and to an entry it changed or deleted (PROP-5).
+5. ~~**Undo beyond plan items.**~~ Resolved 2026-10-24: undo is cut (PROP-7).
