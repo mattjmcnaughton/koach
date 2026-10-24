@@ -85,7 +85,7 @@ None of these edit `CONTEXT.md`, the constitution or the PRD. Each needs your ca
    a plan item to an off day and says why. Also unstated: whether the person can
    clear an off day by hand in R1. Proposed: yes, directly, because it removes
    nothing.
-6. **Making a season current: R1 or R2?** SEA-1 (R1) says "make any season
+6. **Approved 2026-10-24: A, as proposed.** **Making a season current: R1 or R2?** SEA-1 (R1) says "make any season
    current"; SEA-10 (R2) lists other seasons "and lets the person make one
    current"; UI-7 (R1) shows other seasons. Proposed: R1 lists other seasons and
    can make one current; SEA-10 adds their goals and dates in full.
