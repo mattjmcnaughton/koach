@@ -1,0 +1,15 @@
+# Architecture decision records
+
+Significant decisions that outlive a single TDD (constitution 7.6). Each states its
+status and date, the decision, the options considered and its consequences, and is
+agreed with the project owner. A later ADR can supersede an earlier one; neither is
+edited to change its meaning.
+
+| ADR | Decision | Status |
+|---|---|---|
+| [0001](0001-sign-in-with-oidc-and-revocable-sign-ins.md) | Sign in with OIDC, keep a revocable Sign-in per browser, and admit Users from an allowlist | Accepted 2026-10-23 |
+| [0002](0002-host-postgres-on-neon-without-backups.md) | Host Postgres on Neon and keep no backups | Accepted 2026-10-23 |
+| [0003](0003-build-agents-with-pydantic-ai-behind-one-model-seam.md) | Build agents with pydantic-ai behind one OpenRouter seam | Accepted 2026-10-23 |
+| [0004](0004-stream-agent-replies-with-server-sent-events.md) | Stream agent replies with server-sent events and save every Turn | Accepted 2026-10-23 |
+| [0005](0005-shared-write-path.md) | One write path: trigger-written audit log, soft delete, repeat-safe writes | Accepted 2026-10-23 |
+| [0006](0006-store-kinds-as-class-tables.md) | Store entry kinds and plan item kinds as class tables | Accepted 2026-10-23 |
