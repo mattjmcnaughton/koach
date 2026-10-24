@@ -80,7 +80,7 @@ None of these edit `CONTEXT.md`, the constitution or the PRD. Each needs your ca
 4. **Approved 2026-10-23: Calorie aim, in the profile.** 4a approved: maintenance calories and the eating target are derived and shown in You from R1 (the display part of ACC-5 moves to R1; adopting stays R2). 4b approved: portions and meals also carry fibre, sugar, saturated fat and sodium (eight nutrients; FOOD-2 needs the matching change). 4c approved: no protein aim; protein is an ordinary practice with a hand-set target, and a protein practice joins Today's ring order after calories (steps, calories, protein, vegetables, water; first four that exist). UI-2 needs the matching change. **"Calorie aim" is not in `CONTEXT.md`.** ACC-3 puts it in the profile; the
    prototype calls it a calorie adjustment. Proposal: add it to the Profile
    definition.
-5. **Planning on an off day in R1.** PLAN-1 allows a plan item on any date, but
+5. **Approved 2026-10-24: A, as proposed.** **Planning on an off day in R1.** PLAN-1 allows a plan item on any date, but
    `CONTEXT.md` says nothing is planned on an off day. Proposed: R1 refuses to add
    a plan item to an off day and says why. Also unstated: whether the person can
    clear an off day by hand in R1. Proposed: yes, directly, because it removes
