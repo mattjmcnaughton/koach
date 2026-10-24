@@ -93,7 +93,7 @@ None of these edit `CONTEXT.md`, the constitution or the PRD. Each needs your ca
    planned workout"; constitution 4.1 says "that day". When the agent records
    yesterday's ride, does it mark yesterday's planned ride done? Proposed: the
    planned workout on the session's own date.
-8. **Approved 2026-10-24: A, and every percentage load shows the estimated one-rep max it used.** Follow-up 8a open: what "overrides" means. **Percentage loads anchor date.** TRN-7 says "the last 8 weeks" without saying
+8. **Approved 2026-10-24: A, and every percentage load shows the estimated one-rep max it used.** 8a approved: a **Training max**, a per-exercise value the person sets, with an effective date; percentage loads use it when set, otherwise the estimated one-rep max, and show which. Needs a new `CONTEXT.md` term, amended Set target, and a constitution 1.6 clarification. (Editing one planned workout's load to an absolute value is already ordinary plan editing.) **Percentage loads anchor date.** TRN-7 says "the last 8 weeks" without saying
    from when. Proposed: the 8 weeks before the planned workout's date, or before
    today if that date is in the future.
 9. **Undoing a day-total replacement (AGT-5).** Undo restores the previous value,
