@@ -89,7 +89,7 @@ None of these edit `CONTEXT.md`, the constitution or the PRD. Each needs your ca
    current"; SEA-10 (R2) lists other seasons "and lets the person make one
    current"; UI-7 (R1) shows other seasons. Proposed: R1 lists other seasons and
    can make one current; SEA-10 adds their goals and dates in full.
-7. **Which day a recorded session fulfils.** AGT-4 says "today's unrecorded
+7. **Approved 2026-10-24: A, the session's own date.** **Which day a recorded session fulfils.** AGT-4 says "today's unrecorded
    planned workout"; constitution 4.1 says "that day". When the agent records
    yesterday's ride, does it mark yesterday's planned ride done? Proposed: the
    planned workout on the session's own date.
