@@ -109,7 +109,7 @@ None of these edit `CONTEXT.md`, the constitution or the PRD. Each needs your ca
 9. **Moot 2026-10-24: undo removed everywhere (see below).** **Undoing a day-total replacement (AGT-5).** Undo restores the previous value,
    but the audit log is internal. Proposed: the tool call stores the value it
    replaced, so Undo does not read the audit log.
-10. **Logfire retention and Delete all my data.** Model traces may hold
+10. **Approved 2026-10-24: A.** No guarantee that Logfire traces are removed before they expire; the deletion confirmation and You say so. **Logfire retention and Delete all my data.** Model traces may hold
     conversation text (8.2), and deleting the User cannot remove them. Proposed:
     state Logfire's retention window next to the backup window in the deletion
     copy and in the backups ADR.
