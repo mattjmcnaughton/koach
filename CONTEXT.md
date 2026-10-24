@@ -49,16 +49,28 @@ _Avoid_: Goal type, comparison
 ### The person
 
 **User**:
-The one person who signs in and to whom all data belongs. Everyday definitions and copy still say "the person" or "you"; User is the term for identity, ownership and credentials. Deleting the User permanently removes the User and all their data; the app labels this "Delete all my data".
-_Avoid_: Account, Owner
+A person who signs in and to whom their own data belongs. Koach admits several Users, each private to themselves; only people on the sign-up allowlist can become one, and none is an admin. Everyday definitions and copy still say "the person" or "you"; User is the term for identity, ownership and credentials. Deleting the User permanently removes the User and all their data; the app labels this "Delete all my data".
+_Avoid_: Account, Owner, Member
+
+**Sign-in**:
+One browser or Home Screen app where the User is signed in. It lasts 90 days since its last use; the User can end one, or all of them with "Sign out everywhere".
+_Avoid_: Session (a training session is an entry), login
 
 **Profile**:
-The steady facts about the person that calculations need, such as birth date, sex, height, activity level, preferred units, time zone, and home location (for weather). Body weight is not part of the profile; it is a measurement, because it changes.
+The steady facts about the person that calculations need, such as birth date, sex, height, activity level, calorie aim, preferred units, time zone, and home location (for weather). Body weight is not part of the profile; it is a measurement, because it changes.
 _Avoid_: Account, settings, bio
 
 **Activity level**:
 The person's own description of how active they generally are, from sedentary to very active, used to estimate daily energy needs. It already accounts for training, so calories burned in a session are never added back to a day's calorie target.
 _Avoid_: Fitness level, training load
+
+**Maintenance calories**:
+The calories a day the person is estimated to need to keep their weight: resting energy from their latest body weight, height, age and sex, times their activity level's factor. It is derived, never entered.
+_Avoid_: TDEE, burn, expenditure
+
+**Calorie aim**:
+The calories a day the person adds to or takes off their maintenance calories for what they want, such as −500 to lose fat. It is part of the profile, and absent until the person sets it. Maintenance calories plus the calorie aim give the suggested calorie target, which changes nothing until the person adopts it as a practice target.
+_Avoid_: Deficit, surplus, calorie adjustment
 
 ### On the phone
 
@@ -185,7 +197,7 @@ How an exercise's load is stated: total weight (a barbell), per hand (dumbbells)
 _Avoid_: Weight type
 
 **Set target**:
-One intended set of an exercise in a template or planned workout: its reps (exact, a range such as 8–12, or as many as possible), its load (absolute, or a percentage of the estimated one-rep max), its set type, and optionally the rest after it. "3 × 5 at 135 lb" is shorthand for three identical set targets.
+One intended set of an exercise in a template or planned workout: its reps (exact, a range such as 8–12, or as many as possible), its load (absolute, or a percentage of the training max when one is set, otherwise of the estimated one-rep max), its set type, and optionally the rest after it. "3 × 5 at 135 lb" is shorthand for three identical set targets.
 _Avoid_: Prescription, scheme
 
 **Set type**:
@@ -197,8 +209,12 @@ Two or more exercises in a template performed alternately, one set of each in tu
 _Avoid_: Circuit, giant set
 
 **Estimated one-rep max**:
-The heaviest single repetition an exercise's recorded working sets suggest the person could lift. It is derived, never entered, and can anchor percentage-based set targets.
+The heaviest single repetition an exercise's recorded working sets suggest the person could lift. It is derived, never entered, and anchors percentage-based set targets when no training max is set.
 _Avoid_: 1RM (as a recorded value), max
+
+**Training max**:
+A load the person sets for an exercise, from a date, for percentage-based set targets to use instead of the estimated one-rep max, such as a tested max or a deliberately conservative number. It is the person's own value, never an estimate, and each planned workout uses the training max that applied on its date.
+_Avoid_: 1RM, working max
 
 **Workout template**:
 A reusable description of intended training, independent of any date, listing exercises with their workout targets and optional progression rules. Planning a workout copies the template's targets, so later template edits never rewrite existing plans.
@@ -235,8 +251,12 @@ An AI acting for the person, either Koach's own or one the person connects to Ko
 _Avoid_: Bot, assistant
 
 **Conversation**:
-The running exchange between the person and their agent: what they told or asked it, what it looked at, and what it recorded or proposed. A suggestion links back to the point in the conversation where the agent explains it.
+The running exchange between the person and their agent, made of turns: what they told or asked it, what it looked at, and what it recorded or proposed. A suggestion links back to the point in the conversation where the agent explains it.
 _Avoid_: Chat, thread, session
+
+**Turn**:
+One contribution to the conversation: the person's words, or one reply from an agent with the tool calls it made.
+_Avoid_: Message (a Notification is a short message), chat
 
 **Clarifying question**:
 A question the agent asks while recording, such as "about a cup of rice, or more?", when the answer would materially change an estimate. It is part of recording, not a record of its own.
@@ -255,11 +275,11 @@ A proposal the agent originates on its own, such as a moved workout, a new pract
 _Avoid_: Recommendation, nudge
 
 **Change**:
-An applied proposal: the unit of change history and undo. A change can be undone until any plan item it created or altered gets an outcome; after that it is permanent history. Undo reverts plan items, practice targets and off days only; an entry a change added is an ordinary entry, deleted by hand if wrong.
+An applied proposal: the unit of change history. There is no undo; a change is reversed by hand or by another proposal. An entry a change added is an ordinary entry, deleted by hand if wrong.
 _Avoid_: Revision, update, edit
 
 **Change history**:
-The visible, read-only record of every applied change, in plain language, with its date and whether it was undone.
+The visible, read-only record of every applied change, in plain language, with its date and who drafted it.
 _Avoid_: Changelog
 
 **Audit log**:

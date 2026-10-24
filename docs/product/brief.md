@@ -1,6 +1,6 @@
 # Product brief
 
-Status: draft, updated 2026-10-23. Direction, not requirements. Domain meanings
+Status: draft, updated 2026-10-24. Direction, not requirements. Domain meanings
 live in [CONTEXT.md](../../CONTEXT.md); MVP scope and requirements live in the
 [PRD](prd.md). "The first version" here means the MVP, which the PRD builds in
 several releases.
@@ -52,8 +52,9 @@ devices come later, and the model leaves room for them.
 
 ## Who it is for
 
-One person using a private app for their own health and training.
-Shared coaching, multiple users, and social features are out of scope.
+A few people, each using Koach privately for their own health and training. Only
+people on a sign-up allowlist can join, and nobody sees anyone else's data. Shared
+coaching, admins and social features are out of scope.
 
 ## Core experience
 
@@ -73,8 +74,8 @@ Shared coaching, multiple users, and social features are out of scope.
 - **Training structure.** An exercise library with personal records, workout
   templates with per-set targets, and programs that lay templates out by week.
   Changes that span a program, and anything the agent originates, arrive as a
-  proposal: previewed, applied only when the person applies it, listed in a
-  change history, and undoable until anything it touched has an outcome.
+  proposal: previewed, applied only when the person applies it, and listed in a
+  change history.
 - **Profile and calorie math.** Steady facts plus weight measurements let Koach
   suggest a calorie target with the calculation shown; targets change only when the
   person adopts them.
@@ -100,7 +101,7 @@ you open it; progress is a compact number such as "4,100 / 8,000", with colour
 carrying the state and red never used. Missing values read as not recorded, never as zero.
 
 The **conversation** shows its working quietly: what the agent looked at, what it
-recorded (each with Edit and Undo), and what it proposed. Every suggestion links
+recorded (each with Edit and Delete), and what it proposed. Every suggestion links
 back to the point where the agent explains it.
 
 Explanation stays out of the way. Koach says one short line only where the person

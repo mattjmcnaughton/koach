@@ -9,7 +9,8 @@ honest outcome, and one log holds every entry of what actually happened. An agen
 Koach's own or one you connect through the MCP server, records what you ask it to
 and proposes everything else as a suggestion that only you can apply.
 
-Koach is for a single person. It is phone-first, installs to your phone as a Home
+Koach is for a few people, each with their own private data; only addresses on a
+sign-up allowlist can join. It is phone-first, installs to your phone as a Home
 Screen app, and keeps your data private and server-side.
 
 ## Status
