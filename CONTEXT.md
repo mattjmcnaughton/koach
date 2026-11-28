@@ -280,6 +280,10 @@ _Avoid_: Koach's agent, assistant, sidebar
 An agent the person connects to Koach from another app, such as Claude, Codex or Amp, through Koach's MCP server. It has the built-in agent's tools and rules, and its name appears on what it records.
 _Avoid_: Connected agent, MCP client, integration
 
+**Model key**:
+The OpenRouter key a User's agent runs on and is billed to: their own, pasted in You, or one Koach provisions for them with a spend limit. Koach shows only its last four characters.
+_Avoid_: API key (an API key lets an external agent reach Koach), token
+
 **Conversation**:
 The running exchange between the person and their agent, made of turns: what they told or asked it, what it looked at, and what it recorded or offered. An offer sits at the turn that explains it, whichever agent made it.
 _Avoid_: Chat, thread, session

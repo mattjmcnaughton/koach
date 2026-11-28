@@ -135,7 +135,10 @@ runbook; this section states what the build relies on.
   and concurrent requests race the same way.
 - **Secrets (constitution 5.5).** Box deployment secrets, applied on the next
   deploy: `DATABASE_URL`, and from T04 `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` and
-  `SIGN_UP_ALLOWLIST`, from T05 `OPENROUTER_API_KEY`, and from T06 `LOGFIRE_TOKEN`.
+  `SIGN_UP_ALLOWLIST`, from T06 `LOGFIRE_TOKEN`, and from T19a
+  `MODEL_KEY_ENCRYPTION_KEY` and `OPENROUTER_MANAGEMENT_KEY`. There is no
+  `OPENROUTER_API_KEY`: each User's model calls run on their own model key
+  (ADR 0007).
   `OIDC_ISSUER` is plain configuration. Each ticket that adds one adds it to the
   runbook's list.
 - **Telemetry (U12).** Logfire, with request attributes dropped on every route, SQL
@@ -928,7 +931,7 @@ must pass before merge, beyond `just gate-expensive`. Paths are under
 |---|---|
 | 1 | T01, T02, T03 |
 | 2 | T04, T05, T06 |
-| 3 (R0 done: RG-2, RG-3) | T10 |
+| 3 (R0 done: RG-2, RG-3) | T10, T19a |
 | 4 | T11 |
 | 5 | T12, T13, T19 |
 | 6 | T14, T16, T21 |
@@ -1046,6 +1049,30 @@ PLAT-2, PLAT-8, UI-1, U16, NFR-4, constitution 4.3.
     and recorded in the runbook.
 
 ### R1
+
+**T19a Model keys.** ADR 0007, constitution 4.4, 5.2, 5.5, 6.3, ACC-7.
+- Depends on: T04, T05.
+- Owns: `services/model_keys.py`, `services/openrouter.py`, `models/model_keys.py`,
+  `routers/model_keys.py`, `dtos/model_keys.py`, `model_keys.py` (operator
+  commands), `alembic/versions/0004_model_keys.py`, `fe/features/you/ModelKey*.tsx`,
+  `fe/features/you/modelKey.ts`, `fe/routes/you_.model-key.tsx`,
+  `tests/integration/test_model_keys.py`, `fe/tests/e2e/model-key.spec.ts`,
+  `docs/adrs/0007-per-user-model-keys.md`. Shares: `services/auth.py` (provisioning
+  after `ensure_user`), `services/models.py` (zero-data-retention routing), one
+  line in `fe/routes/you.tsx`, and the body of T10's `release_account_resources`.
+- Proof, against a fake OpenRouter (no test calls OpenRouter):
+  - a new User's first sign-in provisions one key, $10 a month, named by User ID;
+    signing in again provisions nothing; a User without a key gets one at their
+    next sign-in, and a revoked or removed key is not replaced;
+  - an own key is checked with `GET /key`, a management key or unknown key is
+    refused, and no response, log line, audit row or database column holds a key
+    in the clear;
+  - a provisioned key is 409 for the User to change; API keys get 403 on every key
+    route; `koach_app` can only soft-delete `model_keys` rows;
+  - Delete all my data revokes the provisioned key first, stops when OpenRouter is
+    down, is safe to repeat, and leaves another User's key;
+  - every real model is routed to zero-data-retention endpoints;
+  - screenshots of each key state at 390 × 844 and 1440 × 900.
 
 **T10 Profile, units, dates and Delete all my data.** ACC-3 (units and time
 zone), ACC-7, U8, U9, U10, NFR-5, constitution 6.1, 6.2.

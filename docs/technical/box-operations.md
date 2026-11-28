@@ -56,6 +56,33 @@ deployment `koach`). Changes apply on the next deploy.
 - `SIGN_UP_ALLOWLIST`: the addresses that may become Users, separated by
   commas, compared case-insensitively. Production refuses to start when it is
   empty. Removing an address ends that User's access on the next deploy.
+- `MODEL_KEY_ENCRYPTION_KEY`: the Fernet key that encrypts each User's model key
+  (ADR 0007), from `python -c "from cryptography.fernet import Fernet;
+  print(Fernet.generate_key().decode())"`. Production refuses to start without a
+  valid one. Changing it makes every stored key unreadable: Users paste theirs
+  again, and provisioned keys are revoked and provisioned again.
+- `OPENROUTER_MANAGEMENT_KEY`: an OpenRouter management key, which provisions a
+  key with a $10 monthly limit for each new User and revokes keys. Without it
+  Koach provisions nothing and Users paste their own. Anyone who reads the Box's
+  environment can mint keys with it, so keep the OpenRouter balance low and auto
+  top-up off (ADR 0007).
+
+## Model keys
+
+Each User's agent runs on their own OpenRouter key (ADR 0007). On the Box, from
+`box-release`:
+
+- `python -m koach.model_keys provision <email>`: a key with the default limit;
+  `--limit-usd 1 --reset none` for a one-off allowance. Refused for a User who
+  already has a key.
+- `python -m koach.model_keys provision --missing`: a key for every User who has
+  never had one. Sign-in does this for the User signing in; run it once after
+  the release that adds model keys, because a Sign-in lasts 90 days.
+- `python -m koach.model_keys revoke <email>`: deletes the key in OpenRouter and
+  in Koach. Sign-in does not replace it.
+
+The commands print JSON with the User's ID and the key's last four characters,
+never the key.
 
 ## Telemetry
 
