@@ -12,7 +12,10 @@ class Base(DeclarativeBase):
     """Base for application models registered with Alembic."""
 
 
-engine = create_async_engine(settings.database_url)
+# Neon closes idle connections, so check each pooled one before reuse.
+engine = create_async_engine(
+    settings.database_url, pool_pre_ping=True, hide_parameters=True
+)
 async_session = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
 

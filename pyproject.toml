@@ -25,6 +25,14 @@ dependencies = [
 [project.urls]
 Repository = "https://github.com/mattjmcnaughton/koach"
 
+[tool.hatch.build.targets.wheel]
+packages = ["src/koach"]
+exclude = ["src/koach/web/frontend/**", "**/node_modules/**", "**/*.tsbuildinfo"]
+
+[tool.hatch.build]
+artifacts = ["src/koach/web/frontend/dist/**"]
+exclude = ["**/node_modules/**", "**/*.tsbuildinfo"]
+
 [tool.uv]
 exclude-newer = "1 week"
 

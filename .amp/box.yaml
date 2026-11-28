@@ -1,0 +1,16 @@
+# Amp Box deployment (docs/technical/box-operations.md). Migrations run
+# separately with the owner credential; this service only ever receives the
+# restricted runtime DATABASE_URL.
+build: bash scripts/box-build.sh
+source: false
+artifacts: [box-release]
+services:
+  web:
+    cwd: box-release
+    env:
+      PYTHONPATH: site
+      PYTHONNOUSERSITE: "1"
+      PGSSLROOTCERT: /etc/ssl/certs/ca-certificates.crt
+    command: >-
+      python/bin/python3 -m uvicorn koach.app:app --host 0.0.0.0 --port $PORT
+      --proxy-headers --no-access-log

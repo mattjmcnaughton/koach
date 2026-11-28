@@ -48,3 +48,7 @@ src/koach/web/frontend/src/routeTree.gen.ts
 .ruff_cache/
 .env.*
 !.env.example
+
+# Amp Box build output
+box-release/
+.box-build/
