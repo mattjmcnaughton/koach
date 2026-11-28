@@ -59,5 +59,15 @@ jobs:
         run: |
           timeout 180 sh -c 'until curl -fs http://localhost:8180/realms/koach/.well-known/openid-configuration > /dev/null; do sleep 2; done' \
             || (docker logs keycloak; exit 1)
+      # The e2e server uses DATABASE_URL (default: localhost/koach), migrated as on
+      # Neon, with the koach_app role migration 0001 revokes from.
+      - name: Prepare the e2e database
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 \
+            -c "CREATE ROLE koach_app NOSUPERUSER NOCREATEDB NOCREATEROLE" \
+            -c "CREATE DATABASE koach"
+          uv run alembic upgrade head
       - run: just gate-expensive
       - run: docker build -t koach .
