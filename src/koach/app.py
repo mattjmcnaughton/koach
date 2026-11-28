@@ -8,6 +8,7 @@ from koach.errors import install_error_handlers
 from koach.logging import configure_logging
 from koach.middleware import RequestIDMiddleware
 from koach.routers import health
+from koach.telemetry import configure_telemetry
 from koach.web.serve import mount_frontend
 
 
@@ -29,6 +30,7 @@ def create_app() -> FastAPI:
 
     install_error_handlers(app)
     app.add_middleware(RequestIDMiddleware)
+    configure_telemetry(app)
 
     app.include_router(health.router)
 
