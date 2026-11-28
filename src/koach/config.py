@@ -3,6 +3,7 @@
 from typing import Literal, Self, get_args
 from urllib.parse import parse_qs, urlsplit
 
+from cryptography.fernet import Fernet
 from pydantic import AliasChoices, Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings
 
@@ -44,6 +45,12 @@ class Settings(BaseSettings):
     logfire_token: SecretStr | None = None
 
     model_built_in_agent: str = STUB_MODEL
+    # Model keys (ADR 0007). The Fernet key each User's OpenRouter key is
+    # encrypted under; production refuses to start without a valid one.
+    model_key_encryption_key: SecretStr = SecretStr("")
+    # OpenRouter's management key, which provisions and revokes Users' keys.
+    # Without it Koach provisions nothing, and Users paste their own.
+    openrouter_management_key: SecretStr = SecretStr("")
 
     # Sign-in (ADR 0001). The defaults are the development Keycloak realm in
     # tests/keycloak/koach-realm.json, which production refuses.
@@ -87,6 +94,21 @@ class Settings(BaseSettings):
                     f"MODEL_{role.upper()} is {model!r}, which is not on the "
                     f"allowlist: {', '.join(sorted(MODEL_ALLOWLIST))}"
                 )
+        return self
+
+    @model_validator(mode="after")
+    def _check_model_key_encryption(self) -> Self:
+        """Refuse an encryption key Fernet can't use, and none in production."""
+        key = self.model_key_encryption_key.get_secret_value()
+        if key:
+            try:
+                Fernet(key)
+            except ValueError:
+                raise ValueError(
+                    "MODEL_KEY_ENCRYPTION_KEY is not a Fernet key"
+                ) from None
+        elif self.environment == "production":
+            raise ValueError("production MODEL_KEY_ENCRYPTION_KEY is not set")
         return self
 
     @model_validator(mode="after")

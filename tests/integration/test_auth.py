@@ -18,6 +18,7 @@ from uuid import UUID, uuid4
 
 import httpx
 import pytest
+from pydantic import SecretStr
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
@@ -27,6 +28,7 @@ from koach.app import create_app
 from koach.config import settings
 from koach.dependencies import SIGN_IN_COOKIE, get_sessions
 from koach.services.auth import ensure_user
+from koach.services.openrouter import OpenRouterKeys
 from koach.services.unit_of_work import Actor, delete_user, unit_of_work
 
 pytestmark = pytest.mark.anyio
@@ -50,6 +52,8 @@ def _sign_in_settings(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         settings, "sign_up_allowlist", " Ada@Example.test, grace@example.test"
     )
+    # Never mint a real OpenRouter key from a developer's .env (ADR 0007).
+    monkeypatch.setattr(settings, "openrouter_management_key", SecretStr(""))
 
 
 @pytest.fixture
@@ -406,6 +410,8 @@ async def test_the_loser_of_a_first_sign_in_race_reads_the_winners_user(
                 email="ada@example.test",
                 time_zone="UTC",
                 units="metric",
+                openrouter=OpenRouterKeys(),
+                config=settings,
             )
         )
         # Poll until the loser's insert is blocked on the winner's row.

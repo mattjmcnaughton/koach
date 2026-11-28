@@ -6,7 +6,8 @@
 
 Runs as whatever `DATABASE_URL` names, such as `koach_app` on the Box, and goes
 through the same `ensure_user` as the sign-in callback, so the User gets a
-profile, `provision_new_user` runs and the creation is audited. Repeating it
+profile, `model_keys.provision_account_resources` runs (with OPENROUTER_MANAGEMENT_KEY
+set, a new User gets a provisioned model key) and the creation is audited. Repeating it
 finds the same User. It prints the User's ID as JSON.
 
 A User is identified by issuer and subject. Without `--subject`, the subject is
@@ -24,6 +25,7 @@ from koach.config import settings
 from koach.db import async_session, engine
 from koach.models.profiles import Units
 from koach.services.auth import ensure_user, time_zones
+from koach.services.openrouter import OpenRouterKeys
 
 
 async def _seed(args: argparse.Namespace) -> str:
@@ -35,6 +37,8 @@ async def _seed(args: argparse.Namespace) -> str:
             email=args.email,
             time_zone=args.time_zone,
             units=args.units,
+            openrouter=OpenRouterKeys(),
+            config=settings,
         )
     finally:
         await engine.dispose()

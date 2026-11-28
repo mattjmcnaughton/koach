@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 import yaml
+from cryptography.fernet import Fernet
 from pydantic import SecretStr, ValidationError
 from pydantic_ai import Agent
 from pydantic_ai.messages import (
@@ -54,6 +55,7 @@ def _settings(**values: Any) -> Settings:
         "oidc_client_id": "synthetic-client",
         "oidc_client_secret": "synthetic-secret",
         "sign_up_allowlist": "ada@example.test",
+        "model_key_encryption_key": Fernet.generate_key().decode(),
         **values,
     }
     return Settings(_env_file=None, **values)
@@ -144,6 +146,45 @@ def test_each_users_key_gets_its_own_model(real_model):
     assert bob.client.api_key == "sk-or-bob"
     # The cache is keyed by a digest, never by the key itself.
     assert not any("sk-or-" in part for cached in real_model._cache for part in cached)
+
+
+def test_every_real_model_call_asks_for_zero_data_retention(real_model, monkeypatch):
+    import httpx
+
+    sent: list[dict] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        sent.append(json.loads(request.content))
+        return httpx.Response(
+            200,
+            request=request,
+            json={
+                "id": "synthetic",
+                "object": "chat.completion",
+                "created": 0,
+                "model": "openai/gpt-6-luna",
+                "provider": "synthetic",
+                "choices": [
+                    {
+                        "index": 0,
+                        "finish_reason": "stop",
+                        "native_finish_reason": "stop",
+                        "message": {"role": "assistant", "content": "ok"},
+                    }
+                ],
+            },
+        )
+
+    model = real_model.resolve_model("built_in_agent", SecretStr("sk-or-alice"))
+    # The request a real call would send to OpenRouter, answered here instead:
+    # the model's own HTTP client, so a missed intercept fails, never leaves.
+    monkeypatch.setattr(
+        model.client,
+        "_client",
+        httpx.AsyncClient(transport=httpx.MockTransport(handle)),
+    )
+    assert Agent(model).run_sync("hello").output == "ok"
+    assert sent[0]["provider"] == {"zdr": True, "data_collection": "deny"}
 
 
 # --- imports -----------------------------------------------------------------

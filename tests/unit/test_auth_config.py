@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from cryptography.fernet import Fernet
 from pydantic import ValidationError
 
 from koach.config import Settings
@@ -18,6 +19,7 @@ PRODUCTION = {
     "oidc_client_id": "synthetic-client",
     "oidc_client_secret": "synthetic-secret",
     "sign_up_allowlist": "ada@example.test",
+    "model_key_encryption_key": Fernet.generate_key().decode(),
 }
 
 
@@ -59,6 +61,20 @@ def test_production_refuses_development_sign_in_values(name, value, problem):
         _settings(**{name: value})
     # A refusal never echoes the secret it refused.
     assert "koach-development-secret" not in str(refused.value)
+
+
+def test_production_needs_a_model_key_encryption_key():
+    with pytest.raises(ValidationError, match="MODEL_KEY_ENCRYPTION_KEY is not set"):
+        _settings(model_key_encryption_key="")
+
+
+@pytest.mark.parametrize("environment", ["development", "production"])
+def test_a_model_key_encryption_key_fernet_cant_use_is_refused(environment):
+    with pytest.raises(ValidationError, match="not a Fernet key") as refused:
+        _settings(
+            environment=environment, model_key_encryption_key="synthetic-not-fernet"
+        )
+    assert "synthetic-not-fernet" not in str(refused.value)
 
 
 def test_development_runs_with_the_keycloak_defaults():

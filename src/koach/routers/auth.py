@@ -14,6 +14,7 @@ from fastapi.responses import RedirectResponse
 from koach.dependencies import (
     SIGN_IN_COOKIE,
     CurrentUserDep,
+    OpenRouter,
     Provider,
     Sessions,
     check_write,
@@ -88,7 +89,7 @@ async def start(
 
 @router.get("/callback", include_in_schema=False)
 async def callback(
-    request: Request, sessions: Sessions, provider: Provider
+    request: Request, sessions: Sessions, provider: Provider, openrouter: OpenRouter
 ) -> Response:
     query = request.query_params
     # Keep the code and state out of anything that logs the query string.
@@ -97,6 +98,7 @@ async def callback(
         token = await finish_sign_in(
             sessions,
             provider,
+            openrouter,
             state=query.get("state"),
             binding=request.cookies.get(START_COOKIE),
             code=None if query.get("error") else query.get("code"),

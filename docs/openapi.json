@@ -97,6 +97,89 @@
         "title": "MeOut",
         "type": "object"
       },
+      "ModelKeyIn": {
+        "description": "An OpenRouter key to save as the User's own.",
+        "properties": {
+          "key": {
+            "format": "password",
+            "title": "Key",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "title": "ModelKeyIn",
+        "type": "object"
+      },
+      "ModelKeyOut": {
+        "description": "The User's key as they may see it: its source and last four characters.\n\n`source` is null without a key. A provisioned key carries its spend limit\nin US dollars and when it resets (`null`: never, the limit is for all time).",
+        "properties": {
+          "hint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hint"
+          },
+          "limit_reset": {
+            "anyOf": [
+              {
+                "enum": [
+                  "daily",
+                  "weekly",
+                  "monthly"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit Reset"
+          },
+          "limit_usd": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit Usd"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "enum": [
+                  "own",
+                  "provisioned"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          }
+        },
+        "required": [
+          "source",
+          "hint",
+          "limit_usd",
+          "limit_reset"
+        ],
+        "title": "ModelKeyOut",
+        "type": "object"
+      },
       "ProfileOut": {
         "properties": {
           "time_zone": {
@@ -332,6 +415,118 @@
         "summary": "Start",
         "tags": [
           "auth"
+        ]
+      }
+    },
+    "/api/model-key": {
+      "delete": {
+        "description": "Remove the User's own key. Removing it again changes nothing.",
+        "operationId": "delete_model_key_api_model_key_delete",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelKeyOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Delete Model Key",
+        "tags": [
+          "model key"
+        ]
+      },
+      "get": {
+        "description": "The User's key: its source, last four characters and any spend limit.",
+        "operationId": "get_model_key_api_model_key_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelKeyOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Get Model Key",
+        "tags": [
+          "model key"
+        ]
+      },
+      "put": {
+        "description": "Save the User's own OpenRouter key, after OpenRouter accepts it.\n\nReplaces an own key. Refused with 409 `model_key_provisioned` while the\nUser has a key Koach provides.",
+        "operationId": "put_model_key_api_model_key_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelKeyIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelKeyOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Put Model Key",
+        "tags": [
+          "model key"
         ]
       }
     },
