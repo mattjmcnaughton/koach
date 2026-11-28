@@ -288,7 +288,8 @@ One of each, in `prototype/src/ui.tsx`:
 
 - **Forest green holds.** It stays the single accent, on a warm paper ground.
 - **Serif for names, sans for everything else.** Embedded fonts replace the
-  system stack, so Koach looks the same on every device.
+  system stack, so Koach looks the same on every device. Their weights were
+  checked on the owner's iPhone in the Home Screen app on 2026-11-28 and hold.
 - **Numerals** are lining and tabular, with a plain zero.
 - **Today's density.** The workout card leads with one full-width Done; Partly,
   Skipped and Something else sit beneath as quieter buttons. A planned workout
@@ -316,4 +317,3 @@ One of each, in `prototype/src/ui.tsx`:
   that there is one.
 - A long confirmation, such as a pause that removes 18 plan items, lists every
   line. Whether to group them by program is undecided.
-- A real-device pass for the embedded fonts' weight on an iPhone screen.
