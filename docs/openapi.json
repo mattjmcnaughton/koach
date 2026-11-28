@@ -111,7 +111,7 @@
     },
     "/readyz": {
       "get": {
-        "description": "Readiness probe.",
+        "description": "Readiness probe: the database answers and its schema is new enough.",
         "operationId": "readyz_readyz_get",
         "responses": {
           "200": {

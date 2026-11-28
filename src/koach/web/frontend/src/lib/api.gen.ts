@@ -33,7 +33,7 @@ export interface paths {
     };
     /**
      * Readyz
-     * @description Readiness probe.
+     * @description Readiness probe: the database answers and its schema is new enough.
      */
     get: operations["readyz_readyz_get"];
     put?: never;

@@ -82,6 +82,12 @@ or with defaults, and remove or rename only after a release no longer uses them.
 3. `amp boxes deploy` (uses the saved target).
 4. `curl https://koach.mattjmcnaughton.com/{healthz,readyz}`: both 200.
 
+`/readyz` also returns 503 `schema behind` while the database is older than
+`SCHEMA_REVISION` in `src/koach/routers/health.py`, the oldest migration the code
+works with. A change whose code needs a new migration bumps it, so deploying that
+code before migrating fails the health check instead of serving errors. A newer
+schema is fine, so `/readyz` stays 200 between a migration and its deploy.
+
 Migrations are forward-only: undo a bad one with a forward fix. Restoring the
 Neon branch to the noted time is a last resort for a migration that damaged
 data, because it also loses every write made since (ADR 0002).
