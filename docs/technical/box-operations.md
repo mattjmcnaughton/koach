@@ -45,10 +45,14 @@ deployment `koach`). Changes apply on the next deploy.
 - `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET`: the Auth0 application `koach` in
   tenant `dev-evqkptxpc4td3ce4.us.auth0.com` (callback
   `https://koach.mattjmcnaughton.com/api/auth/callback`, logout URL
-  `https://koach.mattjmcnaughton.com/sign-in`, Google sign-in only).
+  `https://koach.mattjmcnaughton.com/sign-in`, Google or email and password).
   `OIDC_ISSUER` and `PUBLIC_ORIGIN` are plain values in `.amp/box.yaml`.
   Production refuses to start without these or with the development Keycloak
-  values.
+  values. A password user is refused as `unverified` until they confirm the
+  address from Auth0's email. Koach identifies a User by issuer and subject,
+  never by email, and Auth0 does not link accounts by itself: signing in with
+  Google and with a password for the same address gives two separate Users.
+  Each person should keep to one way of signing in.
 - `SIGN_UP_ALLOWLIST`: the addresses that may become Users, separated by
   commas, compared case-insensitively. Production refuses to start when it is
   empty. Removing an address ends that User's access on the next deploy.

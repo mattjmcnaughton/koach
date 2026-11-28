@@ -9,7 +9,7 @@ import { useState } from "react";
 // own calm card instead of a red note.
 const failures: Record<string, string> = {
   unverified:
-    "Your sign-in provider hasn't confirmed that email address. Confirm it there, then sign in again.",
+    "That email address isn't confirmed yet. Open the confirmation email you were sent, then sign in again.",
   time_zone:
     "Koach couldn't read this browser's time zone, and it needs one to date what you record. Update the browser, then try again.",
   expired: "That sign-in took too long or was opened somewhere else. Start again.",
