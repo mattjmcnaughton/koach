@@ -33,7 +33,39 @@ The engine uses `pool_pre_ping=True` because Neon closes idle connections.
 Set with `manage_amp` (topic `secrets`, scope `box`, box `mattjmcnaughton/apps`,
 deployment `koach`). Changes apply on the next deploy.
 
-- `DATABASE_URL`: the `koach_app` URL above.
+- `DATABASE_URL`: the `koach_app` URL above. With `ENVIRONMENT=production`
+  (`.amp/box.yaml`) Koach refuses to start unless it has `ssl=verify-full`, so a
+  missing or wrong value fails the deploy's health checks instead of serving.
+- `LOGFIRE_TOKEN`: a Logfire project write token. Without it Koach sends no
+  telemetry.
+
+## Telemetry
+
+Traces go to Logfire, a named processor (constitution 5.4), only through
+`src/koach/telemetry.py`. Logfire's own exporter is off; every span passes
+Logfire's secret scrubbing and then Koach's scrubber, which:
+
+- drops request attributes on every route: FastAPI argument values and errors,
+  headers, query strings (also from URLs and the span message), client address
+  and user agent;
+- keeps SQL statements and drops their parameters;
+- replaces image parts in model traces with `photo sent` (constitution 8.2).
+
+A new span attribute that could carry personal data needs a rule there and a
+case in `tests/unit/test_telemetry.py`.
+
+## Cold starts
+
+Neon suspends the compute when idle (`suspend_timeout_seconds: 0`, Neon's
+default of 5 minutes), so the first request after a quiet spell waits for it to
+wake and for the pre-ping. To measure it, check the endpoint is `idle` with the
+Neon API (`GET /projects/jolly-dust-41283872/endpoints`), then time
+`curl -w '%{time_total}' https://koach.mattjmcnaughton.com/readyz`.
+
+| Date (UTC) | Neon state before | First `/readyz` | Next `/readyz` |
+| ---------- | ----------------- | --------------- | -------------- |
+| 2026-11-28 21:35 | idle | 200 in 1.02 s | 200 in 0.30 s, 0.26 s |
+| 2026-11-28 (deploy of `e78f0c2`) | idle | 200 in 4.17 s, the first request after the release started | 200 in 0.29 s, 0.31 s |
 
 ## Releasing a change
 
