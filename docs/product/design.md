@@ -14,9 +14,11 @@ one obvious next action, and accanto (the owner's other app) for the level of
 craft: one set of tokens, a small set of components used everywhere, and every
 state designed rather than left over.
 
-**Phone first.** The main moment is opening Koach right after training, often
-with one hand, and recording what happened in a few taps. Desktop keeps the same
-single column, centred, with the dock as a panel at the bottom edge.
+**Phone first, workable on the web.** The main moment is opening Koach right after
+training, often with one hand, and recording what happened in a few taps, so the
+iPhone Home Screen app is the primary layout and is designed first. A desktop or
+wide browser gets a layout of its own, modelled on accanto's: a sidebar beside the
+content instead of a phone stretched across the screen. See Layout.
 
 **Where the boldness goes.** One place: the serif. Screen titles, the names of
 seasons, goals and planned workouts, and the identity line (in italic) are set in
@@ -112,7 +114,8 @@ in capitals, and labels are sentence case.
 ### Space, radius and elevation
 
 - **Rhythm.** A 4-point grid. 16 between cards and inside a card; 8 between
-  related controls; 12 inside an inset. A screen is one column, at most 512 wide.
+  related controls; 12 inside an inset. On a phone a screen is one column, at
+  most 512 wide; Layout says how it widens.
 - **Radius.** 20 for a card and a sheet, 14 for a control and an inset, 12 for an
   input and an answer button, full for pills and chips. Nested corners step down.
 - **Elevation.** Cards sit on the ground with a hairline and almost no shadow.
@@ -123,6 +126,35 @@ in capitals, and labels are sentence case.
 - **Motion.** A sheet rises over 180 ms; a ring or bar fills over 500 ms; a
   button presses in slightly. Nothing moves on its own, and reduced-motion turns
   all of it off.
+
+## Layout
+
+Two layouts, one app: the same routes, components and content order at every
+width. The wide layout only rearranges; nothing exists on one and not the other.
+The shell (`fe/routes/__root.tsx` and `fe/components/TabBar.tsx`) owns the switch,
+so screens never build their own navigation.
+
+- **Phone, below 768 wide (`md`).** The primary layout. One column, at most 512
+  wide, with the dock and the four tabs fixed to the bottom edge. Content clears
+  the notch and the dock clears the home indicator (PLAT-8).
+- **Wide, from 768 (`md`).** As in accanto, a sidebar 224 wide holds the logo
+  and the same four tabs as rows, with the current tab in a pine tint. It stays
+  in place while the content scrolls. The screen's column sits beside it,
+  centred in the rest of the window and at most 768 wide, so lines stay
+  readable on a large monitor. There is no bottom tab bar. An iPhone in
+  landscape is wide enough for this layout, so the sidebar clears a notch at its
+  left edge.
+- **The dock on wide screens** sits at the foot of the screen's column, not in
+  the sidebar, so the Tell Koach bar stays next to what it records into.
+- **Asides, from 1024 (`lg`).** A screen may add a second column for context,
+  about 256 wide, as accanto's month view does. An aside only repeats or
+  summarises: everything in it is reachable in the single column on a phone.
+- **Sheets** are bottom sheets on a phone and centred dialogs from `md` up.
+- **Hover** styles apply only where the pointer can hover, so a tap on an iPhone
+  never leaves a control looking hovered. Every control keeps a 44-point target
+  at every width.
+- **Proof.** Each screen ticket shows its states at 390 × 844 and at 1440 × 900,
+  and its Playwright checks run at both sizes.
 
 ## Components
 
@@ -162,7 +194,8 @@ One of each, in `prototype/src/ui.tsx`:
 - **Field.** Label above, 16-point input with a 3:1 edge, an optional one-line
   hint below. Hints appear only where the person commits to something (UI-11).
 - **Dock.** Quick-add chips, the Tell Koach bar with its camera, and the four
-  tabs, on every screen. The current tab has a pine tint behind its icon.
+  tabs, on every screen. The current tab has a pine tint behind its icon. On
+  wide screens the tabs move to the sidebar (see Layout).
 - **Failure note.** See States.
 
 ## States
