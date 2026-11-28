@@ -12,6 +12,8 @@
     "fmt-fix": "biome format --write .",
     "lint": "biome check --formatter-enabled=false .",
     "lint-fix": "biome check --formatter-enabled=false --write .",
+    "gen-api": "openapi-typescript ../../../../docs/openapi.json | biome format --stdin-file-path=src/lib/api.gen.ts > src/lib/api.gen.ts.tmp && mv src/lib/api.gen.ts.tmp src/lib/api.gen.ts",
+    "check-api": "openapi-typescript ../../../../docs/openapi.json | biome format --stdin-file-path=src/lib/api.gen.ts | diff -q - src/lib/api.gen.ts > /dev/null || (echo 'src/lib/api.gen.ts is stale: run just gen-api' >&2 && exit 1)",
     "typecheck": "vite build && tsc -b",
     "test": "vitest run"
   },
@@ -37,6 +39,7 @@
     "jsdom": "^26.0",
     "@playwright/test": "^1.49",
     "msw": "^2.7",
+    "openapi-typescript": "^7.13.0",
     "tailwindcss": "^3.4",
     "postcss": "^8.4",
     "autoprefixer": "^10.4"

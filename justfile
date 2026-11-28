@@ -51,9 +51,9 @@ typecheck: typecheck-be typecheck-fe
 typecheck-be:
     uv run ty check
 
-# Run frontend type checker
+# Run frontend type checker; fails when api.gen.ts is stale against docs/openapi.json
 typecheck-fe:
-    cd {{fe_dir}} && pnpm run typecheck
+    cd {{fe_dir}} && pnpm run check-api && pnpm run typecheck
 
 # Run all tests
 test-all: test-unit test-integration
@@ -99,6 +99,11 @@ dev:
     just dev-be &
     just dev-fe &
     wait
+
+# Regenerate docs/openapi.json and the frontend's API types after a route change
+gen-api:
+    uv run python scripts/export_openapi.py
+    cd {{fe_dir}} && pnpm run gen-api
 
 # Build the production frontend
 build-fe:
