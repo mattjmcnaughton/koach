@@ -59,6 +59,19 @@ is not stored), so the form reveals nothing about who uses Koach. Past
 `ACCESS_REQUESTS_PER_HOUR` (default 100) new rows in the last hour, from
 everyone, it answers `429 too_many_requests`. A request admits no one.
 
+## Profile and Delete all my data (T10)
+
+Browser only, like the sign-in routes: a Sign-in cookie, no `Authorization` header
+(`403 browser_session_required`), Koach's own `Origin` and JSON bodies. The services
+also refuse any actor that is not the person on the web (`403 browser_only`), so no
+agent credential can change the profile or delete the User (constitution 4.1).
+
+| Operation | Method and path | Who | Repeat-safe |
+| --------- | --------------- | --- | ----------- |
+| Read the profile | GET `/api/profile` → `{time_zone, units}` | person, browser only | A read |
+| Change the profile | PATCH `/api/profile` `{time_zone?, units?}` → `{time_zone, units}` | person, browser only | Sets the values given; setting them again writes nothing. A zone `zoneinfo` does not know, or units other than `metric` and `us`, is `422 validation_failed`. No entry's date moves |
+| Delete all my data | POST `/api/delete-all-my-data` → `{logout_url}` | person, browser only | Removes the User and, by cascade, every row of theirs, the audit log and every Sign-in; then the browser goes to `logout_url`. Again: `401 not_signed_in`, nothing changes |
+
 ## Endpoints
 
 Add API endpoint documentation here as you build out the service.

@@ -1,0 +1,69 @@
+"""The profile's time zone and units, and Delete all my data (T10).
+
+Every route here is browser only: `CurrentUserDep` refuses any
+`Authorization` header, and the services refuse any actor that is not the
+person on the web (TDD 6).
+"""
+
+from fastapi import APIRouter, Response
+
+from koach.dependencies import CurrentUserDep, Provider, Sessions, clear_sign_in_cookie
+from koach.dtos.auth import ProfileOut, SignedOut
+from koach.dtos.profile import ProfileIn
+from koach.middleware import request_id
+from koach.models.profiles import Profile
+from koach.services.auth import CurrentUser
+from koach.services.delete_user import delete_all_my_data
+from koach.services.profile import get_profile, update_profile
+from koach.services.unit_of_work import Actor
+
+router = APIRouter(prefix="/api", tags=["profile"])
+
+
+def _person(user: CurrentUser) -> Actor:
+    return Actor(
+        user_id=user.user_id,
+        source="person",
+        interface="web",
+        request_id=request_id.get(),
+    )
+
+
+def _out(profile: Profile) -> ProfileOut:
+    return ProfileOut(time_zone=profile.time_zone, units=profile.units)
+
+
+@router.get("/profile")
+async def read_profile(
+    user: CurrentUserDep, sessions: Sessions, response: Response
+) -> ProfileOut:
+    """The signed-in User's time zone and units."""
+    response.headers["Cache-Control"] = "no-store"
+    return _out(await get_profile(sessions, user.user_id))
+
+
+@router.patch("/profile")
+async def change_profile(
+    body: ProfileIn, user: CurrentUserDep, sessions: Sessions
+) -> ProfileOut:
+    """Change the time zone, the units or both. No entry's date moves."""
+    profile = await update_profile(
+        sessions, _person(user), time_zone=body.time_zone, units=body.units
+    )
+    return _out(profile)
+
+
+@router.post("/delete-all-my-data")
+async def delete_everything(
+    user: CurrentUserDep, sessions: Sessions, provider: Provider, response: Response
+) -> SignedOut:
+    """Permanently remove the User and all their data; every Sign-in ends.
+
+    Then send the browser to `logout_url`, as when signing out.
+    """
+    logout_url = await delete_all_my_data(
+        sessions, provider, _person(user), user.sign_in_id
+    )
+    clear_sign_in_cookie(response)
+    response.headers["Cache-Control"] = "no-store"
+    return SignedOut(logout_url=logout_url)
