@@ -1,0 +1,311 @@
+"""The model seam (T05, ADR 0003, constitution 4.4)."""
+
+import json
+import pkgutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+import yaml
+from pydantic import ValidationError
+from pydantic_ai import Agent
+from pydantic_ai.messages import (
+    ModelRequest,
+    ModelResponse,
+    TextPart,
+    ToolCallPart,
+    UserPromptPart,
+)
+from pydantic_ai.models.function import FunctionModel
+
+import koach
+from koach.config import MODEL_ALLOWLIST, Settings
+from koach.services.models_stub import (
+    FORCE_FAILURE,
+    StubModelError,
+    scripted_model,
+    stub_model,
+)
+
+REPO = Path(__file__).resolve().parents[2]
+
+# --- configuration -----------------------------------------------------------
+
+
+@pytest.fixture(autouse=True)
+def _no_model_environment(monkeypatch):
+    # Settings read the environment; a real key there must not change results.
+    for name in ("ENV", "OPENROUTER_API_KEY", "MODEL_BUILT_IN_AGENT"):
+        monkeypatch.delenv(name, raising=False)
+
+
+def _settings(**values) -> Settings:
+    return Settings(_env_file=None, **values)
+
+
+def test_production_refuses_the_stub():
+    with pytest.raises(ValidationError, match="MODEL_BUILT_IN_AGENT is the stub"):
+        _settings(
+            env="production",
+            model_built_in_agent="stub",
+            openrouter_api_key="synthetic-key",
+        )
+
+
+@pytest.mark.parametrize("env", ["development", "test", "production"])
+def test_a_role_outside_the_allowlist_is_refused(env):
+    with pytest.raises(ValidationError, match="not on the allowlist"):
+        _settings(
+            env=env,
+            model_built_in_agent="openai/gpt-4o",
+            openrouter_api_key="synthetic-key",
+        )
+
+
+def test_an_unknown_env_is_refused():
+    with pytest.raises(ValidationError):
+        _settings(env="prod")
+
+
+def test_production_accepts_an_allowlisted_model_with_a_key():
+    model = sorted(MODEL_ALLOWLIST)[0]
+    settings = _settings(
+        env="production", model_built_in_agent=model, openrouter_api_key="k"
+    )
+    assert settings.model_built_in_agent == model
+
+
+def test_development_defaults_to_the_stub():
+    assert _settings().model_built_in_agent == "stub"
+
+
+def test_tests_may_use_the_stub():
+    assert _settings(env="test", model_built_in_agent="stub").env == "test"
+
+
+def test_the_box_runs_in_production_with_an_allowlisted_model():
+    # The deployed environment must reach the refusals, not skip them.
+    box = yaml.safe_load((REPO / ".amp" / "box.yaml").read_text())
+    env = box["services"]["web"]["env"]
+    assert env["ENV"] == "production"
+    assert env["MODEL_BUILT_IN_AGENT"] in MODEL_ALLOWLIST
+
+
+def test_resolve_model(monkeypatch, request):
+    from pydantic_ai.models.openrouter import OpenRouterModel
+
+    from koach.services import models
+
+    # The provider is cached with the key it read; start and end without one.
+    models._provider.cache_clear()
+    request.addfinalizer(models._provider.cache_clear)
+    monkeypatch.setattr(models, "settings", _settings(model_built_in_agent="stub"))
+    assert models.resolve_model("built_in_agent") is stub_model()
+
+    monkeypatch.setattr(
+        models,
+        "settings",
+        _settings(model_built_in_agent="openai/gpt-6-luna", openrouter_api_key="k"),
+    )
+    resolved = models.resolve_model("built_in_agent")
+    assert isinstance(resolved, OpenRouterModel)
+    assert resolved.model_name == "openai/gpt-6-luna"
+    # Every model shares one provider, and so one connection pool.
+    assert models.resolve_model("built_in_agent").provider is resolved.provider
+
+
+# --- imports -----------------------------------------------------------------
+
+PROVIDER_SDKS = (
+    "openai",
+    "anthropic",
+    "google.genai",
+    "mistralai",
+    "groq",
+    "cohere",
+    "pydantic_ai.providers.openai",
+    "pydantic_ai.providers.openrouter",
+    "pydantic_ai.models.openai",
+    "pydantic_ai.models.openrouter",
+)
+
+_PROBE = """
+import importlib, json, sys
+
+attempted = []
+
+class Recorder:
+    def find_spec(self, name, path=None, target=None):
+        attempted.append(name)
+        return None
+
+sys.meta_path.insert(0, Recorder())
+importlib.import_module(sys.argv[1])
+print(json.dumps(attempted))
+"""
+
+
+def _attempted_imports(module: str) -> list[str]:
+    result = subprocess.run(
+        [sys.executable, "-c", _PROBE, module],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return json.loads(result.stdout)
+
+
+def _matching(attempted: list[str], prefixes: tuple[str, ...]) -> list[str]:
+    return sorted(
+        {
+            name
+            for name in attempted
+            for prefix in prefixes
+            if name == prefix or name.startswith(prefix + ".")
+        }
+    )
+
+
+def _koach_modules() -> list[str]:
+    return [
+        info.name
+        for info in pkgutil.walk_packages(koach.__path__, prefix="koach.")
+        if not info.name.startswith("koach.web.frontend")
+    ]
+
+
+@pytest.mark.parametrize(
+    "module", [m for m in _koach_modules() if m != "koach.services.models"]
+)
+def test_only_the_model_service_imports_a_provider_sdk(module):
+    assert _matching(_attempted_imports(module), PROVIDER_SDKS) == []
+
+
+def test_the_model_service_does_import_the_provider_sdk():
+    # Shows the check above can fail: the probe sees the seam's provider import.
+    assert "openai" in _matching(
+        _attempted_imports("koach.services.models"), PROVIDER_SDKS
+    )
+
+
+def test_the_app_starts_without_importing_pydantic_ai():
+    assert _matching(_attempted_imports("koach.app"), ("pydantic_ai",)) == []
+
+
+# --- the stub ----------------------------------------------------------------
+
+
+@pytest.fixture
+def anyio_backend():
+    return "asyncio"
+
+
+def _recording_agent(model: FunctionModel) -> tuple[Agent, list[tuple[str, dict]]]:
+    calls: list[tuple[str, dict]] = []
+    agent = Agent(model)
+
+    @agent.tool_plain
+    def record_entry(kind: str, note: str | None = None) -> str:
+        calls.append(("record_entry", {"kind": kind, "note": note}))
+        return "entry-1"
+
+    @agent.tool_plain
+    def read_log(date: str) -> list[str]:
+        calls.append(("read_log", {"date": date}))
+        return ["lunch"]
+
+    return agent, calls
+
+
+SCRIPT = (
+    ToolCallPart("read_log", {"date": "2026-11-28"}),
+    [
+        ToolCallPart("record_entry", {"kind": "meal", "note": "soup"}),
+        ToolCallPart("record_entry", {"kind": "drink"}),
+    ],
+    "Recorded your soup and a drink.",
+)
+EXPECTED_CALLS = [
+    ("read_log", {"date": "2026-11-28"}),
+    ("record_entry", {"kind": "meal", "note": "soup"}),
+    ("record_entry", {"kind": "drink", "note": None}),
+]
+
+
+@pytest.mark.anyio
+async def test_the_script_replays_tool_calls_then_text():
+    agent, calls = _recording_agent(scripted_model(*SCRIPT))
+    result = await agent.run("I had soup and a drink")
+    assert calls == EXPECTED_CALLS
+    assert result.output == "Recorded your soup and a drink."
+
+
+@pytest.mark.anyio
+async def test_the_script_replays_when_streamed():
+    agent, calls = _recording_agent(scripted_model(*SCRIPT))
+    async with agent.run_stream("I had soup and a drink") as run:
+        deltas = [
+            delta async for delta in run.stream_text(delta=True, debounce_by=None)
+        ]
+    assert calls == EXPECTED_CALLS
+    assert len(deltas) > 1
+    assert "".join(deltas) == "Recorded your soup and a drink."
+
+
+@pytest.mark.anyio
+async def test_one_script_spans_turns():
+    agent, calls = _recording_agent(
+        scripted_model(
+            "Which day?", ToolCallPart("read_log", {"date": "2026-11-27"}), "1"
+        )
+    )
+    first = await agent.run("What did I eat?")
+    second = await agent.run("Yesterday", message_history=first.all_messages())
+    assert (first.output, second.output) == ("Which day?", "1")
+    assert calls == [("read_log", {"date": "2026-11-27"})]
+
+
+@pytest.mark.anyio
+async def test_a_used_up_script_fails():
+    agent, _ = _recording_agent(scripted_model(ToolCallPart("read_log", {"date": "x"})))
+    with pytest.raises(StubModelError, match="used up"):
+        await agent.run("hi")
+
+
+@pytest.mark.anyio
+async def test_a_script_naming_an_unknown_tool_fails():
+    agent, calls = _recording_agent(scripted_model(ToolCallPart("delete_user")))
+    with pytest.raises(StubModelError, match="'delete_user'"):
+        await agent.run("hi")
+    assert calls == []
+
+
+@pytest.mark.anyio
+async def test_the_stub_replies_deterministically_per_prompt():
+    agent = Agent(stub_model())
+    first = (await agent.run("lunch was soup")).output
+    assert (await agent.run("lunch was soup")).output == first
+    assert (await agent.run("lunch was salad")).output != first
+
+
+@pytest.mark.anyio
+async def test_the_stub_streams_its_reply():
+    agent = Agent(stub_model())
+    expected = (await agent.run("lunch")).output
+    async with agent.run_stream("lunch") as run:
+        assert await run.get_output() == expected
+
+
+@pytest.mark.anyio
+async def test_the_stub_fails_on_the_sentinel_in_this_turn_only():
+    agent = Agent(stub_model())
+    with pytest.raises(StubModelError, match="forced"):
+        await agent.run(f"lunch {FORCE_FAILURE}")
+
+    # The sentinel in an earlier Turn's history does not fire again.
+    history = [
+        ModelRequest(parts=[UserPromptPart(f"hello {FORCE_FAILURE}")]),
+        ModelResponse(parts=[TextPart("Hello.")]),
+    ]
+    assert (await agent.run("lunch", message_history=history)).output
