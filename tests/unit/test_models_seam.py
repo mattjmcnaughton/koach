@@ -233,11 +233,18 @@ EXPECTED_CALLS = [
 ]
 
 
+def _assert_script_calls(calls: list[tuple[str, dict]]) -> None:
+    # The read is its own step, so it comes first; the agent runs the two
+    # calls of the next step concurrently, so they may finish in either order.
+    assert calls[0] == EXPECTED_CALLS[0]
+    assert sorted(calls[1:], key=repr) == sorted(EXPECTED_CALLS[1:], key=repr)
+
+
 @pytest.mark.anyio
 async def test_the_script_replays_tool_calls_then_text():
     agent, calls = _recording_agent(scripted_model(*SCRIPT))
     result = await agent.run("I had soup and a drink")
-    assert calls == EXPECTED_CALLS
+    _assert_script_calls(calls)
     assert result.output == "Recorded your soup and a drink."
 
 
@@ -248,7 +255,7 @@ async def test_the_script_replays_when_streamed():
         deltas = [
             delta async for delta in run.stream_text(delta=True, debounce_by=None)
         ]
-    assert calls == EXPECTED_CALLS
+    _assert_script_calls(calls)
     assert len(deltas) > 1
     assert "".join(deltas) == "Recorded your soup and a drink."
 
