@@ -12,12 +12,24 @@ export default defineConfig({
   use: {
     baseURL: `http://127.0.0.1:${port}`,
     browserName: "chromium",
-    viewport: { width: 390, height: 844 },
-    deviceScaleFactor: 3,
-    isMobile: true,
-    hasTouch: true,
     launchOptions: { executablePath: process.env.PLAYWRIGHT_CHROMIUM },
   },
+  // The iPhone is the primary layout; every check also runs in a desktop browser.
+  projects: [
+    {
+      name: "phone",
+      use: {
+        viewport: { width: 390, height: 844 },
+        deviceScaleFactor: 3,
+        isMobile: true,
+        hasTouch: true,
+      },
+    },
+    {
+      name: "desktop",
+      use: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 },
+    },
+  ],
   webServer: {
     command: `pnpm run build && cd ../../../.. && uv run uvicorn koach.app:app --port ${port}`,
     url: `http://127.0.0.1:${port}/healthz`,

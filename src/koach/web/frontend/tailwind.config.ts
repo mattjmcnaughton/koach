@@ -31,6 +31,9 @@ const colors = [
 ];
 
 export default {
+  // Hover styles apply only where a pointer can hover, so a tap on an iPhone never
+  // leaves a control looking hovered.
+  future: { hoverOnlyWhenSupported: true },
   content: ["./index.html", "./src/**/*.{ts,tsx}"],
   theme: {
     extend: {

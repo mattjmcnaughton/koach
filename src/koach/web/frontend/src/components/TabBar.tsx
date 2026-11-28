@@ -39,20 +39,27 @@ const tabs: { to: "/today" | "/week" | "/season" | "/you"; label: string; icon: 
   },
 ];
 
+// One navigation for every width, as in accanto: on a phone it is the tab bar at the
+// bottom edge; from md (768 px) up it is a sidebar with the logo and the same four
+// tabs as rows (docs/product/design.md, Layout).
 export function TabBar() {
   return (
     <nav
       aria-label="Main"
-      className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-card/95 pb-safe backdrop-blur"
+      className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-card/95 pb-safe backdrop-blur md:sticky md:top-0 md:h-dvh md:w-56 md:border-t-0 md:border-r md:bg-card md:pt-[max(var(--safe-top),1.5rem)] md:pr-3 md:pl-[max(var(--safe-left),0.75rem)] md:backdrop-blur-none"
     >
-      <ul className="mx-auto grid max-w-lg grid-cols-4">
+      <p className="hidden items-center gap-2.5 px-3 pb-6 font-display text-2xl font-semibold text-pine-strong md:flex">
+        <img src="/icons/favicon.svg" alt="" className="size-7" />
+        Koach
+      </p>
+      <ul className="mx-auto grid max-w-lg grid-cols-4 md:flex md:flex-col md:gap-1">
         {tabs.map((tab) => (
           <li key={tab.to}>
             <Link
               to={tab.to}
-              className="flex min-h-14 w-full flex-col items-center justify-center gap-0.5 py-1.5 text-xs font-semibold"
-              activeProps={{ className: "text-pine-strong" }}
-              inactiveProps={{ className: "text-muted hover:text-ink" }}
+              className="flex min-h-14 w-full flex-col items-center justify-center gap-0.5 py-1.5 text-xs font-semibold md:min-h-11 md:flex-row md:justify-start md:gap-3 md:rounded-xl md:px-3 md:text-sm"
+              activeProps={{ className: "text-pine-strong md:bg-pine-soft" }}
+              inactiveProps={{ className: "text-muted hover:text-ink md:hover:bg-cream" }}
             >
               <svg
                 viewBox="0 0 24 24"
@@ -61,7 +68,7 @@ export function TabBar() {
                 strokeWidth={1.8}
                 strokeLinecap="round"
                 strokeLinejoin="round"
-                className="size-6"
+                className="size-6 md:size-5"
                 aria-hidden="true"
               >
                 {tab.icon}

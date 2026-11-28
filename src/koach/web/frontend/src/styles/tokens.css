@@ -38,4 +38,7 @@
   /* At least 0.25rem so the tab bar never touches the screen edge without a home indicator. */
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: max(env(safe-area-inset-bottom, 0px), 0.25rem);
+  /* An iPhone in landscape is wide enough for the sidebar and has a notch at one side. */
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
 }
