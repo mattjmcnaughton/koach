@@ -97,6 +97,40 @@
         "title": "MeOut",
         "type": "object"
       },
+      "ProfileIn": {
+        "additionalProperties": false,
+        "description": "The fields to change; a field left out, or null, keeps its value.",
+        "properties": {
+          "time_zone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time Zone"
+          },
+          "units": {
+            "anyOf": [
+              {
+                "enum": [
+                  "metric",
+                  "us"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Units"
+          }
+        },
+        "title": "ProfileIn",
+        "type": "object"
+      },
       "ProfileOut": {
         "properties": {
           "time_zone": {
@@ -332,6 +366,120 @@
         "summary": "Start",
         "tags": [
           "auth"
+        ]
+      }
+    },
+    "/api/delete-all-my-data": {
+      "post": {
+        "description": "Permanently remove the User and all their data; every Sign-in ends.\n\nThen send the browser to `logout_url`, as when signing out.",
+        "operationId": "delete_everything_api_delete_all_my_data_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignedOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Delete Everything",
+        "tags": [
+          "profile"
+        ]
+      }
+    },
+    "/api/profile": {
+      "get": {
+        "description": "The signed-in User's time zone and units.",
+        "operationId": "read_profile_api_profile_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Read Profile",
+        "tags": [
+          "profile"
+        ]
+      },
+      "patch": {
+        "description": "Change the time zone, the units or both. No entry's date moves.",
+        "operationId": "change_profile_api_profile_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Change Profile",
+        "tags": [
+          "profile"
         ]
       }
     },

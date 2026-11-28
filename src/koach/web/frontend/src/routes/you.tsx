@@ -1,3 +1,5 @@
+import { DeleteDataSection } from "@/features/you/DeleteDataSection";
+import { ProfileSection } from "@/features/you/ProfileSection";
 import { signOut, signedIn } from "@/lib/session";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
@@ -16,9 +18,7 @@ function You() {
       <header className="pt-2">
         <h1 className="font-display text-3xl font-semibold">You</h1>
       </header>
-      <section className="rounded-3xl bg-card p-4 shadow-soft">
-        <p className="text-sm text-muted">Your profile and settings will appear here.</p>
-      </section>
+      <ProfileSection />
       <section
         aria-labelledby="sign-in-title"
         className="space-y-3 rounded-3xl bg-card p-4 shadow-soft"
@@ -54,6 +54,7 @@ function You() {
           Sign out everywhere ends Koach on every phone and browser you've used.
         </p>
       </section>
+      <DeleteDataSection />
     </div>
   );
 }

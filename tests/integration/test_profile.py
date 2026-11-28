@@ -1,0 +1,187 @@
+"""The profile's time zone and units, and Delete all my data (T10).
+
+Signs in through the real Keycloak, as tests/integration/test_auth.py does,
+and reuses its browser and fixtures.
+"""
+
+from datetime import date
+from uuid import UUID, uuid4
+
+import pytest
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
+
+from koach.services.delete_user import delete_all_my_data
+from koach.services.profile import BrowserOnlyError, update_profile
+from koach.services.unit_of_work import Actor, unit_of_work
+from tests.integration import test_auth
+
+# test_auth's browsers and fixtures, shared here.
+_scalar = test_auth._scalar
+_sign_in_settings = test_auth._sign_in_settings
+app = test_auth.app
+browsers = test_auth.browsers
+sessions = test_auth.sessions
+
+pytestmark = pytest.mark.anyio
+
+
+async def _signed_in(browsers, username: str):
+    browser = browsers()
+    await browser.sign_in(username)
+    return browser, UUID((await browser.me()).json()["user_id"])
+
+
+async def test_the_person_changes_time_zone_and_units(browsers, owner_engine):
+    ada, user_id = await _signed_in(browsers, "ada")
+    assert (await ada.koach.get("/api/profile")).json() == {
+        "time_zone": "America/New_York",
+        "units": "us",
+    }
+    changed = await ada.koach.patch(
+        "/api/profile", json={"time_zone": "Europe/London", "units": "metric"}
+    )
+    assert changed.status_code == 200, changed.text
+    assert changed.json() == {"time_zone": "Europe/London", "units": "metric"}
+    # A field left out keeps its value.
+    only_units = await ada.koach.patch("/api/profile", json={"units": "us"})
+    assert only_units.json() == {"time_zone": "Europe/London", "units": "us"}
+    assert (await ada.me()).json()["profile"] == only_units.json()
+
+    audited = "SELECT count(*) FROM audit_log WHERE table_name = 'profiles'"
+    before = await _scalar(owner_engine, audited)
+    # Repeating a change sets the same value and writes nothing more.
+    again = await ada.koach.patch("/api/profile", json={"units": "us"})
+    assert again.json() == only_units.json()
+    assert await _scalar(owner_engine, audited) == before
+
+
+async def test_an_unknown_zone_or_unit_is_refused(browsers):
+    ada, _ = await _signed_in(browsers, "ada")
+    for body in (
+        {"time_zone": "Mars/Olympus_Mons"},
+        {"units": "imperial"},
+        {"units": "us", "source": "agent"},
+    ):
+        refused = await ada.koach.patch("/api/profile", json=body)
+        assert refused.status_code == 422, body
+        assert refused.json()["error"]["code"] == "validation_failed"
+    assert (await ada.koach.get("/api/profile")).json()["time_zone"] == (
+        "America/New_York"
+    )
+
+
+async def test_changing_the_zone_moves_no_entrys_date(browsers, sessions, owner_engine):
+    ada, user_id = await _signed_in(browsers, "ada")
+    # An entry recorded late on Sunday in New York keeps its local date.
+    entry = uuid4()
+    async with unit_of_work(_person(user_id), sessions) as session:
+        await session.execute(
+            text(
+                "INSERT INTO test_day_totals (id, user_id, day, value)"
+                " VALUES (:id, :u, :day, 8000)"
+            ),
+            {"id": entry, "u": user_id, "day": date(2026, 11, 29)},
+        )
+    await ada.koach.patch("/api/profile", json={"time_zone": "Asia/Tokyo"})
+    day = await _scalar(
+        owner_engine, "SELECT day FROM test_day_totals WHERE id = :id", id=entry
+    )
+    assert day == date(2026, 11, 29)
+
+
+async def test_an_agent_cannot_change_the_profile_or_delete_the_user(
+    browsers, sessions, owner_engine
+):
+    _, user_id = await _signed_in(browsers, "ada")
+    agent = Actor(user_id=user_id, source="agent", interface="agent", agent_id="koach")
+    with pytest.raises(BrowserOnlyError):
+        await update_profile(sessions, agent, units="metric")
+    with pytest.raises(BrowserOnlyError):
+        await delete_all_my_data(sessions, None, agent, uuid4())  # ty: ignore[invalid-argument-type]
+    assert await _scalar(owner_engine, "SELECT count(*) FROM users") == 1
+
+
+async def test_profile_routes_refuse_an_authorization_header(browsers):
+    ada, _ = await _signed_in(browsers, "ada")
+    headers = {"Authorization": "Bearer synthetic-key"}
+    for method, path in (
+        ("GET", "/api/profile"),
+        ("PATCH", "/api/profile"),
+        ("POST", "/api/delete-all-my-data"),
+    ):
+        response = await ada.koach.request(method, path, headers=headers, json={})
+        assert response.status_code == 403, path
+        assert response.json()["error"]["code"] == "browser_session_required"
+    assert (await ada.me()).status_code == 200
+
+
+async def _counts(engine: AsyncEngine, user_id: UUID) -> dict[str, int]:
+    """Rows of the User in every table with a User column, and their User row."""
+    tables = await _user_tables(engine)
+    counts = {
+        table: await _scalar(
+            engine, f"SELECT count(*) FROM {table} WHERE user_id = :u", u=user_id
+        )
+        for table in tables
+    }
+    counts["users"] = await _scalar(
+        engine, "SELECT count(*) FROM users WHERE id = :u", u=user_id
+    )
+    return counts
+
+
+async def _user_tables(engine: AsyncEngine) -> list[str]:
+    async with engine.connect() as connection:
+        rows = await connection.execute(
+            text(
+                "SELECT table_name FROM information_schema.columns"
+                " WHERE table_schema = 'public' AND column_name = 'user_id'"
+                " ORDER BY table_name"
+            )
+        )
+        return list(rows.scalars())
+
+
+async def test_delete_all_my_data_removes_everything_of_that_user_only(
+    browsers, sessions: async_sessionmaker[AsyncSession], owner_engine
+):
+    ada, ada_id = await _signed_in(browsers, "ada")
+    ada_phone, _ = await _signed_in(browsers, "ada")
+    grace, grace_id = await _signed_in(browsers, "grace")
+    for browser, user_id in ((ada, ada_id), (grace, grace_id)):
+        await browser.koach.patch("/api/profile", json={"units": "metric"})
+        async with unit_of_work(_person(user_id), sessions) as session:
+            await session.execute(
+                text(
+                    "INSERT INTO test_day_totals (id, user_id, day)"
+                    " VALUES (:id, :u, '2026-11-29')"
+                ),
+                {"id": uuid4(), "u": user_id},
+            )
+    tables = await _user_tables(owner_engine)
+    assert {"audit_log", "profiles", "sign_ins", "test_day_totals"} <= set(tables)
+    ada_before = await _counts(owner_engine, ada_id)
+    assert all(ada_before[t] > 0 for t in ada_before), ada_before
+    grace_before = await _counts(owner_engine, grace_id)
+
+    deleted = await ada.koach.post("/api/delete-all-my-data")
+    assert deleted.status_code == 200, deleted.text
+    # The browser is sent on to end Keycloak's session, as when signing out.
+    assert deleted.json()["logout_url"].startswith(
+        "http://localhost:8180/realms/koach/"
+    )
+    assert "koach_sign_in=" in deleted.headers["set-cookie"]
+
+    assert set((await _counts(owner_engine, ada_id)).values()) == {0}
+    assert await _counts(owner_engine, grace_id) == grace_before
+    # Every Sign-in of Ada's has ended, including the other phone's.
+    assert (await ada_phone.me()).status_code == 401
+    assert (await grace.me()).status_code == 200
+    # Doing it again finds no Sign-in, so it changes nothing.
+    assert (await ada_phone.koach.post("/api/delete-all-my-data")).status_code == 401
+    assert await _counts(owner_engine, grace_id) == grace_before
+
+
+def _person(user_id: UUID) -> Actor:
+    return Actor(user_id=user_id, source="person", interface="web")

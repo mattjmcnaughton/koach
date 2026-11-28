@@ -52,7 +52,9 @@ export default defineConfig({
     env: {
       ...process.env,
       PUBLIC_ORIGIN: origin,
-      SIGN_UP_ALLOWLIST: process.env.SIGN_UP_ALLOWLIST ?? "ada@example.test,grace@example.test",
+      SIGN_UP_ALLOWLIST:
+        process.env.SIGN_UP_ALLOWLIST ??
+        "ada@example.test,grace@example.test,erase-phone@example.test,erase-desktop@example.test",
     } as Record<string, string>,
   },
 });

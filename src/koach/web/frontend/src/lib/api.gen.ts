@@ -87,6 +87,52 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/delete-all-my-data": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Delete Everything
+     * @description Permanently remove the User and all their data; every Sign-in ends.
+     *
+     *     Then send the browser to `logout_url`, as when signing out.
+     */
+    post: operations["delete_everything_api_delete_all_my_data_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/profile": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read Profile
+     * @description The signed-in User's time zone and units.
+     */
+    get: operations["read_profile_api_profile_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Change Profile
+     * @description Change the time zone, the units or both. No entry's date moves.
+     */
+    patch: operations["change_profile_api_profile_patch"];
+    trace?: never;
+  };
   "/healthz": {
     parameters: {
       query?: never;
@@ -170,6 +216,16 @@ export interface components {
        * Format: uuid
        */
       user_id: string;
+    };
+    /**
+     * ProfileIn
+     * @description The fields to change; a field left out, or null, keeps its value.
+     */
+    ProfileIn: {
+      /** Time Zone */
+      time_zone?: string | null;
+      /** Units */
+      units?: ("metric" | "us") | null;
     };
     /** ProfileOut */
     ProfileOut: {
@@ -336,6 +392,106 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["SignInStartOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  delete_everything_api_delete_all_my_data_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SignedOut"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  read_profile_api_profile_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProfileOut"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  change_profile_api_profile_patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ProfileIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProfileOut"];
         };
       };
       /** @description Validation Error */
