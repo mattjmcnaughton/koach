@@ -9,6 +9,24 @@ services:
       - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+    configs:
+      - source: koach_app
+        target: /docker-entrypoint-initdb.d/koach_app.sql
+
+# The restricted runtime role, as on Neon (docs/technical/box-operations.md).
+# Migration 0001 revokes rights from it, so it must exist before migrating.
+# Runs only when the volume is first created; on an existing volume, run this
+# SQL once with psql.
+configs:
+  koach_app:
+    content: |
+      CREATE ROLE koach_app LOGIN PASSWORD 'koach_app'
+        NOSUPERUSER NOCREATEDB NOCREATEROLE;
+      REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+      ALTER DEFAULT PRIVILEGES IN SCHEMA public
+        GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO koach_app;
+      ALTER DEFAULT PRIVILEGES IN SCHEMA public
+        GRANT USAGE, SELECT ON SEQUENCES TO koach_app;
 
 volumes:
   pgdata:
