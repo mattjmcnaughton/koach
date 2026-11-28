@@ -1,0 +1,10 @@
+{
+  "targets": {
+    "default": {
+      "on": "mattjmcnaughton/apps",
+      "name": "koach",
+      "branch": "main",
+      "domain": "koach.mattjmcnaughton.com"
+    }
+  }
+}
