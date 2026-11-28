@@ -20,3 +20,16 @@ def test_built_frontend_and_api_share_the_app():
             assert client.get(asset).status_code == 200
         assert client.get("/healthz").json() == {"status": "ok"}
         assert client.get("/api/missing").status_code == 404
+
+
+def test_client_routes_reload_to_the_app_but_missing_files_do_not():
+    with TestClient(create_app()) as client:
+        for path in ["/today", "/week/", "/season/some-id"]:
+            page = client.get(path)
+            assert page.status_code == 200, path
+            assert '<div id="root">' in page.text
+        for path in ["/api/missing", "/api", "/assets/missing.js", "/icons/x.png"]:
+            response = client.get(path)
+            assert response.status_code == 404, path
+            assert response.json()["error"]["code"] == "not_found"
+        assert client.post("/today").status_code == 405
