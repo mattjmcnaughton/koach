@@ -22,6 +22,7 @@ from koach.services.auth import (
     OIDCProvider,
     authenticate,
 )
+from koach.services.openrouter import OpenRouterKeys
 
 SIGN_IN_COOKIE = "koach_sign_in"
 _SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
@@ -73,8 +74,14 @@ def get_provider() -> OIDCProvider:
     return OIDCProvider(settings)
 
 
+def get_openrouter() -> OpenRouterKeys:
+    """OpenRouter's key API; tests replace it with a fake."""
+    return OpenRouterKeys()
+
+
 Sessions = Annotated[async_sessionmaker[AsyncSession], Depends(get_sessions)]
 Provider = Annotated[OIDCProvider, Depends(get_provider)]
+OpenRouter = Annotated[OpenRouterKeys, Depends(get_openrouter)]
 
 
 def set_sign_in_cookie(response: Response, token: str) -> None:

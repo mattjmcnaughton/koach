@@ -129,6 +129,37 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/model-key": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Model Key
+     * @description The User's key: its source, last four characters and any spend limit.
+     */
+    get: operations["get_model_key_api_model_key_get"];
+    /**
+     * Put Model Key
+     * @description Save the User's own OpenRouter key, after OpenRouter accepts it.
+     *
+     *     Replaces an own key. Refused with 409 `model_key_provisioned` while the
+     *     User has a key Koach provides.
+     */
+    put: operations["put_model_key_api_model_key_put"];
+    post?: never;
+    /**
+     * Delete Model Key
+     * @description Remove the User's own key. Removing it again changes nothing.
+     */
+    delete: operations["delete_model_key_api_model_key_delete"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/profile": {
     parameters: {
       query?: never;
@@ -257,6 +288,34 @@ export interface components {
        * Format: uuid
        */
       user_id: string;
+    };
+    /**
+     * ModelKeyIn
+     * @description An OpenRouter key to save as the User's own.
+     */
+    ModelKeyIn: {
+      /**
+       * Key
+       * Format: password
+       */
+      key: string;
+    };
+    /**
+     * ModelKeyOut
+     * @description The User's key as they may see it: its source and last four characters.
+     *
+     *     `source` is null without a key. A provisioned key carries its spend limit
+     *     in US dollars and when it resets (`null`: never, the limit is for all time).
+     */
+    ModelKeyOut: {
+      /** Hint */
+      hint: string | null;
+      /** Limit Reset */
+      limit_reset: ("daily" | "weekly" | "monthly") | null;
+      /** Limit Usd */
+      limit_usd: string | null;
+      /** Source */
+      source: ("own" | "provisioned") | null;
     };
     /**
      * ProfileIn
@@ -513,6 +572,106 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["SignedOut"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  get_model_key_api_model_key_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ModelKeyOut"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  put_model_key_api_model_key_put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ModelKeyIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ModelKeyOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  delete_model_key_api_model_key_delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ModelKeyOut"];
         };
       };
       /** @description Error */
