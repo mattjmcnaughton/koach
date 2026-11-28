@@ -1,5 +1,5 @@
 // Exercises, set targets and derived training numbers.
-import { type Entry, type Exercise, type ExerciseTarget, type LoadTarget, type RecordedSet, type RepTarget, type SetTarget, addDays, formatReps } from "./domain";
+import { type Entry, type Exercise, type ExerciseTarget, type LoadTarget, type RecordedSet, type RepTarget, type SetTarget, addDays, recordedAmount, targetAmount } from "./domain";
 
 /** Above this many reps the Epley estimate overstates strength, so those sets don't count. */
 export const E1RM_MAX_REPS = 10;
@@ -7,6 +7,9 @@ export const E1RM_MAX_REPS = 10;
 export const RECENT_WEEKS = 8;
 /** Rep counts that get their own record: the heaviest load lifted for at least that many reps. */
 export const RECORD_REPS = [1, 3, 5, 8, 10];
+/** Times (s) and distances (m) that get their own record: the heaviest load for at least that long or far. */
+export const RECORD_SECONDS = [30, 45, 60, 90, 120];
+export const RECORD_METRES = [20, 40, 60, 100];
 
 type Dated = { value: number; date: string };
 
@@ -23,10 +26,11 @@ function workingSets(entries: Entry[], exerciseId: string, since?: string) {
  * Best estimated one-rep max (Epley) from recorded working sets, optionally
  * since a date. Derived, never entered; warm-up sets, sets over ten reps and
  * sets with unknown reps or load never count. Bodyweight exercises get none,
- * because the estimate would need body weight on the day.
+ * because the estimate would need body weight on the day; nor do exercises
+ * measured by time or distance, which have no reps.
  */
 export function bestOneRepMax(entries: Entry[], exercise: Exercise | undefined, since?: string): Dated | undefined {
-  if (!exercise || exercise.loadConvention === "bodyweight") return undefined;
+  if (!exercise || exercise.loadConvention === "bodyweight" || exercise.measuredBy !== "reps") return undefined;
   let best: Dated | undefined;
   for (const { entry, sets } of workingSets(entries, exercise.id, since)) {
     for (const s of sets) {
@@ -45,15 +49,38 @@ export function recentOneRepMax(state: { entries: Entry[]; exercises: Exercise[]
 
 export interface PersonalRecords {
   oneRepMax?: Dated;
-  /** Heaviest load for at least N reps. */
+  /** Reps exercises: heaviest load for at least N reps. */
   reps: { reps: number; load: number; date: string }[];
-  /** Heaviest load at which every working set in one session reached at least N reps, e.g. best 3 × 5. */
+  /** Reps exercises: heaviest load at which every working set in one session reached at least N reps, e.g. best 3 × 5. */
   sets: { sets: number; reps: number; load: number; date: string }[];
+  /** Time and distance exercises: the longest working set, in seconds or metres. */
+  longest?: Dated;
+  /** Time and distance exercises: heaviest load held or carried for at least this many seconds or metres. */
+  loadFor: { amount: number; load: number; date: string }[];
 }
 
 /** Derived from recorded working sets only; unknown values never make a record. */
 export function personalRecords(entries: Entry[], exercise: Exercise): PersonalRecords {
   const sessions = workingSets(entries, exercise.id);
+  if (exercise.measuredBy !== "reps") {
+    let longest: Dated | undefined;
+    for (const { entry, sets } of sessions)
+      for (const s of sets) {
+        const a = recordedAmount(s, exercise);
+        if (a !== undefined && (!longest || a > longest.value)) longest = { value: a, date: entry.date };
+      }
+    const loadFor: PersonalRecords["loadFor"] = [];
+    for (const n of exercise.measuredBy === "time" ? RECORD_SECONDS : RECORD_METRES) {
+      let best: { load: number; date: string } | undefined;
+      for (const { entry, sets } of sessions)
+        for (const s of sets) {
+          const a = recordedAmount(s, exercise);
+          if (a !== undefined && s.load !== undefined && a >= n && (!best || s.load > best.load)) best = { load: s.load, date: entry.date };
+        }
+      if (best) loadFor.push({ amount: n, ...best });
+    }
+    return { reps: [], sets: [], longest, loadFor };
+  }
   const reps: PersonalRecords["reps"] = [];
   for (const n of RECORD_REPS) {
     let best: { load: number; date: string } | undefined;
@@ -70,7 +97,7 @@ export function personalRecords(entries: Entry[], exercise: Exercise): PersonalR
     const prev = schemes.get(key);
     if (!prev || load > prev.load) schemes.set(key, { sets: sets.length, reps: r, load, date: entry.date });
   }
-  return { oneRepMax: bestOneRepMax(entries, exercise), reps, sets: [...schemes.values()].sort((a, b) => b.sets - a.sets || a.reps - b.reps) };
+  return { oneRepMax: bestOneRepMax(entries, exercise), reps, sets: [...schemes.values()].sort((a, b) => b.sets - a.sets || a.reps - b.reps), loadFor: [] };
 }
 
 export function recordedSetCount(entries: Entry[], exerciseId: string): number {
@@ -104,7 +131,7 @@ export function describeSets(target: ExerciseTarget, ex: Exercise | undefined, e
     let n = 1;
     while (i + n < target.sets.length && sameSet(target.sets[i + n], s)) n++;
     const load = formatLoad(s.load, ex, e1rm);
-    const parts = [`${s.type === "warmup" ? "Warm-up " : ""}${n > 1 ? `${n} × ` : ""}${formatReps(s.reps)}${load ? ` @ ${load}` : ""}`];
+    const parts = [`${s.type === "warmup" ? "Warm-up " : ""}${n > 1 ? `${n} × ` : ""}${targetAmount(s, ex)}${load ? ` @ ${load}` : ""}`];
     if (s.restSec) parts.push(`rest ${formatRest(s.restSec)}`);
     lines.push(parts.join(" · "));
     i += n;
@@ -116,6 +143,17 @@ export function describeSets(target: ExerciseTarget, ex: Exercise | undefined, e
 
 export function repsText(r: RepTarget): string {
   return r.kind === "exact" ? String(r.reps) : r.kind === "range" ? `${r.min}-${r.max}` : "AMRAP";
+}
+
+/** A set target's reps, seconds or metres as editable text. Only one is ever set. */
+export function amountText(s: SetTarget): string {
+  return s.reps ? repsText(s.reps) : String(s.durationSec ?? s.distanceM ?? "");
+}
+
+/** Seconds or metres: a whole number, 1 or more. */
+export function parseWhole(text: string): number | null {
+  const t = text.trim();
+  return /^\d+$/.test(t) && Number(t) >= 1 ? Number(t) : null;
 }
 
 export function parseReps(text: string): RepTarget | null {

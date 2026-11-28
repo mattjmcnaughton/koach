@@ -4,12 +4,15 @@ import {
   type Entry,
   type EntryKind,
   type Exercise,
+  AGENT_MODES,
+  type Goal,
+  type System,
   type Matcher,
   type OutcomeKind,
   type Work,
   MEASUREMENTS,
   type PlanItem,
-  type Practice,
+  type Habit,
   RATINGS,
   type Season,
   activityLabel,
@@ -26,32 +29,33 @@ import {
   restOn,
   shortDate,
   summarizeWork,
+  uid,
   weekStart,
   weekdayName,
 } from "./domain";
 import {
-  allPractices,
+  allHabits,
   estimateCalories,
+  isIncomplete,
   latestWeight,
-  matcherLabel,
+  locateHabit,
+  recentRecord,
+  recordLabel,
   periodDates,
   progress,
   TONE_TEXT,
   progressShort,
   progressText,
   progressTone,
-  targetChangeOn,
   targetOn,
-  targetPhrase,
-  unitFor,
-} from "./practices";
+} from "./habits";
 import { mealNutrition, portionsNutrition } from "./food";
-import { GhostRow, ProposalCard } from "./plans";
 import type { EntryInput } from "./state";
 import { describeSets } from "./training";
-import { draftOffDay, draftPause, draftResume, ghostsOn } from "./proposals";
-import { CALORIE_AIMS, TargetsList, entryIcon, nutritionSummary } from "./sheets";
-import { Button, Card, Field, Icon, KindBadge, OutcomePill, Pill, Ring, SourceBadge, UnrecordedPill, inputClass } from "./ui";
+import { latestOpenOffer, offDayChange, pauseChange, resumeChange } from "./offers";
+import { CALORIE_AIMS, ErrorText, TargetsList, entryIcon, nutritionSummary } from "./sheets";
+import { AnswerButton, Button, Card, Field, Icon, IconButton, KindBadge, OutcomePill, Pill, RecordLegend, RecordMarks, Ring, SectionTitle, SourceBadge, UnrecordedPill, WeekMarks, inputClass } from "./ui";
+import { KEEP_WEEKS_SHOWN, goalKindLabel, goalStatus, goalStatusShort, goalStatusWhen, keepWeeks, keepWeeksLabel } from "./goals";
 
 // ---- Shared pieces ----
 
@@ -71,8 +75,9 @@ export function entryDetail(e: Entry): string {
     case "meal": {
       const n = mealNutrition(e);
       const parts = [];
-      if (n.values.calories !== undefined) parts.push(`${n.estimated.includes("calories") ? "≈ " : ""}${n.values.calories} kcal`);
-      if (n.values.protein !== undefined) parts.push(`${n.estimated.includes("protein") ? "≈ " : ""}${n.values.protein} g protein`);
+      const plus = (k: "calories" | "protein") => (n.incomplete.includes(k) ? "+" : "");
+      if (n.values.calories !== undefined) parts.push(`${n.estimated.includes("calories") ? "≈ " : ""}${n.values.calories}${plus("calories")} kcal`);
+      if (n.values.protein !== undefined) parts.push(`${n.estimated.includes("protein") ? "≈ " : ""}${n.values.protein}${plus("protein")} g protein`);
       parts.push(e.portions.length ? `${e.portions.length} portion${e.portions.length === 1 ? "" : "s"}` : "totals only");
       return parts.join(" · ");
     }
@@ -90,8 +95,6 @@ export function entryDetail(e: Entry): string {
           .map((r) => `${r.label} ${e.ratings[r.id]}`)
           .join(" · ") || "Note only"
       );
-    case "moment":
-      return [e.tags.map((t) => `#${t}`).join(" "), e.durationMin !== undefined ? `${e.durationMin} min` : ""].filter(Boolean).join(" · ") || "Moment";
   }
 }
 
@@ -144,13 +147,9 @@ function PlanRow({ plan }: { plan: PlanItem }) {
         ? (plan.outcome.reason ?? "No reason given")
         : plan.work
           ? summarizeWork(plan.work, state.exercises)
-          : plan.kind === "meal"
-            ? "Planned meal"
-            : plan.kind === "rest"
-              ? "Planned rest"
-              : plan.tags?.length
-              ? plan.tags.map((t) => `#${t}`).join(" ")
-              : "Planned moment";
+          : plan.kind === "rest"
+            ? "Planned rest"
+            : activityLabel(plan.activity ?? "other");
   return (
     <li className="flex items-center gap-1">
       <button
@@ -167,11 +166,11 @@ function PlanRow({ plan }: { plan: PlanItem }) {
             <SeasonTag seasonId={plan.seasonId} />
           </span>
           {program && (
-            <span className="block text-[11px] font-semibold text-pine-strong">
+            <span className="block text-2xs font-semibold text-pine-strong">
               {program.name} · week {plan.programWeek}
             </span>
           )}
-          <span className="block truncate text-xs text-muted">
+          <span className="line-clamp-2 text-xs text-muted">
             {entry && entry.date !== plan.date ? `Done ${shortDate(entry.date)} · ` : ""}
             {detail}
           </span>
@@ -181,7 +180,7 @@ function PlanRow({ plan }: { plan: PlanItem }) {
       {!plan.outcome && (
         <button
           type="button"
-          className="grid size-9 shrink-0 place-items-center rounded-full text-muted hover:bg-line hover:text-ink"
+          className="grid size-11 shrink-0 place-items-center rounded-full text-muted hover:bg-line hover:text-ink"
           aria-label={`Remove ${plan.title} from ${shortDate(plan.date)}`}
           onClick={() => dispatch({ type: "removePlan", id: plan.id })}
         >
@@ -192,50 +191,45 @@ function PlanRow({ plan }: { plan: PlanItem }) {
   );
 }
 
-// ---- Practices ----
+// ---- Habits ----
 
-function usePracticeOpener() {
+function useHabitOpener() {
   const { state, open } = useApp();
-  return (practiceId: string) => {
-    for (const season of state.seasons)
-      for (const goal of season.goals)
-        if (goal.practices.some((p) => p.id === practiceId)) return open({ kind: "practice", seasonId: season.id, goalId: goal.id, practiceId });
+  return (habitId: string) => {
+    const found = locateHabit(state, habitId);
+    if (found) open({ kind: "habit", systemId: found.system.id, habitId });
   };
 }
 
-/** One line per practice; a note only when it matters (going over a limit). */
-function PracticeRow({ practice, date }: { practice: Practice; date: string }) {
+/** One line per habit: its title, then its compact number, or Yes and No for a check-in. */
+function HabitRow({ habit, date }: { habit: Habit; date: string }) {
   const { state, today, dispatch } = useApp();
-  const openPractice = usePracticeOpener();
-  const pr = progress(state, practice, date);
-  const { start, end } = periodDates(practice, date);
+  const openHabit = useHabitOpener();
+  const pr = progress(state, habit, date);
+  const { start, end } = periodDates(habit, date);
   const over = end < today;
   return (
-    <li className="flex min-h-11 items-center gap-3 py-1">
-      <button type="button" className="min-w-0 flex-1 truncate text-left text-sm font-medium hover:text-pine-strong" onClick={() => openPractice(practice.id)}>
-        {practice.title}
+    <li className="flex min-h-12 items-center gap-3">
+      <button type="button" className="flex min-h-11 min-w-0 flex-1 items-center text-left text-sm hover:text-pine-strong" onClick={() => openHabit(habit.id)}>
+        <span className="line-clamp-2">{habit.title}</span>
       </button>
       {pr.kind === "checkin" ? (
-        <div className="flex shrink-0 gap-1" role="group" aria-label={practice.title}>
+        <div className="flex shrink-0 gap-1.5" role="group" aria-label={habit.title}>
           {[true, false].map((answer) => (
-            <button
+            <AnswerButton
               key={String(answer)}
-              type="button"
-              aria-pressed={pr.answer === answer}
-              onClick={() =>
-                dispatch({ type: "answerCheckIn", practiceId: practice.id, periodStart: start, answer: pr.answer === answer ? undefined : answer, source: "you" })
-              }
-              className={`min-h-8 rounded-lg px-2.5 text-xs font-semibold ${
-                pr.answer === answer ? (answer ? "bg-pine text-white" : "bg-ink text-cream") : "border border-line-strong bg-card text-muted hover:bg-cream"
-              }`}
+              pressed={pr.answer === answer}
+              tone={answer ? "pine" : "ink"}
+              onClick={() => dispatch({ type: "answerCheckIn", habitId: habit.id, periodStart: start, answer: pr.answer === answer ? undefined : answer, source: "you" })}
             >
               {answer ? "Yes" : "No"}
-            </button>
+            </AnswerButton>
           ))}
         </div>
       ) : (
-        <span className={`shrink-0 text-sm font-semibold tabular-nums ${TONE_TEXT[progressTone(pr, over)]}`} aria-label={progressText(pr, over)}>
-          {progressShort(pr)}
+        <span className={`shrink-0 text-sm font-semibold ${TONE_TEXT[progressTone(pr, over)]}`}>
+          <span aria-hidden="true">{progressShort(pr)}</span>
+          <span className="sr-only">{progressText(pr, over)}</span>
         </span>
       )}
     </li>
@@ -245,16 +239,16 @@ function PracticeRow({ practice, date }: { practice: Practice; date: string }) {
 const STRIP: { label: string; test: (m: Matcher) => boolean }[] = [
   { label: "Steps", test: (m) => m.type === "measurement" && m.name === "steps" },
   { label: "Calories", test: (m) => m.type === "calories" },
+  { label: "Protein", test: (m) => m.type === "protein" },
   { label: "Vegetables", test: (m) => m.type === "foodLabel" && m.label === "vegetable" },
-  { label: "Water", test: (m) => m.type === "water" },
 ];
 
-/** Up to four of today's measured practices, chosen in a fixed order. */
-function stripPractices(practices: Practice[]): { practice: Practice; label: string }[] {
-  const out: { practice: Practice; label: string }[] = [];
+/** Up to four of today's measured habits, in a fixed order: steps, calories, protein, vegetables. */
+function stripHabits(habits: Habit[]): { habit: Habit; label: string }[] {
+  const out: { habit: Habit; label: string }[] = [];
   for (const slot of STRIP) {
-    const p = practices.find((x) => x.period === "day" && x.measure.kind !== "checkin" && slot.test(x.measure.matcher));
-    if (p) out.push({ practice: p, label: slot.label });
+    const p = habits.find((x) => x.period === "day" && x.measure.kind !== "checkin" && slot.test(x.measure.matcher));
+    if (p) out.push({ habit: p, label: slot.label });
   }
   return out;
 }
@@ -262,33 +256,37 @@ function stripPractices(practices: Practice[]): { practice: Practice; label: str
 function compactValue(pr: ReturnType<typeof progress>): string {
   if (pr.kind === "off") return "Off";
   if (pr.kind === "checkin" || pr.value === undefined) return "—";
-  const v = pr.unit === "L" ? Math.round(pr.value * 10) / 10 : Math.round(pr.value);
-  return `${pr.kind === "amount" && pr.estimated ? "≈" : ""}${v.toLocaleString()}${pr.unit === "L" ? " L" : ""}`;
+  // A trailing "+" marks an incomplete total: the known sum, with a gap.
+  const approx = pr.kind === "amount" && pr.estimated ? "≈" : "";
+  const plus = isIncomplete(pr) ? "+" : "";
+  const full = `${approx}${Math.round(pr.value).toLocaleString()}${plus}`;
+  // Too long for the ring, such as "≈1,160+": thousands shorten to "≈1.2k+".
+  return full.length > 6 && pr.value >= 1000 ? `${approx}${(pr.value / 1000).toFixed(1)}k${plus}` : full;
 }
 
-function StatusStrip({ practices }: { practices: { practice: Practice; label: string }[] }) {
+function StatusStrip({ habits }: { habits: { habit: Habit; label: string }[] }) {
   const { state, today } = useApp();
-  const openPractice = usePracticeOpener();
-  if (practices.length === 0) return null;
+  const openHabit = useHabitOpener();
+  if (habits.length === 0) return null;
   return (
-    <ul className="grid grid-cols-4 gap-1 rounded-3xl bg-card px-2 py-3 shadow-soft" aria-label="Today at a glance">
-      {practices.map(({ practice, label }) => {
-        const pr = progress(state, practice, today);
+    <ul className="grid grid-cols-4 rounded-3xl bg-card px-1.5 py-2 shadow-soft" aria-label="Today at a glance">
+      {habits.map(({ habit, label }) => {
+        const pr = progress(state, habit, today);
         const tone = progressTone(pr);
         const fill = pr.kind === "off" || pr.kind === "checkin" || pr.value === undefined ? null : pr.target ? pr.value / pr.target : 1;
         return (
-          <li key={practice.id}>
-            <button
-              type="button"
-              className="flex w-full flex-col items-center gap-1 rounded-2xl py-1 hover:bg-cream"
-              aria-label={`${practice.title}: ${progressText(pr)}`}
-              onClick={() => openPractice(practice.id)}
-            >
-              <span className="relative grid place-items-center">
-                <Ring fill={fill} tone={tone === "honey" ? "honey" : "pine"} size={48} />
-                <span className={`absolute text-[11px] font-semibold tabular-nums ${TONE_TEXT[tone]}`}>{compactValue(pr)}</span>
+          <li key={habit.id}>
+            <button type="button" className="flex w-full flex-col items-center gap-1.5 rounded-2xl py-2 hover:bg-cream" onClick={() => openHabit(habit.id)}>
+              <span className="relative grid place-items-center" aria-hidden="true">
+                <Ring fill={fill} tone={tone === "honey" ? "honey" : "pine"} size={60} />
+                <span className={`absolute text-xs font-semibold ${TONE_TEXT[tone]}`}>{compactValue(pr)}</span>
               </span>
-              <span className="text-[11px] font-medium text-muted">{label}</span>
+              <span className="text-2xs font-medium text-muted" aria-hidden="true">
+                {label}
+              </span>
+              <span className="sr-only">
+                {habit.title}: {progressText(pr)}
+              </span>
             </button>
           </li>
         );
@@ -299,43 +297,34 @@ function StatusStrip({ practices }: { practices: { practice: Practice; label: st
 
 // ---- Off days ----
 
-/** Making a day an off day: directly when nothing is planned, through a proposal when plans would go. */
+/** Making a day an off day: directly when nothing is planned, through a confirmation that lists the plans when some would go. */
 function useOffDayToggle() {
   const { state, dispatch, open, toast } = useApp();
   return (date: string) => {
     if (state.offDays.includes(date)) return dispatch({ type: "setOffDay", date, off: false });
-    const proposal = draftOffDay(state, date);
-    if (!proposal) {
+    const change = offDayChange(state, date);
+    if (!change) {
       dispatch({ type: "setOffDay", date, off: true });
-      return toast({ message: `${shortDate(date)} is an off day`, action: { label: "Undo", run: () => dispatch({ type: "setOffDay", date, off: false }) } });
+      return toast({ message: `${shortDate(date)} is an off day` });
     }
-    dispatch({ type: "addProposal", proposal });
-    open({ kind: "proposal", proposalId: proposal.id });
+    open({ kind: "confirm", change });
   };
 }
 
 // ---- Pause ----
 
-/** Pausing goes through a proposal the person applies. Unpausing takes effect at once, then offers the removed plans back. */
+/** Starting a pause lists what it removes and applies on Confirm. Unpausing takes effect at once, then lists what it would put back. */
 function usePause() {
   const { state, today, dispatch, open, toast } = useApp();
   return {
-    start: (date: string) => {
-      // A new start date replaces an earlier preview.
-      const earlier = state.proposals.find((p) => p.status === "open" && p.edits.some((e) => e.op === "pause"));
-      if (earlier) dispatch({ type: "dismissProposal", id: earlier.id });
-      const proposal = draftPause(state, date);
-      dispatch({ type: "addProposal", proposal });
-      open({ kind: "proposal", proposalId: proposal.id });
-    },
+    start: (date: string) => open({ kind: "confirm", change: pauseChange(state, date) }),
     end: () => {
-      // Drafted from the open pause, before it ends.
-      const proposal = draftResume(state, today);
+      // Worked out from the open pause, before it ends.
+      const change = resumeChange(state, today);
       dispatch({ type: "endPause", date: today });
-      toast({ message: `Unpaused: back from ${shortDate(today)}` });
-      if (!proposal) return;
-      dispatch({ type: "addProposal", proposal });
-      open({ kind: "proposal", proposalId: proposal.id });
+      // With plans to put back, the confirmation says it is unpaused; otherwise a toast does.
+      if (change) open({ kind: "confirm", change });
+      else toast({ message: `Unpaused: back from ${shortDate(today)}` });
     },
   };
 }
@@ -352,14 +341,14 @@ function PauseControls() {
         <p className="text-sm font-semibold">
           {pause.start <= today ? "Paused since" : "Paused from"} {shortDate(pause.start)}
         </p>
-        <Button className="min-h-9 shrink-0 px-3" onClick={end}>
+        <Button className="min-h-11 shrink-0 px-3" onClick={end}>
           Unpause
         </Button>
       </div>
     );
   if (!picking)
     return (
-      <Button variant="ghost" className="mt-1 -ml-3 min-h-9" onClick={() => setPicking(true)}>
+      <Button variant="ghost" className="mt-1 -ml-3 min-h-11" onClick={() => setPicking(true)}>
         Pause the season
       </Button>
     );
@@ -371,7 +360,7 @@ function PauseControls() {
       <div className="flex gap-2">
         <Button onClick={() => setPicking(false)}>Cancel</Button>
         <Button variant="primary" className="ml-auto" disabled={!from} onClick={() => start(from)}>
-          Preview the pause
+          Pause…
         </Button>
       </div>
     </div>
@@ -386,10 +375,7 @@ const OUTCOME_BUTTONS: { kind: OutcomeKind; label: string }[] = [
   { kind: "replaced", label: "Something else" },
 ];
 
-/** Planned rest: done, or something else (such as training) happened instead. */
-const REST_BUTTONS: { kind: OutcomeKind; label: string }[] = [{ kind: "replaced", label: "Something else" }];
-
-/** Done in one tap; the others open the record sheet with that outcome chosen. */
+/** Done is the one obvious action, in one tap; the quieter three open the record sheet with that outcome chosen. Planned rest offers Done or Something else. */
 function OutcomeButtons({ plan, onRecorded }: { plan: PlanItem; onRecorded?: () => void }) {
   const { dispatch, open, toast } = useApp();
   const rest = plan.kind === "rest";
@@ -399,34 +385,31 @@ function OutcomeButtons({ plan, onRecorded }: { plan: PlanItem; onRecorded?: () 
       onRecorded?.();
       return toast({ message: "Rest day marked done" });
     }
-    const base = { date: plan.date, source: "you" as const };
-    const entry: EntryInput =
-      plan.kind === "workout"
-        ? { ...base, kind: "training", name: plan.title, activity: plan.activity ?? "other", exercises: [] }
-        : plan.kind === "meal"
-          ? { ...base, kind: "meal", description: plan.title, portions: [] }
-          : { ...base, kind: "moment", name: plan.title, tags: plan.tags ?? [] };
+    const entry: EntryInput = { date: plan.date, source: "you", kind: "training", name: plan.title, activity: plan.activity ?? "other", exercises: [] };
     dispatch({ type: "recordOutcome", planId: plan.id, kind: "done", entry });
     onRecorded?.();
     toast({ message: `${plan.title} marked done`, action: { label: "Add details", run: () => open({ kind: "record", planId: plan.id }) } });
   };
+  const others = rest ? OUTCOME_BUTTONS.filter((o) => o.kind === "replaced") : OUTCOME_BUTTONS;
   return (
-    <div className={`mt-3 grid gap-1.5 ${rest ? "grid-cols-2" : "grid-cols-4"}`} role="group" aria-label={`How did ${plan.title} go?`}>
-      <Button variant="primary" className="min-h-11 px-2" onClick={markDone}>
-        <Icon name="check" className="size-4 shrink-0" /> Done
+    <div className={`mt-4 flex gap-2 ${rest ? "" : "flex-col"}`} role="group" aria-label={`How did ${plan.title} go?`}>
+      <Button variant="primary" className={rest ? "flex-1" : "min-h-12 text-base"} onClick={markDone}>
+        <Icon name="check" className="size-4.5 shrink-0" /> Done
       </Button>
-      {(rest ? REST_BUTTONS : OUTCOME_BUTTONS).map((o) => (
-        <Button
-          key={o.kind}
-          className="min-h-11 min-w-0 px-1 text-[13px] leading-tight whitespace-normal!"
-          onClick={() => {
-            onRecorded?.();
-            open({ kind: "record", planId: plan.id, preset: o.kind });
-          }}
-        >
-          {o.label}
-        </Button>
-      ))}
+      <div className="flex gap-2">
+        {others.map((o) => (
+          <Button
+            key={o.kind}
+            className={`px-3 ${o.kind === "replaced" ? "flex-none" : "min-w-0 flex-1"} ${rest ? "bg-card/70" : ""}`}
+            onClick={() => {
+              onRecorded?.();
+              open({ kind: "record", planId: plan.id, preset: o.kind });
+            }}
+          >
+            {o.label}
+          </Button>
+        ))}
+      </div>
     </div>
   );
 }
@@ -466,47 +449,41 @@ function WorkoutCard({ plan }: { plan: PlanItem }) {
         <KindBadge icon={planIcon(plan)} />
         <button
           type="button"
-          className="min-w-0 flex-1 text-left"
+          className="min-h-11 min-w-0 flex-1 text-left"
           aria-expanded={strength ? expanded : undefined}
           onClick={() => (strength ? setToggled(!expanded) : open({ kind: "plannedWorkout", planId: plan.id }))}
         >
           <span className="flex flex-wrap items-center gap-2">
-            <span className="font-display text-lg leading-tight font-semibold">{plan.title}</span>
+            <span className="font-display text-xl leading-tight font-semibold">{plan.title}</span>
             <SeasonTag seasonId={plan.seasonId} />
           </span>
           <span className="mt-0.5 block text-sm text-muted">{workoutSummary(plan, state.exercises)}</span>
           {program && (
             <span className="block text-xs text-faint">
-              {program.name} · week {plan.programWeek}
+              {program.name}, week {plan.programWeek}
             </span>
           )}
         </button>
         {strength && (
-          <button
-            type="button"
-            className="grid size-9 shrink-0 place-items-center rounded-full text-muted hover:bg-cream"
-            aria-label={expanded ? "Hide sets" : "Show sets"}
+          <IconButton
+            icon="down"
+            label={expanded ? "Hide sets" : "Show sets"}
+            className={`-mt-0.5 -mr-2 [&>svg]:transition-transform ${expanded ? "[&>svg]:rotate-180" : ""}`}
             onClick={() => setToggled(!expanded)}
-          >
-            <Icon name="down" className={`size-4 transition-transform ${expanded ? "rotate-180" : ""}`} />
-          </button>
+          />
         )}
       </div>
       {expanded && strength && (
-        <div className="mt-3">
+        <div className="mt-3 border-t border-line pt-3">
           <TargetsList work={strength} />
           {!plan.outcome && (
-            <Button variant="ghost" className="mt-1 -ml-3 min-h-9" onClick={() => open({ kind: "plannedWorkout", planId: plan.id })}>
+            <Button variant="ghost" className="mt-1 -ml-3 px-3" onClick={() => open({ kind: "plannedWorkout", planId: plan.id })}>
               <Icon name="edit" className="size-4" /> Edit plan
             </Button>
           )}
         </div>
       )}
-      {plan.outcome ? (
-        <RecordedLine plan={plan} entry={entry} />
-      ) : (
-        <OutcomeButtons plan={plan} />
-      )}
+      {plan.outcome ? <RecordedLine plan={plan} entry={entry} /> : <OutcomeButtons plan={plan} />}
     </Card>
   );
 }
@@ -515,39 +492,15 @@ function RecordedLine({ plan, entry }: { plan: PlanItem; entry?: Entry }) {
   const { open } = useApp();
   if (!plan.outcome) return null;
   return (
-    <button type="button" className="mt-3 flex w-full items-center gap-2 rounded-2xl bg-cream px-3 py-2 text-left hover:bg-cream-deep" onClick={() => open({ kind: "record", planId: plan.id })}>
+    <button
+      type="button"
+      className={`mt-3 flex min-h-11 w-full items-center gap-2 rounded-2xl px-3 text-left ${plan.kind === "rest" ? "bg-card/70 hover:bg-card" : "bg-cream hover:bg-cream-deep"}`}
+      onClick={() => open({ kind: "record", planId: plan.id })}
+    >
       <OutcomePill kind={plan.outcome.kind} />
       <span className="min-w-0 flex-1 truncate text-xs text-muted">{entry ? (plan.outcome.kind === "replaced" ? `Instead: ${entryTitle(entry)}` : entryDetail(entry) || entryTitle(entry)) : (plan.outcome.reason ?? "")}</span>
       <Icon name="edit" className="size-4 shrink-0 text-muted" />
     </button>
-  );
-}
-
-/** A meal or moment planned for today, with the same one-tap outcomes. */
-function PlanCard({ plan }: { plan: PlanItem }) {
-  const { state, dispatch } = useApp();
-  const entry = state.entries.find((e) => e.id === plan.outcome?.entryId);
-  return (
-    <Card>
-      <div className="flex items-center gap-3">
-        <KindBadge icon={planIcon(plan)} small />
-        <div className="min-w-0 flex-1">
-          <p className="font-semibold">{plan.title}</p>
-          {plan.tags?.length ? <p className="text-xs text-muted">{plan.tags.map((t) => `#${t}`).join(" ")}</p> : null}
-        </div>
-        {!plan.outcome && (
-          <button
-            type="button"
-            className="grid size-9 shrink-0 place-items-center rounded-full text-muted hover:bg-cream hover:text-ink"
-            aria-label={`Remove ${plan.title}`}
-            onClick={() => dispatch({ type: "removePlan", id: plan.id })}
-          >
-            <Icon name="close" className="size-4" />
-          </button>
-        )}
-      </div>
-      {plan.outcome ? <RecordedLine plan={plan} entry={entry} /> : <OutcomeButtons plan={plan} />}
-    </Card>
   );
 }
 
@@ -556,25 +509,16 @@ function RestCard({ plan }: { plan: PlanItem }) {
   const { state, dispatch } = useApp();
   const entry = state.entries.find((e) => e.id === plan.outcome?.entryId);
   return (
-    <Card className="bg-sky-soft">
+    <Card tone="sky">
       <div className="flex items-center gap-3">
         <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-card text-sky">
           <Icon name="rest" />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="font-display text-lg font-semibold text-sky">Rest day</p>
+          <p className="font-display text-xl leading-tight font-semibold text-sky">Rest day</p>
           <p className="text-sm text-sky">Recovery is part of the plan.</p>
         </div>
-        {!plan.outcome && (
-          <button
-            type="button"
-            className="grid size-9 shrink-0 place-items-center rounded-full text-sky hover:bg-card"
-            aria-label="Remove the rest day"
-            onClick={() => dispatch({ type: "removePlan", id: plan.id })}
-          >
-            <Icon name="close" className="size-4" />
-          </button>
-        )}
+        {!plan.outcome && <IconButton icon="close" label="Remove the rest day" className="-mr-2 text-sky hover:bg-card" onClick={() => dispatch({ type: "removePlan", id: plan.id })} />}
       </div>
       {plan.outcome ? <RecordedLine plan={plan} entry={entry} /> : <OutcomeButtons plan={plan} />}
     </Card>
@@ -582,57 +526,56 @@ function RestCard({ plan }: { plan: PlanItem }) {
 }
 
 export function TodayView() {
-  const { state, today, dispatch, open } = useApp();
+  const { state, today, dispatch, open, showConversation } = useApp();
   const season = state.seasons.find((s) => s.id === state.currentSeasonId);
-  const practices = allPractices(state, state.currentSeasonId, today).map((p) => p.practice);
-  const strip = stripPractices(practices);
-  const rest = practices.filter((p) => !strip.some((s) => s.practice.id === p.id));
+  const habits = allHabits(state, state.currentSeasonId, today).map((p) => p.habit);
+  const strip = stripHabits(habits);
+  const rest = habits.filter((p) => !strip.some((s) => s.habit.id === p.id));
   const plans = state.plans.filter((p) => p.date === today);
   const workouts = plans.filter((p) => p.kind === "workout");
-  const otherPlans = plans.filter((p) => p.kind !== "workout" && p.kind !== "rest");
   const restPlan = restOn(plans, today);
   const pause = pauseOn(state, today);
   const offDay = isOffDay(state, today);
   const toggleOff = useOffDayToggle();
   const { end: unpause } = usePause();
-  const suggestions = state.proposals.filter((p) => p.status === "open" && p.origin === "suggestion");
+  const waiting = latestOpenOffer(state);
   const entries = state.entries.filter((e) => e.date === today).sort((a, b) => (a.time ?? "99").localeCompare(b.time ?? "99"));
   const [showAllLog, setShowAllLog] = useState(false);
 
   return (
     <div className="space-y-4">
-      <header className="pt-2">
-        <h1 className="font-display text-3xl font-bold">{weekdayName(today)}</h1>
+      <header className="pt-3 pb-1">
+        <h1 className="font-display text-3xl font-semibold">{weekdayName(today)}</h1>
         {season ? (
-          <p className="mt-0.5 text-sm text-muted">
-            {dayMonth(today)} · <span className="font-semibold text-pine-strong">{season.name}</span> · week {Math.floor(daysBetween(season.start, today) / 7) + 1}
+          <p className="mt-1 text-sm text-muted">
+            {dayMonth(today)} · <span className="font-semibold text-pine-strong">{season.name}</span>, week {Math.floor(daysBetween(season.start, today) / 7) + 1}
           </p>
         ) : (
           <>
-            <p className="mt-0.5 text-sm text-muted">{dayMonth(today)}</p>
-            <Button variant="primary" className="mt-2" onClick={() => open({ kind: "season" })}>
+            <p className="mt-1 text-sm text-muted">{dayMonth(today)}</p>
+            <Button variant="primary" className="mt-3" onClick={() => open({ kind: "season" })}>
               Start a season
             </Button>
           </>
         )}
       </header>
 
-      <StatusStrip practices={strip} />
+      <StatusStrip habits={strip} />
 
       {pause && (
-        <Card className="bg-stone-soft">
-          <p className="font-display text-lg font-semibold">Paused since {shortDate(pause.start)}</p>
-          <Button variant="ghost" className="mt-1 -ml-3 min-h-9" onClick={unpause}>
+        <Card tone="stone">
+          <p className="font-display text-xl font-semibold">Paused since {shortDate(pause.start)}</p>
+          <Button className="mt-3" onClick={unpause}>
             Unpause
           </Button>
         </Card>
       )}
       {restPlan && <RestCard plan={restPlan} />}
       {offDay && !pause && (
-        <Card className="bg-stone-soft">
-          <p className="font-display text-lg font-semibold">Off day</p>
+        <Card tone="stone">
+          <p className="font-display text-xl font-semibold">Off day</p>
           <p className="text-sm text-muted">Set aside from the season.</p>
-          <Button variant="ghost" className="mt-1 -ml-3 min-h-9" onClick={() => toggleOff(today)}>
+          <Button variant="ghost" className="mt-1 -mb-2 -ml-3 px-3" onClick={() => toggleOff(today)}>
             Not an off day
           </Button>
         </Card>
@@ -640,71 +583,57 @@ export function TodayView() {
       {workouts.map((p) => (
         <WorkoutCard key={p.id} plan={p} />
       ))}
-      {otherPlans.map((p) => (
-        <PlanCard key={p.id} plan={p} />
-      ))}
       {plans.length === 0 && !offDay && (
-        <Card className="bg-pine-soft/60">
-          <p className="font-display text-lg font-semibold text-pine-strong">An open day</p>
-          <p className="text-sm text-pine-strong">Nothing planned. Move, rest, or just see what happens.</p>
-          <div className="mt-2 flex flex-wrap gap-1">
-            <Button variant="ghost" className="-ml-3 min-h-9" onClick={() => open({ kind: "plan", date: today })}>
+        <Card tone="pine">
+          <p className="font-display text-xl font-semibold text-pine-strong">An open day</p>
+          <p className="text-sm text-pine-strong">Nothing planned. Move, rest, or see what happens.</p>
+          <div className="mt-1 -mb-2 -ml-3 flex flex-wrap">
+            <Button variant="ghost" className="px-3" onClick={() => open({ kind: "plan", date: today })}>
               <Icon name="plus" className="size-4" /> Plan something
             </Button>
-            <Button variant="ghost" className="min-h-9" onClick={() => dispatch({ type: "toggleRest", date: today })}>
-              <Icon name="rest" className="size-4" /> Make it a rest day
+            <Button variant="ghost" className="px-3" onClick={() => dispatch({ type: "toggleRest", date: today })}>
+              <Icon name="rest" className="size-4" /> Rest day
             </Button>
-            <Button variant="ghost" className="min-h-9" onClick={() => toggleOff(today)}>
+            <Button variant="ghost" className="px-3" onClick={() => toggleOff(today)}>
               Off day
             </Button>
           </div>
         </Card>
       )}
 
-      {suggestions.length > 0 && (
-        <button
-          type="button"
-          className="flex w-full items-center gap-2 rounded-2xl px-3 py-2.5 text-left text-sm font-semibold text-plum hover:bg-plum-soft"
-          onClick={() => open({ kind: "suggestions" })}
-        >
-          <Icon name="spark" className="size-4" />
-          <span className="flex-1">
-            {suggestions.length} suggestion{suggestions.length === 1 ? "" : "s"}
-          </span>
+      {waiting && (
+        <button type="button" className="flex min-h-12 w-full items-center gap-2.5 rounded-2xl bg-plum-soft px-4 text-left text-sm font-semibold text-plum hover:bg-plum-soft/70" onClick={() => showConversation(waiting.turnId)}>
+          <Icon name="spark" className="size-4.5" />
+          <span className="flex-1">Koach has an offer</span>
           <Icon name="right" className="size-4" />
         </button>
       )}
 
       {rest.length > 0 && (
         <Card>
-          <h2 className="font-display text-lg font-semibold">Practices</h2>
+          <SectionTitle>Habits</SectionTitle>
           <ul className="divide-y divide-line">
             {rest.map((p) => (
-              <PracticeRow key={p.id} practice={p} date={today} />
+              <HabitRow key={p.id} habit={p} date={today} />
             ))}
           </ul>
         </Card>
       )}
 
       <Card>
-        <div className="flex items-center justify-between">
-          <h2 className="font-display text-lg font-semibold">Today's log</h2>
-          <Button variant="ghost" className="-mr-2 min-h-9 px-3" aria-label="Add to today's log" onClick={() => open({ kind: "entry", date: today })}>
-            <Icon name="plus" className="size-4" />
-          </Button>
-        </div>
+        <SectionTitle action={<IconButton icon="plus" label="Add to today's log" className="-mr-2 text-pine-strong" onClick={() => open({ kind: "entry", date: today })} />}>Today's log</SectionTitle>
         {entries.length === 0 ? (
-          <p className="mt-1 text-sm text-muted">Nothing recorded yet today.</p>
+          <p className="pb-1 text-sm text-muted">Nothing recorded yet today.</p>
         ) : (
           <>
-            <ul className="mt-1">
+            <ul className="-mx-2">
               {(showAllLog ? entries : entries.slice(-5)).map((e) => (
                 <EntryRow key={e.id} entry={e} />
               ))}
             </ul>
             {entries.length > 5 && (
-              <Button variant="ghost" className="-ml-3 min-h-9" aria-expanded={showAllLog} onClick={() => setShowAllLog(!showAllLog)}>
-                {showAllLog ? "Show fewer" : `Show all ${entries.length}`}
+              <Button variant="ghost" className="-mb-2 -ml-3 px-3" aria-expanded={showAllLog} onClick={() => setShowAllLog(!showAllLog)}>
+                {showAllLog ? "Show the newest five" : `Show all ${entries.length}`}
               </Button>
             )}
           </>
@@ -716,6 +645,7 @@ export function TodayView() {
 
 // ---- Week ----
 
+/** One day of the week: its date, its state, its plan items, and a single "+" for everything that can be added to it. */
 function DayBlock({ date }: { date: string }) {
   const { state, today, dispatch, open } = useApp();
   const [adding, setAdding] = useState(false);
@@ -730,40 +660,34 @@ function DayBlock({ date }: { date: string }) {
   const toggleOff = useOffDayToggle();
   const entries = state.entries.filter((e) => e.date === date);
   const unplannedTraining = entries.filter((e) => e.kind === "training" && !state.plans.some((p) => p.outcome?.entryId === e.id));
-  const ghosts = ghostsOn(state, date);
   const isToday = date === today;
   const d = fromISO(date);
   return (
-    <Card className={`py-3 ${isToday ? "ring-2 ring-pine" : ""}`}>
-      <div className="flex items-center gap-3">
-        <div className="w-11 text-center">
-          <p className="text-xs font-semibold text-muted uppercase">{d.toLocaleDateString(undefined, { weekday: "short" })}</p>
-          <p className="font-display text-xl font-bold tabular-nums">{d.getDate()}</p>
-        </div>
-        <div className="flex flex-1 flex-wrap items-center gap-2">
-          {isToday && <span className="rounded-full bg-pine px-2 py-0.5 text-xs font-semibold text-white">Today</span>}
+    <li className={`px-4 py-1.5 ${isToday ? "bg-pine-soft/45" : ""}`}>
+      <div className="flex min-h-11 items-center gap-2">
+        <h3 className="flex w-14 shrink-0 items-baseline gap-1.5" aria-label={shortDate(date)}>
+          <span className={`text-xs font-semibold ${isToday ? "text-pine-strong" : "text-muted"}`}>{d.toLocaleDateString(undefined, { weekday: "short" })}</span>
+          <span className="font-display text-lg font-semibold">{d.getDate()}</span>
+        </h3>
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+          {isToday && <span className="rounded-full bg-pine px-2.5 py-0.5 text-2xs font-semibold text-white">Today</span>}
           {paused && <Pill tone="stone">Paused</Pill>}
           {off && !paused && <Pill tone="stone">Off day</Pill>}
-          {!off && !paused && plans.length === 0 && ghosts.length === 0 && <span className="text-sm text-faint">Open</span>}
+          {!off && !paused && plans.length === 0 && <span className="text-xs text-faint">Open</span>}
         </div>
         {date <= today && entries.length > 0 && <span className="text-xs text-muted">{entries.length} in log</span>}
-        <button
-          type="button"
+        <IconButton
+          icon="plus"
+          label={`Add to ${shortDate(date)}`}
           aria-expanded={adding}
-          aria-label={`Add to ${shortDate(date)}`}
-          className={`grid size-9 shrink-0 place-items-center rounded-full ${adding ? "bg-pine text-white" : "text-pine-strong hover:bg-pine-soft"}`}
+          className={`-mr-2 [&>svg]:transition-transform ${adding ? "bg-pine text-white hover:bg-pine-strong hover:text-white [&>svg]:rotate-45" : "text-pine-strong hover:bg-pine-soft"}`}
           onClick={() => setAdding(!adding)}
-        >
-          <Icon name="plus" className={`size-4 transition-transform ${adding ? "rotate-45" : ""}`} />
-        </button>
+        />
       </div>
-      {(plans.length > 0 || unplannedTraining.length > 0 || ghosts.length > 0) && (
-        <ul className="mt-2 space-y-0.5">
+      {(plans.length > 0 || unplannedTraining.length > 0) && (
+        <ul className="-mx-2 space-y-0.5 pb-1.5">
           {plans.map((p) => (
             <PlanRow key={p.id} plan={p} />
-          ))}
-          {ghosts.map((g, i) => (
-            <GhostRow key={`${g.proposal.id}-${i}`} ghost={g} />
           ))}
           {unplannedTraining.map((e) => (
             <EntryRow key={e.id} entry={e} />
@@ -771,109 +695,95 @@ function DayBlock({ date }: { date: string }) {
         </ul>
       )}
       {adding && (
-        <div className="mt-2 flex flex-wrap gap-1 border-t border-line pt-2">
+        <div className="-mx-1 mb-2 flex flex-wrap gap-2 border-t border-line pt-2">
           {planBlocked ? (
-            <p className="flex min-h-9 items-center px-3 text-sm text-muted">Unpause to plan</p>
+            <p className="flex min-h-11 items-center px-1 text-sm text-muted">Unpause to plan</p>
           ) : (
             !paused && (
-              <Button variant="ghost" className="min-h-9 px-3" onClick={() => open({ kind: "plan", date })}>
+              <Button className="px-3" onClick={() => open({ kind: "plan", date })}>
                 Plan something
               </Button>
             )
           )}
           {canToggleRest && (
-            <Button variant="ghost" className="min-h-9 px-3" aria-pressed={rest !== undefined} onClick={() => dispatch({ type: "toggleRest", date })}>
+            <Button className="px-3" aria-pressed={rest !== undefined} onClick={() => dispatch({ type: "toggleRest", date })}>
               <Icon name="rest" className="size-4" /> {rest ? "Not a rest day" : "Rest day"}
             </Button>
           )}
           {!paused && (
-            <Button variant="ghost" className="min-h-9 px-3" aria-pressed={off} onClick={() => toggleOff(date)}>
+            <Button className="px-3" aria-pressed={off} onClick={() => toggleOff(date)}>
               {off ? "Not an off day" : "Off day"}
             </Button>
           )}
           {date <= today && (
-            <Button variant="ghost" className="min-h-9 px-3" onClick={() => open({ kind: "entry", date })}>
+            <Button className="px-3" onClick={() => open({ kind: "entry", date })}>
               Log something
             </Button>
           )}
         </div>
       )}
-    </Card>
+    </li>
   );
 }
+
+const SETUP_LINKS = [
+  ["workouts", "Workouts"],
+  ["programs", "Programs"],
+] as const;
 
 export function WeekView({ focus }: { focus: string }) {
   const { state, today, open } = useApp();
   const [start, setStart] = useState(() => weekStart(focus));
-  const proposals = state.proposals.filter((p) => p.status === "open" && p.edits.some((e) => e.op === "add" || e.op === "revise" || e.op === "remove"));
   const days = Array.from({ length: 7 }, (_, i) => addDays(start, i));
-  // Week practices that applied through this week; ended ones stay on the weeks before they ended.
-  const weekly = allPractices(state, state.currentSeasonId, addDays(start, 6)).filter((p) => p.practice.period === "week");
+  // Week habits that applied through this week; ended ones stay on the weeks before they ended.
+  const weekly = allHabits(state, state.currentSeasonId, addDays(start, 6)).filter((p) => p.habit.period === "week");
   const isThisWeek = start === weekStart(today);
   const fmt = (iso: string) => fromISO(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  const step = "border border-line-strong bg-card text-ink";
   return (
     <div className="space-y-4">
-      <header className="flex items-end justify-between gap-2 pt-2">
+      <header className="flex items-end justify-between gap-2 pt-3 pb-1">
         <div>
-          <p className="text-sm font-medium text-muted">
+          <h1 className="font-display text-3xl font-semibold">{isThisWeek ? "This week" : "Week"}</h1>
+          <p className="mt-1 text-sm text-muted">
             {fmt(start)} – {fmt(days[6])}
           </p>
-          <h1 className="font-display text-3xl font-bold">{isThisWeek ? "This week" : "Week"}</h1>
         </div>
-        <div className="flex gap-1">
-          <button type="button" className="grid size-11 place-items-center rounded-full bg-card shadow-soft" aria-label="Previous week" onClick={() => setStart(addDays(start, -7))}>
-            <Icon name="left" />
-          </button>
-          {!isThisWeek && (
-            <Button className="bg-card shadow-soft" onClick={() => setStart(weekStart(today))}>
-              Today
-            </Button>
-          )}
-          <button type="button" className="grid size-11 place-items-center rounded-full bg-card shadow-soft" aria-label="Next week" onClick={() => setStart(addDays(start, 7))}>
-            <Icon name="right" />
-          </button>
+        <div className="flex gap-2">
+          {!isThisWeek && <Button onClick={() => setStart(weekStart(today))}>Today</Button>}
+          <IconButton icon="left" label="Previous week" className={step} onClick={() => setStart(addDays(start, -7))} />
+          <IconButton icon="right" label="Next week" className={step} onClick={() => setStart(addDays(start, 7))} />
         </div>
       </header>
-      {proposals.length > 0 && (
-        <section aria-labelledby="proposals-h">
-          <h2 id="proposals-h" className="mb-2 flex items-center gap-2 text-sm font-semibold text-plum">
-            <Icon name="spark" className="size-4" /> Proposed changes
-          </h2>
-          <ul className="space-y-2">
-            {proposals.map((p) => (
-              <ProposalCard key={p.id} proposal={p} compact />
-            ))}
-          </ul>
-        </section>
-      )}
       {weekly.length > 0 && (
         <Card>
-          <h2 className="font-display text-lg font-semibold">This week's practices</h2>
+          <SectionTitle>{isThisWeek ? "This week's habits" : "Week habits"}</SectionTitle>
           <ul className="divide-y divide-line">
-            {weekly.map(({ practice }) => (
-              <PracticeRow key={practice.id} practice={practice} date={start} />
+            {weekly.map(({ habit }) => (
+              <HabitRow key={habit.id} habit={habit} date={start} />
             ))}
           </ul>
         </Card>
       )}
-      <div className="space-y-2">
-        {days.map((d) => (
-          <DayBlock key={d} date={d} />
-        ))}
-      </div>
-      <div className="flex flex-wrap gap-1" role="group" aria-label="Training setup">
-        {(
-          [
-            ["workouts", "Workouts"],
-            ["programs", "Programs"],
-            ["changes", "Change history"],
-          ] as const
-        ).map(([section, label]) => (
-          <Button key={section} variant="ghost" className="min-h-9 px-3" onClick={() => open({ kind: "library", section })}>
-            {label}
-          </Button>
-        ))}
-      </div>
+      <Card pad="none" className="overflow-hidden">
+        <ul className="divide-y divide-line">
+          {days.map((d) => (
+            <DayBlock key={d} date={d} />
+          ))}
+        </ul>
+      </Card>
+      <Card pad="none" className="overflow-hidden">
+        <ul className="divide-y divide-line" aria-label="Training setup">
+          {SETUP_LINKS.map(([section, label]) => (
+            <li key={section}>
+              <button type="button" className="flex min-h-12 w-full items-center gap-3 px-4 text-left text-sm font-semibold hover:bg-cream" onClick={() => open({ kind: "library", section })}>
+                <span className="flex-1">{label}</span>
+                <Icon name="right" className="size-4 text-muted" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      </Card>
       <History before={start} />
     </div>
   );
@@ -888,7 +798,6 @@ const LOG_FILTERS: { id: LogFilter; label: string }[] = [
   { id: "training", label: "Training" },
   { id: "meal", label: "Meals" },
   { id: "drink", label: "Drinks" },
-  { id: "moment", label: "Moments" },
   { id: "reflection", label: "Reflections" },
   { id: "measurement", label: "Measurements" },
   { id: "plans", label: "Plans" },
@@ -924,7 +833,7 @@ function History({ before }: { before: string }) {
               setFilter(f.id);
               setShown(HISTORY_PAGE);
             }}
-            className={`min-h-8 shrink-0 rounded-full px-3 text-xs font-semibold ${filter === f.id ? "bg-ink text-cream" : "bg-card text-ink shadow-soft"}`}
+            className={`tap-44 min-h-9 shrink-0 rounded-full px-3 text-xs font-semibold ${filter === f.id ? "bg-ink text-cream" : "bg-card text-ink shadow-soft"}`}
           >
             {f.label}
           </button>
@@ -943,7 +852,7 @@ function History({ before }: { before: string }) {
               {pauseOn(state, date) ? <Pill tone="stone">Paused</Pill> : state.offDays.includes(date) && <Pill tone="stone">Off day</Pill>}
             </h3>
             {(plans.length > 0 || entries.length > 0) && (
-              <Card className="p-2">
+              <Card pad="sm">
                 <ul>
                   {plans.map((p) => (
                     <PlanRow key={p.id} plan={p} />
@@ -970,108 +879,213 @@ function History({ before }: { before: string }) {
 
 function formatSpan(season: Season): string {
   const f = (iso: string) => fromISO(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
-  return season.end ? `${f(season.start)} – ${f(season.end)}` : `Since ${f(season.start)} · no end date`;
+  return season.end ? `${f(season.start)} – ${f(season.end)}` : `Since ${f(season.start)}, no end date`;
 }
 
-function measureLabel(p: Practice, today: string): string {
-  const per = p.period === "day" ? "each day" : "each week";
-  if (p.measure.kind === "checkin") return `Check-in ${per}`;
-  const change = targetChangeOn(p, today);
-  const target = change?.value !== undefined ? ` · ${targetPhrase(change, unitFor(p.measure.matcher))}` : "";
-  return `${p.measure.kind === "count" ? "Count" : "Amount"} of ${matcherLabel(p.measure.matcher).toLowerCase()}, ${per}${target}`;
+/**
+ * A goal's status in the same compact style as a habit's progress. It is always
+ * worked out, so there is nothing to press: a goal that reads goal values has
+ * "Add value" beside it, which also lists the values recorded so far, and a
+ * keep goal shows a mark for each week of its window.
+ */
+function GoalStatusRow({ goal }: { goal: Goal }) {
+  const { state, today, open } = useApp();
+  const status = goalStatus(state, goal, today);
+  const when = goalStatusWhen(status);
+  const takesValues = goal.reads.from === "goalValues";
+  const weeks = keepWeeks(state, goal, today).slice(-KEEP_WEEKS_SHOWN);
+  const text = (
+    <span className="min-w-0 text-sm">
+      <span className={`font-semibold ${TONE_TEXT[status.tone]}`}>{goalStatusShort(status)}</span>
+      {when && <span className="text-xs text-muted"> {when}</span>}
+    </span>
+  );
+  return (
+    <div className="mt-1.5 mb-1">
+      <div className="flex min-h-11 items-center gap-3">
+        <p className="flex min-w-0 flex-1">{text}</p>
+        {takesValues && (
+          <Button className="shrink-0 px-3" aria-label={`Add value for ${goal.title}`} onClick={() => open({ kind: "goalValue", goalId: goal.id })}>
+            <Icon name="plus" className="size-4" /> Add value
+          </Button>
+        )}
+      </div>
+      {weeks.length > 0 && (
+        <p className="flex items-center gap-2 pb-1 text-xs text-muted">
+          <WeekMarks marks={weeks} label={keepWeeksLabel(weeks)} />
+          <span aria-hidden="true">{weeks.length === 1 ? "This week" : `${goal.endDate !== undefined && goal.endDate < today ? "Its last" : "Last"} ${weeks.length} weeks`}</span>
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** A habit on Season: its title and cue, its compact progress, and its recent record, one quiet mark per period. */
+function HabitLine({ system, habit }: { system: System; habit: Habit }) {
+  const { state, today, open } = useApp();
+  const pr = progress(state, habit, today);
+  return (
+    <li>
+      <button
+        type="button"
+        className="grid min-h-11 w-full grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 px-3 py-2.5 text-left hover:bg-cream-deep/60"
+        onClick={() => open({ kind: "habit", systemId: system.id, habitId: habit.id })}
+      >
+        <span className="text-sm">{habit.title}</span>
+        <span className={`justify-self-end text-sm font-semibold ${TONE_TEXT[progressTone(pr)]}`}>
+          <span aria-hidden="true">{progressShort(pr)}</span>
+          <span className="sr-only">{progressText(pr)}</span>
+        </span>
+        <span className="text-xs text-muted">{habit.cue}</span>
+        <span className="flex h-4.5 items-center justify-self-end">
+          <RecordMarks marks={recentRecord(state, habit, today)} label={recordLabel(state, habit, today)} />
+        </span>
+      </button>
+    </li>
+  );
+}
+
+/** A system inside its goal: what it's called, when and where it runs, and the habits that run it. Tap the heading to edit. */
+function SystemBlock({ goal, system }: { goal: Goal; system: System }) {
+  const { today, open } = useApp();
+  const habits = system.habits.filter((h) => appliesOn(h, today));
+  const rule = "border-t border-line-strong/50";
+  return (
+    <li className="overflow-hidden rounded-2xl bg-cream">
+      <button type="button" className="flex min-h-11 w-full items-start gap-2 px-3 pt-2.5 pb-2 text-left hover:bg-cream-deep/60" onClick={() => open({ kind: "system", goalId: goal.id, systemId: system.id })}>
+        <span className="min-w-0 flex-1">
+          <span className="sr-only">Edit system: </span>
+          <span className="block text-sm font-semibold">{system.title}</span>
+          {system.whenWhere && <span className="block text-xs text-muted">{system.whenWhere}</span>}
+          {system.progression && <span className="mt-1 block text-xs text-muted">Progression: {system.progression}</span>}
+        </span>
+        <Icon name="edit" className="mt-1 size-4 shrink-0 text-faint" />
+      </button>
+      {habits.length > 0 ? (
+        <ul className={`divide-y divide-line-strong/50 ${rule}`}>
+          {habits.map((h) => (
+            <HabitLine key={h.id} system={system} habit={h} />
+          ))}
+        </ul>
+      ) : (
+        <button type="button" className={`flex min-h-11 w-full items-center gap-1.5 px-3 text-left text-sm font-semibold text-pine-strong hover:bg-cream-deep/60 ${rule}`} onClick={() => open({ kind: "habit", systemId: system.id })}>
+          <Icon name="plus" className="size-4" /> Add its first habit
+        </button>
+      )}
+    </li>
+  );
+}
+
+/** A goal: its kind and end date, the result it states, who the person is becoming, how it stands, then its systems and their habits. */
+function GoalCard({ seasonId, goal }: { seasonId: string; goal: Goal }) {
+  const { today, open } = useApp();
+  const systems = goal.systems.filter((s) => appliesOn(s, today));
+  return (
+    <Card>
+      <div className="flex items-start gap-1">
+        <div className="min-w-0 flex-1">
+          <p className="text-xs text-muted">{goalKindLabel(goal)}</p>
+          <h3 className="mt-0.5 font-display text-xl font-semibold">{goal.title}</h3>
+          {goal.identity && (
+            <p className="font-display text-base font-normal text-muted italic">
+              <span className="sr-only">Identity: </span>
+              {goal.identity}
+            </p>
+          )}
+        </div>
+        <IconButton icon="edit" label={`Edit goal ${goal.title}`} className="-mt-2 -mr-2" onClick={() => open({ kind: "goal", seasonId, goalId: goal.id })} />
+      </div>
+      <GoalStatusRow goal={goal} />
+      <ul className="mt-1 space-y-2">
+        {systems.map((sys) => (
+          <SystemBlock key={sys.id} goal={goal} system={sys} />
+        ))}
+      </ul>
+      <div className="mt-1.5 -mb-2 -ml-3 flex flex-wrap">
+        {systems.some((sys) => sys.habits.some((h) => appliesOn(h, today))) && (
+          <Button variant="ghost" className="px-3" onClick={() => open({ kind: "habit", systemId: systems[0].id })}>
+            <Icon name="plus" className="size-4" /> Add habit
+          </Button>
+        )}
+        <Button variant="ghost" className="px-3" onClick={() => open({ kind: "system", goalId: goal.id })}>
+          <Icon name="plus" className="size-4" /> Add system
+        </Button>
+      </div>
+    </Card>
+  );
 }
 
 export function SeasonView() {
   const { state, today, dispatch, open } = useApp();
   const current = state.seasons.find((s) => s.id === state.currentSeasonId);
   const others = state.seasons.filter((s) => s.id !== state.currentSeasonId).reverse();
+  const goals = current?.goals.filter((g) => appliesOn(g, today)) ?? [];
+  const hasHabits = goals.some((g) => g.systems.some((sys) => sys.habits.some((h) => appliesOn(h, today))));
   return (
     <div className="space-y-4">
-      <header className="pt-2">
-        <h1 className="font-display text-3xl font-bold">Season</h1>
+      <header className="pt-3 pb-1">
+        <h1 className="font-display text-3xl font-semibold">Season</h1>
       </header>
       {current ? (
         <>
           <Card>
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <p className="text-xs font-semibold tracking-wide text-pine-strong uppercase">Current season</p>
-                <h2 className="font-display text-2xl font-bold">{current.name}</h2>
-                <p className="text-sm text-muted">{formatSpan(current)}</p>
+            <div className="flex items-start gap-1">
+              <div className="min-w-0 flex-1">
+                <h2 className="font-display text-2xl font-semibold">{current.name}</h2>
+                <p className="mt-0.5 text-sm text-muted">
+                  Week {Math.floor(daysBetween(current.start, today) / 7) + 1} · {formatSpan(current)}
+                </p>
               </div>
-              <Button variant="ghost" className="min-h-9 px-3" onClick={() => open({ kind: "season", seasonId: current.id })}>
-                <Icon name="edit" className="size-4" /> Edit
-              </Button>
+              <IconButton icon="edit" label="Edit season" className="-mt-2 -mr-2" onClick={() => open({ kind: "season", seasonId: current.id })} />
             </div>
             <PauseControls />
           </Card>
-          {current.goals.filter((g) => appliesOn(g, today)).map((g) => (
-            <Card key={g.id}>
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <p className="text-xs font-semibold tracking-wide text-muted uppercase">Goal</p>
-                  <h3 className="font-display text-xl font-semibold">{g.title}</h3>
-                  {g.progression && <p className="mt-0.5 text-xs text-faint">Progression: {g.progression}</p>}
-                </div>
-                <Button variant="ghost" className="min-h-9 px-3" aria-label={`Edit goal ${g.title}`} onClick={() => open({ kind: "goal", seasonId: current.id, goalId: g.id })}>
-                  <Icon name="edit" className="size-4" />
-                </Button>
-              </div>
-              {!g.practices.some((p) => appliesOn(p, today)) && <p className="mt-2 text-sm text-muted">No practices. That's fine; this goal is intent.</p>}
-              <ul className="mt-2 space-y-2">
-                {g.practices.filter((p) => appliesOn(p, today)).map((p) => {
-                  const pr = progress(state, p, today);
-                  return (
-                    <li key={p.id}>
-                      <button
-                        type="button"
-                        className="w-full rounded-2xl bg-cream p-3 text-left hover:bg-cream-deep"
-                        onClick={() => open({ kind: "practice", seasonId: current.id, goalId: g.id, practiceId: p.id })}
-                      >
-                        <span className="flex items-start justify-between gap-2">
-                          <span className="font-semibold">{p.title}</span>
-                          <span className={`shrink-0 text-sm font-semibold tabular-nums ${TONE_TEXT[progressTone(pr)]}`}>{progressShort(pr)}</span>
-                        </span>
-                        <span className="mt-0.5 block text-xs text-muted">{measureLabel(p, today)}</span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-              <Button variant="ghost" className="mt-1 -ml-3" onClick={() => open({ kind: "practice", seasonId: current.id, goalId: g.id })}>
-                <Icon name="plus" className="size-4" /> Add practice
-              </Button>
-            </Card>
+          {goals.map((g) => (
+            <GoalCard key={g.id} seasonId={current.id} goal={g} />
           ))}
+          {goals.length === 0 && (
+            <Card tone="pine">
+              <p className="font-display text-xl font-semibold text-pine-strong">No goals yet</p>
+              <p className="text-sm text-pine-strong">A goal is a number to reach or keep, with a system for getting there.</p>
+            </Card>
+          )}
+          {hasHabits && <RecordLegend weeks={goals.some((g) => g.kind === "keep")} />}
           <Button className="w-full" onClick={() => open({ kind: "goal", seasonId: current.id })}>
             <Icon name="plus" className="size-4" /> Add goal
           </Button>
         </>
       ) : (
-        <Card className="text-center text-sm text-muted">No current season.</Card>
+        <Card tone="pine">
+          <p className="font-display text-xl font-semibold text-pine-strong">No current season</p>
+          <p className="text-sm text-pine-strong">A season is a phase of life with a few goals of its own.</p>
+        </Card>
       )}
-      <Button variant="primary" className="w-full" onClick={() => open({ kind: "season" })}>
-        Start a new season
-      </Button>
-      {others.length > 0 && (
-        <section className="space-y-2 pt-2">
-          <h2 className="font-display text-xl font-semibold">Other seasons</h2>
-          {others.map((s) => (
-            <Card key={s.id}>
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="font-semibold">{s.name}</p>
-                  <p className="text-sm text-muted">{formatSpan(s)}</p>
-                  <p className="text-sm text-muted">{s.goals.map((g) => g.title).join(" · ") || "No goals"}</p>
-                </div>
-                <Button className="shrink-0" onClick={() => dispatch({ type: "setCurrentSeason", id: s.id })}>
-                  Make current
-                </Button>
+      <section className="space-y-2 pt-3">
+        <SectionTitle
+          action={
+            <Button variant={current ? "ghost" : "primary"} className={current ? "-mr-3 px-3" : ""} onClick={() => open({ kind: "season" })}>
+              Start a new season
+            </Button>
+          }
+        >
+          Other seasons
+        </SectionTitle>
+        {others.length === 0 && <p className="px-1 text-sm text-muted">None yet.</p>}
+        {others.map((s) => (
+          <Card key={s.id}>
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="font-semibold">{s.name}</p>
+                <p className="text-xs text-muted">{formatSpan(s)}</p>
+                <p className="mt-1 text-sm text-muted">{s.goals.map((g) => g.title).join(", ") || "No goals"}</p>
               </div>
-            </Card>
-          ))}
-        </section>
-      )}
+              <Button className="shrink-0 px-3" onClick={() => dispatch({ type: "setCurrentSeason", id: s.id })}>
+                Make current
+              </Button>
+            </div>
+          </Card>
+        ))}
+      </section>
     </div>
   );
 }
@@ -1079,7 +1093,7 @@ export function SeasonView() {
 // ---- You: profile, weight and calorie math ----
 
 export function YouView() {
-  const { state, today, dispatch, open, toast } = useApp();
+  const { state, today, dispatch, open, toast, failNext, setFailNext } = useApp();
   const [confirmReset, setConfirmReset] = useState(false);
   const p = state.profile;
   const calc = estimateCalories(p, state, today);
@@ -1088,25 +1102,22 @@ export function YouView() {
     .filter((e): e is Extract<Entry, { kind: "measurement" }> => e.kind === "measurement" && e.name === "weight")
     .sort((a, b) => b.date.localeCompare(a.date))
     .slice(0, 5);
-  const caloriePractice = allPractices(state, state.currentSeasonId, today).find(
-    (x) => x.practice.measure.kind === "amount" && x.practice.measure.matcher.type === "calories",
-  )?.practice;
-  const currentTarget = caloriePractice ? targetOn(caloriePractice, today) : undefined;
+  const calorieHabit = allHabits(state, state.currentSeasonId, today).find(
+    (x) => x.habit.measure.kind === "amount" && x.habit.measure.matcher.type === "calories",
+  )?.habit;
+  const currentTarget = calorieHabit ? targetOn(calorieHabit, today) : undefined;
   const aim = CALORIE_AIMS.find((a) => a.value === p.calorieAdjustment)?.label ?? `${p.calorieAdjustment} kcal`;
   const level = calc?.factorLabel ?? p.activityLevel;
 
   return (
     <div className="space-y-4">
       <header className="pt-2">
-        <h1 className="font-display text-3xl font-bold">You</h1>
+        <h1 className="font-display text-3xl font-semibold">You</h1>
       </header>
       <Card>
-        <div className="flex items-start justify-between gap-2">
-          <h2 className="font-display text-lg font-semibold">Profile</h2>
-          <Button variant="ghost" className="min-h-9 px-3" onClick={() => open({ kind: "profile" })}>
+        <SectionTitle action={<Button variant="ghost" className="-mr-3 px-3" onClick={() => open({ kind: "profile" })}>
             <Icon name="edit" className="size-4" /> Edit
-          </Button>
-        </div>
+          </Button>}>Profile</SectionTitle>
         <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
           <dt className="text-muted">Age</dt>
           <dd>{calc?.age ?? Math.floor(daysBetween(p.birthDate, today) / 365.25)}</dd>
@@ -1124,15 +1135,12 @@ export function YouView() {
       </Card>
 
       <Card>
-        <div className="flex items-start justify-between gap-2">
-          <h2 className="font-display text-lg font-semibold">Body weight</h2>
-          <Button variant="ghost" className="min-h-9 px-3" onClick={() => open({ kind: "entry", date: today, entryKind: "measurement" })}>
+        <SectionTitle action={<Button variant="ghost" className="-mr-3 px-3" onClick={() => open({ kind: "entry", date: today, entryKind: "measurement" })}>
             <Icon name="plus" className="size-4" /> Weigh in
-          </Button>
-        </div>
+          </Button>}>Body weight</SectionTitle>
         {weight ? (
           <>
-            <p className="mt-2 font-display text-3xl font-bold tabular-nums">
+            <p className="mt-2 font-display text-3xl font-semibold tabular-nums">
               {weight.value} <span className="text-base font-normal text-muted">lb</span>
             </p>
             <ul className="mt-2 space-y-1 text-sm">
@@ -1150,10 +1158,10 @@ export function YouView() {
       </Card>
 
       <Card>
-        <h2 className="font-display text-lg font-semibold">Suggested calorie target</h2>
+        <SectionTitle>Suggested calorie target</SectionTitle>
         {calc ? (
           <>
-            <p className="mt-1 font-display text-3xl font-bold tabular-nums">
+            <p className="mt-1 font-display text-3xl font-semibold tabular-nums">
               {calc.suggested.toLocaleString()} <span className="text-base font-normal text-muted">kcal a day</span>
             </p>
             <ol className="mt-3 space-y-1.5 rounded-2xl bg-cream p-3 text-sm">
@@ -1181,16 +1189,16 @@ export function YouView() {
                 <span className="tabular-nums">{calc.suggested.toLocaleString()}</span>
               </li>
             </ol>
-            {caloriePractice ? (
+            {calorieHabit ? (
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                 <p className="text-sm">
-                  “{caloriePractice.title}” target: <span className="font-semibold tabular-nums">{currentTarget?.toLocaleString() ?? "none"}</span>
+                  “{calorieHabit.title}” target: <span className="font-semibold tabular-nums">{currentTarget?.toLocaleString() ?? "none"}</span>
                 </p>
                 {currentTarget !== calc.suggested && (
                   <Button
                     variant="primary"
                     onClick={() => {
-                      dispatch({ type: "setPracticeTarget", practiceId: caloriePractice.id, value: calc.suggested, from: today });
+                      dispatch({ type: "setHabitTarget", habitId: calorieHabit.id, value: calc.suggested, from: today });
                       toast({ message: `Target set to ${calc.suggested.toLocaleString()} kcal from today` });
                     }}
                   >
@@ -1199,7 +1207,7 @@ export function YouView() {
                 )}
               </div>
             ) : (
-              <p className="mt-3 text-sm text-muted">Add a calorie practice to a goal to use this.</p>
+              <p className="mt-3 text-sm text-muted">Add a calorie habit to a goal to use this.</p>
             )}
             <p className="mt-2 text-xs text-muted">Your target changes only when you choose.</p>
           </>
@@ -1209,12 +1217,9 @@ export function YouView() {
       </Card>
 
       <Card>
-        <div className="flex items-center justify-between">
-          <h2 className="font-display text-lg font-semibold">Progression rules</h2>
-          <Button variant="ghost" className="-mr-2 min-h-9 px-3" aria-label="Add a progression rule" onClick={() => open({ kind: "progressionRule" })}>
+        <SectionTitle action={<Button variant="ghost" className="-mr-2 min-h-11 px-3" aria-label="Add a progression rule" onClick={() => open({ kind: "progressionRule" })}>
             <Icon name="plus" className="size-4" />
-          </Button>
-        </div>
+          </Button>}>Progression rules</SectionTitle>
         {state.progressionRules.length === 0 ? (
           <p className="mt-1 text-sm text-muted">None yet.</p>
         ) : (
@@ -1236,7 +1241,7 @@ export function YouView() {
       </Card>
 
       <Card>
-        <h2 className="font-display text-lg font-semibold">Usual meals</h2>
+        <SectionTitle>Usual meals</SectionTitle>
         {state.usualMeals.length === 0 ? (
           <p className="mt-2 text-sm text-muted">None yet. Tick “Remember as a usual meal” when you log one.</p>
         ) : (
@@ -1263,10 +1268,33 @@ export function YouView() {
         )}
       </Card>
 
+      <Card>
+        <SectionTitle>Agent mode</SectionTitle>
+        <fieldset>
+          <legend className="sr-only">How far agents may write</legend>
+          <ul className="-mx-2">
+            {AGENT_MODES.map((m) => (
+              <li key={m.id}>
+                <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-2xl p-2 hover:bg-cream">
+                  <input type="radio" name="agent-mode" className="mt-1 size-4.5 shrink-0 accent-pine" checked={state.agentMode === m.id} onChange={() => dispatch({ type: "setAgentMode", mode: m.id })} />
+                  <span className="min-w-0">
+                    <span className="block text-sm font-semibold">{m.label}</span>
+                    <span className="block text-xs text-muted">{m.line}</span>
+                  </span>
+                </label>
+              </li>
+            ))}
+          </ul>
+        </fieldset>
+        <p className="mt-1 text-xs text-muted">Applies to Koach and to external agents. No agent can change it.</p>
+      </Card>
+
+      <ExternalAgents />
+
       <section className="rounded-3xl border border-dashed border-line-strong p-4 text-sm text-muted">
         <p className="font-semibold text-ink">About this prototype</p>
         <p className="mt-1">
-          Sample data only. Koach's agent, the weather and meal photos are simulated, and everything lives in this page's memory: reloading starts fresh and nothing is sent anywhere.
+          Sample data only. The built-in agent, external agents, API keys, the weather and meal photos are simulated, and everything lives in this page's memory: reloading starts fresh and nothing is sent anywhere.
         </p>
         <Button
           variant="danger"
@@ -1279,7 +1307,114 @@ export function YouView() {
         >
           {confirmReset ? "Yes, reset sample data" : "Reset sample data"}
         </Button>
+        <Button className="mt-2 w-full whitespace-normal!" aria-pressed={failNext} onClick={() => setFailNext(!failNext)}>
+          {failNext ? "The next request to Koach will fail" : "Make the next request to Koach fail"}
+        </Button>
       </section>
     </div>
+  );
+}
+
+// ---- External agents: API keys ----
+
+/** A made-up secret for the prototype. A real one comes from the server and is stored only as a hash. */
+function newSecret(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(24));
+  return `koach_sk_${Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("")}`;
+}
+
+/** An external agent, such as Claude, reaches Koach's API and MCP server with an API key. The key is shown once. */
+function ExternalAgents() {
+  const { state, today, dispatch, toast } = useApp();
+  const [naming, setNaming] = useState(false);
+  const [name, setName] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [created, setCreated] = useState<{ name: string; secret: string } | null>(null);
+  const [revoking, setRevoking] = useState<string | null>(null);
+  const create = () => {
+    if (!name.trim()) return setError("Name the key after the agent that will use it, like “Claude”.");
+    const secret = newSecret();
+    dispatch({ type: "createApiKey", id: uid("key"), name: name.trim(), created: today });
+    setCreated({ name: name.trim(), secret });
+    setNaming(false);
+    setName("");
+    setError(null);
+  };
+  return (
+    <Card>
+      <SectionTitle>External agents</SectionTitle>
+      <p className="mt-1 text-sm text-muted">An agent in another app, such as Claude, connects to Koach with an API key.</p>
+      <p className="mt-2 rounded-xl bg-honey-soft px-3 py-2 text-xs text-honey">Everything an external agent reads goes to that agent's provider.</p>
+      <h3 className="mt-3 text-sm font-semibold">API keys</h3>
+      {state.apiKeys.length === 0 ? (
+        <p className="mt-1 text-sm text-muted">No API keys. No external agent can reach Koach.</p>
+      ) : (
+        <ul className="mt-1 divide-y divide-line">
+          {state.apiKeys.map((k) => (
+            <li key={k.id} className="flex min-h-11 items-center gap-3 py-1.5">
+              <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-ink text-xs font-semibold text-cream" aria-hidden="true">
+                {k.name.charAt(0).toUpperCase()}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-semibold">{k.name}</span>
+                <span className="block text-xs text-muted">Created {shortDate(k.created)}</span>
+              </span>
+              <Button
+                variant="danger"
+                className="min-h-11 shrink-0 px-3"
+                onClick={() => {
+                  if (revoking !== k.id) return setRevoking(k.id);
+                  dispatch({ type: "revokeApiKey", id: k.id });
+                  setRevoking(null);
+                  toast({ message: `Revoked “${k.name}”. That agent can no longer reach Koach.` });
+                }}
+              >
+                {revoking === k.id ? "Yes, revoke" : "Revoke"}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {created && (
+        <div className="mt-3 space-y-2 rounded-2xl bg-cream p-3" role="status">
+          <p className="text-sm font-semibold">API key for {created.name}</p>
+          <p className="rounded-xl border border-line-strong bg-card px-3 py-2 font-mono text-xs break-all select-all">{created.secret}</p>
+          <p className="text-xs text-muted">Copy it now: it won't be shown again.</p>
+          <div className="flex gap-2">
+            <Button
+              onClick={() => {
+                navigator.clipboard?.writeText(created.secret).catch(() => undefined);
+                toast({ message: "API key copied" });
+              }}
+            >
+              Copy
+            </Button>
+            <Button variant="primary" className="ml-auto" onClick={() => setCreated(null)}>
+              Done
+            </Button>
+          </div>
+        </div>
+      )}
+      {naming ? (
+        <div className="mt-3 space-y-2 rounded-2xl bg-cream p-3">
+          <Field label="Name" hint="Which agent will use it. You'll see this name on everything it records.">
+            <input className={inputClass} value={name} onChange={(e) => setName(e.target.value)} placeholder="Claude" />
+          </Field>
+          <ErrorText error={error} />
+          <div className="flex gap-2">
+            <Button onClick={() => setNaming(false)}>Cancel</Button>
+            <Button variant="primary" className="ml-auto" onClick={create}>
+              Create key
+            </Button>
+          </div>
+        </div>
+      ) : (
+        !created && (
+          <Button className="mt-2 w-full" onClick={() => setNaming(true)}>
+            <Icon name="plus" className="size-4" /> Create API key
+          </Button>
+        )
+      )}
+    </Card>
   );
 }

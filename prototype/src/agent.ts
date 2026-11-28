@@ -1,52 +1,60 @@
 // The simulated agent: deterministic keyword matching in the browser, standing
-// in for Koach's own agent or one the person connects. It works only through the
-// tools below, which mirror what the API and MCP server will offer. It records
-// what the person asks it to record; everything else it drafts as a proposal.
+// in for the built-in agent or an external agent. It works only through the
+// tools below, which mirror what the API and MCP server will offer. In Apply
+// directly it records what the person asks it to record and offers everything
+// else; Ask first turns every write into an offer; Read only refuses them all.
 import {
   type Activity,
   type AgentTool,
   type Entry,
+  type Goal,
+  type Offer,
   type PlanItem,
-  type Proposal,
   type State,
   type ToolCall,
   type Turn,
+  type Write,
+  BUILT_IN_AGENT,
   MEASUREMENTS,
   OUTCOME_LABELS,
   activityLabel,
-  addDays,
   appliesOn,
   entryTitle,
+  isOffDay,
   shortDate,
   uid,
+  weekStart,
+  addDays,
 } from "./domain";
 import { type AgentReply, mealNutrition, mentionsFood, recognizeUsualMeal, simulateAgent } from "./food";
-import { allPractices, estimateCalories, formatAmount, targetChangeOn, targetPhrase } from "./practices";
-import { draftRequest, liveEdits } from "./proposals";
+import { allHabits, estimateCalories, targetChangeOn, targetPhrase } from "./habits";
+import { countText, draftOffer, requestedOffer } from "./offers";
 import type { Action, EntryInput } from "./state";
 
 export const AGENT_TOOLS: { id: AgentTool; label: string; description: string }[] = [
-  { id: "read_log", label: "Read the log", description: "Entries over a span of dates: training, meals, drinks, measurements, reflections and moments." },
+  { id: "read_log", label: "Read the log", description: "Entries over a span of dates: training, meals, drinks, measurements and reflections." },
   { id: "read_plans", label: "Read plans", description: "Plan items, programs and their outcomes." },
-  { id: "read_season", label: "Read the season", description: "Goals, practices and their targets." },
+  { id: "read_season", label: "Read the season", description: "Goals, systems, habits and their targets." },
   { id: "read_profile", label: "Read the profile", description: "The steady facts calorie math needs." },
   { id: "read_weather", label: "Read the weather", description: "The forecast for your home location, for plans that depend on it." },
-  { id: "record_entry", label: "Record an entry", description: "Any kind of entry, but only what you ask it to record. It takes effect at once with the agent as source; edit or undo it any time." },
+  { id: "record_entry", label: "Record an entry", description: "Any kind of entry, but only what you ask it to record. It takes effect at once with the agent as source; edit or delete it any time." },
+  { id: "record_goal_value", label: "Record a goal value", description: "A dated number for a goal that reads goal values, only when you ask." },
   { id: "ask_clarifying_question", label: "Ask a clarifying question", description: "Only when the answer would materially change an estimate." },
-  { id: "draft_proposal", label: "Draft a proposal", description: "Any change to plans, programs or targets, and anything it starts on its own. Nothing changes until you apply it." },
+  { id: "offer_changes", label: "Offer changes", description: "Any change to plans, programs or targets, and anything it starts on its own. Nothing changes until you apply it." },
 ];
 
 /** Tappable requests that make the demo easy to drive. */
 export function starters(state: State, today: string): string[] {
-  const calories = caloriePractice(state, today);
+  const calories = calorieHabit(state, today);
   const target = calories ? targetChangeOn(calories, today)?.value : undefined;
   return [
     "Chicken burrito bowl, extra rice",
     "Rode 45 minutes, 12 miles",
     "Weighed 171.8 this morning",
     "8,400 steps today",
-    "Coffee with Jo",
+    "A latte",
     "Feeling tired and a bit sore today",
+    ...(goalValueIn(state, today, HEART_RATE_STARTER.toLowerCase()) ? [HEART_RATE_STARTER] : []),
     "What should I squat next?",
     "I'm travelling next week",
     "Swap deadlifts for Romanian deadlifts",
@@ -54,9 +62,7 @@ export function starters(state: State, today: string): string[] {
   ];
 }
 
-export function turnForProposal(state: State, proposalId: string): Turn | undefined {
-  return state.conversation.find((t) => t.tools?.some((c) => c.tool === "draft_proposal" && c.proposalId === proposalId));
-}
+const HEART_RATE_STARTER = "Resting heart rate was 57 this morning";
 
 export function turnForEntry(state: State, entryId: string): Turn | undefined {
   return state.conversation.find((t) => t.tools?.some((c) => c.tool === "record_entry" && c.entryId === entryId));
@@ -73,14 +79,57 @@ type Dispatch = (action: Action) => void;
 
 const nowTime = () => new Date().toTimeString().slice(0, 5);
 
-function run(dispatch: Dispatch, person: Turn, reply: Reply) {
-  for (const a of reply.actions) dispatch(a);
-  dispatch({ type: "addTurns", turns: [person, reply.turn] });
+function run(state: State, dispatch: Dispatch, person: Turn, reply: Reply) {
+  const allowed = gate(state, reply);
+  for (const a of allowed.actions) dispatch(a);
+  dispatch({ type: "addTurns", turns: [person, allowed.turn] });
 }
+
+const isRecord = (a: Action) => a.type === "saveEntry" || a.type === "recordOutcome" || a.type === "saveGoalValue";
+
+/**
+ * The agent mode, enforced on every write whatever the agent meant to do. Apply
+ * directly lets a reply through. Read only refuses its writes, offers included,
+ * and says so. Ask first turns what would have been recorded into an offer.
+ */
+function gate(state: State, reply: Reply): Reply {
+  if (state.agentMode === "applyDirectly") return reply;
+  const tools = reply.turn.tools ?? [];
+  const records = reply.actions.filter(isRecord);
+  if (state.agentMode === "readOnly") {
+    // A clarifying question only ever leads to a write, so it isn't asked either.
+    const asks = tools.some((c) => c.tool === "ask_clarifying_question");
+    if (reply.actions.length === 0 && !asks) return reply;
+    const text =
+      records.length > 0 || asks
+        ? "The agent mode is Read only, so I haven't recorded that. Record it by hand, or change the mode in You."
+        : "The agent mode is Read only, so I can't offer changes. Make the change by hand, or change the mode in You.";
+    return { turn: { ...reply.turn, tools: tools.filter((c) => c.tool.startsWith("read_")), text }, actions: [] };
+  }
+  if (records.length === 0) return reply;
+  const calls = tools.filter((c): c is Extract<ToolCall, { tool: "record_entry" | "record_goal_value" }> => c.tool === "record_entry" || c.tool === "record_goal_value");
+  const writes = records.flatMap((a, i): Write[] => {
+    const summary = calls[i]?.summary ?? "an entry";
+    if (a.type === "saveGoalValue") return [{ op: "goalValue", goalId: a.goalId, value: a.value, line: `Record ${summary}` }];
+    if (a.type === "recordOutcome" && a.entry && a.entryId) {
+      const plan = state.plans.find((p) => p.id === a.planId);
+      return [{ op: "saveEntry", entryId: a.entryId, entry: a.entry, planId: a.planId, line: `Add to the log: ${summary}, and mark ${plan?.title ?? "its plan"} done` }];
+    }
+    if (a.type !== "saveEntry" || !a.id) return [];
+    return [{ op: "saveEntry", entryId: a.id, entry: a.entry, line: `${state.entries.some((e) => e.id === a.id) ? "Update the log" : "Add to the log"}: ${summary}` }];
+  });
+  const offered = draftOffer(state, writes.length === 1 ? "Record it" : `Record ${writes.length} things`, writes);
+  const { call, action } = offerCall(offered, { mode: "Ask first", writes: countText(state, writes) });
+  return {
+    turn: { ...reply.turn, tools: [...tools.filter((c) => c.tool !== "record_entry" && c.tool !== "record_goal_value"), call], text: "The agent mode is Ask first, so nothing is recorded until you say yes." },
+    actions: [...reply.actions.filter((a) => !isRecord(a)), action],
+  };
+}
+
 
 export function converse(state: State, today: string, dispatch: Dispatch, text: string) {
   const person: Turn = { id: uid("t"), date: today, time: nowTime(), from: "you", text };
-  run(dispatch, person, respond(state, today, text));
+  run(state, dispatch, person, respond(state, today, text));
 }
 
 /**
@@ -93,7 +142,7 @@ export function conversePhoto(state: State, today: string, dispatch: Dispatch, c
   const seen = `Grilled chicken, rice and broccoli${caption.trim() ? `, ${caption.trim()}` : ""}`;
   const r = respond(state, today, seen);
   const lead = "From your photo: grilled chicken, rice and broccoli. The photo isn't kept.";
-  run(dispatch, person, { ...r, turn: { ...r.turn, text: r.turn.text ? `${lead}\n\n${r.turn.text}` : lead } });
+  run(state, dispatch, person, { ...r, turn: { ...r.turn, text: r.turn.text ? `${lead}\n\n${r.turn.text}` : lead } });
 }
 
 /** The person taps an option on a clarifying question; the agent carries on with the original request. */
@@ -101,7 +150,7 @@ export function answerQuestion(state: State, today: string, dispatch: Dispatch, 
   const option = call.options[index];
   dispatch({ type: "answerQuestion", turnId, key: call.key, answer: option.label });
   const person: Turn = { id: uid("t"), date: today, time: nowTime(), from: "you", text: option.label };
-  run(dispatch, person, respond(state, today, call.about, { ...call.answers, [call.key]: option.value }));
+  run(state, dispatch, person, respond(state, today, call.about, { ...call.answers, [call.key]: option.value }));
 }
 
 interface Reply {
@@ -109,30 +158,29 @@ interface Reply {
   actions: Action[];
 }
 
-/** The agent's reply to a request, and what it does (recording or drafting) as actions. */
+/** The agent's reply to a request, and what it does (recording or offering) as actions. Mode-blind: the gate decides what is allowed. */
 export function respond(state: State, today: string, text: string, answers: Record<string, number> = {}): Reply {
   const t = text.toLowerCase().trim();
   const ctx: Ctx = { state, today, text, t, answers, time: nowTime() };
   if (/calorie/.test(t) && /\b(suggest|update|change|lower|raise|new|adjust)\b/.test(t)) return suggestCalorieTarget(ctx);
   if (/calorie/.test(t)) return explainCalories(ctx);
   if (/\b(travel|travelling|traveling|away|trip|holiday|vacation)\b/.test(t)) return programRequest(ctx, "travel");
-  if (/\b(swap|replace|instead)\b/.test(t)) return /deadlift/.test(t) ? programRequest(ctx, "rdl") : say(ctx, "In this prototype I can only swap deadlifts for Romanian deadlifts. Ask for that and I'll draft it.");
+  if (/\b(swap|replace|instead)\b/.test(t)) return /deadlift/.test(t) ? programRequest(ctx, "rdl") : say(ctx, "In this prototype I can only swap deadlifts for Romanian deadlifts. Ask for that and I'll offer it.");
   if (/^(yes|yep|yeah|ok|okay|sure|do it|go ahead|apply|please do|sounds good)\b/.test(t)) return confirm(ctx);
   if (/\b(progress|progression|next weights?|squat next|lift next|next squat)\b/.test(t)) return progressionRequest(ctx);
   const measured = measurementIn(t);
   if (measured) return recordMeasurement(ctx, measured);
-  if (/\bwater\b/.test(t)) return recordWater(ctx);
-  const moment = momentIn(ctx.text);
-  if (moment && !mentionsFood(t)) return recordMoment(ctx, moment);
   if (/\b(feel|feeling|felt|reflection)\b/.test(t)) return recordReflection(ctx);
   const drink = DRINKS.find((d) => d.words.some((w) => new RegExp(`\\b${w}`).test(t)));
   if (drink && !mentionsFood(t)) return recordDrink(ctx, drink);
   if (TRAINING.some((x) => x.re.test(t))) return recordTraining(ctx);
+  const valued = goalValueIn(state, today, t);
+  if (valued) return recordGoalValue(ctx, valued);
   if (/\b(sore|tired|stressed|exhausted|drained)\b/.test(t)) return recordReflection(ctx);
   if (mentionsFood(t) || recognizeUsualMeal(t, state.usualMeals) || /\b(ate|eat|breakfast|lunch|dinner|snack|meal)\b/.test(t)) return recordMeal(ctx);
   return say(
     ctx,
-    "I can't do that in this prototype yet. I can record a meal (or a photo of one), a drink, training, steps, weight, sleep, time with someone or how you feel; suggest your next loads from your progression rules; draft program changes, such as clearing a week for travel or swapping an exercise; and explain your calorie target.",
+    "I can't do that in this prototype yet. I can record a meal (or a photo of one), a drink, training, steps, weight, sleep, a goal value or how you feel; suggest your next loads from your progression rules; offer program changes, such as clearing a week for travel or swapping an exercise; and explain your calorie target.",
   );
 }
 
@@ -153,18 +201,15 @@ const say = (ctx: Ctx, text: string) => reply(ctx, { text });
 
 function record(ctx: Ctx, entry: EntryInput, summary: string, input: Record<string, string>): { call: ToolCall; action: Action } {
   const id = uid("e");
-  return { call: { tool: "record_entry", summary, input, entryId: id }, action: { type: "saveEntry", id, entry: { ...entry, agent: AGENT_NAME } } };
+  return { call: { tool: "record_entry", summary, input, entryId: id }, action: { type: "saveEntry", id, entry: { ...entry, agent: BUILT_IN_AGENT } } };
 }
-
-/** Koach's own agent. A connected agent, such as Claude through the MCP server, records under its own name. */
-const AGENT_NAME = "Koach";
 
 function ask(ctx: Ctx, key: string, question: string, options: { label: string; value: number }[]): Reply {
   return reply(ctx, { tools: [{ tool: "ask_clarifying_question", key, question, options, about: ctx.text, answers: ctx.answers }] });
 }
 
-function propose(proposal: Proposal, input: Record<string, string>): { call: ToolCall; action: Action } {
-  return { call: { tool: "draft_proposal", proposalId: proposal.id, input }, action: { type: "addProposal", proposal } };
+function offerCall(offered: Offer, input: Record<string, string>): { call: ToolCall; action: Action } {
+  return { call: { tool: "offer_changes", offerId: offered.id, input }, action: { type: "addOffer", offer: offered } };
 }
 
 /** The request in the person's words, tidied into an entry description. */
@@ -194,13 +239,8 @@ function recordMeal(ctx: Ctx): Reply {
   return reply(ctx, { tools: [call], text: `Recorded. ${r.note}` }, [action]);
 }
 
-const WATER_OPTIONS = [
-  { label: "A glass (250 ml)", value: 250 },
-  { label: "A bottle (500 ml)", value: 500 },
-  { label: "A big bottle (750 ml)", value: 750 },
-];
-
-function waterMl(t: string): number | undefined {
+/** "500 ml", "1.5 l", "two glasses", "a bottle". */
+function volumeIn(t: string): number | undefined {
   const ml = t.match(/(\d+(?:\.\d+)?)\s*(ml|millilit)/);
   if (ml) return Number(ml[1]);
   const l = t.match(/(\d+(?:\.\d+)?)\s*(l|litres?|liters?)\b/);
@@ -215,17 +255,9 @@ function waterMl(t: string): number | undefined {
   return undefined;
 }
 
-function recordWater(ctx: Ctx): Reply {
-  const ml = waterMl(ctx.t) ?? ctx.answers.water;
-  // The amount is what a water practice sums, so it's worth asking.
-  if (ml === undefined) return ask(ctx, "water", "About how much water?", WATER_OPTIONS);
-  const entry: EntryInput = { kind: "drink", date: ctx.today, time: ctx.time, source: "agent", what: "Water", volumeMl: ml };
-  const { call, action } = record(ctx, entry, `Drink · Water · ${ml.toLocaleString()} ml`, { kind: "drink", what: "Water", volume: `${ml} ml` });
-  const drunk = ctx.state.entries.filter((e) => e.date === ctx.today && e.kind === "drink" && e.what === "Water").reduce((sum, e) => sum + (e.kind === "drink" ? (e.volumeMl ?? 0) : 0), 0) + ml;
-  return reply(ctx, { tools: [call], text: `Recorded ${ml.toLocaleString()} ml of water. That's ${formatAmount(drunk / 1000, "L")} today.` }, [action]);
-}
-
 const DRINKS: { words: string[]; what: string; ml: number; kcal: number }[] = [
+  // Plain water has no calories: a known zero, not an estimate.
+  { words: ["water"], what: "Water", ml: 250, kcal: 0 },
   { words: ["latte", "cappuccino", "flat white"], what: "Latte", ml: 350, kcal: 190 },
   { words: ["coffee", "espresso"], what: "Coffee", ml: 250, kcal: 5 },
   { words: ["tea"], what: "Tea", ml: 250, kcal: 2 },
@@ -237,9 +269,10 @@ const DRINKS: { words: string[]; what: string; ml: number; kcal: number }[] = [
 ];
 
 function recordDrink(ctx: Ctx, d: (typeof DRINKS)[number]): Reply {
-  const given = waterMl(ctx.t);
+  const given = volumeIn(ctx.t);
   const ml = given ?? d.ml;
   const kcal = Math.round((d.kcal * ml) / d.ml);
+  const estimates = [...(given === undefined ? ["volumeMl"] : []), ...(kcal > 0 ? ["calories"] : [])];
   const entry: EntryInput = {
     kind: "drink",
     date: ctx.today,
@@ -248,10 +281,11 @@ function recordDrink(ctx: Ctx, d: (typeof DRINKS)[number]): Reply {
     what: d.what,
     volumeMl: ml,
     calories: kcal,
-    estimates: given === undefined ? ["volumeMl", "calories"] : ["calories"],
+    estimates: estimates.length ? estimates : undefined,
   };
-  const { call, action } = record(ctx, entry, `Drink · ${d.what} · ≈ ${kcal} kcal`, { kind: "drink", what: d.what, volume: `${given === undefined ? "≈ " : ""}${ml} ml` });
-  return reply(ctx, { tools: [call], text: `Recorded. The calories${given === undefined ? " and amount" : ""} are my estimate (≈); only plain water counts toward your water practice.` }, [action]);
+  const { call, action } = record(ctx, entry, `Drink · ${d.what} · ${kcal > 0 ? "≈ " : ""}${kcal} kcal`, { kind: "drink", what: d.what, volume: `${given === undefined ? "≈ " : ""}${ml} ml` });
+  const guessed = [kcal > 0 && "calories", given === undefined && "amount"].filter(Boolean).join(" and ");
+  return reply(ctx, { tools: [call], text: guessed ? `Recorded. The ${guessed} ${guessed.includes(" and ") ? "are" : "is"} my estimate (≈); change ${guessed.includes(" and ") ? "either" : "it"} with Edit.` : "Recorded." }, [action]);
 }
 
 const TRAINING: { re: RegExp; activity: Activity }[] = [
@@ -281,7 +315,7 @@ function recordTraining(ctx: Ctx): Reply {
   };
   // Training on a day with planned rest: the reply offers to mark it replaced in one tap, never assumed.
   const rest = planned ? undefined : todays.find((p) => p.kind === "rest" && !p.outcome);
-  const entry: EntryInput = { kind: "training", date: today, time: ctx.time, source: "agent", agent: AGENT_NAME, name: planned?.title ?? activityLabel(activity), activity, durationMin, distanceMi, exercises: [] };
+  const entry: EntryInput = { kind: "training", date: today, time: ctx.time, source: "agent", agent: BUILT_IN_AGENT, name: planned?.title ?? activityLabel(activity), activity, durationMin, distanceMi, exercises: [] };
   const id = uid("e");
   const detail = [durationMin && `${durationMin} min`, distanceMi && `${distanceMi} mi`].filter(Boolean).join(", ");
   const input: Record<string, string> = { kind: "training", activity: activityLabel(activity) };
@@ -294,7 +328,7 @@ function recordTraining(ctx: Ctx): Reply {
   const text = rest
     ? "Recorded. You had rest planned today; I've left it as it is."
     : planned
-    ? `Recorded, and marked today's ${planned.title} done. Undo puts the plan back to not recorded.${activity === "strength" ? " Add your sets with Edit when you have a moment." : ""}`
+    ? `Recorded, and marked today's ${planned.title} done. Deleting the entry puts the plan back to not recorded.${activity === "strength" ? " Add your sets with Edit when you have a moment." : ""}`
     : `Recorded. Nothing like it was planned today, so it stands on its own in the log.`;
   return reply(ctx, { tools: [read, call], text }, [action]);
 }
@@ -320,34 +354,13 @@ function recordMeasurement(ctx: Ctx, m: Measured): Reply {
   // Steps and sleep are a day's total, so a new number updates today's entry instead of adding to it.
   const existing = m.name !== "weight" ? ctx.state.entries.find((e) => e.date === ctx.today && e.kind === "measurement" && e.name === m.name) : undefined;
   if (existing) {
-    const { id, ...before } = existing;
-    const call: ToolCall = { tool: "record_entry", summary, input: { ...input, updates: "today's entry" }, entryId: id, replaced: before as EntryInput as Entry };
-    return reply(ctx, { tools: [call], text: `Updated today's ${MEASUREMENTS[m.name].label.toLowerCase()} to ${m.value.toLocaleString()}${unit === "steps" ? "" : ` ${unit}`}. Undo puts back ${existing.kind === "measurement" ? existing.value.toLocaleString() : ""}.` }, [
-      { type: "saveEntry", id, entry: { ...entry, agent: AGENT_NAME } },
+    const call: ToolCall = { tool: "record_entry", summary, input: { ...input, updates: "today's entry", was: existing.kind === "measurement" ? existing.value.toLocaleString() : "" }, entryId: existing.id };
+    return reply(ctx, { tools: [call], text: `Updated today's ${MEASUREMENTS[m.name].label.toLowerCase()} from ${existing.kind === "measurement" ? existing.value.toLocaleString() : "—"} to ${m.value.toLocaleString()}${unit === "steps" ? "" : ` ${unit}`}.` }, [
+      { type: "saveEntry", id: existing.id, entry: { ...entry, agent: BUILT_IN_AGENT } },
     ]);
   }
   const { call, action } = record(ctx, entry, summary, input);
   return reply(ctx, { tools: [call], text: `Recorded ${m.value.toLocaleString()} ${unit === "steps" ? "steps" : unit} for today.` }, [action]);
-}
-
-/** "Coffee with Jo" or "a call with Sam": time with someone, tagged friends. Meditation gets its own tag. */
-function momentIn(text: string): { name: string; tags: string[]; durationMin?: number } | undefined {
-  const min = text.match(/(\d+)\s*(min|mins|minutes)\b/i);
-  const durationMin = min ? Number(min[1]) : undefined;
-  if (/meditat/i.test(text)) return { name: "Meditation", tags: ["meditation"], durationMin };
-  const withSomeone = text.match(/^(?:had\s+|went for\s+)?(?:a\s+)?([a-z ]{2,24}?)\s+with\s+([A-Z][a-z]+)/i);
-  if (withSomeone) {
-    const what = withSomeone[1].trim();
-    return { name: `${what.charAt(0).toUpperCase()}${what.slice(1)} with ${withSomeone[2]}`, tags: ["friends"], durationMin };
-  }
-  return undefined;
-}
-
-function recordMoment(ctx: Ctx, m: { name: string; tags: string[]; durationMin?: number }): Reply {
-  const entry: EntryInput = { kind: "moment", date: ctx.today, time: ctx.time, source: "agent", name: m.name, tags: m.tags, durationMin: m.durationMin };
-  const { call, action } = record(ctx, entry, `Moment · ${m.name} · ${m.tags.map((x) => `#${x}`).join(" ")}`, { kind: "moment", tags: m.tags.join(", ") });
-  const counts = m.tags.includes("friends") ? " It counts toward seeing a friend." : "";
-  return reply(ctx, { tools: [call], text: `Recorded as a moment.${counts}` }, [action]);
 }
 
 function recordReflection(ctx: Ctx): Reply {
@@ -383,25 +396,45 @@ function recordReflection(ctx: Ctx): Reply {
   return reply(ctx, { tools, text }, [action]);
 }
 
-// ---- Proposals ----
+// ---- Goal values ----
 
+const TITLE_FILLERS = new Set(["most", "least", "under", "over", "between", "than", "with", "from"]);
+
+/** A number for a goal that reads goal values, when the request names the goal in at least two of its title's words. */
+function goalValueIn(state: State, today: string, t: string): { goal: Goal; value: number } | undefined {
+  const season = state.seasons.find((x) => x.id === state.currentSeasonId);
+  for (const goal of season?.goals ?? []) {
+    if (goal.reads.from !== "goalValues" || !appliesOn(goal, today)) continue;
+    const words = goal.title.toLowerCase().split(/[^a-z]+/).filter((w) => w.length > 3 && !TITLE_FILLERS.has(w));
+    if (words.filter((w) => t.includes(w)).length < Math.min(2, words.length) || words.length === 0) continue;
+    const number = t.match(/\d+(?:\.\d+)?/);
+    if (number) return { goal, value: Number(number[0]) };
+  }
+  return undefined;
+}
+
+function recordGoalValue(ctx: Ctx, { goal, value }: { goal: Goal; value: number }): Reply {
+  const unit = goal.reads.from === "goalValues" ? goal.reads.unit : "";
+  const earlier = goal.values.find((v) => v.on === ctx.today);
+  const call: ToolCall = { tool: "record_goal_value", summary: `${value} ${unit} for “${goal.title}”`, input: { goal: goal.title, date: shortDate(ctx.today), value: `${value} ${unit}` }, goalId: goal.id, on: ctx.today };
+  return reply(ctx, { tools: [call], text: earlier ? `Recorded. It replaces the ${earlier.value} ${unit} you had for today.` : "Recorded for today. The goal's status is worked out from it." }, [
+    { type: "saveGoalValue", goalId: goal.id, value: { on: ctx.today, value, source: "agent", agent: BUILT_IN_AGENT } },
+  ]);
+}
+
+// ---- Offers ----
+
+/** The newest open offer, when the person says "yes" in words instead of on the card. */
 function confirm(ctx: Ctx): Reply {
-  const open = [...ctx.state.conversation]
-    .reverse()
-    .flatMap((t) => [t.showProposalId, ...(t.tools ?? []).map((c) => (c.tool === "draft_proposal" ? c.proposalId : undefined))])
-    .map((id) => ctx.state.proposals.find((p) => p.id === id))
-    .find((p) => p?.status === "open");
-  if (!open) return say(ctx, "There's nothing waiting for you to apply right now.");
-  return reply(ctx, {
-    text: "I don't apply changes myself, even when you tell me to: you do, so you always see exactly what changes first. Here it is again; tap Apply when you're ready.",
-    showProposalId: open.id,
-  });
+  const open = ctx.state.offers.some((o) => o.status === "open");
+  if (!open) return say(ctx, "There's nothing waiting for your yes right now.");
+  return say(ctx, "I don't apply changes myself, even when you tell me to: the yes is yours, on the offer's card above, so you always see exactly what changes first.");
 }
 
 function programRequest(ctx: Ctx, request: "travel" | "rdl"): Reply {
   const { state, today } = ctx;
   const program = state.programs.find((pr) => state.plans.some((p) => p.programId === pr.id && p.date > today && !p.outcome));
-  const nextMon = addDays(today, 7 - ((new Date(`${today}T12:00`).getDay() + 6) % 7));
+  const nextMon = addDays(weekStart(today), 7);
   const reads: ToolCall[] = [];
   if (request === "travel") {
     const next = state.plans.filter((p) => p.date >= nextMon && p.date < addDays(nextMon, 7)).sort((a, b) => a.date.localeCompare(b.date));
@@ -421,24 +454,22 @@ function programRequest(ctx: Ctx, request: "travel" | "rdl"): Reply {
     });
     reads.push({ tool: "read_log", summary: "deadlifts you've recorded", input: { exercise: "Deadlift" }, read: [`Strength B: 3 × 5 at 205 lb, effort 7–9`] });
   }
-  const proposal = program ? draftRequest(state, program.id, request, today) : null;
-  if (!proposal) return reply(ctx, { tools: reads, text: "Nothing in your plans needs to change for that." });
-  const { call, action } = propose(proposal, { origin: "requested", program: program?.name ?? "", edits: `${proposal.edits.length} ${request === "travel" ? "removed" : "revised"} workouts` });
+  const offered = program ? requestedOffer(state, program.id, request, today) : null;
+  if (!offered) return reply(ctx, { tools: reads, text: "Nothing in your plans needs to change for that." });
+  const { call, action } = offerCall(offered, { program: program?.name ?? "", writes: offered.count });
   const text =
     request === "travel"
-      ? `Here's what I'd change. ${program?.name} carries on as before when you're back. Review it or see it in the week; nothing changes until you apply it.`
-      : `I've started below your deadlift working weight, so the first sessions should feel easy. Review the ${proposal.edits.length} workouts; nothing changes until you apply it.`;
+      ? `I'd clear Monday to Friday and set those days aside, so your day habits aren't judged while you're away. ${program?.name} carries on with the following week when you're back.`
+      : "Romanian deadlifts train the same hinge with less load on the lower back. I've started below your deadlift working weight, so the first sessions should feel easy.";
   return reply(ctx, { tools: [...reads, call], text }, [action]);
 }
 
 /**
- * The agent handles progression: it reads what was recorded and the person's
- * progression rules, using the most specific rule that fits (exercise, then
- * goal, then activity type), and drafts the next targets as a proposal.
+ * Progression is the agent's job. It reads what was recorded and the person's
+ * progression rules, follows the most specific rule that fits (exercise, then
+ * system, then activity type), names it, and offers the next workout's targets.
  */
-function progressionRequest(ctx: Ctx): Reply {
-  const { state, today } = ctx;
-  const exerciseId = /deadlift/.test(ctx.t) ? "ex-deadlift" : /bench/.test(ctx.t) ? "ex-bench" : "ex-squat";
+function nextLoad(state: State, today: string, exerciseId: string) {
   const exercise = state.exercises.find((x) => x.id === exerciseId);
   const name = exercise?.name ?? "that lift";
   const next = state.plans
@@ -448,15 +479,17 @@ function progressionRequest(ctx: Ctx): Reply {
     .filter((e): e is Extract<Entry, { kind: "training" }> => e.kind === "training" && e.exercises.some((x) => x.exerciseId === exerciseId))
     .sort((a, b) => b.date.localeCompare(a.date))[0];
   const lastSets = last?.exercises.find((x) => x.exerciseId === exerciseId)?.sets.filter((x) => x.type === "working") ?? [];
-  const target = next?.work?.kind === "strength" ? next.work.exercises.find((x) => x.exerciseId === exerciseId) : undefined;
-  const goal = state.seasons
-    .find((x) => x.id === state.currentSeasonId)
-    ?.goals.find((g) => appliesOn(g, today) && g.progression && g.practices.some((p) => appliesOn(p, today) && p.measure.kind !== "checkin" && p.measure.matcher.type === "training" && p.measure.matcher.activity === "strength"));
+  const work = next?.work?.kind === "strength" ? next.work : undefined;
+  const target = work?.exercises.find((x) => x.exerciseId === exerciseId);
+  // The system that strength work belongs to this season, when it carries a rule.
+  const system = allHabits(state, state.currentSeasonId, today).find(
+    (x) => x.system.progression && x.habit.measure.kind !== "checkin" && x.habit.measure.matcher.type === "training" && x.habit.measure.matcher.activity === "strength",
+  )?.system;
   const activityRule = state.progressionRules.find((r) => r.activity === "strength");
   const rule = target?.progression
     ? { where: `your rule on ${name} in ${next?.title}`, text: target.progression }
-    : goal?.progression
-      ? { where: `your rule on “${goal.title}”`, text: goal.progression }
+    : system?.progression
+      ? { where: `your rule on “${system.title}”`, text: system.progression }
       : activityRule
         ? { where: "your rule for strength", text: activityRule.text }
         : undefined;
@@ -470,8 +503,9 @@ function progressionRequest(ctx: Ctx): Reply {
     { tool: "read_plans", summary: `next workout with ${name}`, input: { exercise: name }, read: next ? [`${next.title} on ${shortDate(next.date)}`] : ["None planned"] },
     { tool: "read_season", summary: "progression rules", input: { activity: "strength" }, read: rule ? [`${rule.where}: “${rule.text}”`] : ["No progression rules"] },
   ];
-  if (!next || !target || !last || lastSets.length === 0) return reply(ctx, { tools, text: `I need a recorded ${name} session and an upcoming workout with it before I can suggest the next load.` });
-  if (!rule) return reply(ctx, { tools, text: `You haven't written a progression rule for ${name} yet. Add one to the exercise, the goal, or strength in You, and I'll follow it.` });
+  const base = { name, tools, last, next, rule };
+  if (!next || !work || !target || !last || lastSets.length === 0) return { ...base, result: "missing" as const };
+  if (!rule) return { ...base, result: "noRule" as const };
   const working = target.sets.filter((x) => x.type === "working");
   const repsHit = lastSets.every((x, i) => {
     const want = working[i]?.reps ?? working[0]?.reps;
@@ -479,59 +513,61 @@ function progressionRequest(ctx: Ctx): Reply {
     return x.reps !== undefined && x.reps >= need;
   });
   const lastLoad = Math.max(...lastSets.map((x) => x.load ?? 0));
-  if (!repsHit) return reply(ctx, { tools, text: `Not every working set of ${name} hit its reps last time, so following ${rule.where} I'd repeat ${lastLoad} lb on ${shortDate(next.date)}. Nothing to change.` });
+  if (!repsHit) return { ...base, lastLoad, result: "repeat" as const };
   const step = /upper/.test(rule.text) && ["ex-bench", "ex-ohp"].includes(exerciseId) ? 2.5 : 5;
   const load = lastLoad + step;
-  const work = next.work?.kind === "strength" ? next.work : undefined;
-  if (!work) return say(ctx, "Nothing to change.");
-  const proposal: Proposal = {
-    id: uid("prop"),
-    title: `${name} at ${load} lb on ${shortDate(next.date)}`,
-    rationale: `Every working set hit its reps at ${lastLoad} lb last time. Following ${rule.where}: “${rule.text}”`,
-    origin: "requested",
-    status: "open",
-    agent: AGENT_NAME,
-    edits: [
-      {
-        op: "revise",
-        planId: next.id,
-        after: {
-          work: {
-            ...work,
-            exercises: work.exercises.map((x) =>
-              x.exerciseId === exerciseId ? { ...x, sets: x.sets.map((st) => (st.type === "working" ? { ...st, load: { kind: "absolute" as const, value: load } } : st)) } : x,
-            ),
-          },
-        },
-        why: `${name} working sets at ${load} lb instead of ${lastLoad} lb.`,
-      },
-    ],
-  };
-  const { call, action } = propose(proposal, { origin: "requested", rule: rule.where, edits: "1 revised workout" });
-  return reply(
-    ctx,
-    { tools: [...tools, call], text: `Every working set of ${name} hit its reps at ${lastLoad} lb, so I'd go to ${load} lb on ${shortDate(next.date)}, following ${rule.where}. Nothing changes until you apply it.` },
-    [action],
-  );
+  const after = { work: { ...work, exercises: work.exercises.map((x) => (x.exerciseId === exerciseId ? { ...x, sets: x.sets.map((st) => (st.type === "working" ? { ...st, load: { kind: "absolute" as const, value: load } } : st)) } : x)) } };
+  const write: Write = { op: "revise", planId: next.id, after, line: `${next.title} on ${shortDate(next.date)}: ${name.toLowerCase()} working sets at ${load} lb, up from ${lastLoad} lb last time` };
+  return { ...base, lastLoad, load, result: "offer" as const, offered: draftOffer(state, `${name} at ${load} lb`, [write]) };
 }
 
-/** The calorie practice that applies today; an ended one is history, not something to read or change. */
-function caloriePractice(state: State, today: string) {
-  return allPractices(state, state.currentSeasonId, today).find((x) => x.practice.measure.kind === "amount" && x.practice.measure.matcher.type === "calories")?.practice;
+function progressionRequest(ctx: Ctx): Reply {
+  const exerciseId = /deadlift/.test(ctx.t) ? "ex-deadlift" : /bench/.test(ctx.t) ? "ex-bench" : "ex-squat";
+  const p = nextLoad(ctx.state, ctx.today, exerciseId);
+  if (p.result === "missing") return reply(ctx, { tools: p.tools, text: `I need a recorded ${p.name} session and an upcoming workout with it before I can suggest the next load.` });
+  if (p.result === "noRule") return reply(ctx, { tools: p.tools, text: `You haven't written a progression rule for ${p.name} yet. Add one to the exercise, the system, or strength in You, and I'll follow it.` });
+  if (p.result === "repeat") return reply(ctx, { tools: p.tools, text: `Not every working set of ${p.name} hit its reps last time, so following ${p.rule?.where} I'd repeat ${p.lastLoad} lb on ${shortDate(p.next?.date ?? ctx.today)}. Nothing to change.` });
+  const { call, action } = offerCall(p.offered, { rule: p.rule?.where ?? "", writes: "1 revised workout" });
+  return reply(ctx, { tools: [...p.tools, call], text: `Every working set of ${p.name} hit its reps at ${p.lastLoad} lb, so I'd go to ${p.load} lb on ${shortDate(p.next?.date ?? ctx.today)}, following ${p.rule?.where}: “${p.rule?.text}”` }, [action]);
+}
+
+/**
+ * After a strength session is recorded, the agent suggests the next targets for
+ * the first of its exercises a rule moves on. A suggestion nobody asked for
+ * starts its own turn. None follows a session recorded on an off day, none when
+ * nothing is worth saying, and none in Read only.
+ */
+export function suggestAfterSession(state: State, today: string, dispatch: Dispatch, entryId: string) {
+  const entry = state.entries.find((e) => e.id === entryId);
+  if (entry?.kind !== "training" || entry.activity !== "strength" || isOffDay(state, entry.date) || state.agentMode === "readOnly") return;
+  for (const recorded of entry.exercises) {
+    const p = nextLoad(state, today, recorded.exerciseId);
+    if (p.result !== "offer" || p.last?.id !== entryId) continue;
+    const { call, action } = offerCall(p.offered, { rule: p.rule?.where ?? "", writes: "1 revised workout" });
+    dispatch(action);
+    const text = `Every working set of ${p.name.toLowerCase()} hit its reps at ${p.lastLoad} lb in ${entry.name}. Following ${p.rule?.where}, “${p.rule?.text}”, I'd go to ${p.load} lb next time.`;
+    dispatch({ type: "addTurns", turns: [{ id: uid("t"), date: today, time: nowTime(), from: "agent", unprompted: true, tools: [...p.tools, call], text }] });
+    return;
+  }
+}
+
+/** The calorie habit that applies today; an ended one is history, not something to read or change. */
+function calorieHabit(state: State, today: string) {
+  return allHabits(state, state.currentSeasonId, today).find((x) => x.habit.measure.kind === "amount" && x.habit.measure.matcher.type === "calories")?.habit;
 }
 
 function calorieReads(ctx: Ctx): { tools: ToolCall[]; calc: ReturnType<typeof estimateCalories> } {
   const { state, today } = ctx;
   const p = state.profile;
   const calc = estimateCalories(p, state, today);
-  const practice = caloriePractice(state, today);
-  const change = practice ? targetChangeOn(practice, today) : undefined;
+  const habit = calorieHabit(state, today);
+  const change = habit ? targetChangeOn(habit, today) : undefined;
   const tools: ToolCall[] = [
     {
       tool: "read_season",
-      summary: practice ? `“${practice.title}”` : "calorie practices",
-      input: { practice: practice?.title ?? "calories" },
-      read: practice ? [`${targetPhrase(change, "kcal")} a day, since ${change ? shortDate(change.from) : "—"}`] : ["No calorie practice this season"],
+      summary: habit ? `“${habit.title}”` : "calorie habits",
+      input: { habit: habit?.title ?? "calories" },
+      read: habit ? [`${targetPhrase(change, "kcal")} a day, since ${change ? shortDate(change.from) : "—"}`] : ["No calorie habit this season"],
     },
     {
       tool: "read_profile",
@@ -546,16 +582,16 @@ function calorieReads(ctx: Ctx): { tools: ToolCall[]; calc: ReturnType<typeof es
   return { tools, calc };
 }
 
-function openTargetProposal(state: State, practiceId: string): Proposal | undefined {
-  return state.proposals.find((x) => x.status === "open" && liveEdits(state, x).some((e) => e.op === "setTarget" && e.practiceId === practiceId));
+function openTargetOffer(state: State, habitId: string): Offer | undefined {
+  return state.offers.find((x) => x.status === "open" && x.writes.some((w) => w.op === "setTarget" && w.habitId === habitId));
 }
 
 function explainCalories(ctx: Ctx): Reply {
   const { state, today } = ctx;
   const { tools, calc } = calorieReads(ctx);
-  const practice = caloriePractice(state, today);
-  if (!practice) return reply(ctx, { tools, text: "You don't have a calorie practice this season, so there's no calorie target. Add one to a goal if you'd like one." });
-  const change = targetChangeOn(practice, today);
+  const habit = calorieHabit(state, today);
+  if (!habit) return reply(ctx, { tools, text: "You don't have a calorie habit this season, so there's no calorie target. Add one to a system if you'd like one." });
+  const change = targetChangeOn(habit, today);
   const lines = [`Your target is ${targetPhrase(change, "kcal")} a day, since ${change ? shortDate(change.from) : "the start of the season"}. Targets only change when you change them.`];
   if (!calc) return reply(ctx, { tools, text: `${lines[0]}\n\nRecord your body weight and I can show the math for a suggested target.` });
   lines.push(
@@ -568,13 +604,11 @@ function explainCalories(ctx: Ctx): Reply {
   );
   lines.push("Training isn't added back: your activity level already covers it.");
   if (calc.suggested !== change?.value) {
-    const existing = openTargetProposal(state, practice.id);
     lines.push(
-      existing
-        ? `The math gives ${calc.suggested.toLocaleString()} now, so there's an open suggestion to change it. It's below.`
-        : `The math gives ${calc.suggested.toLocaleString()} now. Say “suggest a new calorie target” and I'll draft the change for you to apply.`,
+      openTargetOffer(state, habit.id)
+        ? `The math gives ${calc.suggested.toLocaleString()} now, and there's an open offer to change the target, earlier in our conversation.`
+        : `The math gives ${calc.suggested.toLocaleString()} now. Say “suggest a new calorie target” and I'll offer the change.`,
     );
-    if (existing) return reply(ctx, { tools, text: lines.join("\n\n"), showProposalId: existing.id });
   }
   return reply(ctx, { tools, text: lines.join("\n\n") });
 }
@@ -582,22 +616,14 @@ function explainCalories(ctx: Ctx): Reply {
 function suggestCalorieTarget(ctx: Ctx): Reply {
   const { state, today } = ctx;
   const { tools, calc } = calorieReads(ctx);
-  const practice = caloriePractice(state, today);
-  if (!practice || !calc) return reply(ctx, { tools, text: "I need a calorie practice and a body weight before I can suggest a target." });
-  const current = targetChangeOn(practice, today);
+  const habit = calorieHabit(state, today);
+  if (!habit || !calc) return reply(ctx, { tools, text: "I need a calorie habit and a body weight before I can suggest a target." });
+  const current = targetChangeOn(habit, today);
   if (calc.suggested === current?.value) return reply(ctx, { tools, text: `Your target already matches the math: ${calc.suggested.toLocaleString()} kcal.` });
-  const existing = openTargetProposal(state, practice.id);
-  if (existing) return reply(ctx, { tools, text: "There's already an open proposal for that. Adjust the number before applying if you like.", showProposalId: existing.id });
-  const proposal: Proposal = {
-    id: uid("prop"),
-    title: `Set the calorie target to about ${calc.suggested.toLocaleString()} kcal`,
-    rationale: `From your profile and latest weight: ${calc.maintenance.toLocaleString()} kcal to maintain, ${calc.adjustment} for your aim.`,
-    origin: "requested",
-    status: "open",
-    edits: [{ op: "setTarget", practiceId: practice.id, value: calc.suggested, why: "Applies from today; earlier days keep the target they had." }],
-  };
-  const { call, action } = propose(proposal, { origin: "requested", practice: practice.title, value: `${calc.suggested} kcal` });
-  return reply(ctx, { tools: [...tools, call], text: "Here's the change. Your target stays as it is until you apply it, and you can adjust the number first." }, [action]);
+  if (openTargetOffer(state, habit.id)) return reply(ctx, { tools, text: "There's already an open offer for that target, earlier in our conversation. Say yes or not now there first." });
+  const write: Write = { op: "setTarget", habitId: habit.id, value: calc.suggested, line: `${habit.title}: about ${calc.suggested.toLocaleString()} kcal a day from today${current?.value ? `, instead of ${current.value.toLocaleString()}` : ""}` };
+  const { call, action } = offerCall(draftOffer(state, "Set the calorie target", [write]), { habit: habit.title, value: `${calc.suggested} kcal` });
+  return reply(ctx, { tools: [...tools, call], text: `From your profile and latest weight: ${calc.maintenance.toLocaleString()} kcal to maintain, ${calc.adjustment} for your aim. Earlier days keep the target they had.` }, [action]);
 }
 
 /** A record_entry card's line, from the entry as it is now. */
