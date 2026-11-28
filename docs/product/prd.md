@@ -289,7 +289,8 @@ period by period, and systems give habits a shape.
   one per goal: entering it again replaces it. The person records it from the goal
   on Season, or asks an agent to, which records it at their explicit request
   (`record_goal_value`, constitution 4.1). A goal with no values reads "Not yet" or
-  "Not known", never missed. Goal values can be edited and deleted like entries.
+  "Not known", never missed. Goal values are listed with the goal on Season, newest first, and can
+  be edited and deleted there like entries.
 - **SEA-2f (R1).** A goal's kind, what it reads, its unit, threshold and end date are
   set when it is added. To change them, the person removes the goal and adds
   another. Its title and identity line stay editable.
@@ -300,7 +301,8 @@ period by period, and systems give habits a shape.
   it has no value, which is never a slip. While the window runs, the goal reads
   "Holding" or "Slipped" from its latest value in the last 14 days, with that
   value's date, or "Not known" without one; Season shows a mark for each week of the
-  window so far, up to the last 8. After the end date it reads "Kept" when every
+  window so far, up to the last 8, and still shows the window's last 8 after it
+  ends. After the end date it reads "Kept" when every
   recorded week held, "Not kept" when any slipped, and "Not known" when no week was
   recorded, with the weeks recorded, such as "Kept · 11 of 13 weeks recorded". No
   goal shows how long it has held or how long since it slipped.
@@ -534,26 +536,29 @@ period by period, and systems give habits a shape.
   from R3.
 - **PROP-2 (R2).** An unrecorded planned workout can be edited by itself, or for
   "this and later weeks", which lists the later unrecorded workouts of that program
-  in a confirmation and changes them together (PROP-9).
+  from the same workout template in a confirmation and changes them together (PROP-9).
 - **PROP-3 (R2).** An offer is the writes an agent drafts in one turn for the person
   to apply, shown in the conversation under the reply that explains them. A single
   write shows as a card saying what it changes, with Yes and Not now. Several show
   as one summary card: a title, each write as one plain-language line, a count of
-  what it touches, such as "6 workouts · 1 habit target", and Apply and Not now. One
-  short line says "Nothing changes until you apply." Week shows no previews.
+  what it touches, such as "6 workouts · 1 habit target", and Apply and Not now; one
+  short line on it says "Nothing changes until you apply." Neither card carries a
+  rationale; the reply above it gives the reason. Week shows no previews.
 - **PROP-4 (R2).** An offer never includes anything with a recorded outcome. Applying
   runs every write through the ordinary operations in one transaction, checked
   against the data at that moment. If any is refused, such as a workout that has
   since gained an outcome, nothing is applied, and the card says which line failed
-  and why; the person can ask the agent again. An offer applies at most once.
+  and why. The offer is then closed as refused; the person can ask the agent for a
+  fresh one. An offer applies at most once.
 - **PROP-5 (R2).** An offer can add, revise or remove plan items, set a habit target,
-  add an entry, change or delete an entry the person recorded (AGT-8), set an off
+  add an entry, with the outcome it fulfils, record a goal value (both in Ask first,
+  AGT-20), change or delete an entry the person recorded (AGT-8), set an off
   day, and create or change seasons, goals, systems, habits, exercises, workout
   templates and programs. Removing a goal, system or habit ends it from today rather
   than deleting it, so past weeks still show it as it was. Setting a pause comes with
   R5; offering through the MCP server comes with R3.
-- **PROP-6 (R2).** An offer reads as open, applied with its date, or not now, at its
-  turn in the conversation. There is no separate change history: the conversation
+- **PROP-6 (R2).** An offer reads as open, applied with its date, not now, or refused
+  with the line that failed (PROP-4), at its turn in the conversation. There is no separate change history: the conversation
   shows what was offered and applied, and the audit log keeps every write.
 - **PROP-7 (Cut).** Undoing a change. Cut: undo has not earned its place. An applied
   offer is reversed by hand or by another offer (constitution 2.3), and an entry it
@@ -580,8 +585,8 @@ period by period, and systems give habits a shape.
   3. today's plan items, each with Done, Partly, Skipped and Something else, with
      planned rest, an off day (from R2), a pause ("Paused since <date>" with Unpause, from
      R5), or an open day each shown as a positive state;
-  4. from R2, while an offer is open, one line, "Koach has an offer", that opens
-     the conversation at it;
+  4. from R2, while any offer is open, one line, "Koach has an offer", that opens
+     the conversation at the newest open offer;
   5. the remaining habits, one line each, with Yes and No for check-ins;
   6. today's log, newest five with "Show all".
 - **UI-3 (R1).** A planned workout shows a one-line summary, such as
@@ -596,7 +601,7 @@ period by period, and systems give habits a shape.
   - honey: over.
   Red is never used for the person's progress, misses or goals; it is kept for a
   failed save and for destructive actions such as Delete. A goal's status uses the same colours: grey for not known or
-  nothing recorded, ink for not yet, green for reached, holding or kept, and honey for
+  nothing recorded, ink for not yet and not reached by, green for reached, holding or kept, and honey for
   slipped or not kept. The full sentence ("1 portion, target at most 1 portion · At
   the limit") appears in the habit detail and to screen readers.
 - **UI-5 (R1).** Week shows the week's days with plan items, planned rest, off days (from R2)
@@ -725,8 +730,10 @@ are the same capabilities the app uses.
   each recorded strength session, in the daily review when it finds something (from
   R4), or on request, it suggests the next workout targets by following the most
   specific progression rule that fits, names the rule it followed, and offers the
-  change in the conversation. Progression suggestions are not batched by week. No
-  progression suggestion follows a training session recorded on an off day.
+  change in the conversation. It says nothing when no change is due, and a session
+  recorded without sets is not followed by one. Progression suggestions are not
+  batched by week. No progression suggestion follows a training session recorded on
+  an off day.
 - **AGT-16 (R4).** A scheduled daily review lets the built-in agent read the log, plans,
   season and weather and post its suggestions in the conversation as offers, such as
   moving a ride for rain, easing a calorie target, or next loads. It never touches an off day. External agents
@@ -752,8 +759,8 @@ are the same capabilities the app uses.
   while an offer is open (UI-2); Week and Notifications show no suggestion's content.
 - **AGT-20 (R1, Ask first in R2).** The person sets the agent mode in You, and the
   server enforces it for the built-in agent and external agents alike:
-  - **Read only:** agents read and answer; every agent write is refused, and the
-    agent says the mode is Read only;
+  - **Read only:** agents read and answer; every agent write and every offer is
+    refused, no suggestion is made, and the agent says the mode is Read only;
   - **Ask first:** every agent write is an offer, including what the person
     explicitly asked to record;
   - **Apply directly**, the default: what the person explicitly asks to record is
@@ -936,7 +943,16 @@ screens it adds, on the person's iPhone:
 
 ### Settled
 
-On 2026-11-28, latest: proposals are replaced by offers in the conversation, with
+On 2026-11-28, from the third prototype round: a refused apply closes the offer as
+refused (PROP-4, PROP-6); Read only refuses offers and makes no suggestions
+(AGT-20); in Ask first an offer can record an entry with its outcome or a goal value
+(PROP-5); only the summary card says "Nothing changes until you apply." (PROP-3);
+Today's offer line opens the newest open offer (UI-2); a keep goal keeps its last 8
+week marks after its window (SEA-2g); goal values are listed with their goal
+(SEA-2e); "this and later weeks" covers workouts from the same template (PROP-2);
+no progression turn when no change is due (AGT-15); not reached by is ink (UI-4).
+
+On 2026-11-28, earlier: proposals are replaced by offers in the conversation, with
 the summary card for several changes, applied whole or not at all and checked
 again when applied; the change history, Week previews, the suggestions stack and
 "Why?" links are cut; the person's own multi-item changes use a confirmation sheet

@@ -297,7 +297,7 @@ A value on an entry that was approximated rather than known, such as an agent's 
 _Avoid_: Guess, approximation
 
 **Offer**:
-Writes an agent has drafted in one turn that wait for the person's yes, shown in the conversation: one change as a card with Yes and Not now, several as a **summary card** that lists each in plain language with one Apply. Applying runs them whole or not at all, checked again at that moment; Not now changes nothing. Only the person applies an offer, never an agent. Anything with a recorded outcome is never part of one.
+Writes an agent has drafted in one turn that wait for the person's yes, shown in the conversation: one change as a card with Yes and Not now, several as a **summary card** that lists each in plain language with one Apply. Applying runs them whole or not at all, checked again at that moment; if any is refused, nothing changes and the offer closes as refused. Not now changes nothing. Only the person applies an offer, never an agent. Anything with a recorded outcome is never part of one.
 _Avoid_: Proposal, pending change, draft
 
 **Suggestion**:
