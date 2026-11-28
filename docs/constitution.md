@@ -343,9 +343,10 @@ _Check:_ readiness tests cover an unavailable database.
 
 **8.2 Logs carry no personal health data.** Logs and telemetry are structured and
 contain identifiers, operation names, timings and error codes, never personal
-health data, free text or secrets. The one exception is model traces in Logfire,
-which may contain conversation text but never images; a trace records only that a
-photo was sent.
+health data, free text or secrets. Model traces in Logfire are no exception: they
+record the model, timings, token counts and tool names, never conversation text
+(the person's words, the agent's replies, instructions, tool arguments or
+results) and never images; a trace records only that a photo was sent.
 _Why:_ diagnostics should not become a second copy of the User's health data.
 _Check:_ reviewers check new log fields and span attributes.
 
@@ -411,3 +412,5 @@ that keep the meaning can be made directly.
   decision (ADR 0002, `docs/technical/box-operations.md`). 5.4 names Amp as the
   hosting provider, 5.5 names the Box's secrets, and 8.1's reason no longer names
   Fly. The principles keep their meaning.
+- 2026-11-28 (later): By the owner's decision, 8.2 keeps conversation text out of
+  model traces, as accanto does. It had allowed traces to contain it.

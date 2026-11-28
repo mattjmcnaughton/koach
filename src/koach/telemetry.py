@@ -6,6 +6,8 @@ but not their parameters, and replaces image parts in model traces with
 `PHOTO_MARKER`, so a trace records only that a photo was sent. Exceptions keep
 their type and stack frames but not their message, and span status keeps its
 code but not its text, because database errors quote the values they reject.
+Model traces keep no conversation text (constitution 8.2): the prompt, reply,
+instructions, tool arguments and results that pydantic-ai records are dropped.
 """
 
 import json
@@ -45,6 +47,18 @@ _DROPPED_KEYS = frozenset(
         "db.statement.parameters",
         "db.query.parameters",
         "exception.message",
+        # Conversation text in pydantic-ai's spans (constitution 8.2). The agent
+        # also instruments with include_content=False; this is the backstop.
+        "gen_ai.input.messages",
+        "gen_ai.output.messages",
+        "gen_ai.system_instructions",
+        "gen_ai.tool.call.arguments",
+        "gen_ai.tool.call.result",
+        "pydantic_ai.all_messages",
+        "final_result",
+        "model_request_parameters",
+        "tool_arguments",
+        "tool_response",
     }
 )
 _DROPPED_PREFIXES = (
@@ -137,9 +151,11 @@ def scrub_attributes(attributes: dict[str, Any]) -> dict[str, Any]:
 
 def scrub_span(span: ReadableSpan) -> ReadableSpan:
     """Return a copy of `span` that is safe to export."""
+    # Older pydantic-ai formats carry messages as gen_ai.* events.
     events = [
         Event(e.name, scrub_attributes(dict(e.attributes or {})), e.timestamp)
         for e in span.events
+        if not e.name.startswith("gen_ai.")
     ]
     return ReadableSpan(
         name=span.name,

@@ -81,6 +81,8 @@ def test_sql_is_kept_without_parameters(export):
 
 
 def test_image_parts_are_replaced_by_a_marker(export):
+    # Model message attributes are dropped whole; any other attribute that
+    # carries a message list or a data URL still has its images replaced.
     messages = [
         {
             "role": "user",
@@ -104,19 +106,19 @@ def test_image_parts_are_replaced_by_a_marker(export):
     ]
     span = export(
         "chat koach",
-        {"gen_ai.input.messages": json.dumps(messages), "model": "synthetic"},
+        {"koach.request.parts": json.dumps(messages), "model": "synthetic"},
         event_attributes={
             "content": f"data:image/png;base64,{PHOTO_BYTES}",
-            "pydantic_ai.all_messages": json.dumps(pydantic_ai_parts),
+            "koach.history": json.dumps(pydantic_ai_parts),
         },
     )
-    parts = json.loads(span.attributes["gen_ai.input.messages"])[0]["parts"]
+    parts = json.loads(str(span.attributes["koach.request.parts"]))[0]["parts"]
     assert parts[0] == {"type": "text", "content": "Synthetic lunch: oats and berries"}
     assert parts[1:] == [{"type": "text", "content": PHOTO_MARKER}] * 2
     assert span.attributes["model"] == "synthetic"
     (event,) = span.events
     assert event.attributes["content"] == PHOTO_MARKER
-    nested = json.loads(event.attributes["pydantic_ai.all_messages"])
+    nested = json.loads(str(event.attributes["koach.history"]))
     assert nested[0]["content"] == [{"type": "text", "content": PHOTO_MARKER}]
     dumped = json.dumps([dict(span.attributes), dict(event.attributes)])
     assert PHOTO_BYTES not in dumped
@@ -159,3 +161,46 @@ def test_exceptions_keep_type_and_frames_but_not_their_messages():
     stacktrace = str(attributes["exception.stacktrace"])
     assert "in insert_user" in stacktrace
     assert "insert_user()" in stacktrace
+
+
+@pytest.mark.parametrize("version", [2, 5, 6])
+def test_model_traces_keep_no_conversation_text(version):
+    # Real pydantic-ai spans with content on, so a renamed attribute fails here.
+    from pydantic_ai import Agent
+    from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
+    from pydantic_ai.models.function import AgentInfo, FunctionModel
+    from pydantic_ai.models.instrumented import InstrumentationSettings
+
+    exported = InMemorySpanExporter()
+    provider = TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(ScrubbingSpanExporter(exported)))
+
+    def reply(messages, info: AgentInfo) -> ModelResponse:
+        if len(messages) == 1:
+            return ModelResponse(parts=[ToolCallPart("note", {"text": SECRET})])
+        return ModelResponse(parts=[TextPart(f"reply {SECRET}")])
+
+    agent = Agent(FunctionModel(reply), instructions=f"instructions {SECRET}")
+
+    @agent.tool_plain
+    def note(text: str) -> str:
+        return f"result {SECRET}"
+
+    settings = InstrumentationSettings(
+        tracer_provider=provider, include_content=True, version=version
+    )
+    Agent.instrument_all(settings)
+    try:
+        agent.run_sync(f"prompt {SECRET}")
+    finally:
+        Agent.instrument_all(False)
+
+    spans = exported.get_finished_spans()
+    assert any(s.name.startswith("chat ") for s in spans)
+    for span in spans:
+        exported_text = json.dumps(
+            [dict(span.attributes or {}), span.status.description]
+            + [[e.name, dict(e.attributes or {})] for e in span.events],
+            default=str,
+        )
+        assert SECRET not in exported_text, span.name

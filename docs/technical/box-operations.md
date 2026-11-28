@@ -63,7 +63,10 @@ Logfire's secret scrubbing and then Koach's scrubber, which:
   headers, query strings (also from URLs and the span message), client address
   and user agent;
 - keeps SQL statements and drops their parameters;
-- replaces image parts in model traces with `photo sent` (constitution 8.2).
+- drops exception messages and span status text, keeping types and frames;
+- drops conversation text from model traces: pydantic-ai's prompt, reply,
+  instruction and tool payload attributes (constitution 8.2);
+- replaces image parts anywhere else with `photo sent`.
 
 A new span attribute that could carry personal data needs a rule there and a
 case in `tests/unit/test_telemetry.py`.

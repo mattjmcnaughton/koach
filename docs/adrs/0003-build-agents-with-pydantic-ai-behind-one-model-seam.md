@@ -20,9 +20,10 @@ test, run in a fresh interpreter, fails the build if anything in `src/koach/agen
 `src/koach/domain/` imports a layer above it: services, repositories, models, `db`,
 `config`, FastAPI, SQLAlchemy or a provider SDK (constitution 7.1).
 
-Model calls are traced in Logfire with conversation text, as constitution 8.2 allows.
-Images are replaced by a marker before export, so a trace records only that a photo
-was sent.
+Model calls are traced in Logfire without conversation text (constitution 8.2,
+amended 2026-11-28): the agent instruments pydantic-ai with `include_content=False`,
+and the trace exporter drops any prompt, reply, instruction or tool payload that
+still arrives. A trace records only that a photo was sent.
 
 **Considered options**
 - *The OpenAI or Anthropic SDK directly:* rejected. Tool schemas, validation retries,
