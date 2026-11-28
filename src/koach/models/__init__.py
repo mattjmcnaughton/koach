@@ -1,1 +1,5 @@
-from koach.models import users  # noqa: F401
+from koach.models import (  # noqa: F401
+    profiles,
+    sign_ins,
+    users,
+)
