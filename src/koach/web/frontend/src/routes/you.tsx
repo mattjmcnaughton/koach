@@ -1,4 +1,5 @@
 import { DeleteDataSection } from "@/features/you/DeleteDataSection";
+import { ModelKeyRow } from "@/features/you/ModelKeyRow";
 import { ProfileSection } from "@/features/you/ProfileSection";
 import { signOut, signedIn } from "@/lib/session";
 import { createFileRoute } from "@tanstack/react-router";
@@ -19,6 +20,7 @@ function You() {
         <h1 className="font-display text-3xl font-semibold">You</h1>
       </header>
       <ProfileSection />
+      <ModelKeyRow />
       <section
         aria-labelledby="sign-in-title"
         className="space-y-3 rounded-3xl bg-card p-4 shadow-soft"
