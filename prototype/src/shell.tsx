@@ -22,7 +22,7 @@ function useQuickChips(): Chip[] {
   const add = (entry: Parameters<typeof dispatch>[0] & { type: "saveEntry" }, message: string) => {
     const id = uid("e");
     dispatch({ ...entry, id });
-    toast({ message, action: { label: "Undo", run: () => dispatch({ type: "deleteEntry", id }) } });
+    toast({ message, action: { label: "Edit", run: () => open({ kind: "entry", date: today, entryId: id }) } });
   };
   // Steps are a day's total: the chip updates today's entry once there is one.
   const steps = todays.find((e): e is Extract<typeof e, { kind: "measurement" }> => e.kind === "measurement" && e.name === "steps");
@@ -60,9 +60,9 @@ function useQuickChips(): Chip[] {
 export function QuickChips() {
   const chips = useQuickChips();
   return (
-    <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1.5" role="group" aria-label="Quick add">
+    <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-2" role="group" aria-label="Quick add">
       {chips.map((c) => (
-        <button key={c.id} type="button" onClick={c.run} className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full bg-cream px-3 text-xs font-semibold text-ink hover:bg-cream-deep">
+        <button key={c.id} type="button" onClick={c.run} className="tap-44 inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border border-line-strong bg-card px-3 text-xs font-semibold text-ink hover:bg-cream">
           <Icon name={c.icon} className="size-3.5 text-pine" />
           {c.label}
         </button>
@@ -79,7 +79,7 @@ export function TellKoachBar() {
       <button
         type="button"
         onClick={() => open({ kind: "conversation", compose: true })}
-        className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-2xl border border-line-strong bg-card px-3 text-left text-base text-faint hover:border-pine"
+        className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-2xl border border-edge bg-card px-3 text-left text-base text-faint hover:border-pine"
       >
         <Icon name="spark" className="size-4 shrink-0 text-plum" />
         <span className="truncate">Tell Koach…</span>

@@ -8,13 +8,15 @@ export interface MealNutrition {
   values: Nutrition;
   /** Nutrients whose value includes an estimate. */
   estimated: Nutrient[];
+  /** Nutrients known for some portions but not others: the value is the known sum, shown with a trailing "+". */
+  incomplete: Nutrient[];
 }
 
 /** A meal's nutrition: the sum of its portions, or the totals it holds when it has none. */
 export function mealNutrition(meal: Meal): MealNutrition {
   if (meal.portions.length === 0) {
     const values: Nutrition = { calories: meal.calories, protein: meal.protein, carbs: meal.carbs, fat: meal.fat };
-    return { values, estimated: NUTRIENTS.map((n) => n.id).filter((n) => meal.estimates?.includes(n)) };
+    return { values, estimated: NUTRIENTS.map((n) => n.id).filter((n) => meal.estimates?.includes(n)), incomplete: [] };
   }
   return portionsNutrition(meal.portions);
 }
@@ -22,14 +24,16 @@ export function mealNutrition(meal: Meal): MealNutrition {
 export function portionsNutrition(portions: Portion[]): MealNutrition {
   const values: Nutrition = {};
   const estimated: Nutrient[] = [];
+  const incomplete: Nutrient[] = [];
   for (const { id } of NUTRIENTS) {
     const known = portions.filter((p) => p[id] !== undefined);
     // Unknown is not zero: a nutrient no portion records stays unknown.
     if (known.length === 0) continue;
     values[id] = Math.round(known.reduce((sum, p) => sum + (p[id] ?? 0), 0));
     if (known.some((p) => p.estimated)) estimated.push(id);
+    if (known.length < portions.length) incomplete.push(id);
   }
-  return { values, estimated };
+  return { values, estimated, incomplete };
 }
 
 export function labelCount(meal: Meal, label: FoodLabel): number {
@@ -117,8 +121,8 @@ export function simulateAgent(text: string, usualMeals: UsualMeal[], answers: Re
   const usual = recognizeUsualMeal(t, usualMeals);
   let portions: Portion[];
   if (usual) {
-    // The person's own corrected portions: not estimates.
-    portions = structuredClone(usual.portions).map((x) => ({ ...x, estimated: false }));
+    // The usual meal's portions as saved: the person's own values, and the agent's estimates still marked ≈ until edited.
+    portions = structuredClone(usual.portions);
   } else {
     portions = [];
     const used = new Set<string>();
@@ -157,7 +161,7 @@ export function simulateAgent(text: string, usualMeals: UsualMeal[], answers: Re
     portions,
     usualMealId: usual?.id,
     note: usual
-      ? `Recognized your usual “${usual.name}” and used your portions${extra ? ", with the extra rice" : ""}.`
+      ? `Recognized your usual “${usual.name}” and used its portions${extra ? ", with the extra rice" : ""}.${portions.some((x) => x.estimated) ? " Values still marked ≈ are estimates until you change them." : ""}`
       : `Broke it into ${portions.length} portion${portions.length === 1 ? "" : "s"}. Estimates are marked ≈; change any of them.`,
   };
 }

@@ -21,8 +21,11 @@ import {
   type RecordedSet,
   type SetTarget,
   type SetType,
+  MEASURED_BY,
+  type MeasuredBy,
+  agentLabel,
   exerciseName,
-  formatReps,
+  targetAmount,
   type Matcher,
   type MeasurementName,
   MEASUREMENTS,
@@ -30,7 +33,11 @@ import {
   type OutcomeKind,
   type Period,
   type PlanItem,
-  type Practice,
+  type Habit,
+  type GoalKind,
+  type GoalReading,
+  type ThresholdDirection,
+  dayMonthShort,
   type Profile,
   DIRECTIONS,
   RATINGS,
@@ -46,12 +53,13 @@ import {
   summarizeWork,
   uid,
 } from "./domain";
-import { RECENT_WEEKS, describeSets, loadText, parseLoad, parseReps, personalRecords, recentOneRepMax, recordedSetCount, repsText } from "./training";
+import { RECENT_WEEKS, amountText, describeSets, formatRest, loadText, parseLoad, parseReps, parseWhole, personalRecords, recentOneRepMax, recordedSetCount } from "./training";
 import { type AgentReply, portionsNutrition } from "./food";
-import { estimateMeal, turnForEntry } from "./agent";
-import { latestWeight, matcherLabel, progress, progressText, targetChangeOn, targetPhrase, unitFor } from "./practices";
-import type { EntryInput } from "./state";
-import { Button, ClarifyingQuestion, Field, Icon, type IconName, KindBadge, Pill, Sheet, SourceBadge, inputClass } from "./ui";
+import { estimateMeal, suggestAfterSession, turnForEntry } from "./agent";
+import { latestWeight, matcherLabel, progress, progressText, recentRecord, recordLabel, targetChangeOn, targetPhrase, unitFor } from "./habits";
+import { goalKindLabel, goalStatus, goalStatusText, readingText } from "./goals";
+import { type Action, type EntryInput, reducer } from "./state";
+import { Button, ClarifyingQuestion, Field, Icon, type IconName, KindBadge, Pill, RecordMarks, Sheet, SourceBadge, inputClass } from "./ui";
 
 // ---- Small helpers ----
 
@@ -128,7 +136,7 @@ function Segmented<T extends string>({
             type="button"
             aria-pressed={value === o.id}
             onClick={() => onChange(o.id)}
-            className={`min-h-10 rounded-xl border px-3 text-sm font-semibold ${value === o.id ? "border-pine bg-pine-soft text-pine-strong" : "border-line-strong bg-card hover:bg-cream"}`}
+            className={`min-h-11 rounded-xl border px-3 text-sm font-semibold ${value === o.id ? "border-pine bg-pine-soft text-pine-strong" : "border-line-strong bg-card hover:bg-cream"}`}
           >
             {o.label}
           </button>
@@ -144,7 +152,6 @@ export const KIND_ICONS: Record<EntryKind, IconName> = {
   drink: "drink",
   measurement: "measurement",
   reflection: "reflection",
-  moment: "moment",
 };
 
 export function entryIcon(e: Entry): IconName | Activity {
@@ -156,6 +163,7 @@ export function entryIcon(e: Entry): IconName | Activity {
 interface SetDraft {
   key: string;
   type: SetType;
+  /** Reps, seconds or metres, by the exercise's measuredBy. */
   reps: string;
   load: string;
   effort: string;
@@ -191,7 +199,7 @@ function trainingDraft(entry: Extract<Entry, { kind: "training" }> | undefined, 
         key: uid("ex"),
         exerciseId: e.exerciseId,
         target,
-        sets: e.sets.map((s, i) => ({ key: uid("set"), type: s.type, reps: str(s.reps), load: str(s.load), effort: str(s.effort), bodyweight: s.load === 0, target: target?.sets[i] })),
+        sets: e.sets.map((s, i) => ({ key: uid("set"), type: s.type, reps: str(s.reps ?? s.durationSec ?? s.distanceM), load: str(s.load), effort: str(s.effort), bodyweight: s.load === 0, target: target?.sets[i] })),
       };
     });
     for (const t of targets) {
@@ -220,7 +228,9 @@ function parseTraining(d: TrainingDraft, library: Exercise[]): TrainingDetails |
   const exercises: RecordedExercise[] = [];
   for (const e of d.exercises) {
     const name = exerciseName(library, e.exerciseId);
-    const bodyweightExercise = library.find((x) => x.id === e.exerciseId)?.loadConvention === "bodyweight";
+    const exercise = library.find((x) => x.id === e.exerciseId);
+    const bodyweightExercise = exercise?.loadConvention === "bodyweight";
+    const by = exercise?.measuredBy ?? "reps";
     const sets: RecordedSet[] = [];
     for (const s of e.sets) {
       const bodyweight = bodyweightExercise && s.bodyweight;
@@ -230,7 +240,15 @@ function parseTraining(d: TrainingDraft, library: Exercise[]): TrainingDetails |
       if (reps === "invalid" || load === "invalid") return `Check the numbers for ${name}.`;
       if (rpe === "invalid" || !validEffort(rpe)) return `Effort (RPE) for ${name} is from 1 to 10.`;
       // Bodyweight on its own isn't a typed value, so a set with nothing else stays out.
-      if (reps !== undefined || load !== undefined || rpe !== undefined) sets.push({ type: s.type, reps, load: bodyweight ? 0 : load, effort: rpe });
+      if (reps !== undefined || load !== undefined || rpe !== undefined)
+        sets.push({
+          type: s.type,
+          reps: by === "reps" ? reps : undefined,
+          durationSec: by === "time" ? reps : undefined,
+          distanceM: by === "distance" ? reps : undefined,
+          load: bodyweight ? 0 : load,
+          effort: rpe,
+        });
     }
     if (sets.length > 0) exercises.push({ exerciseId: e.exerciseId, sets });
   }
@@ -264,13 +282,11 @@ function TrainingEditor({ draft, onChange, strength }: { draft: TrainingDraft; o
     updateExercise(ex, (x) => ({ ...x, sets: x.sets.map((y) => (y.key === set ? { ...y, ...patch } : y)) }));
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-3 gap-3">
+      <div className={`grid gap-3 ${strength ? "grid-cols-2" : "grid-cols-3"}`}>
         <Field label="Minutes">
           <input className={inputClass} inputMode="decimal" value={draft.duration} placeholder="—" onChange={(e) => onChange({ ...draft, duration: e.target.value })} />
         </Field>
-        {strength ? (
-          <span />
-        ) : (
+        {!strength && (
           <Field label="Miles">
             <input className={inputClass} inputMode="decimal" value={draft.distance} placeholder="—" onChange={(e) => onChange({ ...draft, distance: e.target.value })} />
           </Field>
@@ -292,7 +308,7 @@ function TrainingEditor({ draft, onChange, strength }: { draft: TrainingDraft; o
                   {e.target?.superset && <Pill tone="sage">Superset {e.target.superset}</Pill>}
                 </div>
                 <p className="mt-1 text-xs text-muted">
-                  Load in {ex?.unit ?? "lb"}
+                  {ex?.measuredBy === "time" ? "Seconds, then load" : ex?.measuredBy === "distance" ? "Metres, then load" : "Reps, then load"} in {ex?.unit ?? "lb"}
                   {ex?.loadConvention === "perHand" && ", per hand"}
                   {ex?.loadConvention === "bodyweight" && ", added to bodyweight"}
                 </p>
@@ -319,11 +335,11 @@ function TrainingEditor({ draft, onChange, strength }: { draft: TrainingDraft; o
                     return (
                       <li
                         key={s.key}
-                        className={`grid items-center gap-1.5 ${ex?.loadConvention === "bodyweight" ? "grid-cols-[2.25rem_1fr_auto_1.6fr_1fr_2.25rem]" : "grid-cols-[2.25rem_1fr_auto_1fr_1fr_2.25rem]"}`}
+                        className={`grid items-center gap-1.5 ${ex?.loadConvention === "bodyweight" ? "grid-cols-[2.75rem_1fr_auto_1.6fr_1fr_2.75rem]" : "grid-cols-[2.75rem_1fr_auto_1fr_1fr_2.75rem]"}`}
                       >
                         <button
                           type="button"
-                          className={`grid size-9 shrink-0 place-items-center rounded-xl text-xs font-bold ${s.type === "warmup" ? "bg-honey-soft text-honey" : "bg-card text-muted"}`}
+                          className={`grid size-11 shrink-0 place-items-center rounded-xl text-xs font-semibold ${s.type === "warmup" ? "bg-honey-soft text-honey" : "bg-card text-muted"}`}
                           aria-label={`Set type: ${s.type === "warmup" ? "warm-up" : "working"}. Tap to switch.`}
                           onClick={() => updateSet(e.key, s.key, { type: s.type === "warmup" ? "working" : "warmup" })}
                         >
@@ -333,8 +349,8 @@ function TrainingEditor({ draft, onChange, strength }: { draft: TrainingDraft; o
                           className={`${inputClass} px-2`}
                           inputMode="numeric"
                           value={s.reps}
-                          placeholder={s.target ? formatReps(s.target.reps) : "reps"}
-                          aria-label={`${ex?.name} set ${label} reps`}
+                          placeholder={s.target ? targetAmount(s.target, ex).replace(/ [sm]$/, "") : ex?.measuredBy === "time" ? "s" : ex?.measuredBy === "distance" ? "m" : "reps"}
+                          aria-label={`${ex?.name} set ${label} ${ex?.measuredBy === "time" ? "seconds" : ex?.measuredBy === "distance" ? "metres" : "reps"}`}
                           onChange={(ev) => updateSet(e.key, s.key, { reps: ev.target.value })}
                         />
                         <span className="text-xs text-muted">×</span>
@@ -355,7 +371,7 @@ function TrainingEditor({ draft, onChange, strength }: { draft: TrainingDraft; o
                                 type="button"
                                 aria-pressed="false"
                                 aria-label={`${ex.name} set ${label}: bodyweight`}
-                                className="min-h-11 shrink-0 rounded-xl border border-line-strong bg-card px-1.5 text-[11px] font-semibold text-muted hover:bg-cream"
+                                className="min-h-11 shrink-0 rounded-xl border border-line-strong bg-card px-1.5 text-2xs font-semibold text-muted hover:bg-cream"
                                 onClick={() => updateSet(e.key, s.key, { bodyweight: true, load: "" })}
                               >
                                 BW
@@ -385,7 +401,7 @@ function TrainingEditor({ draft, onChange, strength }: { draft: TrainingDraft; o
                         )}
                         <button
                           type="button"
-                          className="grid size-9 place-items-center rounded-full text-muted hover:bg-line hover:text-ink"
+                          className="grid size-11 place-items-center rounded-full text-muted hover:bg-line hover:text-ink"
                           aria-label={`Remove ${ex?.name} set ${label}`}
                           onClick={() => updateExercise(e.key, (x) => ({ ...x, sets: x.sets.filter((y) => y.key !== s.key) }))}
                         >
@@ -427,6 +443,7 @@ function TrainingEditor({ draft, onChange, strength }: { draft: TrainingDraft; o
 interface SetTargetDraft {
   key: string;
   type: SetType;
+  /** Reps, seconds or metres, by the exercise's measuredBy. */
   reps: string;
   load: string;
   rest: string;
@@ -440,7 +457,7 @@ export interface TargetDraft {
   sets: SetTargetDraft[];
 }
 
-const setTargetDraft = (s: SetTarget): SetTargetDraft => ({ key: uid("st"), type: s.type, reps: repsText(s.reps), load: loadText(s.load), rest: str(s.restSec) });
+const setTargetDraft = (s: SetTarget): SetTargetDraft => ({ key: uid("st"), type: s.type, reps: amountText(s), load: loadText(s.load), rest: str(s.restSec) });
 
 export function targetDrafts(work: Work | undefined): TargetDraft[] {
   if (work?.kind !== "strength") return [];
@@ -451,15 +468,24 @@ export function parseTargets(drafts: TargetDraft[], library: Exercise[]): Exerci
   const out: ExerciseTarget[] = [];
   for (const d of drafts) {
     const name = exerciseName(library, d.exerciseId);
+    const by = library.find((x) => x.id === d.exerciseId)?.measuredBy ?? "reps";
     const sets: SetTarget[] = [];
     for (const s of d.sets) {
-      const reps = parseReps(s.reps);
       const load = parseLoad(s.load);
       const rest = parseAmount(s.rest);
-      if (!reps) return `Reps for ${name}: a number, a range such as 8-12, or AMRAP.`;
-      if (load === null) return `Load for ${name}: a weight such as 135, or a percentage such as 75%.`;
+      if (load === null) return `Load for ${name}: a weight such as 135${by === "reps" ? ", or a percentage such as 75%" : ""}.`;
+      // Percentage loads come from the estimated one-rep max, which only reps exercises have.
+      if (load?.kind === "percent" && by !== "reps") return `Load for ${name}: a weight such as 20. Percentages are for exercises measured by reps.`;
       if (rest === "invalid") return `Rest for ${name} is in seconds.`;
-      sets.push({ type: s.type, reps, load, restSec: rest });
+      if (by === "reps") {
+        const reps = parseReps(s.reps);
+        if (!reps) return `Reps for ${name}: a number, a range such as 8-12, or AMRAP.`;
+        sets.push({ type: s.type, reps, load, restSec: rest });
+      } else {
+        const amount = parseWhole(s.reps);
+        if (amount === null) return `${by === "time" ? "Seconds" : "Metres"} for ${name}: a whole number, such as ${by === "time" ? "45" : "40"}.`;
+        sets.push({ type: s.type, ...(by === "time" ? { durationSec: amount } : { distanceM: amount }), load, restSec: rest });
+      }
     }
     if (sets.length === 0) return `Give ${name} at least one set.`;
     out.push({ exerciseId: d.exerciseId, sets, superset: d.superset || undefined, progression: d.progression.trim() || undefined });
@@ -476,7 +502,9 @@ export function TargetsEditor({ targets, onChange }: { targets: TargetDraft[]; o
   return (
     <div className="space-y-2">
       <p className="text-sm font-medium">Exercises and set targets</p>
-      <p className="text-xs text-muted">Reps: 5, a range such as 8-12, or AMRAP. Load: 135, or 75% of the estimated one-rep max. Rest in seconds, after the set.</p>
+      <p className="text-xs text-muted">
+        Reps: 5, a range such as 8-12, or AMRAP; or seconds or metres for exercises measured by time or distance. Load: 135, or for reps exercises 75% of the estimated one-rep max. Rest in seconds, after the set.
+      </p>
       {targets.map((x) => {
         const ex = state.exercises.find((e) => e.id === x.exerciseId);
         const e1rm = recentOneRepMax(state, x.exerciseId, today);
@@ -484,7 +512,17 @@ export function TargetsEditor({ targets, onChange }: { targets: TargetDraft[]; o
         return (
           <div key={x.key} className="space-y-2 rounded-2xl bg-cream p-3">
             <div className="flex gap-2">
-              <ExerciseSelect value={x.exerciseId} label="Exercise" onChange={(id) => update(x.key, (t) => ({ ...t, exerciseId: id }))} />
+              <ExerciseSelect
+                value={x.exerciseId}
+                label="Exercise"
+                onChange={(id) =>
+                  update(x.key, (t) => {
+                    // Reps, seconds and metres don't carry over between exercises measured differently.
+                    const same = state.exercises.find((e) => e.id === id)?.measuredBy === ex?.measuredBy;
+                    return { ...t, exerciseId: id, sets: same ? t.sets : t.sets.map((y) => ({ ...y, reps: "" })) };
+                  })
+                }
+              />
               <select className={`${inputClass} w-24 px-2`} value={x.superset} aria-label={`Superset group for ${ex?.name}`} onChange={(e) => update(x.key, (t) => ({ ...t, superset: e.target.value }))}>
                 <option value="">Solo</option>
                 {["A", "B", "C"].map((g) => (
@@ -503,9 +541,9 @@ export function TargetsEditor({ targets, onChange }: { targets: TargetDraft[]; o
               </button>
             </div>
             {e1rm !== undefined && <p className="text-xs text-muted">Estimated one-rep max {e1rm} {ex?.unit}, from working sets in the last {RECENT_WEEKS} weeks.</p>}
-            <div className="grid grid-cols-[2.25rem_1fr_1fr_4.5rem_2.25rem] gap-1.5 text-[11px] font-medium text-muted" aria-hidden="true">
+            <div className="grid grid-cols-[2.75rem_1fr_1fr_4.5rem_2.75rem] gap-1.5 text-2xs font-medium text-muted" aria-hidden="true">
               <span>Set</span>
-              <span>Reps</span>
+              <span>{ex?.measuredBy === "time" ? "Seconds" : ex?.measuredBy === "distance" ? "Metres" : "Reps"}</span>
               <span>Load ({ex?.loadConvention === "perHand" ? `${ex.unit} per hand` : ex?.loadConvention === "bodyweight" ? `+${ex.unit}` : (ex?.unit ?? "lb")})</span>
               <span>Rest s</span>
             </div>
@@ -514,16 +552,22 @@ export function TargetsEditor({ targets, onChange }: { targets: TargetDraft[]; o
                 if (s.type === "working") working += 1;
                 const label = s.type === "warmup" ? "W" : String(working);
                 return (
-                  <li key={s.key} className="grid grid-cols-[2.25rem_1fr_1fr_4.5rem_2.25rem] items-center gap-1.5">
+                  <li key={s.key} className="grid grid-cols-[2.75rem_1fr_1fr_4.5rem_2.75rem] items-center gap-1.5">
                     <button
                       type="button"
-                      className={`grid size-9 shrink-0 place-items-center rounded-xl text-xs font-bold ${s.type === "warmup" ? "bg-honey-soft text-honey" : "bg-card text-muted"}`}
+                      className={`grid size-11 shrink-0 place-items-center rounded-xl text-xs font-semibold ${s.type === "warmup" ? "bg-honey-soft text-honey" : "bg-card text-muted"}`}
                       aria-label={`Set type: ${s.type === "warmup" ? "warm-up" : "working"}. Tap to switch.`}
                       onClick={() => updateSet(x.key, s.key, { type: s.type === "warmup" ? "working" : "warmup" })}
                     >
                       {label}
                     </button>
-                    <input className={`${inputClass} px-2`} value={s.reps} aria-label={`${ex?.name} set ${label} reps`} placeholder="reps" onChange={(e) => updateSet(x.key, s.key, { reps: e.target.value })} />
+                    <input
+                      className={`${inputClass} px-2`}
+                      value={s.reps}
+                      aria-label={`${ex?.name} set ${label} ${ex?.measuredBy === "time" ? "seconds" : ex?.measuredBy === "distance" ? "metres" : "reps"}`}
+                      placeholder={ex?.measuredBy === "time" ? "s" : ex?.measuredBy === "distance" ? "m" : "reps"}
+                      onChange={(e) => updateSet(x.key, s.key, { reps: e.target.value })}
+                    />
                     <input className={`${inputClass} px-2`} value={s.load} aria-label={`${ex?.name} set ${label} load`} placeholder="load" onChange={(e) => updateSet(x.key, s.key, { load: e.target.value })} />
                     <input
                       className={`${inputClass} px-2`}
@@ -535,7 +579,7 @@ export function TargetsEditor({ targets, onChange }: { targets: TargetDraft[]; o
                     />
                     <button
                       type="button"
-                      className="grid size-9 shrink-0 place-items-center rounded-full text-muted hover:bg-line"
+                      className="grid size-11 shrink-0 place-items-center rounded-full text-muted hover:bg-line"
                       aria-label={`Remove ${ex?.name} set ${label}`}
                       onClick={() => update(x.key, (t) => ({ ...t, sets: t.sets.filter((y) => y.key !== s.key) }))}
                     >
@@ -653,9 +697,9 @@ function parsePortions(drafts: PortionDraft[]): Portion[] | string {
   return out;
 }
 
-export function nutritionSummary(values: Partial<Record<Nutrient, number>>, estimated: Nutrient[]): string {
+export function nutritionSummary(values: Partial<Record<Nutrient, number>>, estimated: Nutrient[], incomplete: Nutrient[] = []): string {
   const parts = NUTRIENTS.filter((n) => values[n.id] !== undefined).map(
-    (n) => `${estimated.includes(n.id) ? "≈ " : ""}${values[n.id]?.toLocaleString()}${n.id === "calories" ? " kcal" : ` g ${n.label.toLowerCase()}`}`,
+    (n) => `${estimated.includes(n.id) ? "≈ " : ""}${values[n.id]?.toLocaleString()}${incomplete.includes(n.id) ? "+" : ""}${n.id === "calories" ? " kcal" : ` g ${n.label.toLowerCase()}`}`,
   );
   return parts.join(" · ");
 }
@@ -689,7 +733,7 @@ function PortionsEditor({ portions, onChange }: { portions: PortionDraft[]; onCh
           <div className="grid grid-cols-4 gap-2">
             {NUTRIENTS.map((n) => (
               <label key={n.id} className="block">
-                <span className="mb-0.5 block text-[11px] font-medium text-muted">
+                <span className="mb-0.5 block text-2xs font-medium text-muted">
                   {p.estimated && p.nutrition[n.id] !== "" ? "≈ " : ""}
                   {n.label}
                   {n.id !== "calories" && " (g)"}
@@ -714,7 +758,7 @@ function PortionsEditor({ portions, onChange }: { portions: PortionDraft[]; onCh
                   type="button"
                   aria-pressed={on}
                   onClick={() => update(p.key, (x) => ({ ...x, labels: on ? x.labels.filter((y) => y !== l.id) : [...x.labels, l.id] }))}
-                  className={`min-h-8 rounded-full px-2.5 text-xs font-semibold ${on ? "bg-pine text-white" : "bg-card text-muted hover:text-ink"}`}
+                  className={`tap-44 min-h-9 rounded-full px-2.5 text-xs font-semibold ${on ? "bg-pine text-white" : "bg-card text-muted hover:text-ink"}`}
                 >
                   {l.label}
                 </button>
@@ -728,7 +772,7 @@ function PortionsEditor({ portions, onChange }: { portions: PortionDraft[]; onCh
       </Button>
       {parsed.length > 0 && (
         <p className="rounded-xl bg-pine-soft px-3 py-2 text-sm text-pine-strong">
-          Adds up to {nutritionSummary(totals.values, totals.estimated) || "nothing known yet"}
+          Adds up to {nutritionSummary(totals.values, totals.estimated, totals.incomplete) || "nothing known yet"}
         </p>
       )}
     </div>
@@ -755,7 +799,7 @@ function AgentAssist({ description, onPortions }: { description: string; onPorti
   return (
     <div className="space-y-2">
       <Button className="w-full border border-plum-soft bg-card text-plum hover:bg-plum-soft" disabled={!description.trim()} onClick={() => ask({})}>
-        <Icon name="spark" className="size-4" /> Fill in portions with the agent
+        <Icon name="spark" className="size-4" /> Fill in portions with the built-in agent
       </Button>
       {question && (
         <ClarifyingQuestion
@@ -775,9 +819,8 @@ function AgentAssist({ description, onPortions }: { description: string; onPorti
 
 // ---- Add or edit an entry ----
 
-const TAG_SUGGESTIONS = ["friends", "family", "outdoors", "meditation", "stretching", "sauna"];
-
-function parseTags(text: string): string[] {
+/** A comma-separated list, such as a usual meal's aliases. */
+function parseList(text: string): string[] {
   return [...new Set(text.split(",").map((t) => t.trim().toLowerCase()).filter(Boolean))];
 }
 
@@ -808,8 +851,6 @@ export function EntrySheet({
   const [volume, setVolume] = useState(existing?.kind === "drink" ? str(existing.volumeMl) : "");
   const [activity, setActivity] = useState<Activity>(existing?.kind === "training" ? existing.activity : "walk");
   const [training, setTraining] = useState<TrainingDraft>(() => trainingDraft(existing?.kind === "training" ? existing : undefined, undefined));
-  const [tags, setTags] = useState(existing?.kind === "moment" ? existing.tags.join(", ") : "");
-  const [minutes, setMinutes] = useState(existing?.kind === "moment" ? str(existing.durationMin) : "");
   const [measure, setMeasure] = useState<MeasurementName>(existing?.kind === "measurement" ? existing.name : (measurement ?? "weight"));
   const [value, setValue] = useState(existing?.kind === "measurement" ? str(existing.value) : "");
   const [ratings, setRatings] = useState<Partial<Record<RatingName, number>>>(existing?.kind === "reflection" ? existing.ratings : {});
@@ -853,7 +894,8 @@ export function EntrySheet({
         if (parts.length > 0) {
           entry = { ...base, source, kind, description: name.trim(), portions: parts, usualMealId };
           if (remember) {
-            const usual: UsualMeal = { id: uid("um"), name: name.trim(), aliases: [name.trim().toLowerCase()], portions: parts.map((x) => ({ ...x, estimated: undefined })) };
+            // The agent's estimates stay marked ≈ in the usual meal, and in meals recorded from it, until you edit them.
+            const usual: UsualMeal = { id: uid("um"), name: name.trim(), aliases: [name.trim().toLowerCase()], portions: structuredClone(parts) };
             dispatch({ type: "saveUsualMeal", meal: usual });
           }
           break;
@@ -871,13 +913,6 @@ export function EntrySheet({
         if (typeof details === "string") return setError(details);
         const before = existing?.kind === "training" ? { durationMin: str(existing.durationMin) } : {};
         entry = { ...base, kind, name: name.trim(), activity, ...details, estimates: remaining({ durationMin: training.duration }, before) };
-        break;
-      }
-      case "moment": {
-        const m = parseAmount(minutes);
-        if (!name.trim()) return setError("Name the moment, like “Coffee with Sam”.");
-        if (m === "invalid") return setError("Minutes must be zero or more.");
-        entry = { ...base, kind, name: name.trim(), tags: parseTags(tags), durationMin: m };
         break;
       }
       case "measurement": {
@@ -899,8 +934,8 @@ export function EntrySheet({
     onClose();
   };
 
-  const placeholders = { drink: "Water", meal: "Chicken burrito bowl, extra rice", training: "Evening walk", moment: "Coffee with Sam" } as const;
-  const nameLabels = { drink: "What", meal: "What you ate", training: "Name", moment: "What happened" } as const;
+  const placeholders = { drink: "Water", meal: "Chicken burrito bowl, extra rice", training: "Evening walk" } as const;
+  const nameLabels = { drink: "What", meal: "What you ate", training: "Name" } as const;
 
   return (
     <Sheet
@@ -930,7 +965,7 @@ export function EntrySheet({
       <div className="space-y-4">
         {existing ? (
           <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
-            <span>Recorded by {existing.source === "you" ? "you" : existing.source === "agent" ? "the agent, for you" : "your phone"}</span>
+            <span>Recorded by {existing.source === "you" ? "you" : existing.source === "agent" ? `${agentLabel(existing.agent)}, for you` : "your phone"}</span>
             <SourceBadge source={existing.source} agent={existing.agent} />
             {fromTurn && (
               <button type="button" className="font-semibold text-plum underline-offset-2 hover:underline" onClick={() => showConversation(fromTurn.id)}>
@@ -946,7 +981,7 @@ export function EntrySheet({
                 type="button"
                 aria-pressed={kind === k.id}
                 onClick={() => switchKind(k.id)}
-                className={`flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl border px-3 text-sm font-semibold ${kind === k.id ? "border-pine bg-pine-soft text-pine-strong" : "border-line-strong bg-card hover:bg-cream"}`}
+                className={`flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl border px-3 text-sm font-semibold ${kind === k.id ? "border-pine bg-pine-soft text-pine-strong" : "border-line-strong bg-card hover:bg-cream"}`}
               >
                 <Icon name={KIND_ICONS[k.id]} className="size-4" />
                 {k.label}
@@ -958,7 +993,7 @@ export function EntrySheet({
           <Notice tone="plum">≈ marks values the agent estimated. Change one and it becomes your number.</Notice>
         )}
 
-        {(kind === "drink" || kind === "meal" || kind === "training" || kind === "moment") && (
+        {(kind === "drink" || kind === "meal" || kind === "training") && (
           <div className={kind === "training" ? "grid grid-cols-[1fr_8rem] gap-3" : ""}>
             <Field label={nameLabels[kind]}>
               <input className={inputClass} value={name} onChange={(e) => setName(e.target.value)} placeholder={placeholders[kind]} />
@@ -973,10 +1008,9 @@ export function EntrySheet({
 
         {kind === "drink" && (
           <>
-            <p className="-mt-2 text-xs text-muted">Only plain water counts toward a water practice.</p>
             <div className="flex flex-wrap gap-2">
               {[250, 330, 500, 750].map((ml) => (
-                <Button key={ml} className="min-h-9" aria-pressed={volume === String(ml)} onClick={() => setVolume(String(ml))}>
+                <Button key={ml} className="min-h-11" aria-pressed={volume === String(ml)} onClick={() => setVolume(String(ml))}>
                   {ml} ml
                 </Button>
               ))}
@@ -1032,29 +1066,6 @@ export function EntrySheet({
 
         {kind === "training" && <TrainingEditor draft={training} onChange={setTraining} strength={activity === "strength"} />}
 
-        {kind === "moment" && (
-          <>
-            <Field label="Tags" hint="Practices count moments by tag, like “friends”. Separate with commas.">
-              <input className={inputClass} value={tags} onChange={(e) => setTags(e.target.value)} placeholder="friends" />
-            </Field>
-            <div className="flex flex-wrap gap-1.5">
-              {TAG_SUGGESTIONS.map((tag) => (
-                <button
-                  key={tag}
-                  type="button"
-                  className="min-h-8 rounded-full bg-cream-deep px-3 text-xs font-semibold text-muted hover:text-ink"
-                  onClick={() => setTags(parseTags(`${tags},${tag}`).join(", "))}
-                >
-                  + {tag}
-                </button>
-              ))}
-            </div>
-            <Field label="Minutes (optional)">
-              <input className={inputClass} inputMode="numeric" value={minutes} placeholder="—" onChange={(e) => setMinutes(e.target.value)} />
-            </Field>
-          </>
-        )}
-
         {kind === "measurement" && (
           <div className="grid grid-cols-2 gap-3">
             <Field label="What">
@@ -1105,7 +1116,7 @@ export function EntrySheet({
                           return next;
                         })
                       }
-                      className={`min-h-10 rounded-xl border text-sm font-semibold ${ratings[r.id] === n ? "border-pine bg-pine text-white" : "border-line-strong bg-card hover:bg-cream"}`}
+                      className={`min-h-11 rounded-xl border text-sm font-semibold ${ratings[r.id] === n ? "border-pine bg-pine text-white" : "border-line-strong bg-card hover:bg-cream"}`}
                     >
                       {n}
                     </button>
@@ -1152,9 +1163,7 @@ export function RecordSheet({ planId, preset, onClose }: { planId: string; prese
   const [reason, setReason] = useState(plan?.outcome?.reason ?? "");
   const [altName, setAltName] = useState(wasReplaced && existing ? entryTitle(existing) : "");
   const [altActivity, setAltActivity] = useState<Activity>(existing?.kind === "training" && wasReplaced ? existing.activity : "ride");
-  const [tags, setTags] = useState(existing?.kind === "moment" ? existing.tags.join(", ") : (plan?.tags ?? []).join(", "));
   const [training, setTraining] = useState<TrainingDraft>(() => trainingDraft(existing?.kind === "training" ? existing : undefined, wasReplaced ? undefined : plan?.work));
-  const [calories, setCalories] = useState(existing?.kind === "meal" ? str(existing.calories) : "");
   const [error, setError] = useState<string | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
 
@@ -1182,20 +1191,15 @@ export function RecordSheet({ planId, preset, onClose }: { planId: string; prese
     if (replaced && !altName.trim()) return setError("What happened instead?");
     if (date > today) return setError("Outcomes are for things that already happened.");
     const base = { date, source: "you" as const, note: note.trim() || undefined };
-    let entry: EntryInput;
-    if (plan.kind === "workout" || rest) {
-      const details = parseTraining(training, state.exercises);
-      if (typeof details === "string") return setError(details);
-      entry = { ...base, kind: "training", name: replaced ? altName.trim() : plan.title, activity, ...details };
-    } else if (plan.kind === "meal") {
-      const c = parseAmount(calories);
-      if (c === "invalid") return setError("Calories must be zero or more.");
-      entry = { ...base, kind: "meal", description: replaced ? altName.trim() : plan.title, portions: existing?.kind === "meal" ? existing.portions : [], calories: c };
-    } else {
-      entry = { ...base, kind: "moment", name: replaced ? altName.trim() : plan.title, tags: parseTags(tags) };
-    }
+    // Plan items are planned workouts and planned rest; either way, what happened is training.
+    const details = parseTraining(training, state.exercises);
+    if (typeof details === "string") return setError(details);
+    const entry: EntryInput = { ...base, kind: "training", name: replaced ? altName.trim() : plan.title, activity, ...details };
     const entryId = existing?.id ?? uid("e");
-    dispatch({ type: "recordOutcome", planId: plan.id, kind, entry, entryId });
+    const record: Action = { type: "recordOutcome", planId: plan.id, kind, entry, entryId };
+    dispatch(record);
+    // A recorded strength session is followed by the agent's suggestion for next time, as its own turn.
+    if (!existing) suggestAfterSession(reducer(state, record), today, dispatch, entryId);
     // Training recorded for another plan item can fall on a date with planned rest.
     if (!rest && entry.kind === "training" && restOn(state.plans, entry.date)?.id !== plan.id && offerRest(entryId, entry.date)) return onClose();
     toast({ message: `${plan.title}: ${OUTCOME_LABELS[kind].toLowerCase()}` });
@@ -1268,31 +1272,19 @@ export function RecordSheet({ planId, preset, onClose }: { planId: string; prese
         ) : (
           <>
             {replaced && (
-              <div className={plan.kind === "workout" || rest ? "grid grid-cols-[1fr_8rem] gap-3" : ""}>
+              <div className="grid grid-cols-[1fr_8rem] gap-3">
                 <Field label="What happened instead?">
                   <input
                     className={inputClass}
                     value={altName}
                     onChange={(e) => setAltName(e.target.value)}
-                    placeholder={plan.kind === "workout" || rest ? "Trail run" : plan.kind === "meal" ? "Takeaway curry" : "Phone call with Sam"}
+                    placeholder="Trail run"
                   />
                 </Field>
-                {(plan.kind === "workout" || rest) && (
-                  <Field label="Type">
-                    <ActivitySelect value={altActivity} onChange={setAltActivity} />
-                  </Field>
-                )}
+                <Field label="Type">
+                  <ActivitySelect value={altActivity} onChange={setAltActivity} />
+                </Field>
               </div>
-            )}
-            {plan.kind === "moment" && (
-              <Field label="Tags" hint="Carried from the plan. Practices such as “see a friend” count these.">
-                <input className={inputClass} value={tags} onChange={(e) => setTags(e.target.value)} />
-              </Field>
-            )}
-            {plan.kind === "meal" && (
-              <Field label="Calories (optional)">
-                <input className={inputClass} inputMode="decimal" value={calories} placeholder="—" onChange={(e) => setCalories(e.target.value)} />
-              </Field>
             )}
             <Field label="Date" hint={date !== plan.date ? `Recorded on ${shortDate(date)}. The plan stays on ${shortDate(plan.date)}.` : undefined}>
               <input type="date" className={inputClass} value={date} max={today} onChange={(e) => setDate(e.target.value)} />
@@ -1300,7 +1292,7 @@ export function RecordSheet({ planId, preset, onClose }: { planId: string; prese
             <Field label="Note (optional)">
               <textarea className={`${inputClass} min-h-20 py-2`} value={note} onChange={(e) => setNote(e.target.value)} />
             </Field>
-            {(plan.kind === "workout" || rest) && <TrainingEditor draft={training} onChange={setTraining} strength={activity === "strength"} />}
+            <TrainingEditor draft={training} onChange={setTraining} strength={activity === "strength"} />
           </>
         )}
         <ErrorText error={error} />
@@ -1311,13 +1303,10 @@ export function RecordSheet({ planId, preset, onClose }: { planId: string; prese
 
 // ---- Plan something on a date ----
 
+/** Plan a workout from a template. Planned rest is set from the day itself. */
 export function PlanSheet({ date, onClose }: { date: string; onClose: () => void }) {
   const { state, dispatch, toast, open } = useApp();
-  const [kind, setKind] = useState<"workout" | "meal" | "moment">("workout");
   const rest = restOn(state.plans, date);
-  const [title, setTitle] = useState("");
-  const [tags, setTags] = useState("");
-  const [error, setError] = useState<string | null>(null);
 
   if (!state.currentSeasonId || inOpenPause(state, date)) {
     return (
@@ -1334,75 +1323,31 @@ export function PlanSheet({ date, onClose }: { date: string; onClose: () => void
   };
 
   return (
-    <Sheet
-      title={`Plan for ${shortDate(date)}`}
-      onClose={onClose}
-      footer={
-        kind === "workout" ? undefined : (
-          <Button
-            variant="primary"
-            className="ml-auto min-w-28"
-            onClick={() => {
-              if (!title.trim()) return setError(kind === "meal" ? "Name the meal, like “Meal prep”." : "Name it, like “Dinner with Sam”.");
-              add({ date, kind, title: title.trim(), tags: kind === "moment" ? parseTags(tags) : undefined });
-            }}
-          >
-            Plan it
-          </Button>
-        )
-      }
-    >
+    <Sheet title={`Plan a workout for ${shortDate(date)}`} onClose={onClose}>
       <div className="space-y-4">
-        <Segmented
-          label="What are you planning?"
-          value={kind}
-          onChange={(k) => {
-            setKind(k);
-            setError(null);
-          }}
-          options={[
-            { id: "workout", label: "Workout" },
-            { id: "meal", label: "Meal" },
-            { id: "moment", label: "Moment" },
-          ]}
-        />
-        {kind === "workout" && rest && !rest.outcome && <p className="text-sm text-muted">A workout replaces the rest planned for this day.</p>}
-        {kind === "workout" ? (
-          <ul className="space-y-2">
-            {state.templates.map((tpl) => (
-              <li key={tpl.id}>
-                <button
-                  type="button"
-                  className="flex w-full items-center gap-3 rounded-2xl bg-cream p-3 text-left hover:bg-cream-deep"
-                  onClick={() => add({ date, kind: "workout", title: tpl.name, activity: tpl.activity, work: tpl.work })}
-                >
-                  <KindBadge icon={tpl.activity} />
-                  <span className="min-w-0">
-                    <span className="block font-semibold">{tpl.name}</span>
-                    <span className="block truncate text-sm text-muted">{summarizeWork(tpl.work, state.exercises)}</span>
-                  </span>
-                </button>
-              </li>
-            ))}
-            <li>
-              <Button variant="ghost" className="w-full" onClick={() => open({ kind: "template" })}>
-                <Icon name="plus" className="size-4" /> New workout
-              </Button>
+        {rest && !rest.outcome && <p className="text-sm text-muted">A workout replaces the rest planned for this day.</p>}
+        <ul className="space-y-2">
+          {state.templates.map((tpl) => (
+            <li key={tpl.id}>
+              <button
+                type="button"
+                className="flex w-full items-center gap-3 rounded-2xl bg-cream p-3 text-left hover:bg-cream-deep"
+                onClick={() => add({ date, kind: "workout", title: tpl.name, activity: tpl.activity, work: tpl.work })}
+              >
+                <KindBadge icon={tpl.activity} />
+                <span className="min-w-0">
+                  <span className="block font-semibold">{tpl.name}</span>
+                  <span className="block truncate text-sm text-muted">{summarizeWork(tpl.work, state.exercises)}</span>
+                </span>
+              </button>
             </li>
-          </ul>
-        ) : (
-          <>
-            <Field label={kind === "meal" ? "Meal" : "What"}>
-              <input className={inputClass} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={kind === "meal" ? "Meal prep: chicken and rice" : "Dinner with Sam"} />
-            </Field>
-            {kind === "moment" && (
-              <Field label="Tags" hint="So practices can count it when it happens.">
-                <input className={inputClass} value={tags} onChange={(e) => setTags(e.target.value)} placeholder="friends" />
-              </Field>
-            )}
-          </>
-        )}
-        <ErrorText error={error} />
+          ))}
+          <li>
+            <Button variant="ghost" className="w-full" onClick={() => open({ kind: "template" })}>
+              <Icon name="plus" className="size-4" /> New workout
+            </Button>
+          </li>
+        </ul>
       </div>
     </Sheet>
   );
@@ -1486,15 +1431,106 @@ export function TemplateSheet({ templateId, onClose }: { templateId?: string; on
   );
 }
 
-// ---- Seasons, goals and practices ----
+// ---- Seasons, goals and habits ----
 
+const READ_FROM: { id: GoalReading["from"]; label: string }[] = [
+  { id: "goalValues", label: "Values I record" },
+  { id: "bodyWeight", label: "Body weight" },
+  { id: "personalRecord", label: "Personal record" },
+];
+
+const THRESHOLD_DIRECTIONS: { id: ThresholdDirection; label: string }[] = [
+  { id: "atMost", label: "At most" },
+  { id: "atLeast", label: "At least" },
+  { id: "between", label: "Between" },
+];
+
+/**
+ * A goal is a quantifiable result: one number compared with a threshold. Adding
+ * one sets its kind, what it reads, its threshold and its end date, none of
+ * which change afterwards, and asks for its first system in the same step.
+ */
 export function GoalSheet({ seasonId, goalId, onClose }: { seasonId: string; goalId?: string; onClose: () => void }) {
   const { state, today, dispatch, toast } = useApp();
   const existing = state.seasons.find((s) => s.id === seasonId)?.goals.find((g) => g.id === goalId);
+  // A personal record reads the heaviest load for a number of reps, so only exercises measured by reps.
+  const lifts = state.exercises.filter((x) => x.measuredBy === "reps");
+  const [kind, setKind] = useState<GoalKind>(existing?.kind ?? "reach");
   const [title, setTitle] = useState(existing?.title ?? "");
-  const [progression, setProgression] = useState(existing?.progression ?? "");
+  const [identity, setIdentity] = useState(existing?.identity ?? "");
+  const [from, setFrom] = useState<GoalReading["from"]>("goalValues");
+  const [exerciseId, setExerciseId] = useState(lifts[0]?.id ?? "");
+  const [reps, setReps] = useState("1");
+  const [load, setLoad] = useState("");
+  const [unit, setUnit] = useState("");
+  const [direction, setDirection] = useState<ThresholdDirection>("atMost");
+  const [value, setValue] = useState("");
+  const [high, setHigh] = useState("");
+  const [endDate, setEndDate] = useState("");
+  const [system, setSystem] = useState("");
+  const [whenWhere, setWhenWhere] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState(false);
+  const exercise = lifts.find((x) => x.id === exerciseId);
+  const shownUnit = from === "bodyWeight" ? MEASUREMENTS.weight.unit : unit.trim();
+
+  const changeKind = (k: GoalKind) => {
+    setKind(k);
+    // A personal record is something reached once; a range is something kept.
+    if (k === "keep" && from === "personalRecord") setFrom("goalValues");
+    if (k === "reach" && direction === "between") setDirection("atMost");
+  };
+
+  const reading = (): GoalReading | string => {
+    if (from === "personalRecord") {
+      const n = parseAmount(reps);
+      const l = parseAmount(load);
+      if (!exercise) return "Choose the exercise.";
+      if (n === undefined || n === "invalid" || n < 1 || !Number.isInteger(n)) return "Reps must be a whole number, 1 or more.";
+      if (l === undefined || l === "invalid") return exercise.loadConvention === "bodyweight" ? "Enter the added load. Use 0 for bodyweight alone." : "Enter the load to reach.";
+      return { from: "personalRecord", exerciseId: exercise.id, reps: n, load: l };
+    }
+    if (from === "goalValues" && !unit.trim()) return "Name the unit you'll record, such as min, cm or km.";
+    const v = parseAmount(value);
+    if (v === undefined || v === "invalid") return "Enter the number to compare with.";
+    const threshold = { direction, value: v };
+    if (direction === "between") {
+      const h = parseAmount(high);
+      if (h === undefined || h === "invalid" || h <= v) return "The range's upper number must be more than its lower.";
+      Object.assign(threshold, { high: h });
+    }
+    return from === "bodyWeight" ? { from, ...threshold } : { from: "goalValues", unit: unit.trim(), ...threshold };
+  };
+
+  const save = () => {
+    if (!title.trim()) return setError("State the result, like “Deadlift 250 lb”.");
+    if (existing) {
+      dispatch({ type: "saveGoal", goalId: existing.id, title: title.trim(), identity: identity.trim() || undefined });
+      return onClose();
+    }
+    const reads = reading();
+    if (typeof reads === "string") return setError(reads);
+    if (endDate && endDate < today) return setError("The end date can't be before today.");
+    if (!system.trim()) return setError("Name its first system: how you'll pursue it, like “Lift twice a week”.");
+    dispatch({
+      type: "addGoal",
+      seasonId,
+      goal: {
+        id: uid("goal"),
+        title: title.trim(),
+        identity: identity.trim() || undefined,
+        kind,
+        endDate: endDate || undefined,
+        reads,
+        values: [],
+        started: today,
+        systems: [{ id: uid("sys"), title: system.trim(), whenWhere: whenWhere.trim() || undefined, habits: [] }],
+      },
+    });
+    toast({ message: "Goal added" });
+    onClose();
+  };
+
   return (
     <Sheet
       title={existing ? "Edit goal" : "New goal"}
@@ -1505,8 +1541,8 @@ export function GoalSheet({ seasonId, goalId, onClose }: { seasonId: string; goa
             <Button
               variant="danger"
               onClick={() => {
-                if (existing.practices.length > 0 && !confirm) return setConfirm(true);
-                dispatch({ type: "removeGoal", seasonId, goalId: existing.id, today });
+                if (existing.systems.some((sys) => sys.habits.length > 0) && !confirm) return setConfirm(true);
+                dispatch({ type: "removeGoal", goalId: existing.id, today });
                 toast({ message: `${existing.title} ends from today` });
                 onClose();
               }}
@@ -1514,33 +1550,272 @@ export function GoalSheet({ seasonId, goalId, onClose }: { seasonId: string; goa
               {confirm ? "Yes, remove it" : "Remove goal"}
             </Button>
           )}
-          <Button
-            variant="primary"
-            className="ml-auto min-w-28"
-            onClick={() => {
-              if (!title.trim()) return setError("Describe the goal in a few words.");
-              dispatch({ type: "saveGoal", seasonId, goal: { id: existing?.id ?? uid("goal"), title: title.trim(), progression: progression.trim() || undefined } });
-              onClose();
-            }}
-          >
+          <Button variant="primary" className="ml-auto min-w-28" onClick={save}>
+            {existing ? "Save" : "Add goal"}
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-5">
+        {existing ? (
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 rounded-2xl bg-cream px-3 py-2.5 text-sm">
+            <dt className="text-muted">Kind</dt>
+            <dd>{goalKindLabel(existing)}</dd>
+            <dt className="text-muted">Reads</dt>
+            <dd>{readingText(existing.reads, state.exercises)}</dd>
+            <dt className="text-muted">Now</dt>
+            <dd>{goalStatusText(goalStatus(state, existing, today))}</dd>
+          </dl>
+        ) : (
+          <div>
+            <Segmented
+              label="Kind"
+              value={kind}
+              onChange={changeKind}
+              options={[
+                { id: "reach", label: "Reach" },
+                { id: "keep", label: "Keep" },
+              ]}
+            />
+            <p className="mt-1.5 text-xs text-muted">{kind === "reach" ? "A number you get to once." : "A number you hold, judged week by week."}</p>
+          </div>
+        )}
+        <Field label="Goal" hint={existing ? "To change what it reads or its end date, remove it and add another." : undefined}>
+          <input className={inputClass} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={kind === "reach" ? "Deadlift 250 lb" : "Body weight between 168 and 174 lb"} />
+        </Field>
+        {!existing && (
+          <>
+            <Segmented label="It reads" value={from} onChange={setFrom} options={READ_FROM.filter((o) => kind === "reach" || o.id !== "personalRecord")} />
+            {from === "personalRecord" ? (
+              <div className="space-y-3 rounded-2xl bg-cream p-3">
+                <Field label="Exercise">
+                  <select className={inputClass} value={exerciseId} onChange={(e) => setExerciseId(e.target.value)}>
+                    {lifts.map((x) => (
+                      <option key={x.id} value={x.id}>
+                        {x.name}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <div className="grid grid-cols-2 gap-3">
+                  <Field label="Reps, at least">
+                    <input className={inputClass} inputMode="numeric" value={reps} onChange={(e) => setReps(e.target.value)} />
+                  </Field>
+                  <Field label={`${exercise?.loadConvention === "bodyweight" ? "Added load" : exercise?.loadConvention === "perHand" ? "Load per hand" : "Load"}, at least (${exercise?.unit ?? "lb"})`}>
+                    <input className={inputClass} inputMode="decimal" value={load} placeholder={exercise?.loadConvention === "bodyweight" ? "0" : ""} onChange={(e) => setLoad(e.target.value)} />
+                  </Field>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-3 rounded-2xl bg-cream p-3">
+                {from === "goalValues" && (
+                  <Field label="Unit" hint="You record the number on Season, or ask Koach to.">
+                    <input className={inputClass} value={unit} onChange={(e) => setUnit(e.target.value)} placeholder="min, cm, km…" autoCapitalize="none" />
+                  </Field>
+                )}
+                <Segmented label={kind === "reach" ? "Reached when it's" : "Holding when it's"} value={direction} onChange={setDirection} options={THRESHOLD_DIRECTIONS.filter((o) => kind === "keep" || o.id !== "between")} />
+                <div className="grid grid-cols-2 gap-3">
+                  <Field label={`${direction === "between" ? "From" : "Number"}${shownUnit ? ` (${shownUnit})` : ""}`}>
+                    <input className={inputClass} inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} />
+                  </Field>
+                  {direction === "between" && (
+                    <Field label={`To${shownUnit ? ` (${shownUnit})` : ""}`}>
+                      <input className={inputClass} inputMode="decimal" value={high} onChange={(e) => setHigh(e.target.value)} />
+                    </Field>
+                  )}
+                </div>
+              </div>
+            )}
+            <Field label={kind === "reach" ? "Reach it by (optional)" : "Keep it until (optional)"}>
+              <input type="date" className={inputClass} value={endDate} min={today} onChange={(e) => setEndDate(e.target.value)} />
+            </Field>
+          </>
+        )}
+        <Field label="Identity (optional)" hint="Who you're becoming.">
+          <input className={inputClass} value={identity} onChange={(e) => setIdentity(e.target.value)} placeholder="someone who trains" />
+        </Field>
+        {!existing && (
+          <fieldset className="space-y-4 border-t border-line pt-4">
+            <legend className="sr-only">Its first system</legend>
+            <Field label="Its first system" hint="How you'll pursue it. Habits go inside.">
+              <input className={inputClass} value={system} onChange={(e) => setSystem(e.target.value)} placeholder="Lift twice a week" />
+            </Field>
+            <Field label="When and where (optional)">
+              <input className={inputClass} value={whenWhere} onChange={(e) => setWhenWhere(e.target.value)} placeholder="Mon and Thu at 7, before work" />
+            </Field>
+          </fieldset>
+        )}
+        {confirm && existing && <Notice tone="honey">Ends this goal, its systems and their habits from today. Earlier days and weeks keep them, and its values stay.</Notice>}
+        <ErrorText error={error} />
+      </div>
+    </Sheet>
+  );
+}
+
+/**
+ * A goal value: a date and a number, in the unit the goal names. A date holds
+ * one per goal, so entering it again replaces it. Earlier values are listed
+ * beneath, each edited or deleted like an entry.
+ */
+export function GoalValueSheet({ goalId, on: initial, onClose }: { goalId: string; on?: string; onClose: () => void }) {
+  const { state, today, dispatch, toast } = useApp();
+  const goal = state.seasons.flatMap((s) => s.goals).find((g) => g.id === goalId);
+  // The date of the value being edited, when one is.
+  const [editing, setEditing] = useState(initial);
+  const [on, setOn] = useState(initial ?? today);
+  const [value, setValue] = useState(() => String(goal?.values.find((v) => v.on === initial)?.value ?? ""));
+  const [error, setError] = useState<string | null>(null);
+  if (!goal || goal.reads.from !== "goalValues") return null;
+  const unit = goal.reads.unit;
+  const values = [...goal.values].sort((a, b) => b.on.localeCompare(a.on));
+  const sameDay = goal.values.find((v) => v.on === on && v.on !== editing);
+  const save = () => {
+    const n = parseAmount(value);
+    if (n === undefined || n === "invalid") return setError(`Enter the number, in ${unit}.`);
+    if (!on || on > today) return setError("A value is for a day that has happened.");
+    if (on < goal.started) return setError(`This goal started on ${shortDate(goal.started)}; it reads values from then on.`);
+    dispatch({ type: "saveGoalValue", goalId: goal.id, value: { on, value: n, source: "you" }, replaces: editing });
+    toast({ message: `${n.toLocaleString()} ${unit} recorded for ${dayMonthShort(on)}` });
+    onClose();
+  };
+  return (
+    <Sheet
+      title={editing ? "Edit value" : "Add value"}
+      onClose={onClose}
+      footer={
+        <>
+          {editing && (
+            <Button
+              variant="danger"
+              onClick={() => {
+                dispatch({ type: "removeGoalValue", goalId: goal.id, on: editing });
+                toast({ message: "Value deleted" });
+                onClose();
+              }}
+            >
+              Delete
+            </Button>
+          )}
+          <Button variant="primary" className="ml-auto min-w-28" onClick={save}>
             Save
           </Button>
         </>
       }
     >
-      <div className="space-y-4">
-        <Field label="Goal" hint="The “why”, in your own words. It needs no number and needn't involve exercise. Add practices for what you'll actually do.">
-          <input className={inputClass} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Feel more connected" />
+      <div className="space-y-5">
+        <div className="rounded-2xl bg-cream px-3 py-2.5">
+          <p className="font-display text-lg font-semibold">{goal.title}</p>
+          <p className="text-xs text-muted">{readingText(goal.reads, state.exercises)}</p>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Date">
+            <input type="date" className={inputClass} value={on} min={goal.started} max={today} onChange={(e) => setOn(e.target.value)} />
+          </Field>
+          <Field label={`Value (${unit})`}>
+            <input className={inputClass} inputMode="decimal" data-autofocus value={value} onChange={(e) => setValue(e.target.value)} />
+          </Field>
+        </div>
+        {sameDay && (
+          <p className="-mt-3 text-xs text-muted">
+            Replaces the {sameDay.value.toLocaleString()} {unit} recorded for {dayMonthShort(on)}.
+          </p>
+        )}
+        {values.length > 0 && (
+          <div>
+            <p className="mb-1.5 text-sm font-medium">Recorded</p>
+            <ul className="divide-y divide-line-strong/50 overflow-hidden rounded-2xl bg-cream">
+              {values.map((v) => (
+                <li key={v.on}>
+                  <button
+                    type="button"
+                    aria-pressed={editing === v.on}
+                    className={`flex min-h-11 w-full items-center gap-2 px-3 text-left text-sm hover:bg-cream-deep/60 ${editing === v.on ? "bg-cream-deep/60" : ""}`}
+                    onClick={() => {
+                      setEditing(v.on);
+                      setOn(v.on);
+                      setValue(String(v.value));
+                      setError(null);
+                    }}
+                  >
+                    <span className="flex-1">{shortDate(v.on)}</span>
+                    {v.source === "agent" && <span className="text-xs text-muted">{v.agent ?? "Agent"}</span>}
+                    <span className="font-semibold">
+                      {v.value.toLocaleString()} {unit}
+                    </span>
+                    <Icon name="edit" className="size-4 shrink-0 text-faint" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        <ErrorText error={error} />
+      </div>
+    </Sheet>
+  );
+}
+
+/** A system: how a goal is pursued. It holds habits and, optionally, this season's progression rule. */
+export function SystemSheet({ goalId, systemId, onClose }: { goalId: string; systemId?: string; onClose: () => void }) {
+  const { state, today, dispatch, toast } = useApp();
+  const goal = state.seasons.flatMap((s) => s.goals).find((g) => g.id === goalId);
+  const existing = goal?.systems.find((sys) => sys.id === systemId);
+  const [title, setTitle] = useState(existing?.title ?? "");
+  const [whenWhere, setWhenWhere] = useState(existing?.whenWhere ?? "");
+  const [progression, setProgression] = useState(existing?.progression ?? "");
+  const [error, setError] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState(false);
+  if (!goal) return null;
+  // A goal always has a way to pursue it, so its last system can't be removed on its own.
+  const onlySystem = goal.systems.filter((sys) => sys.ended === undefined).length <= 1;
+  return (
+    <Sheet
+      title={existing ? "Edit system" : "New system"}
+      onClose={onClose}
+      footer={
+        <>
+          {existing && !onlySystem && (
+            <Button
+              variant="danger"
+              onClick={() => {
+                if (existing.habits.length > 0 && !confirm) return setConfirm(true);
+                dispatch({ type: "removeSystem", systemId: existing.id, today });
+                toast({ message: `${existing.title} ends from today` });
+                onClose();
+              }}
+            >
+              {confirm ? "Yes, remove it" : "Remove system"}
+            </Button>
+          )}
+          <Button
+            variant="primary"
+            className="ml-auto min-w-28"
+            onClick={() => {
+              if (!title.trim()) return setError("Name the system, like “Lift twice a week”.");
+              dispatch({ type: "saveSystem", goalId, system: { id: existing?.id ?? uid("sys"), title: title.trim(), whenWhere: whenWhere.trim() || undefined, progression: progression.trim() || undefined } });
+              toast({ message: existing ? "System updated" : "System added" });
+              onClose();
+            }}
+          >
+            {existing ? "Save" : "Add system"}
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-5">
+        <p className="text-sm text-muted">
+          For <span className="font-semibold text-ink">{goal.title}</span>
+        </p>
+        <Field label="System">
+          <input className={inputClass} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Lift twice a week" />
         </Field>
-        <Field label="Progression rule (optional)" hint="For this season. Rules on an exercise come first; rules for an activity type in You come after.">
-          <textarea
-            className={`${inputClass} min-h-20 py-2`}
-            value={progression}
-            placeholder="Hold bench if a set falls short twice"
-            onChange={(e) => setProgression(e.target.value)}
-          />
+        <Field label="When and where (optional)">
+          <input className={inputClass} value={whenWhere} onChange={(e) => setWhenWhere(e.target.value)} placeholder="Mon and Thu at 7, before work" />
         </Field>
-        {confirm && existing && <Notice tone="honey">Ends this goal and its practices from today; past days and weeks keep them.</Notice>}
+        <Field label="Progression rule (optional)" hint="The agent follows it for this season. A rule on an exercise comes first.">
+          <textarea className={`${inputClass} min-h-20 py-2`} value={progression} placeholder="Hold bench if a set falls short twice" onChange={(e) => setProgression(e.target.value)} />
+        </Field>
+        {confirm && existing && <Notice tone="honey">Ends this system and its habits from today. Earlier days and weeks keep them.</Notice>}
         <ErrorText error={error} />
       </div>
     </Sheet>
@@ -1613,13 +1888,11 @@ const COUNT_PRESETS: MatcherPreset[] = [
   { key: "run", label: "Runs", matcher: { type: "training", activity: "run" } },
   { key: "strength", label: "Strength sessions", matcher: { type: "training", activity: "strength" } },
   { key: "walk", label: "Walks", matcher: { type: "training", activity: "walk" } },
-  { key: "moments", label: "Moments with a tag", matcher: { type: "moments", tag: "friends" } },
   { key: "reflections", label: "Reflections", matcher: { type: "reflections" } },
   { key: "meals", label: "Meals", matcher: { type: "meals" } },
 ];
 
 const AMOUNT_PRESETS: MatcherPreset[] = [
-  { key: "water", label: "Water (L)", matcher: { type: "water" } },
   { key: "calories", label: "Calories from meals and drinks (kcal)", matcher: { type: "calories" } },
   { key: "protein", label: "Protein from meals (g)", matcher: { type: "protein" } },
   { key: "vegetable", label: "Vegetable portions", matcher: { type: "foodLabel", label: "vegetable" } },
@@ -1637,18 +1910,21 @@ function presetKey(m: Matcher): string {
   return m.type;
 }
 
-export function PracticeSheet({ seasonId, goalId, practiceId, onClose }: { seasonId: string; goalId: string; practiceId?: string; onClose: () => void }) {
+export function HabitSheet({ systemId, habitId, onClose }: { systemId: string; habitId?: string; onClose: () => void }) {
   const { state, today, dispatch, toast } = useApp();
-  const goal = state.seasons.find((s) => s.id === seasonId)?.goals.find((g) => g.id === goalId);
-  const existing = goal?.practices.find((p) => p.id === practiceId);
+  const goal = state.seasons.flatMap((s) => s.goals).find((g) => g.systems.some((sys) => sys.id === systemId));
+  const [chosenSystem, setChosenSystem] = useState(systemId);
+  const system = goal?.systems.find((sys) => sys.id === chosenSystem);
+  const existing = system?.habits.find((p) => p.id === habitId);
+  const systems = goal?.systems.filter((sys) => sys.ended === undefined) ?? [];
   const existingMatcher = existing && existing.measure.kind !== "checkin" ? existing.measure.matcher : undefined;
   const current = existing ? targetChangeOn(existing, today) : undefined;
   const currentTarget = current?.value;
   const [title, setTitle] = useState(existing?.title ?? "");
+  const [cue, setCue] = useState(existing?.cue ?? "");
   const [measure, setMeasure] = useState<"checkin" | "count" | "amount">(existing?.measure.kind ?? "count");
   const [period, setPeriod] = useState<Period>(existing?.period ?? "week");
   const [preset, setPreset] = useState(existingMatcher ? presetKey(existingMatcher) : "training");
-  const [tag, setTag] = useState(existingMatcher?.type === "moments" ? existingMatcher.tag : "friends");
   const [target, setTarget] = useState(str(currentTarget));
   const [direction, setDirection] = useState<TargetDirection>(current?.direction ?? "atLeast");
   const [tolerance, setTolerance] = useState(str(current?.tolerance));
@@ -1658,30 +1934,30 @@ export function PracticeSheet({ seasonId, goalId, practiceId, onClose }: { seaso
 
   const changeMeasure = (m: "checkin" | "count" | "amount") => {
     setMeasure(m);
-    if (m === "amount" && !AMOUNT_PRESETS.some((p) => p.key === preset)) setPreset("water");
+    if (m === "amount" && !AMOUNT_PRESETS.some((p) => p.key === preset)) setPreset("calories");
     if (m === "count" && !COUNT_PRESETS.some((p) => p.key === preset)) setPreset("training");
     setPeriod(m === "count" ? "week" : "day");
   };
 
-  if (!goal) return null;
+  if (!goal || !system) return null;
 
   const save = () => {
-    if (!title.trim()) return setError("Name the practice, like “2 L of water a day”.");
+    if (!title.trim()) return setError("Name the habit, like “8,000 steps a day”.");
     const tgt = parseAmount(target);
     if (tgt === "invalid") return setError("The target must be zero or more.");
     const tol = direction === "about" ? parseAmount(tolerance) : undefined;
     if (tol === "invalid") return setError("The tolerance must be zero or more.");
-    const next: Practice["measure"] =
+    const next: Habit["measure"] =
       measure === "checkin"
         ? { kind: "checkin" }
-        : { kind: measure, matcher: chosen.matcher.type === "moments" ? { type: "moments", tag: tag.trim().toLowerCase() || "friends" } : chosen.matcher };
+        : { kind: measure, matcher: chosen.matcher };
     const value = measure === "checkin" ? undefined : tgt;
     const change = { from: today, value, direction: value === undefined ? undefined : direction, tolerance: value === undefined ? undefined : tol };
     const unchanged = value === currentTarget && change.direction === current?.direction && change.tolerance === current?.tolerance;
     // A changed target applies from today; earlier periods keep the one they had.
     const targets = !existing ? [change] : unchanged ? existing.targets : [...existing.targets.filter((x) => x.from < today), change];
-    dispatch({ type: "savePractice", seasonId, goalId, practice: { id: existing?.id ?? uid("pr"), title: title.trim(), period, measure: next, targets } });
-    toast({ message: existing ? "Practice updated" : "Practice added" });
+    dispatch({ type: "saveHabit", systemId: chosenSystem, habit: { ...existing, id: existing?.id ?? uid("pr"), title: title.trim(), cue: cue.trim() || undefined, period, measure: next, targets } });
+    toast({ message: existing ? "Habit updated" : "Habit added" });
     onClose();
   };
 
@@ -1689,7 +1965,7 @@ export function PracticeSheet({ seasonId, goalId, practiceId, onClose }: { seaso
 
   return (
     <Sheet
-      title={existing ? "Edit practice" : "New practice"}
+      title={existing ? "Edit habit" : "New habit"}
       onClose={onClose}
       footer={
         <>
@@ -1697,7 +1973,7 @@ export function PracticeSheet({ seasonId, goalId, practiceId, onClose }: { seaso
             <Button
               variant="danger"
               onClick={() => {
-                dispatch({ type: "removePractice", seasonId, goalId, practiceId: existing.id, today });
+                dispatch({ type: "removeHabit", habitId: existing.id, today });
                 toast({ message: `${existing.title} ends from today` });
                 onClose();
               }}
@@ -1712,17 +1988,38 @@ export function PracticeSheet({ seasonId, goalId, practiceId, onClose }: { seaso
       }
     >
       <div className="space-y-4">
-        <p className="text-sm text-muted">
-          For the goal <span className="font-semibold text-ink">{goal.title}</span>
-        </p>
-        {existing && (
-          <p className="rounded-2xl bg-cream px-3 py-2 text-sm">
-            <span className="text-muted">{existing.period === "day" ? "Today" : "This week"}: </span>
-            {progressText(progress(state, existing, today))}
+        {existing || systems.length < 2 ? (
+          <p className="text-sm text-muted">
+            In <span className="font-semibold text-ink">{system.title}</span>, for {goal.title}
           </p>
+        ) : (
+          <Field label="System" hint={`For ${goal.title}`}>
+            <select className={inputClass} value={chosenSystem} onChange={(e) => setChosenSystem(e.target.value)}>
+              {systems.map((sys) => (
+                <option key={sys.id} value={sys.id}>
+                  {sys.title}
+                </option>
+              ))}
+            </select>
+          </Field>
         )}
-        <Field label="Practice" hint="Something specific you'll do. Change it any time without changing the goal.">
-          <input className={inputClass} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="See a friend twice a week" />
+        {existing && (
+          <div className="space-y-1.5 rounded-2xl bg-cream px-3 py-2.5 text-sm">
+            <p>
+              <span className="text-muted">{existing.period === "day" ? "Today" : "This week"}: </span>
+              {progressText(progress(state, existing, today))}
+            </p>
+            <p className="flex items-center gap-2 text-muted">
+              {existing.period === "day" ? "Last 7 days" : "Last 4 weeks"}
+              <RecordMarks marks={recentRecord(state, existing, today)} label={recordLabel(state, existing, today)} />
+            </p>
+          </div>
+        )}
+        <Field label="Habit">
+          <input className={inputClass} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Ride 3 times a week" />
+        </Field>
+        <Field label="Cue (optional)" hint="When, where or after what it happens.">
+          <input className={inputClass} value={cue} onChange={(e) => setCue(e.target.value)} placeholder="After my morning coffee" />
         </Field>
         <Segmented
           label="Measured by"
@@ -1737,7 +2034,7 @@ export function PracticeSheet({ seasonId, goalId, practiceId, onClose }: { seaso
         <p className="-mt-2 text-xs text-muted">
           {measure === "checkin" && "You answer yes or no for each period. Unanswered stays unknown."}
           {measure === "count" && "Counts matching entries in the log."}
-          {measure === "amount" && "Adds up a quantity from matching entries. Nothing recorded is not zero."}
+          {measure === "amount" && "Adds up a quantity from matching entries. Nothing recorded is not zero; an entry missing the value makes the total read as at least, like 650+."}
         </p>
         {measure !== "checkin" && (
           <Field label={measure === "count" ? "Count" : "Add up"}>
@@ -1748,11 +2045,6 @@ export function PracticeSheet({ seasonId, goalId, practiceId, onClose }: { seaso
                 </option>
               ))}
             </select>
-          </Field>
-        )}
-        {measure === "count" && chosen.key === "moments" && (
-          <Field label="Tag">
-            <input className={inputClass} value={tag} onChange={(e) => setTag(e.target.value)} />
           </Field>
         )}
         <Segmented
@@ -1766,7 +2058,7 @@ export function PracticeSheet({ seasonId, goalId, practiceId, onClose }: { seaso
         />
         {measure !== "checkin" && (
           <Field
-            label={`Practice target (optional${unit ? `, ${unit}` : ""})`}
+            label={`Target (optional${unit ? `, ${unit}` : ""})`}
             hint={existing ? "A new target applies from today. Earlier days keep the target they had." : "Leave blank to just keep track."}
           >
             <input className={inputClass} inputMode="decimal" value={target} placeholder="—" onChange={(e) => setTarget(e.target.value)} />
@@ -1790,7 +2082,6 @@ export function PracticeSheet({ seasonId, goalId, practiceId, onClose }: { seaso
         {measure === "amount" && chosen.matcher.type === "calories" && (
           <Notice>Training days don't raise this target: your activity level already covers training, so session calories are never added back.</Notice>
         )}
-        {measure === "amount" && chosen.matcher.type === "water" && <Notice>Only plain water counts. Other drinks are logged but don't add to it.</Notice>}
         {existing && existing.targets.length > 1 && (
           <div className="rounded-2xl bg-cream p-3 text-sm">
             <p className="mb-1 font-medium">Target history</p>
@@ -1863,12 +2154,15 @@ export function ExerciseLibrarySheet({ onClose }: { onClose: () => void }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [name, setName] = useState("");
+  const [measuredBy, setMeasuredBy] = useState<MeasuredBy>("reps");
   const [convention, setConvention] = useState<LoadConvention>("total");
   const [unit, setUnit] = useState<LoadUnit>("lb");
   const [error, setError] = useState<string | null>(null);
+  const recorded = editing && editing !== "new" ? recordedSetCount(state.entries, editing) > 0 : false;
   const startEdit = (ex?: Exercise) => {
     setEditing(ex?.id ?? "new");
     setName(ex?.name ?? "");
+    setMeasuredBy(ex?.measuredBy ?? "reps");
     setConvention(ex?.loadConvention ?? "total");
     setUnit(ex?.unit ?? "lb");
     setError(null);
@@ -1878,7 +2172,7 @@ export function ExerciseLibrarySheet({ onClose }: { onClose: () => void }) {
     const clash = state.exercises.find((x) => x.name.toLowerCase() === name.trim().toLowerCase() && x.id !== editing);
     if (clash) return setError(`${clash.name} is already in your library.`);
     const renamed = editing !== "new" && state.exercises.find((x) => x.id === editing)?.name !== name.trim();
-    dispatch({ type: "saveExercise", exercise: { id: editing === "new" || !editing ? uid("ex") : editing, name: name.trim(), loadConvention: convention, unit } });
+    dispatch({ type: "saveExercise", exercise: { id: editing === "new" || !editing ? uid("ex") : editing, name: name.trim(), measuredBy, loadConvention: convention, unit } });
     toast({ message: renamed ? "Renamed. Its history and targets come with it." : editing === "new" ? `${name.trim()} added to your library` : "Exercise updated" });
     setEditing(null);
   };
@@ -1890,7 +2184,10 @@ export function ExerciseLibrarySheet({ onClose }: { onClose: () => void }) {
           {state.exercises.map((x) => {
             const records = personalRecords(state.entries, x);
             const count = recordedSetCount(state.entries, x.id);
-            const hasRecords = records.reps.length > 0;
+            const hasRecords = records.reps.length > 0 || records.longest !== undefined;
+            const per = x.measuredBy === "time" ? "s" : "m";
+            const amount = (n: number) => (x.measuredBy === "time" ? formatRest(n) : `${n} m`);
+            const load = (n: number) => (x.loadConvention === "bodyweight" ? (n === 0 ? "bodyweight" : `+${n} ${x.unit}`) : `${n} ${x.unit}${x.loadConvention === "perHand" ? " per hand" : ""}`);
             const isOpen = openId === x.id;
             const day = (d: string) => shortDate(d);
             return (
@@ -1899,17 +2196,17 @@ export function ExerciseLibrarySheet({ onClose }: { onClose: () => void }) {
                   <button type="button" className="min-w-0 flex-1 text-left" aria-expanded={hasRecords ? isOpen : undefined} disabled={!hasRecords} onClick={() => setOpenId(isOpen ? null : x.id)}>
                     <span className="block text-sm font-semibold">{x.name}</span>
                     <span className="block text-xs text-muted">
-                      {LOAD_CONVENTIONS.find((c) => c.id === x.loadConvention)?.label} · {x.unit}
+                      {MEASURED_BY.find((m) => m.id === x.measuredBy)?.label} · {LOAD_CONVENTIONS.find((c) => c.id === x.loadConvention)?.label} · {x.unit}
                       {count > 0 ? ` · ${count} recorded sets` : " · nothing recorded yet"}
                       {records.oneRepMax && ` · est. 1RM ${records.oneRepMax.value} ${x.unit}`}
                     </span>
                   </button>
                   {hasRecords && (
-                    <button type="button" className="grid size-9 shrink-0 place-items-center rounded-full text-muted hover:bg-cream" aria-label={isOpen ? `Hide records for ${x.name}` : `Show records for ${x.name}`} onClick={() => setOpenId(isOpen ? null : x.id)}>
+                    <button type="button" className="grid size-11 shrink-0 place-items-center rounded-full text-muted hover:bg-cream" aria-label={isOpen ? `Hide records for ${x.name}` : `Show records for ${x.name}`} onClick={() => setOpenId(isOpen ? null : x.id)}>
                       <Icon name="down" className={`size-4 transition-transform ${isOpen ? "rotate-180" : ""}`} />
                     </button>
                   )}
-                  <Button variant="ghost" className="min-h-9 px-3" aria-label={`Edit ${x.name}`} onClick={() => startEdit(x)}>
+                  <Button variant="ghost" className="min-h-11 px-3" aria-label={`Edit ${x.name}`} onClick={() => startEdit(x)}>
                     <Icon name="edit" className="size-4" />
                   </Button>
                 </div>
@@ -1931,6 +2228,24 @@ export function ExerciseLibrarySheet({ onClose }: { onClose: () => void }) {
                         <dd className="tabular-nums">
                           {x.loadConvention === "bodyweight" ? "+" : ""}
                           {r.load} {x.unit} · {day(r.date)}
+                        </dd>
+                      </div>
+                    ))}
+                    {records.longest && (
+                      <div className="flex justify-between gap-2">
+                        <dt className="text-muted">Longest set</dt>
+                        <dd className="tabular-nums">
+                          {amount(records.longest.value)} · {day(records.longest.date)}
+                        </dd>
+                      </div>
+                    )}
+                    {records.loadFor.map((r) => (
+                      <div key={r.amount} className="flex justify-between gap-2">
+                        <dt className="text-muted">
+                          {r.amount}+ {per}
+                        </dt>
+                        <dd className="tabular-nums">
+                          {load(r.load)} · {day(r.date)}
                         </dd>
                       </div>
                     ))}
@@ -1956,6 +2271,12 @@ export function ExerciseLibrarySheet({ onClose }: { onClose: () => void }) {
             <Field label="Name">
               <input className={inputClass} value={name} onChange={(e) => setName(e.target.value)} placeholder="Bulgarian split squat" />
             </Field>
+            <Segmented label="Measured by" value={measuredBy} onChange={setMeasuredBy} options={MEASURED_BY} />
+            <p className="-mt-2 text-xs text-muted">
+              {MEASURED_BY.find((m) => m.id === measuredBy)?.hint}
+              {measuredBy !== "reps" && " Percentage loads and the estimated one-rep max are for reps only."}
+              {recorded && " Changing it doesn't convert sets already recorded."}
+            </p>
             <Segmented label="Load is stated as" value={convention} onChange={setConvention} options={LOAD_CONVENTIONS} />
             <p className="-mt-2 text-xs text-muted">{LOAD_CONVENTIONS.find((c) => c.id === convention)?.hint}</p>
             <Segmented
@@ -2000,7 +2321,7 @@ export function UsualMealSheet({ usualMealId, onClose }: { usualMealId: string; 
     const parts = parsePortions(portions);
     if (typeof parts === "string") return setError(parts);
     if (parts.length === 0) return setError("A usual meal needs at least one portion.");
-    dispatch({ type: "saveUsualMeal", meal: { id: existing.id, name: name.trim(), aliases: parseTags(aliases), portions: parts } });
+    dispatch({ type: "saveUsualMeal", meal: { id: existing.id, name: name.trim(), aliases: parseList(aliases), portions: parts } });
     toast({ message: `${name.trim()} updated. The agent uses it from now on.` });
     onClose();
   };
