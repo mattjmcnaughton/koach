@@ -1,39 +1,40 @@
 /*
- * Design tokens from docs/product/design.md and the prototype: one forest-green
- * accent on a cool off-white ground with near-black green ink, and quiet tints for
- * outcome states (green done, honey partly, stone skipped, plum something else,
- * sky rest). tailwind.config.ts maps every token to a utility class.
+ * Design tokens, matching docs/product/design.md (Tokens) and the prototype's
+ * @theme in prototype/style.css. tailwind.config.ts maps each one to utilities.
  */
 :root {
   --color-cream: #f4f3ee;
-  --color-cream-deep: #e9e8e0;
-  --color-card: #fff;
-  --color-ink: #1c2420;
-  --color-muted: #5c6460;
-  --color-faint: #8b918c;
-  --color-line: #e2e1d9;
-  --color-line-strong: #cbcabf;
+  --color-cream-deep: #e9e7de;
+  --color-card: #fefdfb;
+  --color-ink: #1b2320;
+  --color-muted: #4f5953;
+  --color-faint: #626b65;
+  --color-line: #e3e1d8;
+  --color-line-strong: #c4c5ba;
+  /* The boundary of anything typed into or toggled: 3:1 against the ground and a card. */
+  --color-edge: #868b83;
   --color-pine: #2d5a48;
   --color-pine-strong: #1f4537;
-  --color-pine-soft: #e1ece6;
+  --color-pine-soft: #e0ebe5;
   --color-sage: #2a6670;
   --color-sage-soft: #dfedef;
   --color-honey: #7a5208;
   --color-honey-soft: #f6eedb;
   --color-plum: #5a4a7e;
-  --color-plum-soft: #ebe8f4;
+  --color-plum-soft: #ece9f4;
   --color-sky: #2b5578;
-  --color-sky-soft: #e2eaf2;
-  --color-stone-soft: #ebeae5;
+  --color-sky-soft: #e3ebf2;
+  --color-stone-soft: #ecebe5;
   --color-danger: #a8261b;
   --color-danger-soft: #fbeceb;
 
-  /* Headings: New York on Apple devices, Source Serif elsewhere (fonts.css). */
-  --font-display: ui-serif, "New York", "Koach Serif", "Iowan Old Style", Georgia, serif;
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
-    sans-serif;
+  --font-sans: "Koach Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+  --font-display: "Koach Serif", ui-serif, "New York", "Iowan Old Style", Georgia, serif;
 
-  --shadow-soft: 0 1px 2px #1c24200d, 0 4px 16px #1c24200f;
+  /* A hairline and the faintest lift: a card sits on the ground without floating. */
+  --shadow-soft: 0 0 0 1px rgb(27 35 32 / 0.07), 0 1px 2px rgb(27 35 32 / 0.04);
+  --shadow-dock: 0 0 0 1px rgb(27 35 32 / 0.08), 0 12px 32px -12px rgb(27 35 32 / 0.28);
 
   /* At least 0.25rem so the tab bar never touches the screen edge without a home indicator. */
   --safe-top: env(safe-area-inset-top, 0px);

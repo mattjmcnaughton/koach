@@ -54,6 +54,30 @@ test("every tap target is at least 44 × 44 px", async ({ page }) => {
   }
 });
 
+test("headings and text use Koach's own fonts", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Today");
+  // A missing font file falls back to the system stack silently, so check the faces loaded.
+  await expect
+    .poll(() =>
+      page.evaluate(async () => {
+        await document.fonts.ready;
+        return [...document.fonts]
+          .filter((face) => face.status === "loaded")
+          .map((face) => `${face.family} ${face.style}`)
+          .sort();
+      }),
+    )
+    .toEqual(["Koach Sans normal", "Koach Serif normal"]);
+  const family = (selector: string) =>
+    page
+      .locator(selector)
+      .first()
+      .evaluate((el) => getComputedStyle(el).fontFamily);
+  expect(await family("h1")).toMatch(/^"Koach Serif"/);
+  expect(await family("main p")).toMatch(/^"Koach Sans"/);
+});
+
 test("nothing scrolls sideways", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Today");

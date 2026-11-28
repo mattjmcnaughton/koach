@@ -1,9 +1,14 @@
-Copyright 2014 - 2023 Adobe (http://www.adobe.com/), with Reserved Font Name ‘Source’. All Rights Reserved. Source is a trademark of Adobe in the United States and/or other countries.
+Koach's fonts, subset to Latin from the clickable prototype (prototype/src/fonts.css):
 
-This Font Software is licensed under the SIL Open Font License, Version 1.1.
+koach-sans.woff2 is Source Sans 3 (variable, weights 400 to 700).
+Copyright 2010-2020 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
+All Rights Reserved. Source is a trademark of Adobe in the United States and/or other countries.
 
-This license is copied below, and is also available with a FAQ at: http://scripts.sil.org/OFL
+koach-serif.woff2 (weights 500 to 700) and koach-serif-italic.woff2 (400 italic) are Newsreader.
+Copyright 2020 The Newsreader Project Authors (https://github.com/productiontype/Newsreader).
 
+Both are licensed under the SIL Open Font License, Version 1.1, copied below and
+available with a FAQ at https://openfontlicense.org
 
 -----------------------------------------------------------
 SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
