@@ -46,6 +46,19 @@ The callback sends a refused sign-in to `/sign-in?refused=<code>`: `not_allowed`
 (the address is not on the list), `unverified`, `expired`, `failed` or
 `unavailable`. The sign-in page shows a message for each.
 
+## Request access
+
+| Operation | Method and path | Who | Repeat-safe |
+| --------- | --------------- | --- | ----------- |
+| Request access | POST `/api/access-requests` `{email, website?}` → `202 {requested: true}` | anyone, browser only | One row per lowercased address; repeats change nothing |
+
+The one write besides sign-in that needs no Sign-in. It still needs Koach's
+`Origin` and a JSON body. The answer is the same for a new, repeated or
+allowlisted address, and when the hidden `website` field is filled (that request
+is not stored), so the form reveals nothing about who uses Koach. Past
+`ACCESS_REQUESTS_PER_HOUR` (default 100) new rows in the last hour, from
+everyone, it answers `429 too_many_requests`. A request admits no one.
+
 ## Endpoints
 
 Add API endpoint documentation here as you build out the service.

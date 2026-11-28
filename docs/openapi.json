@@ -1,6 +1,39 @@
 {
   "components": {
     "schemas": {
+      "AccessRequestIn": {
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "maxLength": 320,
+            "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
+            "title": "Email",
+            "type": "string"
+          },
+          "website": {
+            "default": "",
+            "title": "Website",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "title": "AccessRequestIn",
+        "type": "object"
+      },
+      "AccessRequested": {
+        "description": "The same answer whatever happened, so it reveals nothing.",
+        "properties": {
+          "requested": {
+            "default": true,
+            "title": "Requested",
+            "type": "boolean"
+          }
+        },
+        "title": "AccessRequested",
+        "type": "object"
+      },
       "ErrorBody": {
         "properties": {
           "code": {
@@ -187,6 +220,58 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/access-requests": {
+      "post": {
+        "description": "Leave an email to ask for an invitation. The answer is always the same.",
+        "operationId": "create_api_access_requests_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccessRequestIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessRequested"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Create",
+        "tags": [
+          "access requests"
+        ]
+      }
+    },
     "/api/auth/me": {
       "get": {
         "description": "The signed-in User and their profile.",

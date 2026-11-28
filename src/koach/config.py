@@ -60,6 +60,8 @@ class Settings(BaseSettings):
     # Comma-separated addresses that may become Users, compared
     # case-insensitively, such as "ada@example.test, grace@example.test" (C2).
     sign_up_allowlist: str = ""
+    # At most this many new Request access emails an hour, from everyone.
+    access_requests_per_hour: int = 100
 
     # Refusals must not echo secrets such as the database password.
     model_config = {

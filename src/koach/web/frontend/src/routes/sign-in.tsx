@@ -1,3 +1,4 @@
+import { RequestAccess } from "@/components/RequestAccess";
 import { ApiError, apiFetch } from "@/lib/api";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
@@ -60,15 +61,16 @@ function SignIn() {
         <section className="space-y-3 rounded-3xl bg-pine-soft/70 p-4">
           <h2 className="font-display text-lg font-semibold">Not on the list yet</h2>
           <p className="text-sm text-muted">
-            Koach is only open to people who've been invited, and that account isn't one of them. If
-            you were invited with another address, sign in with that one.
+            Koach is only open to people who've been invited, and that account isn't one of them.
+            Leave your email and you'll hear back when there's room, or sign in with the address you
+            were invited with.
           </p>
-          {/* A Request access form would sit here, if Koach adds one. */}
+          <RequestAccess autoFocus />
           <button
             type="button"
             disabled={busy}
             onClick={() => start(true)}
-            className="inline-flex min-h-11 w-full items-center justify-center rounded-2xl bg-pine px-4 text-sm font-semibold text-white transition-[background-color,transform] hover:bg-pine-strong active:scale-[0.98] disabled:opacity-50"
+            className="inline-flex min-h-11 w-full items-center justify-center rounded-2xl px-4 text-sm font-semibold text-pine-strong transition-[background-color,transform] hover:bg-pine-soft active:scale-[0.98] disabled:opacity-50"
           >
             Use another account
           </button>
@@ -92,6 +94,22 @@ function SignIn() {
           >
             {error ? "Sign in again" : "Sign in"}
           </button>
+        </section>
+      )}
+      {refused !== "not_allowed" && (
+        <section
+          aria-labelledby="request-title"
+          className="space-y-3 rounded-3xl bg-pine-soft/70 p-4"
+        >
+          <div>
+            <h2 id="request-title" className="font-display text-lg font-semibold">
+              New to Koach?
+            </h2>
+            <p className="text-sm text-muted">
+              Koach is invite-only for now. Leave your email to ask for a place.
+            </p>
+          </div>
+          <RequestAccess />
         </section>
       )}
     </div>

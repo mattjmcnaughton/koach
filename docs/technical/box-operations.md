@@ -81,6 +81,21 @@ Neon API (`GET /projects/jolly-dust-41283872/endpoints`), then time
 | 2026-11-28 21:35 | idle | 200 in 1.02 s | 200 in 0.30 s, 0.26 s |
 | 2026-11-28 (deploy of `e78f0c2`) | idle | 200 in 4.17 s, the first request after the release started | 200 in 0.29 s, 0.31 s |
 
+## Adding a new person
+
+People ask with Request access on the sign-in page. List the requests from a
+trusted terminal, such as on the Box (one JSON line each, oldest first; the
+emails stay out of logs):
+
+```sh
+python -m koach.access_requests
+```
+
+To let someone in, add their address to the `SIGN_UP_ALLOWLIST` secret and
+redeploy. Their first sign-in creates their User and profile. `koach_app` can
+only add requests; clear junk ones as `koach_owner`
+(`DELETE FROM access_requests WHERE ...`).
+
 ## Releasing a change
 
 Migrations must work with the code that is still running: add columns nullable

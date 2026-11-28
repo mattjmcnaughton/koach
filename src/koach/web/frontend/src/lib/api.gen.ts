@@ -4,6 +4,26 @@
  */
 
 export interface paths {
+  "/api/access-requests": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Create
+     * @description Leave an email to ask for an invitation. The answer is always the same.
+     */
+    post: operations["create_api_access_requests_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/auth/me": {
     parameters: {
       query?: never;
@@ -131,6 +151,27 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    /** AccessRequestIn */
+    AccessRequestIn: {
+      /** Email */
+      email: string;
+      /**
+       * Website
+       * @default
+       */
+      website: string;
+    };
+    /**
+     * AccessRequested
+     * @description The same answer whatever happened, so it reveals nothing.
+     */
+    AccessRequested: {
+      /**
+       * Requested
+       * @default true
+       */
+      requested: boolean;
+    };
     /** ErrorBody */
     ErrorBody: {
       /** Code */
@@ -229,6 +270,48 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+  create_api_access_requests_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AccessRequestIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AccessRequested"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
   me_api_auth_me_get: {
     parameters: {
       query?: never;
