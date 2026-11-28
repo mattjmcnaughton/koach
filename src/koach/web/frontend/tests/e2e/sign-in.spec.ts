@@ -53,7 +53,7 @@ test.describe("signed out", () => {
 
   test("an unverified address is told what to do", async ({ page }) => {
     await signInAs(page, "unverified");
-    await expect(page.getByRole("alert")).toHaveText(/hasn't confirmed that email address/);
+    await expect(page.getByRole("alert")).toHaveText(/isn't confirmed yet/);
     await shot(page, "unverified");
   });
 });
