@@ -72,6 +72,21 @@ agent credential can change the profile or delete the User (constitution 4.1).
 | Change the profile | PATCH `/api/profile` `{time_zone?, units?}` → `{time_zone, units}` | person, browser only | Sets the values given; setting them again writes nothing. A zone `zoneinfo` does not know, or units other than `metric` and `us`, is `422 validation_failed`. No entry's date moves |
 | Delete all my data | POST `/api/delete-all-my-data` → `{logout_url}` | person, browser only | Removes the User and, by cascade, every row of theirs, the audit log and every Sign-in; then the browser goes to `logout_url`. Again: `401 not_signed_in`, nothing changes |
 
+## Model key (T19a)
+
+The signed-in User's OpenRouter key (ADR 0007), with the sign-in rules above:
+browser only, so API keys, MCP and agents get `403 browser_session_required`.
+The key is accepted once and never returned. Responses are
+`{source, hint, limit_usd, limit_reset}`: `source` is `own`, `provisioned` or
+`null`, `hint` the last four characters, and a provisioned key's limit in US
+dollars per `daily`, `weekly` or `monthly` period (`null`: in all).
+
+| Operation | Method and path | Who | Repeat-safe |
+| --------- | --------------- | --- | ----------- |
+| Read the key | GET `/api/model-key` | person, browser only | A read |
+| Save an own key | PUT `/api/model-key` `{key}` | person, browser only | Checked with OpenRouter first; saving again stores the same key. Refusals: `422 model_key_invalid` (not `sk-or-…`), `422 model_key_rejected` (OpenRouter refused it, or a management key), `502 model_key_unavailable`, `409 model_key_provisioned` |
+| Remove an own key | DELETE `/api/model-key` | person, browser only | Removing again changes nothing. `409 model_key_provisioned` for a key Koach provides |
+
 ## Endpoints
 
 Add API endpoint documentation here as you build out the service.
