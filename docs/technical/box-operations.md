@@ -46,7 +46,9 @@ or with defaults, and remove or rename only after a release no longer uses them.
 3. `amp boxes deploy` (uses the saved target).
 4. `curl https://koach.mattjmcnaughton.com/{healthz,readyz}`: both 200.
 
-To roll back the database, restore the Neon branch to the noted time.
+Migrations are forward-only: undo a bad one with a forward fix. Restoring the
+Neon branch to the noted time is a last resort for a migration that damaged
+data, because it also loses every write made since (ADR 0002).
 
 ## Credentials
 
