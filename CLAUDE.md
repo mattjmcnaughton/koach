@@ -58,6 +58,8 @@ tests/
 - **Frontend** is composed from frontend-react into `src/koach/web/frontend/` using the `frontend-react` template.
 - Tests are organized by type in `tests/unit/`, `tests/integration/`, `tests/e2e/`.
 - Use `@pytest.mark.external` for tests that hit external services.
+- After changing a route, run `just gen-api` and commit `docs/openapi.json` and
+  `src/koach/web/frontend/src/lib/api.gen.ts`.
 - Backend tooling is configured in `pyproject.toml`; frontend tooling lives in its package.
 - Backend: `just dev-be`. Frontend: `just dev-fe`. Both: `just dev`.
 
