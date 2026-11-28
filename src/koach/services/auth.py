@@ -40,6 +40,8 @@ from koach.middleware import request_id
 from koach.models.profiles import Profile, Units
 from koach.models.sign_ins import SignIn, SignInStart
 from koach.models.users import User
+from koach.services import model_keys
+from koach.services.openrouter import OpenRouterKeys
 from koach.services.unit_of_work import Actor, unit_of_work
 
 SIGN_IN_LIFETIME = timedelta(days=90)
@@ -260,6 +262,7 @@ async def begin_sign_in(
 async def finish_sign_in(
     sessions: async_sessionmaker[AsyncSession],
     provider: OIDCProvider,
+    openrouter: OpenRouterKeys,
     *,
     state: str | None,
     binding: str | None,
@@ -305,6 +308,8 @@ async def finish_sign_in(
         email=email,
         time_zone=start.time_zone,
         units=start.units,
+        openrouter=openrouter,
+        config=provider.config,
     )
     token = secrets.token_urlsafe(32)
     async with unit_of_work(_actor(user_id), sessions) as session:
@@ -327,13 +332,16 @@ async def ensure_user(
     email: str,
     time_zone: str,
     units: Units,
+    openrouter: OpenRouterKeys,
+    config: Settings,
 ) -> UUID:
     """The User for this issuer and subject, created with a profile if missing.
 
     Two first sign-ins at once race on `unique (issuer, subject)`; the loser
     reads the winner's row. Any User found without a live profile, such as one
     created by an older release, gets one with this time zone and units. The
-    stored email follows the provider's, for the allowlist check. Used by the
+    stored email follows the provider's, for the allowlist check. Then
+    `model_keys.provision_account_resources` runs. Used by the
     sign-in callback and by `python -m koach.seed_user`.
     """
     new_id = uuid4()
@@ -344,8 +352,6 @@ async def ensure_user(
             .on_conflict_do_nothing(index_elements=["issuer", "subject"])
             .returning(User.id)
         )
-        if created is not None:
-            await provision_new_user(session, new_id)
     user_id = created
     if user_id is None:
         async with sessions() as session:
@@ -367,15 +373,11 @@ async def ensure_user(
                 index_elements=["user_id"], index_where=Profile.deleted_at.is_(None)
             )
         )
+    # Per-account resources (ADR 0007): a model key for a User who never had
+    # one. It calls OpenRouter, so it runs outside any transaction, and a
+    # failure never stops the sign-in.
+    await model_keys.provision_account_resources(sessions, user_id, openrouter, config)
     return user_id
-
-
-async def provision_new_user(session: AsyncSession, user_id: UUID) -> None:
-    """Set up what a new User starts with, in the transaction that creates them.
-
-    The hook for per-account resources, such as the OpenRouter key a later
-    ticket provisions for allowlisted Users, as accanto does. Nothing yet.
-    """
 
 
 async def authenticate(

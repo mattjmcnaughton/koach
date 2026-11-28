@@ -3,6 +3,7 @@
 from typing import Literal
 
 import pytest
+from cryptography.fernet import Fernet
 from pydantic import ValidationError
 
 from koach.config import Settings
@@ -24,6 +25,7 @@ def settings(
         oidc_client_id="synthetic-client",
         oidc_client_secret="synthetic-secret",
         sign_up_allowlist="ada@example.test",
+        model_key_encryption_key=Fernet.generate_key().decode(),
     )
 
 

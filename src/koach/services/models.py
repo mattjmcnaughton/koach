@@ -1,17 +1,18 @@
 """The one model seam: resolves each role's model (ADR 0003, constitution 4.4).
 
 Agents bind no model; the service that runs an agent passes
-`resolve_model(role, key)`, where `key` is the calling User's own OpenRouter
-key. There is no operator key, so a real model is never built without the
-User's key. This is the only module that imports a provider SDK, and nothing
-on the app's startup path imports it.
+`resolve_model(role, key)`, where `key` is the calling User's model key from
+`services.model_keys.key_for` (ADR 0007). There is no operator key, so a real
+model is never built without the User's key, and every model is routed only
+to OpenRouter's zero-data-retention endpoints. This is the only module that
+imports a provider SDK, and nothing on the app's startup path imports it.
 """
 
 import hashlib
 
 from pydantic import SecretStr
 from pydantic_ai.models import Model
-from pydantic_ai.models.openrouter import OpenRouterModel
+from pydantic_ai.models.openrouter import OpenRouterModel, OpenRouterModelSettings
 from pydantic_ai.providers.openrouter import OpenRouterProvider
 
 from koach.config import STUB_MODEL, ModelRole, settings
@@ -47,6 +48,13 @@ def resolve_model(role: ModelRole, key: SecretStr | None) -> Model:
     if model is None:
         if len(_cache) >= MAX_CACHED:
             _cache.clear()
-        model = OpenRouterModel(name, provider=OpenRouterProvider(api_key=secret))
+        model = OpenRouterModel(
+            name,
+            provider=OpenRouterProvider(api_key=secret),
+            # Only endpoints that keep nothing and train on nothing (ADR 0007).
+            settings=OpenRouterModelSettings(
+                openrouter_provider={"zdr": True, "data_collection": "deny"}
+            ),
+        )
         _cache[cached] = model
     return model
