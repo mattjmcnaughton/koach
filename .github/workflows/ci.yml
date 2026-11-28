@@ -36,5 +36,6 @@ jobs:
       - uses: extractions/setup-just@v3
       - run: uv sync --dev --frozen
       - run: pnpm --dir src/koach/web/frontend install --frozen-lockfile
+      - run: pnpm --dir src/koach/web/frontend exec playwright install --with-deps chromium
       - run: just gate-expensive
       - run: docker build -t koach .

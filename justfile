@@ -73,6 +73,11 @@ test-unit-fe:
 test-integration: build-fe
     uv run pytest tests/integration
 
+# Run browser end-to-end tests against the production build, at phone and desktop
+# sizes. Set PLAYWRIGHT_CHROMIUM when Playwright's own Chromium is not installed.
+test-e2e:
+    cd {{fe_dir}} && pnpm exec playwright test
+
 # Fast pre-push check (backend + frontend)
 gate: gate-be gate-fe
 
@@ -83,7 +88,7 @@ gate-be: fmt-be lint-be typecheck-be test-unit-be
 gate-fe: fmt-fe lint-fe typecheck-fe test-unit-fe
 
 # Full check
-gate-expensive: gate test-integration
+gate-expensive: gate test-integration test-e2e
 
 # Start backend dev server
 dev-be:
