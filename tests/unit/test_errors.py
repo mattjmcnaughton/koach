@@ -32,7 +32,9 @@ def _app():
 
 
 @pytest.fixture
-def client():
+def client(monkeypatch, tmp_path):
+    # A built frontend mounts at "/" and would shadow the routes added above.
+    monkeypatch.setattr("koach.web.serve.FRONTEND_DIST", tmp_path / "no-dist")
     with TestClient(_app(), raise_server_exceptions=False) as client:
         yield client
 
