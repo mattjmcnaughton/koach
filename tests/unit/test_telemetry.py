@@ -156,5 +156,6 @@ def test_exceptions_keep_type_and_frames_but_not_their_messages():
     attributes = dict(event.attributes or {})
     assert attributes["exception.type"] == "LookupError"
     assert "exception.message" not in attributes
-    assert "in insert_user" in attributes["exception.stacktrace"]
-    assert "insert_user()" in attributes["exception.stacktrace"]
+    stacktrace = str(attributes["exception.stacktrace"])
+    assert "in insert_user" in stacktrace
+    assert "insert_user()" in stacktrace
