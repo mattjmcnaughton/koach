@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 import yaml
-from pydantic import ValidationError
+from pydantic import SecretStr, ValidationError
 from pydantic_ai import Agent
 from pydantic_ai.messages import (
     ModelRequest,
@@ -49,7 +49,6 @@ def test_production_refuses_the_stub():
         _settings(
             env="production",
             model_built_in_agent="stub",
-            openrouter_api_key="synthetic-key",
         )
 
 
@@ -59,7 +58,6 @@ def test_a_role_outside_the_allowlist_is_refused(env):
         _settings(
             env=env,
             model_built_in_agent="openai/gpt-4o",
-            openrouter_api_key="synthetic-key",
         )
 
 
@@ -70,9 +68,7 @@ def test_an_unknown_env_is_refused():
 
 def test_production_accepts_an_allowlisted_model_with_a_key():
     model = sorted(MODEL_ALLOWLIST)[0]
-    settings = _settings(
-        env="production", model_built_in_agent=model, openrouter_api_key="k"
-    )
+    settings = _settings(env="production", model_built_in_agent=model)
     assert settings.model_built_in_agent == model
 
 
@@ -92,27 +88,45 @@ def test_the_box_runs_in_production_with_an_allowlisted_model():
     assert env["MODEL_BUILT_IN_AGENT"] in MODEL_ALLOWLIST
 
 
-def test_resolve_model(monkeypatch, request):
-    from pydantic_ai.models.openrouter import OpenRouterModel
-
+def test_the_stub_needs_no_key(monkeypatch):
     from koach.services import models
 
-    # The provider is cached with the key it read; start and end without one.
-    models._provider.cache_clear()
-    request.addfinalizer(models._provider.cache_clear)
     monkeypatch.setattr(models, "settings", _settings(model_built_in_agent="stub"))
-    assert models.resolve_model("built_in_agent") is stub_model()
+    assert models.resolve_model("built_in_agent", None) is stub_model()
+
+
+@pytest.fixture
+def real_model(monkeypatch):
+    from koach.services import models
 
     monkeypatch.setattr(
-        models,
-        "settings",
-        _settings(model_built_in_agent="openai/gpt-6-luna", openrouter_api_key="k"),
+        models, "settings", _settings(model_built_in_agent="openai/gpt-6-luna")
     )
-    resolved = models.resolve_model("built_in_agent")
-    assert isinstance(resolved, OpenRouterModel)
-    assert resolved.model_name == "openai/gpt-6-luna"
-    # Every model shares one provider, and so one connection pool.
-    assert models.resolve_model("built_in_agent").provider is resolved.provider
+    monkeypatch.setattr(models, "_cache", {})
+    return models
+
+
+@pytest.mark.parametrize("key", [None, SecretStr("")])
+def test_a_real_model_needs_the_users_key(real_model, monkeypatch, key):
+    # A key in the environment must never pay for a User without one.
+    monkeypatch.setenv("OPENROUTER_API_KEY", "synthetic-operator-key")
+    with pytest.raises(real_model.ModelKeyRequiredError):
+        real_model.resolve_model("built_in_agent", key)
+
+
+def test_each_users_key_gets_its_own_model(real_model):
+    from pydantic_ai.models.openrouter import OpenRouterModel
+
+    alice = real_model.resolve_model("built_in_agent", SecretStr("sk-or-alice"))
+    assert isinstance(alice, OpenRouterModel)
+    assert alice.model_name == "openai/gpt-6-luna"
+    assert alice.client.api_key == "sk-or-alice"
+    # The same key reuses its model, and so its connection pool.
+    assert real_model.resolve_model("built_in_agent", SecretStr("sk-or-alice")) is alice
+    bob = real_model.resolve_model("built_in_agent", SecretStr("sk-or-bob"))
+    assert bob.client.api_key == "sk-or-bob"
+    # The cache is keyed by a digest, never by the key itself.
+    assert not any("sk-or-" in part for cached in real_model._cache for part in cached)
 
 
 # --- imports -----------------------------------------------------------------
