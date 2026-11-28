@@ -11,9 +11,15 @@ BASE = "postgresql+asyncpg://koach_app:synthetic-password@db.example.test/koach"
 
 
 def settings(
-    environment: Literal["development", "production"], database_url: str
+    environment: Literal["development", "test", "production"], database_url: str
 ) -> Settings:
-    return Settings(_env_file=None, environment=environment, database_url=database_url)  # type: ignore[call-arg]
+    # Production also refuses the stub model, so name an allowlisted one.
+    return Settings(  # type: ignore[call-arg]
+        _env_file=None,
+        environment=environment,
+        database_url=database_url,
+        model_built_in_agent="openai/gpt-6-luna",
+    )
 
 
 @pytest.mark.parametrize(

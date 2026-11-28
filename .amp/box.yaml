@@ -12,6 +12,7 @@ services:
       PYTHONNOUSERSITE: "1"
       PGSSLROOTCERT: /etc/ssl/certs/ca-certificates.crt
       ENVIRONMENT: production
+      MODEL_BUILT_IN_AGENT: openai/gpt-6-luna
     command: >-
       python/bin/python3 -m uvicorn koach.app:app --host 0.0.0.0 --port $PORT
       --proxy-headers --no-access-log

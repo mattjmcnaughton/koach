@@ -36,39 +36,44 @@ REPO = Path(__file__).resolve().parents[2]
 @pytest.fixture(autouse=True)
 def _no_model_environment(monkeypatch):
     # Settings read the environment; a real key there must not change results.
-    for name in ("ENV", "OPENROUTER_API_KEY", "MODEL_BUILT_IN_AGENT"):
+    for name in ("ENVIRONMENT", "OPENROUTER_API_KEY", "MODEL_BUILT_IN_AGENT"):
         monkeypatch.delenv(name, raising=False)
 
 
+# Production also refuses a database URL without ssl=verify-full.
+_DATABASE_URL = "postgresql+asyncpg://u:p@db.example.test/koach?ssl=verify-full"
+
+
 def _settings(**values) -> Settings:
+    values.setdefault("database_url", _DATABASE_URL)
     return Settings(_env_file=None, **values)
 
 
 def test_production_refuses_the_stub():
     with pytest.raises(ValidationError, match="MODEL_BUILT_IN_AGENT is the stub"):
         _settings(
-            env="production",
+            environment="production",
             model_built_in_agent="stub",
         )
 
 
-@pytest.mark.parametrize("env", ["development", "test", "production"])
-def test_a_role_outside_the_allowlist_is_refused(env):
+@pytest.mark.parametrize("environment", ["development", "test", "production"])
+def test_a_role_outside_the_allowlist_is_refused(environment):
     with pytest.raises(ValidationError, match="not on the allowlist"):
         _settings(
-            env=env,
+            environment=environment,
             model_built_in_agent="openai/gpt-4o",
         )
 
 
-def test_an_unknown_env_is_refused():
+def test_an_unknown_environment_is_refused():
     with pytest.raises(ValidationError):
-        _settings(env="prod")
+        _settings(environment="prod")
 
 
 def test_production_accepts_an_allowlisted_model_with_a_key():
     model = sorted(MODEL_ALLOWLIST)[0]
-    settings = _settings(env="production", model_built_in_agent=model)
+    settings = _settings(environment="production", model_built_in_agent=model)
     assert settings.model_built_in_agent == model
 
 
@@ -77,14 +82,16 @@ def test_development_defaults_to_the_stub():
 
 
 def test_tests_may_use_the_stub():
-    assert _settings(env="test", model_built_in_agent="stub").env == "test"
+    assert (
+        _settings(environment="test", model_built_in_agent="stub").environment == "test"
+    )
 
 
 def test_the_box_runs_in_production_with_an_allowlisted_model():
     # The deployed environment must reach the refusals, not skip them.
     box = yaml.safe_load((REPO / ".amp" / "box.yaml").read_text())
     env = box["services"]["web"]["env"]
-    assert env["ENV"] == "production"
+    assert env["ENVIRONMENT"] == "production"
     assert env["MODEL_BUILT_IN_AGENT"] in MODEL_ALLOWLIST
 
 
