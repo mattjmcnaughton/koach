@@ -151,7 +151,7 @@ them (PLAT-10).
 | Day totals through the agent | The agent replaces a day's total with the value the person states, whoever recorded it; the audit log keeps the old value |
 | Agent changes to the person's entries | An offer, from R2; before then the agent cannot change or delete them |
 | Suggestions the agent starts | Progression suggestions (R2); the daily review and the weather (R4). Inferred entries are cut |
-| Daily review | 05:30 in the profile's time zone, claimed once by the hourly scheduled job; at most 3 suggestions; its own $10 monthly budget counted from OpenRouter's reported cost; adjustable in You (R4) |
+| Daily review | 05:30 in the profile's time zone, claimed once by the hourly scheduled job; at most 3 suggestions; its own $10 monthly budget counted from OpenRouter's reported cost on the person's own model key; adjustable in You (R4) |
 | Meal photos | Attached in Tell Koach, used for the estimate, never stored or traced |
 | Speaking | Keyboard dictation; no speak button |
 | Steps and sleep | Entered by hand or through the agent |
@@ -740,8 +740,10 @@ are the same capabilities the app uses.
   don't run it. Its starting values, each adjustable in You:
   - it runs once a day at 05:30 in the profile's time zone;
   - it makes at most 3 suggestions, and none when nothing is worth saying;
-  - it has its own monthly budget of $10. When the budget is used up, the review
-    stops for the rest of the month and You says so; the conversation keeps working.
+  - it has its own monthly budget of $10, spent from the person's own model key
+    (ADR 0007), so a provisioned key's limit also caps it. When the budget is used
+    up, the review stops for the rest of the month and You says so; the
+    conversation keeps working while the key has spend left.
   A scheduled job runs hourly and claims the day's review once, at the first run at
   or after the review time in the profile's time zone; a database constraint keeps
   two machines from both claiming it (constitution 3.4). Spending against the budget

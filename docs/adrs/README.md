@@ -13,3 +13,4 @@ edited to change its meaning.
 | [0004](0004-stream-agent-replies-with-server-sent-events.md) | Stream agent replies with server-sent events and save every Turn | Accepted 2026-10-23 |
 | [0005](0005-shared-write-path.md) | One write path: trigger-written audit log, soft delete, repeat-safe writes | Accepted 2026-10-23 |
 | [0006](0006-store-kinds-as-class-tables.md) | Store entry kinds and plan item kinds as class tables | Accepted 2026-10-23 |
+| [0007](0007-per-user-model-keys.md) | Bill each User's model calls to their own OpenRouter key, provisioned with a limit or pasted | Accepted 2026-11-28 |

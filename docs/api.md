@@ -46,6 +46,21 @@ The callback sends a refused sign-in to `/sign-in?refused=<code>`: `not_allowed`
 (the address is not on the list), `unverified`, `expired`, `failed` or
 `unavailable`. The sign-in page shows a message for each.
 
+## Model key (T19a)
+
+The signed-in User's OpenRouter key (ADR 0007), with the sign-in rules above:
+browser only, so API keys, MCP and agents get `403 browser_session_required`.
+The key is accepted once and never returned. Responses are
+`{source, hint, limit_usd, limit_reset}`: `source` is `own`, `provisioned` or
+`null`, `hint` the last four characters, and a provisioned key's limit in US
+dollars per `daily`, `weekly` or `monthly` period (`null`: in all).
+
+| Operation | Method and path | Who | Repeat-safe |
+| --------- | --------------- | --- | ----------- |
+| Read the key | GET `/api/model-key` | person, browser only | A read |
+| Save an own key | PUT `/api/model-key` `{key}` | person, browser only | Checked with OpenRouter first; saving again stores the same key. Refusals: `422 model_key_invalid` (not `sk-or-…`), `422 model_key_rejected` (OpenRouter refused it, or a management key), `502 model_key_unavailable`, `409 model_key_provisioned` |
+| Remove an own key | DELETE `/api/model-key` | person, browser only | Removing again changes nothing. `409 model_key_provisioned` for a key Koach provides |
+
 ## Endpoints
 
 Add API endpoint documentation here as you build out the service.
