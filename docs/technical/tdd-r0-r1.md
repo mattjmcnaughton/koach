@@ -629,7 +629,8 @@ it satisfies `direction` against `threshold` (and `threshold_high`).
 1. **Reached** on the earliest day whose value meets the goal. It stays reached
    while that value stands.
 2. Otherwise **not yet**, showing the best value so far: the highest for
-   `at_least`, the lowest for `at_most`; or "no sets" or "no values".
+   `at_least`, the lowest for `at_most`; or "no sets", "no weigh-ins" or "no
+   values".
 3. Not reached and past `end_date`: **not reached by** `end_date`, with the best
    value. It can still be reached.
 
@@ -641,7 +642,7 @@ Weeks run Monday to Sunday in the profile's time zone, clipped to the window.
 2. While the window runs, the status is the latest day with a value in the 14 days
    ending on the as-of date: **holding** or **slipped**, with its value and date,
    or **not known**, with the last value's date if there is one. Season shows the
-   window's last 8 week marks.
+   window's last 8 week marks, during the window and after it.
 3. After `end_date`: **kept** when at least one week was recorded and none
    slipped, **not kept** when any week slipped, **not known** when none was
    recorded, each with "N of M weeks recorded".
@@ -703,7 +704,7 @@ the built-in agent and every external agent alike.
   external agent's error say so. In Apply directly the operation runs, and the
   service's own credential rules (constitution 4.1) still decide what an agent may
   write. In R2, Ask first makes the same wrapper store the write as an offer instead
-  of running it (D19).
+  of running it, and Read only also refuses `offer_changes` (D19).
 - **Only the person changes it**, from a signed-in browser, audited like any write.
   The route refuses agent credentials, and no tool changes it. `read_profile`
   returns it so an agent knows its mode, and the built-in agent's instructions
@@ -871,13 +872,15 @@ Constitution 7.2 and 7.4, U18.
   when offered and applying can never create twice.
 
 R2's design, recorded so R1 does not preclude it: `offers (id, user_id, turn_id,
-agent_id, title, status 'open' | 'applied' | 'declined', decided_at)` and
+agent_id, title, status 'open' | 'applied' | 'declined' | 'refused',
+refused_position, decided_at)` and
 `offer_writes (offer_id, position, operation, input jsonb, line text)`, where
 `operation` names a catalog write and `input` is that operation's DTO, validated
 when offered and again when applied. Applying is a browser-only route. It flips
 `status` from `open` to `applied` with a conditional update, so a second Apply
 changes nothing, then runs each write through its service operation in the same
-transaction. Any refusal rolls back all of them and returns the failing position.
+transaction. Any refusal rolls back all of them; a second transaction then sets
+`refused` with the failing position, and the card shows that line and the reason.
 The writes keep the offering agent as source with its estimate marks, and the
 audit log records that the person applied them. Not now sets `declined`. There is
 no stored preview and no change history. The person's own multi-item changes
