@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Koach "Season": the solid arc is what happened, the dotted rest is the plan, the dot is today.
+       Full-bleed and opaque for the Home Screen; the mark stays inside the maskable safe zone (r 205). -->
+  <rect width="512" height="512" fill="#2d5a48"/>
+  <g fill="none" stroke="#f4f3ee">
+    <path d="M141.3 336.3A140 140 0 0 1 256 116" stroke-opacity=".55" stroke-width="16.8" stroke-linecap="round" stroke-dasharray="0 24.43"/>
+    <path d="M256 116A140 140 0 1 1 141.3 336.3" stroke-width="40" stroke-linecap="round"/>
+  </g>
+  <circle cx="141.3" cy="336.3" r="40" fill="#f4f3ee"/>
+</svg>

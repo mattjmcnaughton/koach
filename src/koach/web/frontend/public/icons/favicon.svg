@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Koach "Season" for browser tabs: rounded tile, bolder strokes, and a solid faint track that reads at 16 px. -->
+  <rect width="512" height="512" rx="112" fill="#2d5a48"/>
+  <g transform="translate(-56.32 -56.32) scale(1.22)">
+    <g fill="none" stroke="#f4f3ee" stroke-width="56">
+      <path d="M141.3 336.3A140 140 0 0 1 256 116" stroke-opacity=".3"/>
+      <path d="M256 116A140 140 0 1 1 141.3 336.3" stroke-linecap="round"/>
+    </g>
+    <circle cx="141.3" cy="336.3" r="50" fill="#f4f3ee"/>
+  </g>
+</svg>
