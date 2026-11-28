@@ -6,44 +6,66 @@ record of what actually happened, whether entered by the person or later by an A
 
 ## Language
 
-### Seasons and goals
+### Seasons, goals, systems and habits
+
+A season answers three questions, from outcome to process: what the person wants (goals), how they will get there (systems), and what they do repeatedly (habits). Koach reads each goal's number from the log or from the values the person records for it; it judges habits period by period, alongside plans and the log; systems give habits a shape.
 
 **Health season**:
 A phase of life organized around a few chosen health goals, with a start date and an optional end date. "Season" is the short form.
 _Avoid_: Phase, program, block, quarter
 
 **Goal**:
-A desired change the person is working toward during a season, stated in human terms. It may be qualitative and need not involve exercise; it is the "why", not the thing tracked.
-_Avoid_: Objective, target, resolution
+A quantifiable result the person wants from a season: one number Koach reads, compared with a threshold, such as "deadlift 140 kg for 1 rep" or "body weight between 75 and 78 kg". The number comes from a personal record, from body weight, or from **goal values** the person records. It is a **reach goal** or a **keep goal**, with an optional **end date**. It can carry an optional **identity**, who the person is becoming, such as "someone who trains", which holds the softer aspiration. A goal is pursued through one or more systems.
+_Avoid_: Objective, target, resolution, intent
 
-**Practice**:
-A specific, trackable thing the person does in pursuit of a goal, such as "2 L of water a day" or "see a friend twice a week". A goal has zero or more practices; practices can change while the goal stays the same. Removing a goal or practice ends it from that date: earlier periods still show and judge it.
-_Avoid_: Habit, commitment, target, approach, strategy
+**Reach goal**:
+A goal met once, when its number first reaches the threshold, such as a first unassisted pull-up or a 21.1 km run. It reads not yet until then, then reached on the date it happened. An end date is the date to reach it by; after it, the goal reads not reached by that date and can still be reached. Reaching it ends nothing: its systems continue until the person removes them.
+_Avoid_: Milestone, achievement, target
+
+**Keep goal**:
+A goal to hold a number within its threshold over a window, such as body weight between 75 and 78 kg from 1 January to 31 March. The window runs from the goal's start to its end date, or on with no end date. It is judged week by week: a week is held or slipped by its latest value, and a week with none is not recorded, never a slip. When the window ends, it is kept if every recorded week held. It judges the result as it stands; a habit judges what the person did in each period.
+_Avoid_: Maintenance goal (see maintenance calories), streak
+
+**Goal value**:
+A dated number recorded for a goal that reads neither a personal record nor body weight, in the unit the person chose for it, such as a 5 km time in minutes or a waist in cm. The person records it, or an agent at their request.
+_Avoid_: Goal answer, check-in (a check-in answers a habit), measurement (a measurement is an entry in the log)
+
+**End date**:
+The optional last day of a goal: the date a reach goal is to be reached by, or the last day of a keep goal's window. Like the goal's kind and threshold, it is set when the goal is added.
+_Avoid_: Deadline, by-date
+
+**System**:
+How the person pursues a goal: a named, repeatable process, such as "Lift twice a week" or "Weekday eating", with an optional line on when and where it runs, such as "Mon and Thu at 7, before work". A system holds the habits that run it and, from R2, a program; the person adjusts it as the season shows what works. A goal has at least one system, and each system serves one goal.
+_Avoid_: Routine, plan, strategy, approach
+
+**Habit**:
+A specific, trackable thing the person does repeatedly as part of a system, such as "8,000 steps a day", "strength sessions, twice a week" or "screens off by 10 pm". A system has zero or more habits; habits can change while the system and goal stay the same. A habit can carry an optional **cue**, when, where or after what it happens, such as "after my morning coffee". Removing a goal, system or habit ends it, and everything under it, from that date: earlier periods still show and judge it.
+_Avoid_: Practice, commitment, target, routine, streak
 
 **Measure**:
-How a practice judges progress over its period: a **check-in**, a **count**, or an **amount**. Every practice has exactly one measure.
+How a habit judges progress over its period: a **check-in**, a **count**, or an **amount**. Every habit has exactly one measure.
 _Avoid_: Metric, tracker, KPI
 
 **Check-in**:
-The person's explicit yes-or-no answer for a practice over one period, such as "alcohol-free today". An unanswered period is unknown, never a no.
+The person's explicit yes-or-no answer for a habit over one period, such as "alcohol-free today". An unanswered period is unknown, never a no.
 _Avoid_: Tick, streak day
 
 **Count**:
-A measure that counts the entries matching a practice within a period, such as rides this week.
+A measure that counts the entries matching a habit within a period, such as rides this week.
 
 **Amount**:
-A measure that sums a quantity across the entries matching a practice within a period, such as litres of water today. No matching entries means "not recorded", not zero.
+A measure that sums a quantity across the entries matching a habit within a period, such as grams of protein today. No matching entries means "not recorded", not zero.
 
 **Period**:
-The span a practice is judged over: a day or a week. A week runs Monday to Sunday in the profile's time zone.
+The span a habit is judged over: a day or a week. A week runs Monday to Sunday in the profile's time zone.
 _Avoid_: Interval, window
 
-**Practice target**:
-The optional number a practice aims for within its period, such as 2 L or 3 rides. A practice without one is for awareness only. A practice target changes only when the person changes it; a calculated value, such as a calorie estimate from the profile, is only ever suggested. Each period is judged against the target that applied then.
-_Avoid_: Goal (a goal is the "why"), quota
+**Habit target**:
+The optional number a habit aims for within its period, such as 2 L or 3 rides. A habit without one is for awareness only. A habit target changes only when the person changes it; a calculated value, such as a calorie estimate from the profile, is only ever suggested. Each period is judged against the target that applied then.
+_Avoid_: Goal (a goal is the result), quota
 
 **Target direction**:
-Which side of a practice target counts as on track: *at least* (more is fine), *at most* (going over is the miss), or *about* (within a tolerance either way). The actual count or amount is always shown; the direction only decides how it reads.
+Which side of a habit target counts as on track: *at least* (more is fine), *at most* (going over is the miss), or *about* (within a tolerance either way). The actual count or amount is always shown; the direction only decides how it reads.
 _Avoid_: Goal type, comparison
 
 ### The person
@@ -69,7 +91,7 @@ The calories a day the person is estimated to need to keep their weight: resting
 _Avoid_: TDEE, burn, expenditure
 
 **Calorie aim**:
-The calories a day the person adds to or takes off their maintenance calories for what they want, such as −500 to lose fat. It is part of the profile, and absent until the person sets it. Maintenance calories plus the calorie aim give the suggested calorie target, which changes nothing until the person adopts it as a practice target.
+The calories a day the person adds to or takes off their maintenance calories for what they want, such as −500 to lose fat. It is part of the profile, and absent until the person sets it. Maintenance calories plus the calorie aim give the suggested calorie target, which changes nothing until the person adopts it as a habit target.
 _Avoid_: Deficit, surplus, calorie adjustment
 
 ### On the phone
@@ -89,7 +111,7 @@ _Avoid_: Subscription, endpoint
 ### Plans
 
 **Plan item**:
-An intention for something to happen on a date, such as a workout, a meal, dinner with a friend, or rest. It records what was intended and is never rewritten by what actually happened.
+An intention for something to happen on a date, such as a workout or rest. It records what was intended and is never rewritten by what actually happened.
 _Avoid_: Task, event, appointment, reminder
 
 **Activity type**:
@@ -102,14 +124,14 @@ _Avoid_: Workout (ambiguous between plan and actual), session
 
 **Workout target**:
 An intended amount of training work in a planned workout, such as three sets of five squats or a 30-minute ride. It is not evidence that the work happened.
-_Avoid_: Goal, practice target, prescription
+_Avoid_: Goal, habit target, prescription
 
 **Planned rest**:
 The kind of plan item that is an explicit intention to recover on a date. It is distinct from a date with nothing planned and from an off day, can share its date with other plan items, and takes an outcome like any plan item; training instead means it was replaced.
 _Avoid_: Day off, empty day
 
 **Off day**:
-A date the person sets aside from the season. Day practices are not judged, nothing is planned, and Koach neither asks for nor suggests anything about it. Week practices still count what is recorded, against an unchanged practice target.
+A date the person sets aside from the season. Day habits are not judged, nothing is planned, and Koach neither asks for nor suggests anything about it. Week habits still count what is recorded, against an unchanged habit target.
 _Avoid_: Day off, skip day
 
 **Pause**:
@@ -131,7 +153,7 @@ _Avoid_: Complete, satisfy
 ### The log
 
 **Entry**:
-One thing that actually happened, recorded once: a meal, a drink, a training session, time with a friend, a day's step count. A single entry can count toward several practices; an occasion involving several kinds, such as dinner with a friend, is recorded as one entry of each kind.
+One thing that actually happened, recorded once: a meal, a drink, a training session, a day's step count. A single entry can count toward several habits; an occasion involving several kinds, such as a ride with a café stop, is recorded as one entry of each kind.
 _Avoid_: Record, event, activity, journal entry
 
 **Log**:
@@ -139,7 +161,7 @@ All of a person's entries over time, the single record of what actually happened
 _Avoid_: Journal, diary, timeline, feed
 
 **Entry kind**:
-The type of an entry: training session, meal, drink, measurement, reflection, or moment. Kinds get their own structure only where detail matters; everything else is a moment.
+The type of an entry: training session, meal, drink, measurement, or reflection.
 _Avoid_: Category, log type
 
 **Training session**:
@@ -155,31 +177,27 @@ One food within a meal, with an amount, its nutrition, and its food labels, such
 _Avoid_: Food item, ingredient, line item
 
 **Food label**:
-A category on a portion that practices can count, such as *vegetable*, *fruit*, *whole grain*, or *ultra-processed*.
-_Avoid_: Food group, tag (tags belong to moments)
+A category on a portion that habits can count, such as *vegetable*, *fruit*, *whole grain*, or *ultra-processed*.
+_Avoid_: Food group, tag
 
 **Usual meal**:
 A meal the person eats repeatedly, with their corrected portions and nutrition, which the agent recognizes and reuses. Usual meals are visible and editable; they are the agent's memory of the person's eating, not a hidden model. The agent saves or updates one when the person asks, and otherwise suggests it.
 _Avoid_: Saved meal, favourite, recipe
 
 **Drink**:
-An entry for something drunk, with what it was and optionally how much and its calories. Only plain water counts toward a water practice; drinks have no labels for now.
+An entry for something drunk, with what it was and optionally how much and its calories. Drinks have no labels for now.
 _Avoid_: Beverage, hydration
 
 **Measurement**:
 An entry holding one dated number with a unit, such as steps, body weight, or hours of sleep. Some measurements, such as steps and sleep, are a day's total: a day has at most one of each, entering it again replaces it, and sleep belongs to the day the person wakes. Others, such as body weight, can be taken several times a day.
 _Avoid_: Metric, stat, reading
 
-**Moment**:
-An entry for anything else that happened, identified by a name and tags, such as "coffee with Sam" tagged *friends* or a ten-minute meditation.
 _Avoid_: Activity, event, other
 
 **Reflection**:
 An entry for how the person felt at a point in time, with optional ratings such as energy, mood, soreness, stress, and sleep quality, and an optional note, which can be a longer journal-style reflection. Objective quantities, such as hours slept, are measurements instead.
-_Avoid_: Mood log, journal entry, check-in (a check-in answers a practice)
+_Avoid_: Mood log, journal entry, check-in (a check-in answers a habit)
 
-**Tag**:
-A word on a moment that practices can match, such as *friends* or *meditation*.
 _Avoid_: Label, category
 
 ### Training
@@ -197,7 +215,7 @@ How an exercise's load is stated: total weight (a barbell), per hand (dumbbells)
 _Avoid_: Weight type
 
 **Set target**:
-One intended set of an exercise in a template or planned workout: its reps (exact, a range such as 8–12, or as many as possible), its load (absolute, or a percentage of the training max when one is set, otherwise of the estimated one-rep max), its set type, and optionally the rest after it. "3 × 5 at 135 lb" is shorthand for three identical set targets.
+One intended set of an exercise in a template or planned workout: its reps (exact, a range such as 8–12, or as many as possible), or a time or distance for an exercise measured that way, such as a plank or a carry; its load (absolute, or a percentage of the training max when one is set, otherwise of the estimated one-rep max), its set type, and optionally the rest after it. "3 × 5 at 135 lb" is shorthand for three identical set targets.
 _Avoid_: Prescription, scheme
 
 **Set type**:
@@ -221,11 +239,11 @@ A reusable description of intended training, independent of any date, listing ex
 _Avoid_: Routine, program (a program is a sequence of workouts over weeks)
 
 **Program**:
-A reusable sequence of workout templates arranged by week and day, such as a 12-week strength block. Starting a program on a date creates ordinary planned workouts that can be moved, skipped, or replaced one at a time; changes spanning the program go through a proposal. Programs usually arrive as an agent suggestion.
+A reusable sequence of workout templates arranged by week and day, such as a 12-week strength block. Starting a program on a date creates ordinary planned workouts that can be moved, skipped, or replaced one at a time; changes spanning the program are made together, after a confirmation that lists them. Programs usually arrive as an agent's offer.
 _Avoid_: Plan (a plan item is one intention), routine, block
 
 **Progression rule**:
-An instruction in the person's own words, attached to an activity type, a goal, or an exercise in a workout template, that the agent follows when suggesting next workout targets, such as "add 5 lb when every working set hits its reps". The most specific rule that fits applies. Progressions the agent drafts are always suggestions.
+An instruction in the person's own words, attached to an activity type, a system, or an exercise in a workout template, that the agent follows when suggesting next workout targets, such as "add 5 lb when every working set hits its reps". The most specific rule that fits applies. Progressions the agent drafts are always offers.
 _Avoid_: Auto-progression, algorithm
 
 **Personal record**:
@@ -233,25 +251,37 @@ The best recorded result for an exercise by a defined measure, such as the heavi
 _Avoid_: PB, best, max
 
 **Recorded set**:
-One set actually performed for an exercise within a training session, with whatever was recorded, such as reps and load. Missing values are unknown, not zero; a set at bodyweight alone records zero added load explicitly.
+One set actually performed for an exercise within a training session, with whatever was recorded, such as reps and load, or a time or distance for an exercise measured that way. Missing values are unknown, not zero; a set at bodyweight alone records zero added load explicitly.
 _Avoid_: Set log, rep
 
 **Effort**:
 How hard training felt, rated 1 to 10: optionally for a whole training session, and optionally for an individual recorded set (often called RPE). Neither is ever required.
 _Avoid_: Intensity, difficulty, exertion
 
-### Sources and suggestions
+### Sources, agents and offers
 
 **Source**:
-Who or what recorded an entry, answered a check-in, or recorded an outcome: the person, the agent on the person's behalf, or a device such as a phone counting steps. Each has exactly one source. When the source is an agent, it also names which agent.
+Who or what recorded an entry or a goal value, answered a check-in, or recorded an outcome: the person, the agent on the person's behalf, or a device such as a phone counting steps. Each has exactly one source. When the source is an agent, it also names which agent.
 _Avoid_: Origin, author, provider
 
 **Agent**:
-An AI acting for the person, either Koach's own or one the person connects to Koach. It records what the person asks it to record, asks clarifying questions when an answer would materially change an estimate, and proposes anything it originates as a suggestion. Whatever it records, the person can edit or enter by hand. It works through tools, each one capability such as reading the log or recording an entry; they are the same capabilities the app uses, and the conversation shows which ones it used.
+An AI acting for the person: the **built-in agent** or an **external agent**. It records what the person asks it to record, asks clarifying questions when an answer would materially change an estimate, and offers anything it originates for the person to confirm, as the **agent mode** allows. Whatever it records, the person can edit or enter by hand. It works through tools, each one capability such as reading the log or recording an entry; they are the same capabilities the app uses, and the conversation shows which ones it used.
 _Avoid_: Bot, assistant
 
+**Agent mode**:
+How far the person lets agents write, set in You and enforced by the server for the built-in agent and external agents alike: **Read only** (agents read and answer; every write is refused), **Ask first** (every write is an offer), or **Apply directly**, the default (what the person explicitly asks for is recorded at once; everything else is an offer). No agent can change the mode.
+_Avoid_: Permission, autonomy level
+
+**Built-in agent**:
+Koach's own agent, reached through the Tell Koach bar in the app.
+_Avoid_: Koach's agent, assistant, sidebar
+
+**External agent**:
+An agent the person connects to Koach from another app, such as Claude, Codex or Amp, through Koach's MCP server. It has the built-in agent's tools and rules, and its name appears on what it records.
+_Avoid_: Connected agent, MCP client, integration
+
 **Conversation**:
-The running exchange between the person and their agent, made of turns: what they told or asked it, what it looked at, and what it recorded or proposed. A suggestion links back to the point in the conversation where the agent explains it.
+The running exchange between the person and their agent, made of turns: what they told or asked it, what it looked at, and what it recorded or offered. An offer sits at the turn that explains it, whichever agent made it.
 _Avoid_: Chat, thread, session
 
 **Turn**:
@@ -266,22 +296,14 @@ _Avoid_: Prompt
 A value on an entry that was approximated rather than known, such as an agent's guess at a meal's calories. It stays marked as an estimate until the person sets the value themselves.
 _Avoid_: Guess, approximation
 
-**Proposal**:
-A previewed set of changes, such as revising planned workouts across a program, or setting up a season's goals and practices, that takes effect only when the person applies it. The agent drafts proposals at the person's request; Koach drafts one from the person's own choices, such as changing "this and later weeks", making a planned date an off day, or starting or ending a pause. Anything with a recorded outcome is never part of one.
-_Avoid_: Draft, plan change, edit
+**Offer**:
+Writes an agent has drafted in one turn that wait for the person's yes, shown in the conversation: one change as a card with Yes and Not now, several as a **summary card** that lists each in plain language with one Apply. Applying runs them whole or not at all, checked again at that moment; Not now changes nothing. Only the person applies an offer, never an agent. Anything with a recorded outcome is never part of one.
+_Avoid_: Proposal, pending change, draft
 
 **Suggestion**:
-A proposal the agent originates on its own, such as a moved workout, a new practice target, or an entry it inferred. A dismissed suggestion changes nothing.
+An offer the agent makes on its own rather than at the person's request, such as next workout targets after a strength session.
 _Avoid_: Recommendation, nudge
 
-**Change**:
-An applied proposal: the unit of change history. There is no undo; a change is reversed by hand or by another proposal. An entry a change added is an ordinary entry, deleted by hand if wrong.
-_Avoid_: Revision, update, edit
-
-**Change history**:
-The visible, read-only record of every applied change, in plain language, with its date and who drafted it.
-_Avoid_: Changelog
-
 **Audit log**:
-The internal, append-only record of every saved write, with its before and after, source, interface and time. It is not the change history, is not shown as one, and never counts toward a practice.
-_Avoid_: Change history
+The internal, append-only record of every saved write, with its before and after, source, interface and time. It is not shown in the app and never counts toward a habit.
+_Avoid_: Change history, changelog

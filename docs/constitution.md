@@ -41,7 +41,7 @@ date with nothing planned does not read as rest.
 **1.4 Every entry, check-in and outcome has exactly one source, set by the
 server.** The source is derived from the credential and interface that made the
 call, never from a value the caller supplies.
-_Why:_ a connected agent must not be able to claim to be the User.
+_Why:_ an external agent must not be able to claim to be the User.
 _Check:_ write DTOs have no source field; tests show the same write through an
 agent credential and a User credential stores different sources.
 
@@ -53,8 +53,8 @@ approximated.
 _Check:_ tests cover User and agent edits of an estimated field.
 
 **1.6 Derived values are derived, never entered.** Estimated one-rep max,
-personal records, practice progress and calorie calculations are computed from
-the log and profile. A calculated practice target is only ever suggested. A
+personal records, habit progress, goal status and calorie
+calculations are computed from the log and profile. A calculated habit target is only ever suggested. A
 training max is not derived: it is a value the User sets, always shown as theirs,
 never as an estimate.
 _Why:_ a derived value that can be typed in can disagree with the log it claims
@@ -62,11 +62,11 @@ to summarize.
 _Check:_ no write path accepts a derived value; any stored copy can be rebuilt
 from its inputs.
 
-**1.7 History is preserved.** Each period is judged against the practice target
+**1.7 History is preserved.** Each period is judged against the habit target
 that applied then; renaming an exercise keeps its history; editing a workout
 template never rewrites existing plan items.
 _Why:_ looking back must show what was true at the time.
-_Check:_ tests change a practice target, rename an exercise and edit a template,
+_Check:_ tests change a habit target, rename an exercise and edit a template,
 then confirm earlier periods and plan items are unchanged.
 
 **1.8 Recording asks for the least.** An entry needs only its kind, date and
@@ -85,34 +85,37 @@ _Why:_ a silent failure looks like an honest record and is not one.
 _Check:_ the UI and API distinguish errors from empty results; tests cover a
 failed save, an interrupted background run and a run repeated for the same day.
 
-## 2. Proposals and changes
+## 2. Offers and confirmation
 
-**2.1 Nothing the agent originates takes effect until the User applies it.**
-Anything an agent starts on its own is a suggestion; a dismissed suggestion
+**2.1 Nothing an agent originates takes effect until the User confirms it.**
+Anything an agent starts on its own is offered in the conversation; Not now
 changes nothing.
 _Why:_ the User stays in charge of their own plans, targets and log.
-_Check:_ agent-originated writes exist only as proposals; tests show dismissing
-one leaves all data unchanged.
+_Check:_ agent-originated writes exist only as offers; tests show Not now leaves
+all data unchanged.
 
-**2.2 A proposal applies whole, against what was previewed.** If anything it
-touches has changed or gained an outcome since it was drafted, nothing is
-applied and it must be previewed again. Anything with a recorded outcome is never
-part of a proposal.
-_Why:_ the User agreed to what they saw, not to a partial or different change.
-_Check:_ tests apply a proposal after a conflicting edit and confirm no partial
-effect.
+**2.2 An offer applies whole or not at all, and only the User applies it.**
+Applying an offer runs each of its writes through the ordinary service
+operations in one transaction, checked again at that moment; if any is refused,
+nothing is applied and the User sees why. Anything with a recorded outcome is
+never part of an offer. No agent credential can apply an offer, and the agent
+mode never lets one apply itself.
+_Why:_ the User agreed to what the offer said, not to a partial or different
+change.
+_Check:_ tests apply an offer whose write has become invalid and confirm no
+partial effect, and show an agent credential refused when it tries to apply one.
 
-**2.3 Every applied change is in the change history.** Applying a proposal
-creates one change, recorded with what it did, who drafted it and when. There is
-no undo: a change is reversed by hand or by another proposal.
-_Why:_ the User must be able to see what they agreed to; undo adds rules that have
-not yet earned their place.
-_Check:_ tests apply a proposal and read the change history.
+**2.3 There is no undo.** An applied offer, like any write, is corrected by hand
+or by another offer. The conversation shows each offer as applied or not, and the
+audit log keeps every write.
+_Why:_ undo adds rules that have not yet earned their place.
+_Check:_ no undo operation exists; tests read an applied offer's state from the
+conversation.
 
 ## 3. One capability layer
 
 **3.1 Every capability is a service operation shared by all interfaces.** The web
-app, the API, the MCP server, Koach's own agent and connected agents all call the
+app, the API, the MCP server, the built-in agent and external agents all call the
 same services; the web app uses the same documented API. Nothing is reachable
 only from the UI or only from an agent; interfaces differ only in what a
 credential may call (4.1).
@@ -131,7 +134,7 @@ _Check:_ domain rules have unit tests that need no database, HTTP or model.
 own agent and each MCP tool is one service capability, also documented in the
 API.
 _Why:_ the conversation can show exactly which capability was used, and
-connected agents get the same tools as Koach's own.
+external agents get the same tools as the built-in agent.
 _Check:_ the tool list and the API reference agree.
 
 **3.4 Retries are safe, and concurrent rules hold.** Every write is safe to
@@ -140,32 +143,36 @@ original; reusing that ID with different input is a conflict; setting an
 outcome, a day total or a check-in answer again sets the same value; deleting
 again changes nothing. When two writes edit the same thing, the later one wins,
 and the audit log keeps both. Rules that must hold under concurrent writes, such
-as one day total per day or a proposal applied once, are enforced by database
+as one day total per day or an offer applied once, are enforced by database
 constraints, not by checks in code or in-process locks.
-_Why:_ the phone, Koach's agent and connected agents retry, and two machines run
+_Why:_ the phone, the built-in agent and external agents retry, and two machines run
 at once during a deploy.
 _Check:_ tests cover a retried write of each kind, and two concurrent writes that
 would break a rule.
 
 ## 4. Agents
 
-**4.1 Agents record directly only what the User explicitly asks.** At the User's
-explicit request, an agent may record entries, record the outcome that links an
-entry to the plan item it fulfils (a request to record a training session covers
-marking done the planned workout of the same activity type it fulfils that day), answer check-ins, correct or delete entries it
-recorded, replace a day's total, such as steps, with a value the User states,
-and create or update a usual meal. Everything else is a proposal: changes to plans, programs, practice
-targets, the season or the profile; changes to or deletion of entries the User
-recorded; and anything the agent originates. No agent may delete the User.
-_Why:_ recording stays fast, while previews guard the changes that cost most if
-wrong.
-_Check:_ services enforce this by credential, with a test for each write an agent
-credential is refused.
+**4.1 Agents record directly only what the User explicitly asks, and only as
+the agent mode allows.** At the User's explicit request, an agent may record
+entries and goal values, record the outcome that links an entry to the plan item
+it fulfils (a request to record a training session covers marking done the
+planned workout of the same activity type it fulfils that day), answer
+check-ins, correct or delete entries it recorded, replace a day's total, such as
+steps, with a value the User states, and create or update a usual meal.
+Everything else is an offer: changes to plans, programs, habit targets, the
+season or the profile; changes to or deletion of entries the User recorded; and
+anything the agent originates. The agent mode narrows this further: in Ask first
+every agent write is an offer, and in Read only every agent write is refused. No
+agent may change the agent mode or delete the User.
+_Why:_ recording stays fast, while the User confirms the changes that cost most
+if wrong, and can make agents wait for a yes or only read.
+_Check:_ services enforce this by credential and agent mode, with a test for
+each write an agent credential is refused and for each mode.
 
 **4.2 Tool calls are visible in the conversation.** Every tool call appears in the
-conversation, linked to what it read, recorded or drafted.
+conversation, linked to what it read, recorded or offered.
 _Why:_ the User can see what the agent looked at and what it did.
-_Check:_ each entry and proposal made by an agent links to its point in the
+_Check:_ each entry and offer made by an agent links to its point in the
 conversation.
 
 **4.3 Agent output is validated like any other input.** Agent writes go through
@@ -203,7 +210,7 @@ individually revocable API keys, shown once and stored only as hashes; hosted MC
 access uses OAuth. A credential loses access as soon as it is revoked, its User is
 deleted, or its User is removed from the sign-up allowlist. Production refuses to start with
 development secrets. The sign-in provider and browser flows belong in the TDD.
-_Why:_ health data is sensitive, and every client and connected agent must be
+_Why:_ health data is sensitive, and every client and external agent must be
 identifiable and revocable on its own.
 _Check:_ no unauthenticated route returns or accepts personal data; tests cover
 revoked keys and production configuration.
@@ -215,7 +222,7 @@ deletable.
 _Check:_ no personal data in browser storage beyond the session.
 
 **5.4 Personal health data goes only to named processors.** These are the
-hosting provider (Fly.io), the database provider (Neon), OpenRouter and the model
+hosting provider (Amp, whose Box runs Koach), the database provider (Neon), OpenRouter and the model
 providers it routes to, Logfire, and agents the User connects, which receive
 only what their granted tools return. There are no third-party analytics. Any
 other recipient needs an ADR and the project owner's agreement.
@@ -223,7 +230,7 @@ _Why:_ every copy of health data is a risk, so each one is a deliberate choice.
 _Check:_ new outbound integrations are listed here or in an ADR.
 
 **5.5 Secrets live only in the environment.** Secrets come from environment
-variables and Fly secrets, never from the repository, logs, fixtures or the
+variables and the Box deployment's secrets, never from the repository, logs, fixtures or the
 conversation.
 _Why:_ a leaked secret exposes all of the User's data.
 _Check:_ configuration reads secrets from the environment; secret scanning is
@@ -262,8 +269,8 @@ covered end to end.
 **6.4 Every saved write is in the audit log.** Each write is appended to the
 audit log with before and after, source, interface and time, in the same
 transaction as the write. Ordinary operations cannot rewrite or remove what the
-audit log holds. The audit log is internal, is not the change history, and never counts
-toward a practice.
+audit log holds. The audit log is internal, is not shown in the app, and never counts
+toward a habit.
 _Why:_ agents write directly, so any write must be possible to inspect and
 recover.
 _Check:_ tests show a write and its audit log addition succeed or fail together.
@@ -330,7 +337,8 @@ _Check:_ reviewers ask whether a change makes such a decision.
 
 **8.1 Health probes stay accurate.** `/healthz` reports the process is alive;
 `/readyz` reports whether the service, including its database, can serve.
-_Why:_ Fly.io routes traffic and restarts machines from these probes.
+_Why:_ every release is checked against them before it counts as deployed, and
+anything watching Koach reads them.
 _Check:_ readiness tests cover an unavailable database.
 
 **8.2 Logs carry no personal health data.** Logs and telemetry are structured and
@@ -382,3 +390,24 @@ that keep the meaning can be made directly.
   change history without undo, and 4.1 lets an agent delete, rather than undo,
   entries it recorded. 1.6 says a training max is set by the User, not derived.
   5.2 names Sign-ins as individually revocable.
+- 2026-11-27: Clarification without a change of meaning: Koach's own agent is
+  called the **built-in agent**, and an agent the User connects is an **external
+  agent**.
+- 2026-11-28: Clarification without a change of meaning: a practice is now called a
+  **habit**, and a **system** sits between a goal and its habits (`CONTEXT.md`).
+- 2026-11-28 (later): Clarification without a change of meaning: 1.6 names a goal
+  status read from the log among derived values, so it can't be set by hand; a
+  goal the User answers is their own account, like a check-in (`CONTEXT.md`).
+- 2026-11-28 (later): Proposals are replaced by offers in the conversation. 2.1 and
+  2.2 speak of offers, which apply whole or not at all, checked again when the User
+  applies them, instead of against a stored preview; only the User applies one. 2.3
+  drops the change history: the conversation shows each offer as applied or not, and
+  the audit log keeps every write. 4.1 adds the agent mode (Read only, Ask first,
+  Apply directly), which can only narrow what agents write directly, and lets an
+  agent record a goal value the User states. 1.6: every goal is quantifiable, so a
+  goal's status is always derived, from the log or from goal values; goal answers
+  are gone.
+- 2026-11-28 (later): Koach runs on an Amp Box instead of Fly.io, by the owner's
+  decision (ADR 0002, `docs/technical/box-operations.md`). 5.4 names Amp as the
+  hosting provider, 5.5 names the Box's secrets, and 8.1's reason no longer names
+  Fly. The principles keep their meaning.

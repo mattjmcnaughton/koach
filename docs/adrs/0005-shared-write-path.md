@@ -3,7 +3,7 @@
 **Status:** accepted (2026-10-23) · **Agreed with:** project owner
 **Applies to:** R0 onward · **Constitution:** 1.4, 3.4, 5.1, 6.3, 6.4 · **PRD:** LOG-2, PRIV-8, LOG-1, LOG-5, ACC-7
 
-Several interfaces write: the web app, Koach's agent, and later MCP and a scheduled
+Several interfaces write: the web app, the built-in agent, and later MCP and a scheduled
 job. Agents retry tool calls, phones retry on bad connections, and two machines run
 at once during a deploy. Every saved write must be in the audit log, retries must
 never write twice, and rules such as one day total per day must hold under concurrent
@@ -42,7 +42,7 @@ When two writes edit the same thing, the later one wins, and the audit log keeps
 both.
 
 **Concurrent rules are database constraints.** One current season per User, one day
-total per kind per date, one check-in per practice and period, one current outcome
+total per kind per date, one check-in per habit and period, one current outcome
 per plan item, and one off day per date are partial unique indexes. The service turns
 a violation into a conflict response.
 

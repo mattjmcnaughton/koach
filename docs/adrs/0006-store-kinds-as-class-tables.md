@@ -25,7 +25,7 @@ So nutrients, quantities, ratings, reps and loads are typed, nullable columns:
 - absent rather than zero when unknown (constitution 1.1).
 
 JSON is kept for records read back whole, such as the audit log's before and after,
-and R2's proposal edits.
+and the writes in R2's offers.
 
 **Considered options**
 - *Single table with every kind's columns:* rejected. Most columns are empty on any

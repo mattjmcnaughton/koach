@@ -44,5 +44,5 @@ The implementation follows aleph's tutor stream:
 - A clarifying question ends the Turn. The person's answer is the next Turn, and the
   agent continues the original request from the saved conversation.
 - What the person typed stays on screen until `done` arrives (NFR-3).
-- Connected agents in R3 call tools through MCP, not this stream. Their calls are saved
+- External agents in R3 call tools through MCP, not this stream. Their calls are saved
   as Turns marked with the agent's name.

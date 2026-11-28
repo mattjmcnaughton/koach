@@ -3,8 +3,8 @@
 **Status:** accepted (2026-10-23) · **Agreed with:** project owner
 **Applies to:** R0 onward · **Constitution:** 3.3, 4.3, 4.4, 7.1, 8.2 · **PRD:** AGT-1 to AGT-11, AGT-6, PRIV-4
 
-Koach's agent records entries from a sentence or a photo, asks clarifying questions,
-and later drafts proposals and runs the daily review. Its model must be swappable
+The built-in agent records entries from a sentence or a photo, asks clarifying questions,
+and later makes offers and runs the daily review. Its model must be swappable
 without touching agent code. The default test suite must never call a paid model.
 
 Agents are built with pydantic-ai. An agent definition in `src/koach/agents/` declares

@@ -9,9 +9,8 @@ several releases.
 
 Koach is a comprehensive companion for a **health season**: a phase of life
 organized around a few chosen health goals. Being comprehensive is the core idea.
-Training, food, water, movement, sleep, how you feel, and time with people all
-live in one place, because they affect each other and a person lives them as one
-life, not as separate apps.
+Training, food, movement, sleep and how you feel all live in one place, because
+they affect each other and a person lives them as one life, not as separate apps.
 
 **Choose what this season is about → decide how to practise it → plan the days →
 record what actually happened → reflect, look back, and adjust.**
@@ -21,10 +20,11 @@ bad night, a better offer to ride with friends) decides what happens, and Koach
 records that honestly instead of pretending the plan was followed.
 
 Koach is designed from the start to be operated by an AI agent as well as by
-hand. The agent records what the person asks it to and proposes anything else as
-a suggestion. In the first version it records entries from a sentence or a meal
-photo, drafts program and target changes as proposals, suggests progressions and
-plan changes on its own, and explains the numbers behind them. Everything it does
+hand. The agent records what the person asks it to and offers anything else in
+the conversation for the person to confirm. In the first version it records entries
+from a sentence or a meal photo, offers program and target changes, suggests
+progressions and plan changes on its own, and explains the numbers behind them. The
+person chooses how far agents write: read only, ask first, or apply directly. Everything it does
 can also be done, or corrected, by hand.
 
 ## Depth we are aiming for
@@ -54,28 +54,36 @@ devices come later, and the model leaves room for them.
 
 A few people, each using Koach privately for their own health and training. Only
 people on a sign-up allowlist can join, and nobody sees anyone else's data. Shared
-coaching, admins and social features are out of scope.
+coaching, admins and social features are out of scope; time with people belongs
+in a different app.
 
 ## Core experience
 
-- **Season, goals, and practices.** A current season with a few goals. Each goal
-  has zero or more practices, such as "2 L of water a day", "ride 3 times a week",
-  or "see a friend twice a week", measured by a check-in, a count, or an amount.
-  Each practice target reads as at least, at most, or about, so limits and calorie
+- **Season: goals, systems, habits.** A current season with a few goals, each a
+  quantifiable result: a number to reach once, such as "deadlift 140 kg", or to
+  keep within a range over a window, such as "body weight between 75 and 78 kg until
+  March", each with an optional end date and an optional line on who the person is
+  becoming. Koach reads the number from a personal record or body weight, or from
+  values the person records for the goal, such as a 5 km time.
+  Each goal is pursued through a system, the repeatable process for getting there,
+  such as "lift twice a week, Mon and Thu before work". Each system is made of
+  habits, such as "8,000 steps a day", "ride 3 times a week", or "alcohol-free
+  today", measured by a check-in, a count, or an amount, each with an optional cue
+  such as "after my morning coffee". As *Atomic Habits* puts it, you fall to the
+  level of your systems, so Koach keeps them in view, but it never counts streaks.
+  Each habit target reads as at least, at most, or about, so limits and calorie
   targets read honestly.
 - **One log.** Everything that actually happened is recorded once as an entry:
-  training sessions, meals, drinks, measurements (steps, weight, sleep),
-  reflections on how you felt, and moments such as coffee with a friend. One entry
-  can count toward several practices.
-- **Plans for anything.** Plan items on dates, such as a workout, a meal prep, or
-  dinner with a friend, each with an honest outcome: done, partly done, skipped,
-  or replaced. Planned rest is a real choice. An off day sets a date aside from
+  training sessions, meals, drinks, measurements (steps, weight, sleep), and
+  reflections on how you felt. One entry can count toward several habits.
+- **Plans.** Plan items on dates, a workout or planned rest, each with an honest
+  outcome: done, partly done, skipped, or replaced. Planned rest is a real choice. An off day sets a date aside from
   the season entirely: nothing is planned or judged, and Koach leaves it alone.
 - **Training structure.** An exercise library with personal records, workout
   templates with per-set targets, and programs that lay templates out by week.
-  Changes that span a program, and anything the agent originates, arrive as a
-  proposal: previewed, applied only when the person applies it, and listed in a
-  change history.
+  Changes that span a program are confirmed together, and anything the agent
+  originates arrives as an offer in the conversation, applied only when the person
+  applies it.
 - **Profile and calorie math.** Steady facts plus weight measurements let Koach
   suggest a calorie target with the calculation shown; targets change only when the
   person adopts them.
@@ -83,13 +91,13 @@ coaching, admins and social features are out of scope.
 ## The experience on a phone
 
 Koach opens to **Today**, and Today puts the plan first: the date and season week,
-a few rings for the day's main practices, then today's plan items, each answerable
-in one tap. Rest and open days read as positive states, not gaps. Below sit any
-waiting suggestions, gathered into one line, then the day's practices and today's
+a few rings for the day's main habits, then today's plan items, each answerable
+in one tap. Rest and open days read as positive states, not gaps. Below sits one line
+when the agent has an offer waiting, then the day's habits and today's
 log.
 
-Four tabs hold everything: **Today**, **Week** (the week's plan and practices,
-with the log continuing back as "Earlier"), **Season** (goals and practices), and
+Four tabs hold everything: **Today**, **Week** (the week's plan and habits,
+with the log continuing back as "Earlier"), **Season** (goals, systems and habits), and
 **You** (profile, body weight, usual meals). A **Tell Koach** bar sits above the
 tabs on every screen: type, dictate, or attach a photo, and the conversation opens
 over whatever you were doing. Quick-add chips above it follow the day: today's
@@ -101,8 +109,8 @@ you open it; progress is a compact number such as "4,100 / 8,000", with colour
 carrying the state and red never used. Missing values read as not recorded, never as zero.
 
 The **conversation** shows its working quietly: what the agent looked at, what it
-recorded (each with Edit and Delete), and what it proposed. Every suggestion links
-back to the point where the agent explains it.
+recorded (each with Edit and Delete), and what it offered, under the reply that
+explains it: Yes for one change, or one Apply on a summary card for several.
 
 Explanation stays out of the way. Koach says one short line only where the person
 commits to something, such as "Nothing changes until you apply".
@@ -127,8 +135,8 @@ The PRD treats these as acceptance constraints. The
 In the first version: a responsive web app the person can add to the phone's Home Screen
 as the Home Screen app, an API, and an MCP server (built with FastMCP). The MCP
 server lets an external AI agent, such as Claude or ChatGPT, help the person set up
-seasons, practices and programs, pull their data out, or record for them. The web
-app, Koach's own agent, and connected agents all go through the same capabilities,
+seasons, habits and programs, pull their data out, or record for them. The web
+app, the built-in agent, and external agents all go through the same capabilities,
 so anything one can do, the others can too, and everything an agent records shows
 which agent recorded it. A dedicated iOS app follows later.
 
@@ -149,7 +157,7 @@ reflection reminder, and word that suggestions are ready. The rest come later.
 Also later: a dedicated speak button, device data (a measurement endpoint for
 phone steps and sleep, then Strava and wearables), endurance depth, trends and
 dashboards, detailed nutrition databases, stored meal photos, offline recording,
-and data export beyond what a connected agent can read. The domain is designed to
+and data export beyond what an external agent can read. The domain is designed to
 accommodate these; each needs its own decision before it is built.
 
 ## How we are building it
@@ -163,4 +171,5 @@ accommodate these; each needs its own decision before it is built.
 3. **TDD** for the MVP.
 4. **Tickets**, delivered in waves; the prototype is then retired as a reference.
 
-Fly.io is the intended hosting environment.
+Koach runs on an Amp Box at https://koach.mattjmcnaughton.com, with its database on
+Neon.
