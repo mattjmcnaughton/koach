@@ -1,3 +1,5 @@
+# Install only versions published at least 7 days ago (minutes).
+minimumReleaseAge: 10080
 allowBuilds:
   '@biomejs/biome': true
   esbuild: true

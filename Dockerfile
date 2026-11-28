@@ -1,7 +1,7 @@
 FROM node:22-bookworm-slim AS frontend-build
 WORKDIR /app/src/koach/web/frontend
 RUN npm install --global pnpm@11.21.0
-COPY src/koach/web/frontend/package.json src/koach/web/frontend/pnpm-lock.yaml src/koach/web/frontend/pnpm-workspace.yaml src/koach/web/frontend/.npmrc ./
+COPY src/koach/web/frontend/package.json src/koach/web/frontend/pnpm-lock.yaml src/koach/web/frontend/pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY src/koach/web/frontend ./
 RUN pnpm run build
