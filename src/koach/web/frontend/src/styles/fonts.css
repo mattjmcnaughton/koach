@@ -1,0 +1,21 @@
+/*
+ * New York ships only on Apple devices and cannot be redistributed, so other
+ * devices get Source Serif 4 (SIL OFL, public/fonts/OFL.txt) for headings. The
+ * browser downloads it only when no earlier face in --font-display matches, so
+ * an iPhone never fetches it. Body text uses the system sans and needs no file.
+ */
+@font-face {
+  font-family: "Koach Serif";
+  src: url("/fonts/source-serif-4-latin-600.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Koach Serif";
+  src: url("/fonts/source-serif-4-latin-700.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
