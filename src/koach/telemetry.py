@@ -3,7 +3,9 @@
 Every span passes through `ScrubbingSpanExporter` on its way to Logfire, after
 Logfire's own secret scrubbing. It drops request attributes, keeps SQL statements
 but not their parameters, and replaces image parts in model traces with
-`PHOTO_MARKER`, so a trace records only that a photo was sent.
+`PHOTO_MARKER`, so a trace records only that a photo was sent. Exceptions keep
+their type and stack frames but not their message, and span status keeps its
+code but not its text, because database errors quote the values they reject.
 """
 
 import json
@@ -21,6 +23,7 @@ from opentelemetry.sdk.trace.export import (
     SpanExporter,
     SpanExportResult,
 )
+from opentelemetry.trace import Status
 
 from koach.config import settings
 
@@ -41,6 +44,7 @@ _DROPPED_KEYS = frozenset(
         "http.user_agent",
         "db.statement.parameters",
         "db.query.parameters",
+        "exception.message",
     }
 )
 _DROPPED_PREFIXES = (
@@ -87,6 +91,20 @@ def _scrub_string(value: str) -> str:
     return value if scrubbed == decoded else json.dumps(scrubbed)
 
 
+def _frames_only(stacktrace: str) -> str:
+    """Keep a traceback's headers, frames and source lines; drop every message."""
+    kept: list[str] = []
+    lines = stacktrace.splitlines()
+    for i, line in enumerate(lines):
+        if line.startswith("Traceback (most recent call last):"):
+            kept.append(line)
+        elif line.startswith('  File "'):
+            kept.append(line)
+            if i + 1 < len(lines) and lines[i + 1].startswith("    "):
+                kept.append(lines[i + 1])
+    return "\n".join(kept)
+
+
 def _without_query(url: str) -> str:
     parts = urlsplit(url)
     return urlunsplit((parts.scheme, parts.netloc, parts.path, "", ""))
@@ -100,6 +118,8 @@ def scrub_attributes(attributes: dict[str, Any]) -> dict[str, Any]:
             continue
         if key in _URL_KEYS and isinstance(value, str):
             value = _without_query(value)
+        elif key == "exception.stacktrace" and isinstance(value, str):
+            value = _frames_only(value)
         elif isinstance(value, str):
             value = _scrub_string(value)
         elif isinstance(value, Sequence) and not isinstance(value, bytes):
@@ -130,7 +150,7 @@ def scrub_span(span: ReadableSpan) -> ReadableSpan:
         events=events,
         links=span.links,
         kind=span.kind,
-        status=span.status,
+        status=Status(span.status.status_code),
         start_time=span.start_time,
         end_time=span.end_time,
         instrumentation_scope=span.instrumentation_scope,

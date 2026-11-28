@@ -121,3 +121,40 @@ def test_image_parts_are_replaced_by_a_marker(export):
     dumped = json.dumps([dict(span.attributes), dict(event.attributes)])
     assert PHOTO_BYTES not in dumped
     assert "img.test" not in dumped
+
+
+def test_exceptions_keep_type_and_frames_but_not_their_messages():
+    exported = InMemorySpanExporter()
+    provider = TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(ScrubbingSpanExporter(exported)))
+    tracer = provider.get_tracer("test")
+
+    def insert_user():
+        # A database error quotes the row it rejected, over several lines.
+        raise ValueError(
+            "duplicate key value violates unique constraint\n"
+            f"DETAIL:  Key (email)=({SECRET}@example.test) already exists.\n"
+            f"    indented continuation {SECRET}"
+        )
+
+    with pytest.raises(LookupError):  # noqa: SIM117
+        with tracer.start_as_current_span("POST /entries"):
+            try:
+                insert_user()
+            except ValueError as cause:
+                raise LookupError(f"while saving {SECRET}") from cause
+
+    (span,) = exported.get_finished_spans()
+    exported_text = json.dumps(
+        [dict(span.attributes or {})]
+        + [dict(e.attributes or {}) for e in span.events]
+        + [span.status.description, span.name]
+    )
+    assert SECRET not in exported_text
+    assert span.status.status_code.name == "ERROR"
+    (event,) = span.events
+    attributes = dict(event.attributes or {})
+    assert attributes["exception.type"] == "LookupError"
+    assert "exception.message" not in attributes
+    assert "in insert_user" in attributes["exception.stacktrace"]
+    assert "insert_user()" in attributes["exception.stacktrace"]
