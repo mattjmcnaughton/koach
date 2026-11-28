@@ -863,9 +863,9 @@ them.
 - **PRIV-1 (R0).** Personal health data stays server-side, in Koach's own database.
   The browser holds nothing beyond what the current screen needs and the sign-in.
 - **PRIV-2 (R0).** No third-party analytics, advertising or tracking. Logs never
-  contain entry content, notes, photos or other personal health data; the one
-  exception is model traces in Logfire, which may contain conversation text but never
-  images (AGT-6).
+  contain entry content, notes, photos or other personal health data, and model
+  traces in Logfire carry no conversation text and no images (AGT-6; constitution
+  8.2, owner's decision 2026-11-28).
 - **PRIV-3 (R0).** Personal health data goes only to the named processors: Amp
   (hosting, on its Box), Neon (database), OpenRouter and the model providers it routes to, Logfire,
   and agents the person connects. The built-in agent sends a model only what the current
@@ -881,6 +881,10 @@ them.
 - **PRIV-8 (R0).** Every saved write goes into an internal audit log with its
   before and after, source, interface and time. The audit log is not the change
   history and is never shown as one.
+- **PRIV-9 (R1).** The conversation is kept as long as the User's account: Turns and
+  their tool calls never expire on a schedule, and there is no 30-day limit. Delete
+  all my data removes them with everything else (ACC-7). Owner's decision,
+  2026-11-28.
 
 ## 9. Non-functional requirements
 

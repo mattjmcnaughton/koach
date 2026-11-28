@@ -139,7 +139,8 @@ runbook; this section states what the build relies on.
   `OIDC_ISSUER` is plain configuration. Each ticket that adds one adds it to the
   runbook's list.
 - **Telemetry (U12).** Logfire, with request attributes dropped on every route, SQL
-  without parameters, and image parts replaced by a marker before export.
+  without parameters, exceptions without their messages, no conversation text in
+  model traces, and image parts replaced by a marker before export.
 - **Cold starts (NFR-2).** T06 measures the first request after Neon has idled and
   records it in the runbook.
 
@@ -486,6 +487,10 @@ tool_calls (
   status text not null    -- 'done' | 'failed'
 )
 ```
+
+**Retention (PRIV-9).** Turns and tool calls are kept forever in R1: no job expires
+them and they have no expiry column. They go only with the User, through Delete all
+my data's cascade. The owner chose this on 2026-11-28 over a 30-day limit.
 
 **Starting, resending and failing.**
 - One reply at a time is the first partial unique index, so two machines cannot
@@ -1373,7 +1378,7 @@ Rows revised since say so.
 | U9 | Quantities | Postgres `numeric` in metric; exact factors (1 lb = 0.45359237 kg, 1 in = 2.54 cm, 1 mi = 1.609344 km, 1 US fl oz = 29.5735295625 ml); rounding only in display |
 | U10 | Dates | A local `date` and optional local `time` on entries and plan items; today and weeks from the profile's time zone; system timestamps `timestamptz` in UTC |
 | U11 | Source | `source` (person, agent, device) and `agent_id`, set by the service from the credential; no source in write DTOs; the interface (web, agent, mcp) in the audit log |
-| U12 | Logfire | Request attributes dropped on every route; SQL without parameters; pydantic-ai traced with content, image parts replaced by a marker before export |
+| U12 | Logfire | Request attributes dropped on every route; SQL without parameters; pydantic-ai traced without content (`include_content=False`, 2026-11-28, constitution 8.2), and the exporter drops message, instruction and tool payload attributes; image parts replaced by a marker |
 | U13 | OpenAPI | `docs/openapi.json` committed; a test fails on drift; another checks each agent tool names one operation |
 | U14 | Concurrent rules | Partial unique indexes: one current season per User, one day total per kind per day, one check-in per habit and period, one current outcome per plan item, and from R2 one off day per date |
 | U15 | Habit progress | Computed on read by domain code from entries, check-ins and habit target history; nothing derived is stored |
