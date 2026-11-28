@@ -4,6 +4,89 @@
  */
 
 export interface paths {
+  "/api/auth/me": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Me
+     * @description The signed-in User and their profile.
+     */
+    get: operations["me_api_auth_me_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/auth/sign-out": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Sign Out Here
+     * @description End this Sign-in. Then send the browser to `logout_url`.
+     */
+    post: operations["sign_out_here_api_auth_sign_out_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/auth/sign-out-everywhere": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Sign Out Everywhere
+     * @description End every Sign-in of this User. Then send the browser to `logout_url`.
+     */
+    post: operations["sign_out_everywhere_api_auth_sign_out_everywhere_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/auth/start": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Start
+     * @description Start signing in; the page then sends the browser to `url`.
+     *
+     *     A POST, because it stores the sign-in state: reads never change anything
+     *     (ADR 0001). `switch` asks the provider to choose the account again.
+     */
+    post: operations["start_api_auth_start_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/healthz": {
     parameters: {
       query?: never;
@@ -74,6 +157,69 @@ export interface components {
     ErrorEnvelope: {
       error: components["schemas"]["ErrorBody"];
     };
+    /**
+     * MeOut
+     * @description The signed-in User, without provider tokens.
+     */
+    MeOut: {
+      /** Email */
+      email: string;
+      profile: components["schemas"]["ProfileOut"] | null;
+      /**
+       * User Id
+       * Format: uuid
+       */
+      user_id: string;
+    };
+    /** ProfileOut */
+    ProfileOut: {
+      /** Time Zone */
+      time_zone: string;
+      /**
+       * Units
+       * @enum {string}
+       */
+      units: "metric" | "us";
+    };
+    /**
+     * SignInStartIn
+     * @description What the sign-in page knows about the browser, to seed the profile (D8).
+     */
+    SignInStartIn: {
+      /**
+       * Language
+       * @default
+       */
+      language: string;
+      /**
+       * Switch
+       * @default false
+       */
+      switch: boolean;
+      /**
+       * Time Zone
+       * @default
+       */
+      time_zone: string;
+    };
+    /**
+     * SignInStartOut
+     * @description The provider's sign-in page.
+     */
+    SignInStartOut: {
+      /** Url */
+      url: string;
+    };
+    /**
+     * SignedOut
+     * @description Where the browser goes next to end the provider's session too.
+     *
+     *     `null` when the provider offers no logout endpoint: go to the sign-in page.
+     */
+    SignedOut: {
+      /** Logout Url */
+      logout_url: string | null;
+    };
   };
   responses: never;
   parameters: never;
@@ -83,6 +229,135 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+  me_api_auth_me_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["MeOut"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  sign_out_here_api_auth_sign_out_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SignedOut"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  sign_out_everywhere_api_auth_sign_out_everywhere_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SignedOut"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  start_api_auth_start_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SignInStartIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SignInStartOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
   healthz_healthz_get: {
     parameters: {
       query?: never;

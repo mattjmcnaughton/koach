@@ -42,6 +42,16 @@ deployment `koach`). Changes apply on the next deploy.
   missing or wrong value fails the deploy's health checks instead of serving.
 - `LOGFIRE_TOKEN`: a Logfire project write token. Without it Koach sends no
   telemetry.
+- `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET`: the Auth0 application `koach` in
+  tenant `dev-evqkptxpc4td3ce4.us.auth0.com` (callback
+  `https://koach.mattjmcnaughton.com/api/auth/callback`, logout URL
+  `https://koach.mattjmcnaughton.com/sign-in`, Google sign-in only).
+  `OIDC_ISSUER` and `PUBLIC_ORIGIN` are plain values in `.amp/box.yaml`.
+  Production refuses to start without these or with the development Keycloak
+  values.
+- `SIGN_UP_ALLOWLIST`: the addresses that may become Users, separated by
+  commas, compared case-insensitively. Production refuses to start when it is
+  empty. Removing an address ends that User's access on the next deploy.
 
 ## Telemetry
 
@@ -81,6 +91,9 @@ or with defaults, and remove or rename only after a release no longer uses them.
    `uv run alembic upgrade head`.
 3. `amp boxes deploy` (uses the saved target).
 4. `curl https://koach.mattjmcnaughton.com/{healthz,readyz}`: both 200.
+5. Sign in at <https://koach.mattjmcnaughton.com/sign-in>, reach Today, and sign
+   out. The probes pass even when Auth0 or `SIGN_UP_ALLOWLIST` is wrong, and
+   then nobody can reach any screen.
 
 `/readyz` also returns 503 `schema behind` while the database is older than
 `SCHEMA_REVISION` in `src/koach/routers/health.py`, the oldest migration the code

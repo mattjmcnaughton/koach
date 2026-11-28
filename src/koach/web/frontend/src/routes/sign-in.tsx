@@ -1,0 +1,99 @@
+import { ApiError, apiFetch } from "@/lib/api";
+import { createFileRoute } from "@tanstack/react-router";
+import { useState } from "react";
+
+// Why a sign-in stopped, from the callback's `?refused=` or the start's error
+// code. Each says what happened in one sentence and what to do (design.md,
+// States: Failure). An address not on the list is not a failure, so it gets its
+// own calm card instead of a red note.
+const failures: Record<string, string> = {
+  unverified:
+    "Your sign-in provider hasn't confirmed that email address. Confirm it there, then sign in again.",
+  time_zone:
+    "Koach couldn't read this browser's time zone, and it needs one to date what you record. Update the browser, then try again.",
+  expired: "That sign-in took too long or was opened somewhere else. Start again.",
+  failed: "Sign-in didn't finish. Try again.",
+  unavailable: "Koach couldn't reach the sign-in service. Try again in a moment.",
+  network_error: "That didn't reach Koach. Check your connection and try again.",
+};
+
+export const Route = createFileRoute("/sign-in")({
+  validateSearch: (search: Record<string, unknown>): { refused?: string } =>
+    typeof search.refused === "string" ? { refused: search.refused } : {},
+  component: SignIn,
+});
+
+function SignIn() {
+  const { refused } = Route.useSearch();
+  const [error, setError] = useState<string | undefined>(
+    refused && refused !== "not_allowed" ? refused : undefined,
+  );
+  const [busy, setBusy] = useState(false);
+
+  async function start(switchAccount: boolean) {
+    setBusy(true);
+    setError(undefined);
+    try {
+      const { url } = await apiFetch("/api/auth/start", {
+        method: "post",
+        body: {
+          time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          language: navigator.language,
+          switch: switchAccount,
+        },
+      });
+      window.location.assign(url);
+    } catch (cause) {
+      setError(cause instanceof ApiError ? cause.code : "failed");
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center gap-4 px-4 pt-safe pb-safe">
+      <header className="flex items-center gap-3 px-1">
+        <img src="/icons/favicon.svg" alt="" className="size-10" />
+        <h1 className="font-display text-3xl font-semibold text-pine-strong">Koach</h1>
+      </header>
+
+      {refused === "not_allowed" ? (
+        <section className="space-y-3 rounded-3xl bg-pine-soft/70 p-4">
+          <h2 className="font-display text-lg font-semibold">Not on the list yet</h2>
+          <p className="text-sm text-muted">
+            Koach is only open to people who've been invited, and that account isn't one of them. If
+            you were invited with another address, sign in with that one.
+          </p>
+          {/* A Request access form would sit here, if Koach adds one. */}
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => start(true)}
+            className="inline-flex min-h-11 w-full items-center justify-center rounded-2xl bg-pine px-4 text-sm font-semibold text-white transition-[background-color,transform] hover:bg-pine-strong active:scale-[0.98] disabled:opacity-50"
+          >
+            Use another account
+          </button>
+        </section>
+      ) : (
+        <section className="space-y-3 rounded-3xl bg-card p-4 shadow-soft">
+          <h2 className="font-display text-lg font-semibold">Welcome back</h2>
+          <p className="text-sm text-muted">
+            Your season, plans and log, in one place. Sign in to pick up where you left off.
+          </p>
+          {error && (
+            <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">
+              {failures[error] ?? failures.failed}
+            </p>
+          )}
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => start(false)}
+            className="inline-flex min-h-11 w-full items-center justify-center rounded-2xl bg-pine px-4 text-sm font-semibold text-white transition-[background-color,transform] hover:bg-pine-strong active:scale-[0.98] disabled:opacity-50"
+          >
+            {error ? "Sign in again" : "Sign in"}
+          </button>
+        </section>
+      )}
+    </div>
+  );
+}

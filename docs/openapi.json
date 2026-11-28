@@ -65,6 +65,118 @@
         ],
         "title": "ErrorEnvelope",
         "type": "object"
+      },
+      "MeOut": {
+        "description": "The signed-in User, without provider tokens.",
+        "properties": {
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProfileOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "user_id": {
+            "format": "uuid",
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "email",
+          "profile"
+        ],
+        "title": "MeOut",
+        "type": "object"
+      },
+      "ProfileOut": {
+        "properties": {
+          "time_zone": {
+            "title": "Time Zone",
+            "type": "string"
+          },
+          "units": {
+            "enum": [
+              "metric",
+              "us"
+            ],
+            "title": "Units",
+            "type": "string"
+          }
+        },
+        "required": [
+          "time_zone",
+          "units"
+        ],
+        "title": "ProfileOut",
+        "type": "object"
+      },
+      "SignInStartIn": {
+        "description": "What the sign-in page knows about the browser, to seed the profile (D8).",
+        "properties": {
+          "language": {
+            "default": "",
+            "maxLength": 35,
+            "title": "Language",
+            "type": "string"
+          },
+          "switch": {
+            "default": false,
+            "title": "Switch",
+            "type": "boolean"
+          },
+          "time_zone": {
+            "default": "",
+            "maxLength": 64,
+            "title": "Time Zone",
+            "type": "string"
+          }
+        },
+        "title": "SignInStartIn",
+        "type": "object"
+      },
+      "SignInStartOut": {
+        "description": "The provider's sign-in page.",
+        "properties": {
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "title": "SignInStartOut",
+        "type": "object"
+      },
+      "SignedOut": {
+        "description": "Where the browser goes next to end the provider's session too.\n\n`null` when the provider offers no logout endpoint: go to the sign-in page.",
+        "properties": {
+          "logout_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Logout Url"
+          }
+        },
+        "required": [
+          "logout_url"
+        ],
+        "title": "SignedOut",
+        "type": "object"
       }
     }
   },
@@ -75,6 +187,154 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/auth/me": {
+      "get": {
+        "description": "The signed-in User and their profile.",
+        "operationId": "me_api_auth_me_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Me",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/auth/sign-out": {
+      "post": {
+        "description": "End this Sign-in. Then send the browser to `logout_url`.",
+        "operationId": "sign_out_here_api_auth_sign_out_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignedOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Sign Out Here",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/auth/sign-out-everywhere": {
+      "post": {
+        "description": "End every Sign-in of this User. Then send the browser to `logout_url`.",
+        "operationId": "sign_out_everywhere_api_auth_sign_out_everywhere_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignedOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Sign Out Everywhere",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/auth/start": {
+      "post": {
+        "description": "Start signing in; the page then sends the browser to `url`.\n\nA POST, because it stores the sign-in state: reads never change anything\n(ADR 0001). `switch` asks the provider to choose the account again.",
+        "operationId": "start_api_auth_start_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignInStartIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInStartOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Start",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
     "/healthz": {
       "get": {
         "description": "Liveness probe.",

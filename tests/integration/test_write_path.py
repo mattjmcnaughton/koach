@@ -50,14 +50,19 @@ def sessions(app_engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
 
 
 async def _new_user(sessions: async_sessionmaker[AsyncSession]) -> UUID:
-    async with sessions.begin() as session:
-        user = User(
-            issuer="https://id.example.test",
-            subject=uuid4().hex,
-            email="x@example.test",
+    # Creating a User is audited from migration 0002, so it needs its actor.
+    user_id = uuid4()
+    actor = Actor(user_id=user_id, source="person", interface="web")
+    async with unit_of_work(actor, sessions) as session:
+        session.add(
+            User(
+                id=user_id,
+                issuer="https://id.example.test",
+                subject=uuid4().hex,
+                email="x@example.test",
+            )
         )
-        session.add(user)
-    return user.id
+    return user_id
 
 
 @pytest.fixture
@@ -76,7 +81,9 @@ async def _audit(engine: AsyncEngine, user_id: UUID) -> list[dict]:
             text(
                 "SELECT operation, before, after, source, agent_id, interface,"
                 " request_id, transaction_id FROM audit_log"
-                " WHERE user_id = :user_id ORDER BY id"
+                # Creating the User is audited too (migration 0002).
+                " WHERE user_id = :user_id AND table_name = 'test_day_totals'"
+                " ORDER BY id"
             ),
             {"user_id": user_id},
         )
@@ -274,13 +281,14 @@ async def test_deleting_a_user_removes_their_rows_and_audit_rows_only(
     with pytest.raises(DBAPIError):
         async with unit_of_work(person, sessions) as session:
             await session.delete(await session.get_one(User, person.user_id))
-    assert await counts(person.user_id) == (1, 1, 1)
+    # Audit rows: the User's creation and the day total.
+    assert await counts(person.user_id) == (1, 1, 2)
 
     async with unit_of_work(person, sessions) as session:
         await delete_user(session, person.user_id)
 
     assert await counts(person.user_id) == (0, 0, 0)
-    assert await counts(other.user_id) == (1, 1, 1)
+    assert await counts(other.user_id) == (1, 1, 2)
 
 
 async def test_repeating_a_create_returns_the_original(sessions, person, app_engine):

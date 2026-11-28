@@ -5,6 +5,7 @@ import pkgutil
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 import yaml
@@ -44,8 +45,17 @@ def _no_model_environment(monkeypatch):
 _DATABASE_URL = "postgresql+asyncpg://u:p@db.example.test/koach?ssl=verify-full"
 
 
-def _settings(**values) -> Settings:
+def _settings(**values: Any) -> Settings:
     values.setdefault("database_url", _DATABASE_URL)
+    # Production also refuses development sign-in values (T04).
+    values: dict[str, Any] = {
+        "public_origin": "https://koach.example.test",
+        "oidc_issuer": "https://id.example.test/",
+        "oidc_client_id": "synthetic-client",
+        "oidc_client_secret": "synthetic-secret",
+        "sign_up_allowlist": "ada@example.test",
+        **values,
+    }
     return Settings(_env_file=None, **values)
 
 

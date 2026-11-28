@@ -13,6 +13,20 @@ services:
       - source: koach_app
         target: /docker-entrypoint-initdb.d/koach_app.sql
 
+  # The development and test sign-in provider (ADR 0001, U4), with the
+  # synthetic realm in tests/keycloak/koach-realm.json. Its issuer is
+  # http://localhost:8180/realms/koach, the OIDC_ISSUER default.
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+    ports:
+      - "127.0.0.1:8180:8080"
+    volumes:
+      - ./tests/keycloak:/opt/keycloak/data/import:ro
+
 # The restricted runtime role, as on Neon (docs/technical/box-operations.md).
 # Migration 0001 revokes rights from it, so it must exist before migrating.
 # Runs only when the volume is first created; on an existing volume, run this

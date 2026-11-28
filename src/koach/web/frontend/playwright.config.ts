@@ -4,21 +4,28 @@ import { defineConfig } from "@playwright/test";
 // build (TDD section 10). Run `pnpm exec playwright test` from this directory.
 // PLAYWRIGHT_CHROMIUM sets a Chromium binary when Playwright's own is not installed.
 const port = 8765;
+const origin = `http://127.0.0.1:${port}`;
+// Screens need a signed-in User: the setup project signs in through Keycloak
+// (docker compose up keycloak) once and saves the cookie here.
+export const signedInState = "node_modules/.cache/playwright/signed-in.json";
 
 export default defineConfig({
   testDir: "tests/e2e",
   // node_modules is git-ignored, so test output never shows up as untracked files.
   outputDir: "node_modules/.cache/playwright",
   use: {
-    baseURL: `http://127.0.0.1:${port}`,
+    baseURL: origin,
     browserName: "chromium",
     launchOptions: { executablePath: process.env.PLAYWRIGHT_CHROMIUM },
   },
   // The iPhone is the primary layout; every check also runs in a desktop browser.
   projects: [
+    { name: "sign in", testMatch: /sign-in\.setup\.ts/ },
     {
       name: "phone",
+      dependencies: ["sign in"],
       use: {
+        storageState: signedInState,
         viewport: { width: 390, height: 844 },
         deviceScaleFactor: 3,
         isMobile: true,
@@ -27,7 +34,12 @@ export default defineConfig({
     },
     {
       name: "desktop",
-      use: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 },
+      dependencies: ["sign in"],
+      use: {
+        storageState: signedInState,
+        viewport: { width: 1440, height: 900 },
+        deviceScaleFactor: 2,
+      },
     },
   ],
   webServer: {
@@ -35,5 +47,12 @@ export default defineConfig({
     url: `http://127.0.0.1:${port}/healthz`,
     reuseExistingServer: !process.env.CI,
     timeout: 180_000,
+    // DATABASE_URL names a migrated database; the allowlist holds the
+    // synthetic Keycloak Users that may sign in.
+    env: {
+      ...process.env,
+      PUBLIC_ORIGIN: origin,
+      SIGN_UP_ALLOWLIST: process.env.SIGN_UP_ALLOWLIST ?? "ada@example.test,grace@example.test",
+    } as Record<string, string>,
   },
 });

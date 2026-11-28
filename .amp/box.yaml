@@ -13,6 +13,8 @@ services:
       PGSSLROOTCERT: /etc/ssl/certs/ca-certificates.crt
       ENVIRONMENT: production
       MODEL_BUILT_IN_AGENT: openai/gpt-6-luna
+      OIDC_ISSUER: https://dev-evqkptxpc4td3ce4.us.auth0.com/
+      PUBLIC_ORIGIN: https://koach.mattjmcnaughton.com
     command: >-
       python/bin/python3 -m uvicorn koach.app:app --host 0.0.0.0 --port $PORT
       --proxy-headers --no-access-log

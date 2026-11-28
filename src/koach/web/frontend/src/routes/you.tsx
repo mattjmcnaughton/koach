@@ -1,10 +1,16 @@
+import { signOut, signedIn } from "@/lib/session";
 import { createFileRoute } from "@tanstack/react-router";
+import { useState } from "react";
 
 export const Route = createFileRoute("/you")({
+  loader: () => signedIn(),
   component: You,
 });
 
 function You() {
+  const me = Route.useLoaderData();
+  const [failed, setFailed] = useState(false);
+  const leave = (everywhere: boolean) => () => signOut(everywhere).catch(() => setFailed(true));
   return (
     <div className="space-y-4">
       <header className="pt-2">
@@ -12,6 +18,41 @@ function You() {
       </header>
       <section className="rounded-3xl bg-card p-4 shadow-soft">
         <p className="text-sm text-muted">Your profile and settings will appear here.</p>
+      </section>
+      <section
+        aria-labelledby="sign-in-title"
+        className="space-y-3 rounded-3xl bg-card p-4 shadow-soft"
+      >
+        <div>
+          <h2 id="sign-in-title" className="font-display text-lg font-semibold">
+            Signed in
+          </h2>
+          <p className="text-sm text-muted">{me?.email}</p>
+        </div>
+        {failed && (
+          <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">
+            That didn't reach Koach, so you're still signed in. Try again.
+          </p>
+        )}
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={leave(false)}
+            className="inline-flex min-h-11 items-center justify-center rounded-2xl border border-line-strong bg-card px-4 text-sm font-semibold text-ink transition-[background-color,transform] hover:bg-cream active:scale-[0.98]"
+          >
+            Sign out
+          </button>
+          <button
+            type="button"
+            onClick={leave(true)}
+            className="inline-flex min-h-11 items-center justify-center rounded-2xl px-4 text-sm font-semibold text-danger transition-[background-color,transform] hover:bg-danger-soft active:scale-[0.98]"
+          >
+            Sign out everywhere
+          </button>
+        </div>
+        <p className="text-xs text-muted">
+          Sign out everywhere ends Koach on every phone and browser you've used.
+        </p>
       </section>
     </div>
   );

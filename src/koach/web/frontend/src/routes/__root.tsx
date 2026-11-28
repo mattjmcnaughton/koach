@@ -1,8 +1,15 @@
 import { TabBar } from "@/components/TabBar";
-import { Outlet, createRootRoute } from "@tanstack/react-router";
+import { signedIn } from "@/lib/session";
+import { Outlet, createRootRoute, redirect, useRouterState } from "@tanstack/react-router";
 import { TanStackRouterDevtools } from "@tanstack/router-devtools";
 
 export const Route = createRootRoute({
+  // Every screen but sign-in needs a signed-in User (ACC-1).
+  beforeLoad: async ({ location }) => {
+    if (location.pathname !== "/sign-in" && !(await signedIn())) {
+      throw redirect({ to: "/sign-in", replace: true });
+    }
+  },
   component: Root,
 });
 
@@ -11,6 +18,10 @@ export const Route = createRootRoute({
 // it; from md up the sidebar sits in the first grid column and the screen's
 // column is centred in the rest (docs/product/design.md, Layout).
 function Root() {
+  // Sign-in stands alone: no navigation leads anywhere until the person is in.
+  if (useRouterState({ select: (state) => state.location.pathname }) === "/sign-in") {
+    return <Outlet />;
+  }
   return (
     <div className="md:grid md:grid-cols-[auto_minmax(0,1fr)]">
       <TabBar />

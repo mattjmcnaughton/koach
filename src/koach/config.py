@@ -3,7 +3,7 @@
 from typing import Literal, Self, get_args
 from urllib.parse import parse_qs, urlsplit
 
-from pydantic import SecretStr, model_validator
+from pydantic import AliasChoices, Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings
 
 # The model value that resolves to the deterministic stub (ADR 0003).
@@ -24,6 +24,9 @@ MODEL_ALLOWLIST = frozenset(
     }
 )
 
+# The development Keycloak client's secret (tests/keycloak/koach-realm.json).
+_DEV_CLIENT_SECRET = "koach-development-secret"
+
 
 class Settings(BaseSettings):
     """Application settings loaded from environment variables."""
@@ -41,6 +44,22 @@ class Settings(BaseSettings):
     logfire_token: SecretStr | None = None
 
     model_built_in_agent: str = STUB_MODEL
+
+    # Sign-in (ADR 0001). The defaults are the development Keycloak realm in
+    # tests/keycloak/koach-realm.json, which production refuses.
+    # Koach's own origin, for the callback URL and the Origin check. On the Box,
+    # Amp sets AMP_DEPLOYMENT_URL to it.
+    public_origin: str = Field(
+        # The Vite dev server, which proxies /api to the backend (`just dev`).
+        "http://localhost:5173",
+        validation_alias=AliasChoices("public_origin", "amp_deployment_url"),
+    )
+    oidc_issuer: str = "http://localhost:8180/realms/koach"
+    oidc_client_id: str = "koach"
+    oidc_client_secret: SecretStr = SecretStr(_DEV_CLIENT_SECRET)
+    # Comma-separated addresses that may become Users, compared
+    # case-insensitively, such as "ada@example.test, grace@example.test" (C2).
+    sign_up_allowlist: str = ""
 
     # Refusals must not echo secrets such as the database password.
     model_config = {
@@ -78,7 +97,24 @@ class Settings(BaseSettings):
         ssl = parse_qs(urlsplit(self.database_url).query).get("ssl")
         if ssl != ["verify-full"]:
             raise ValueError("production DATABASE_URL must use ssl=verify-full")
+        # ADR 0001, constitution 5.2: no development sign-in values in production.
+        defaults = type(self).model_fields
+        for name in ("public_origin", "oidc_issuer"):
+            if not getattr(self, name).startswith("https://"):
+                raise ValueError(f"production {name.upper()} must be an https URL")
+        if self.oidc_client_id in ("", defaults["oidc_client_id"].default):
+            raise ValueError("production OIDC_CLIENT_ID is a development value")
+        if self.oidc_client_secret.get_secret_value() in ("", _DEV_CLIENT_SECRET):
+            raise ValueError("production OIDC_CLIENT_SECRET is a development value")
+        if not self.allowed_emails():
+            raise ValueError("production SIGN_UP_ALLOWLIST is empty")
         return self
+
+    def allowed_emails(self) -> frozenset[str]:
+        """The sign-up allowlist, lowercased (C2)."""
+        return frozenset(
+            e.strip().lower() for e in self.sign_up_allowlist.split(",") if e.strip()
+        )
 
 
 settings = Settings()

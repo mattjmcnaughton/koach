@@ -23,6 +23,29 @@ route, run `just gen-api` to regenerate it and the frontend's `src/lib/api.gen.t
 | GET | `/healthz` | Liveness probe — returns 200 if the process is alive |
 | GET | `/readyz` | Readiness probe — returns 200 if the service is ready to accept traffic |
 
+## Sign-in (T04)
+
+Every route except the health probes and the three below marked "anyone" needs a
+Sign-in: the `koach_sign_in` cookie (`HttpOnly`, `SameSite=Lax`, `Secure` on
+https), renewed for 90 days on every response. Without one the answer is
+`401 not_signed_in`, as it is once the User's address leaves `SIGN_UP_ALLOWLIST`.
+These routes refuse any `Authorization` header with `403 browser_session_required`:
+API keys work only at `/mcp` (D15). Every write must send Koach's own `Origin`
+(`403 foreign_origin` otherwise) and a JSON body (`415 unsupported_media_type`
+otherwise).
+
+| Operation | Method and path | Who | Repeat-safe |
+| --------- | --------------- | --- | ----------- |
+| Start signing in | POST `/api/auth/start` `{time_zone, language, switch}` → `{url}` | anyone, browser only | Each call starts a new sign-in; the page sends the browser to `url`. An unknown time zone is `400 time_zone` |
+| Finish signing in | GET `/api/auth/callback` (the provider's redirect) | anyone, browser only | Consumed once: a repeat lands on `/sign-in?refused=expired` |
+| The signed-in User | GET `/api/auth/me` → `{user_id, email, profile}` | person, browser only | A read |
+| Sign out | POST `/api/auth/sign-out` → `{logout_url}` | person, browser only | Ends this Sign-in; then the browser goes to `logout_url`, which ends the provider's session and returns to `/sign-in` |
+| Sign out everywhere | POST `/api/auth/sign-out-everywhere` → `{logout_url}` | person, browser only | Ends every Sign-in of the User |
+
+The callback sends a refused sign-in to `/sign-in?refused=<code>`: `not_allowed`
+(the address is not on the list), `unverified`, `expired`, `failed` or
+`unavailable`. The sign-in page shows a message for each.
+
 ## Endpoints
 
 Add API endpoint documentation here as you build out the service.

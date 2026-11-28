@@ -13,12 +13,17 @@ BASE = "postgresql+asyncpg://koach_app:synthetic-password@db.example.test/koach"
 def settings(
     environment: Literal["development", "test", "production"], database_url: str
 ) -> Settings:
-    # Production also refuses the stub model, so name an allowlisted one.
+    # Production also refuses the stub model and development sign-in values.
     return Settings(  # type: ignore[call-arg]
         _env_file=None,
         environment=environment,
         database_url=database_url,
         model_built_in_agent="openai/gpt-6-luna",
+        public_origin="https://koach.example.test",
+        oidc_issuer="https://id.example.test/",
+        oidc_client_id="synthetic-client",
+        oidc_client_secret="synthetic-secret",
+        sign_up_allowlist="ada@example.test",
     )
 
 

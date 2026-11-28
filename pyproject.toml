@@ -22,6 +22,10 @@ dependencies = [
     "asyncpg>=0.29",
     "pydantic-ai-slim[openai]>=2.71.0",
     "logfire[fastapi,sqlalchemy]>=6.0.0",
+    "authlib>=1.6",
+    "httpx>=0.28",
+    "tzdata>=2025.2",
+    "joserfc>=1.8",
 ]
 
 [project.urls]
