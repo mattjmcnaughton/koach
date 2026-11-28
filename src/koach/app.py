@@ -4,7 +4,9 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from koach.errors import install_error_handlers
 from koach.logging import configure_logging
+from koach.middleware import RequestIDMiddleware
 from koach.routers import health
 from koach.web.serve import mount_frontend
 
@@ -24,6 +26,9 @@ def create_app() -> FastAPI:
         version="0.1.0",
         lifespan=lifespan,
     )
+
+    install_error_handlers(app)
+    app.add_middleware(RequestIDMiddleware)
 
     app.include_router(health.router)
 
