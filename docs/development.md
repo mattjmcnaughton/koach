@@ -12,13 +12,17 @@ uv run alembic revision --autogenerate -m "describe the change"
 uv run alembic upgrade head
 ```
 
-Commit migration files. No application tables or migrations exist yet.
+Commit migration files. Create every User-data table with
+`koach.migrations.create_user_table`; `tests/unit/test_user_tables.py` fails
+otherwise.
 
 ## Checks
 
 `just gate` checks formatting, lint, types, and unit tests in both halves.
 `just gate-expensive` also builds the frontend and tests that FastAPI serves
-its HTML and assets alongside API routes. These checks need no live database.
+its HTML and assets alongside API routes. Integration tests need Postgres 16: `docker compose up -d` locally (it creates
+the restricted `koach_app` role), or set `TEST_DATABASE_URL` to a superuser URL.
+Each test gets a fresh database cloned from a migrated template.
 Readiness behavior is unit tested with available/unavailable database sessions.
 There are no product workflow or end-to-end tests yet.
 
