@@ -22,6 +22,10 @@ ADR 0001 and ADR 0002 describe; Neon stays the database.
   `SELECT, INSERT, UPDATE, DELETE` on new tables and `USAGE, SELECT` on new
   sequences, so a migration only needs explicit SQL to *restrict* it further
   (for example `REVOKE UPDATE, DELETE ON audit_table FROM koach_app`).
+- On Neon, `koach_app` can only read `alembic_version` and `audit_log`. Migration
+  0001 revokes its writes on `audit_log`. The writes on `alembic_version` were
+  revoked by hand after 0001 (2026-11-28), because Alembic creates that table
+  before any migration runs.
 
 Both URLs use `postgresql+asyncpg://…?ssl=verify-full`. asyncpg then needs
 `PGSSLROOTCERT` (the Box and orbs use `/etc/ssl/certs/ca-certificates.crt`);
