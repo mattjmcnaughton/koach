@@ -6,6 +6,7 @@ from pydantic import BaseModel
 
 from koach.app import create_app
 from koach.errors import NotFoundError
+from koach.repositories.base import ConflictError
 
 
 class Draft(BaseModel):
@@ -23,6 +24,10 @@ def _app():
     @app.get("/probe/{item_id}")
     async def someone_elses(item_id: str) -> dict:
         raise NotFoundError()
+
+    @app.post("/probe/{item_id}")
+    async def repeated_with_other_values(item_id: str) -> dict:
+        raise ConflictError("synthetic-secret in a conflict")
 
     @app.get("/boom")
     async def boom() -> dict:
@@ -57,6 +62,7 @@ def _assert_envelope(response, status, code):
         ("DELETE", "/healthz", 405, "method_not_allowed"),
         # Another User's identifier reads exactly like one that does not exist.
         ("GET", "/probe/0b6f1c9e-synthetic", 404, "not_found"),
+        ("POST", "/probe/0b6f1c9e-synthetic", 409, "conflict"),
         ("GET", "/boom", 500, "internal_error"),
     ],
 )
@@ -66,8 +72,8 @@ def test_failures_use_the_envelope(client, method, path, status, code):
 
 
 def test_unexpected_error_hides_its_cause(client):
-    response = client.get("/boom")
-    assert "synthetic-secret" not in response.text
+    for response in (client.get("/boom"), client.post("/probe/x")):
+        assert "synthetic-secret" not in response.text
 
 
 def test_validation_error_names_the_field_but_not_the_input(client):

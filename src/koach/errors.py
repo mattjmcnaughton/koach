@@ -18,6 +18,7 @@ from pydantic import BaseModel
 from starlette.exceptions import HTTPException
 
 from koach.middleware import REQUEST_ID_HEADER
+from koach.repositories.base import ConflictError
 
 log = structlog.get_logger()
 
@@ -86,6 +87,13 @@ def _respond(
 async def _app_error(request: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, AppError)
     return _respond(request, exc.status_code, exc.code, exc.message, exc.details)
+
+
+async def _conflict(request: Request, exc: Exception) -> JSONResponse:
+    # The repository's message names no stored values, but keep a fixed one anyway.
+    return _respond(
+        request, 409, "conflict", "This conflicts with what is already saved."
+    )
 
 
 async def _http_error(request: Request, exc: Exception) -> JSONResponse:
@@ -158,6 +166,7 @@ def _openapi_with_envelope(app: FastAPI):
 def install_error_handlers(app: FastAPI) -> None:
     """Render every failure as the envelope, and document it in OpenAPI."""
     app.add_exception_handler(AppError, _app_error)
+    app.add_exception_handler(ConflictError, _conflict)
     app.add_exception_handler(HTTPException, _http_error)
     app.add_exception_handler(RequestValidationError, _validation_error)
     app.add_exception_handler(Exception, _unexpected_error)
