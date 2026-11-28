@@ -53,6 +53,8 @@ export default defineConfig({
       ...process.env,
       PUBLIC_ORIGIN: origin,
       SIGN_UP_ALLOWLIST: process.env.SIGN_UP_ALLOWLIST ?? "ada@example.test,grace@example.test",
+      // Never mint a real OpenRouter key from a test run (ADR 0007).
+      OPENROUTER_MANAGEMENT_KEY: "",
     } as Record<string, string>,
   },
 });

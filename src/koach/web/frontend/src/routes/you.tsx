@@ -1,3 +1,4 @@
+import { ModelKeyRow } from "@/features/you/ModelKeyRow";
 import { signOut, signedIn } from "@/lib/session";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
@@ -19,6 +20,7 @@ function You() {
       <section className="rounded-3xl bg-card p-4 shadow-soft">
         <p className="text-sm text-muted">Your profile and settings will appear here.</p>
       </section>
+      <ModelKeyRow />
       <section
         aria-labelledby="sign-in-title"
         className="space-y-3 rounded-3xl bg-card p-4 shadow-soft"
