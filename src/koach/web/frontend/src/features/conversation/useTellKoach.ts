@@ -11,6 +11,7 @@ import {
   asksQuestion,
   replyTo,
 } from "./conversation";
+import { type DraftedLines, addDrafted, draftingOffer } from "./offers/offers";
 
 export const conversationKey = ["conversation"] as const;
 
@@ -21,6 +22,8 @@ export interface Pending {
   photo: boolean;
   agentTurnId: string | null;
   calls: ToolCallEvent[];
+  /** What the reply has drafted into its offer so far, shown as it streams. */
+  drafted: DraftedLines | null;
   reply: string;
   /** `recovering`: the stream dropped and the saved Turn is being re-read. */
   phase: "sending" | "streaming" | "recovering";
@@ -134,10 +137,11 @@ function remember(
     photo: boolean;
     agentTurnId: string | null;
     calls: ToolCallEvent[];
+    drafted: DraftedLines | null;
   },
   end: { type: "done"; text: string } | { type: "error" },
 ) {
-  const { id, text, photo, agentTurnId, calls } = streamed;
+  const { id, text, photo, agentTurnId, calls, drafted } = streamed;
   if (agentTurnId === null) return;
   queryClient.setQueryData<Conversation>(conversationKey, (data) => {
     if (!data || data.turns.some((t) => t.id === agentTurnId)) return data;
@@ -165,6 +169,8 @@ function remember(
       status: end.type === "done" ? "done" : "failed",
       started_at: now,
       tool_calls: calls.map(({ type: _, ...call }) => call),
+      // Its offer stays on screen as drafted until the re-read shows it open.
+      offer: end.type === "done" && drafted ? draftingOffer(drafted, agentTurnId, AGENT_ID) : null,
     };
     const known = data.turns.some((t) => t.id === id);
     return { ...data, turns: [...data.turns, ...(known ? [] : [person]), agent] };
@@ -216,9 +222,15 @@ export function useTellKoach() {
   const settle = useCallback(async () => {
     // Whatever the reply recorded or changed shows everywhere at once.
     await Promise.all(
-      [conversationKey, ["entries"], ["season"], ["profile"], ["usual-meals"], ["skills"]].map(
-        (queryKey) => queryClient.invalidateQueries({ queryKey }),
-      ),
+      [
+        conversationKey,
+        ["entries"],
+        ["season"],
+        ["profile"],
+        ["usual-meals"],
+        ["skills"],
+        ["offers"],
+      ].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
     );
   }, [queryClient]);
 
@@ -244,6 +256,7 @@ export function useTellKoach() {
         photo: sentPhoto !== null,
         agentTurnId: null,
         calls: [],
+        drafted: null,
         reply: "",
         phase: "sending",
       });
@@ -254,6 +267,7 @@ export function useTellKoach() {
         photo: sentPhoto !== null,
         agentTurnId: null as string | null,
         calls: [] as ToolCallEvent[],
+        drafted: null as DraftedLines | null,
       };
       // The done reply's tool calls, once it is known to be done.
       let answered: { tool: string; status: string }[] | null = null;
@@ -270,6 +284,10 @@ export function useTellKoach() {
             onToolCall: (e) => {
               streamed.calls = [...streamed.calls, e];
               update((p) => ({ ...p, calls: [...p.calls, e] }));
+            },
+            onOffer: (e) => {
+              streamed.drafted = addDrafted(streamed.drafted, e);
+              update((p) => ({ ...p, drafted: addDrafted(p.drafted, e) }));
             },
             onText: (delta) => update((p) => ({ ...p, reply: p.reply + delta })),
           },

@@ -1,5 +1,5 @@
 import { TabBar } from "@/components/TabBar";
-import { TellKoach } from "@/components/TellKoach";
+import { ConversationOpener, TellKoach } from "@/components/TellKoach";
 import { signedIn } from "@/lib/session";
 import { Outlet, createRootRoute, redirect, useRouterState } from "@tanstack/react-router";
 import { TanStackRouterDevtools } from "@tanstack/router-devtools";
@@ -24,15 +24,17 @@ function Root() {
     return <Outlet />;
   }
   return (
-    <div className="md:grid md:grid-cols-[auto_minmax(0,1fr)]">
-      <TabBar />
-      <div className="mx-auto flex min-h-dvh w-full max-w-lg flex-col px-4 pt-safe pb-44 md:max-w-3xl md:pt-[max(var(--safe-top),2.5rem)] md:pr-[max(var(--safe-right),2rem)] md:pb-0 md:pl-8">
-        <main className="flex-1 pt-3">
-          <Outlet />
-        </main>
-        <TellKoach />
+    <ConversationOpener>
+      <div className="md:grid md:grid-cols-[auto_minmax(0,1fr)]">
+        <TabBar />
+        <div className="mx-auto flex min-h-dvh w-full max-w-lg flex-col px-4 pt-safe pb-44 md:max-w-3xl md:pt-[max(var(--safe-top),2.5rem)] md:pr-[max(var(--safe-right),2rem)] md:pb-0 md:pl-8">
+          <main className="flex-1 pt-3">
+            <Outlet />
+          </main>
+          <TellKoach />
+        </div>
+        {import.meta.env.DEV && <TanStackRouterDevtools position="top-right" />}
       </div>
-      {import.meta.env.DEV && <TanStackRouterDevtools position="top-right" />}
-    </div>
+    </ConversationOpener>
   );
 }

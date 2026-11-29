@@ -5,7 +5,7 @@ import "@/features/conversation/conversation.css";
 import { useTellKoach } from "@/features/conversation/useTellKoach";
 import { apiFetch } from "@/lib/api";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { type ReactNode, createContext, useContext, useMemo, useState } from "react";
 
 // The Tell Koach bar on every screen (UI-9): above the tabs on a phone, at the
 // foot of the screen's column from md up. Tapping it opens the conversation as
@@ -19,10 +19,46 @@ import { useState } from "react";
 /** Where a screen mounts its quick-add chips, above the bar (UI-10): Today's. */
 export const QUICK_ADD_SLOT = "quick-add";
 
+/** A Turn to open the conversation at, ringed, and when its offer was drafted. */
+export interface ConversationFocus {
+  turnId: string;
+  /** The offer's `created_at`: reading Turns before it finds a Turn older than those loaded. */
+  at: string;
+}
+
+type Opened = { focus: ConversationFocus | null } | null;
+
+const Opener = createContext<{
+  opened: Opened;
+  open: (focus?: ConversationFocus) => void;
+  close: () => void;
+} | null>(null);
+
+/** Whether the conversation sheet is open, and at which Turn; above every screen. */
+export function ConversationOpener({ children }: { children: ReactNode }) {
+  const [opened, setOpened] = useState<Opened>(null);
+  const value = useMemo(
+    () => ({
+      opened,
+      open: (focus?: ConversationFocus) => setOpened({ focus: focus ?? null }),
+      close: () => setOpened(null),
+    }),
+    [opened],
+  );
+  return <Opener.Provider value={value}>{children}</Opener.Provider>;
+}
+
+/** Open or close the conversation: at a Turn, as Today's offer line does (UI-2), or to type. */
+export function useConversationOpener() {
+  const opener = useContext(Opener);
+  if (!opener) throw new Error("useConversationOpener needs a ConversationOpener above it");
+  return opener;
+}
+
 export function TellKoach() {
   const profile = useQuery({ queryKey: ["profile"], queryFn: () => apiFetch("/api/profile") });
   const tell = useTellKoach();
-  const [open, setOpen] = useState(false);
+  const { opened, open, close } = useConversationOpener();
   const label = tell.draft.trim() || `Tell ${AGENT_NAME}…`;
   return (
     <div className="tell-koach-dock">
@@ -31,7 +67,7 @@ export function TellKoach() {
         <button
           type="button"
           aria-haspopup="dialog"
-          onClick={() => setOpen(true)}
+          onClick={() => open()}
           className="flex min-h-11 w-full min-w-0 items-center gap-2 rounded-2xl border border-edge bg-card px-3 text-left text-base shadow-soft [@media(hover:hover)]:hover:border-pine"
         >
           <span className="size-2 shrink-0 rounded-full bg-plum" aria-hidden="true" />
@@ -49,19 +85,21 @@ export function TellKoach() {
         </button>
         <PhotoButton
           onPhoto={(file) => {
-            setOpen(true);
+            open();
             void tell.attach(file);
           }}
         />
       </div>
-      {open && profile.data && (
+      {opened && profile.data && (
         <ConversationSheet
+          key={opened.focus?.turnId ?? "compose"}
           tell={tell}
           units={profile.data.units}
           timeZone={profile.data.time_zone}
+          focus={opened.focus}
           onClose={() => {
             tell.removePhoto();
-            setOpen(false);
+            close();
           }}
         />
       )}

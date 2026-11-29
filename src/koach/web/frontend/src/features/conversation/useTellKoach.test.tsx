@@ -235,6 +235,47 @@ describe("useTellKoach", () => {
   });
 });
 
+describe("offers", () => {
+  it("keeps a finished reply's drafted offer, with every call's lines, until the re-read", async () => {
+    let reads = 0;
+    vi.stubGlobal("fetch", async (_url: string, init?: RequestInit) => {
+      if (init?.method === "POST") {
+        const { id } = JSON.parse(String(init.body));
+        const offer = (position: number, line: string) =>
+          frame({ type: "offer", offer_id: "o1", lines: [{ position, line }] });
+        return stream(
+          frame({ type: "started", person_turn_id: id, agent_turn_id: "a1" }) +
+            offer(1, "Rest day tomorrow") +
+            offer(2, "Rest day on Thu 3 Dec") +
+            frame({ type: "done", turn_id: "a1", text: "Here's what I'd plan.", offer_id: "o1" }),
+        );
+      }
+      reads += 1;
+      // The re-read after the reply hangs, as on a slow phone.
+      return reads === 1 ? conversation([]) : new Promise<Response>(() => {});
+    });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+    const { result } = renderHook(
+      () => ({ tell: useTellKoach(), conversation: useConversation(false) }),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.conversation.data).toBeDefined());
+    act(() => {
+      void result.current.tell.send("rest this week");
+    });
+    await waitFor(() => expect(result.current.tell.pending).toBeNull());
+    const reply = result.current.conversation.data?.turns.find((t) => t.id === "a1");
+    expect(reply?.offer?.status).toBe("drafting");
+    expect(reply?.offer?.lines.map((l) => l.line)).toEqual([
+      "Rest day tomorrow",
+      "Rest day on Thu 3 Dec",
+    ]);
+  });
+});
+
 describe("meal photos", () => {
   const question = {
     type: "tool_call",

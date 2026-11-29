@@ -93,6 +93,8 @@ export default defineConfig({
           "calories-desktop@example.test",
           "off-phone@example.test",
           "off-desktop@example.test",
+          "offers-phone@example.test",
+          "offers-desktop@example.test",
         ].join(","),
       // Never mint a real OpenRouter key from a test run (ADR 0007).
       OPENROUTER_MANAGEMENT_KEY: "",

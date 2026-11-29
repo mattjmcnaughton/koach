@@ -14,6 +14,8 @@ import {
   joinWords,
   viewCalls,
 } from "./conversation";
+import { DraftingCard, OfferCard } from "./offers/OfferCard";
+import type { Offer } from "./offers/offers";
 
 /** Everything a Turn read, as one quiet line (AGT-2). */
 function LookedAt({ reads }: { reads: string[] }) {
@@ -125,12 +127,6 @@ export function ToolCalls({
               <span className="line-through">{row.sentence}</span> · Not done
             </p>
           );
-        if (row.kind === "offered")
-          return (
-            <p key={row.call.position} className="text-xs font-semibold text-plum">
-              Offered a change · Nothing changes until you apply it
-            </p>
-          );
         if (row.kind === "change") {
           const place = changePlace(row.call.tool);
           return (
@@ -189,7 +185,10 @@ export function PersonBubble({ text, photo }: { text: string | null; photo?: boo
   );
 }
 
-/** An agent's Turn: its name and time, what it read and changed, then its words. */
+/**
+ * An agent's Turn: its name and time, what it read and changed, then its words,
+ * then its offer, which the words explain (design.md Offers).
+ */
 export function AgentTurn({
   name,
   external,
@@ -198,6 +197,8 @@ export function AgentTurn({
   text,
   status,
   units,
+  timeZone,
+  offer,
   answer,
   onAnswer,
 }: {
@@ -208,6 +209,9 @@ export function AgentTurn({
   text: string | null;
   status: Turn["status"] | "streaming";
   units: Units;
+  timeZone: string;
+  /** The Turn's offer: drafting, then a card to apply; a dropped one never shows. */
+  offer?: Offer | null;
   answer?: string;
   onAnswer?: (option: string) => void;
 }) {
@@ -230,6 +234,11 @@ export function AgentTurn({
         {status === "failed" && (
           <p className="text-xs text-danger">This reply didn't finish. Nothing else was saved.</p>
         )}
+        {offer?.status === "drafting" ? (
+          <DraftingCard offer={offer} />
+        ) : offer && offer.status !== "dropped" ? (
+          <OfferCard offer={offer} agentName={name} timeZone={timeZone} />
+        ) : null}
       </div>
     </div>
   );

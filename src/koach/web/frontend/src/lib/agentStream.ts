@@ -13,12 +13,15 @@ import type { components } from "./api.gen";
 
 export type StreamEvent = components["schemas"]["StreamEventOut"];
 export type ToolCallEvent = components["schemas"]["ToolCallEvent"];
+export type OfferEvent = components["schemas"]["OfferEvent"];
 export type DoneEvent = components["schemas"]["DoneEvent"];
 export type ErrorEvent = components["schemas"]["ErrorEvent"];
 
 export interface StreamHandlers {
   onStarted?: (event: components["schemas"]["StartedEvent"]) => void;
   onToolCall?: (event: ToolCallEvent) => void;
+  /** A drafted write joined the Turn's offer (TDD R2 6.5). */
+  onOffer?: (event: OfferEvent) => void;
   onText?: (delta: string) => void;
 }
 
@@ -107,6 +110,7 @@ export async function readEvents(
         if (event.type === "done" || event.type === "error") return event;
         if (event.type === "started") handlers.onStarted?.(event);
         else if (event.type === "tool_call") handlers.onToolCall?.(event);
+        else if (event.type === "offer") handlers.onOffer?.(event);
         else if (event.type === "text") handlers.onText?.(event.delta);
       }
     }

@@ -297,6 +297,8 @@ test("Today: rings, habits, the log and the chips through the morning and aftern
     [
       "GET /api/entries",
       "GET /api/off-days",
+      // Today's offer line (T41), even with no offer open.
+      "GET /api/offers",
       "GET /api/plan-items",
       "GET /api/profile",
       "GET /api/progress",
