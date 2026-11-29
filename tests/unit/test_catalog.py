@@ -5,7 +5,15 @@ from pathlib import Path
 
 import pytest
 
-from koach.services.tools import CATALOG, UNTRUSTED_KEY, ToolInput, UntrustedText
+from koach.services.tools import (
+    CATALOG,
+    REPLY_CAP,
+    TRUNCATED,
+    UNTRUSTED_KEY,
+    ToolInput,
+    UntrustedText,
+    kept_reply,
+)
 
 OPENAPI = json.loads(
     (Path(__file__).resolve().parents[2] / "docs" / "openapi.json").read_text()
@@ -50,3 +58,14 @@ def test_free_text_reaches_the_model_wrapped_as_untrusted():
     assert dumped == {"note": {UNTRUSTED_KEY: hostile}}
     # As JSON, the text stays one string value: it cannot close the wrapper.
     assert json.loads(json.dumps(dumped))["note"][UNTRUSTED_KEY] == hostile
+
+
+def test_a_reads_reply_is_kept_whole_up_to_the_cap_then_cut_with_a_marker():
+    small = {"value": "x" * 100}
+    assert kept_reply(small) == small
+    big = {"value": "x" * REPLY_CAP}
+    kept = kept_reply(big)
+    assert isinstance(kept, str)
+    assert kept.endswith(TRUNCATED)
+    assert len(kept) == REPLY_CAP + len(TRUNCATED)
+    assert kept.startswith('{"value": "xxx')

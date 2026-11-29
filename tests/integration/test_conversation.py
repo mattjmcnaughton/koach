@@ -659,6 +659,36 @@ async def test_the_model_sees_the_last_day_at_most_ten_turns(
     assert prompts == [f"Earlier {i}" for i in range(3, 12)] + ["Now"]
 
 
+async def test_a_later_turn_replays_what_an_earlier_read_returned(
+    sessions, koach_model
+):
+    # Replayed with references only, a read looked empty, and the next reply
+    # took back the answer it had given from it (5.7).
+    user_id = await _user(sessions)
+    koach_model(scripted_model(ToolCallPart("read_profile", {}), "You use US units."))
+    first = await conversation.start_reply(sessions, user_id, uuid4(), "My units?")
+    assert isinstance(first, conversation.StartedReply)
+    await _settled(first)
+
+    seen = koach_model(scripted_model("Noted."))
+    second = await conversation.start_reply(sessions, user_id, uuid4(), "Thanks")
+    assert isinstance(second, conversation.StartedReply)
+    await _settled(second)
+
+    [replayed] = [
+        part.content
+        for message in seen[0]
+        for part in getattr(message, "parts", [])
+        if isinstance(part, ToolReturnPart)
+    ]
+    assert replayed["reply"] == {
+        "time_zone": "America/New_York",
+        "units": "us",
+        "agent_mode": "apply_directly",
+    }
+    assert replayed["read_at"].endswith("UTC; may be out of date")
+
+
 # --- tool calls and writes ----------------------------------------------------
 
 

@@ -578,6 +578,21 @@ async def call_external_tool(
 # --- what the model sees ------------------------------------------------------
 
 
+def _replayed(call: ToolCall, at: datetime) -> dict[str, Any]:
+    """A saved tool call as the model sees it again in a later run.
+
+    A read replays what it returned, labelled with when, so the model neither
+    takes it for an empty read nor for today's data (5.7). A tool call made
+    before replies were kept has its references only.
+    """
+    replayed: dict[str, Any] = {"status": call.status, **(call.result or {})}
+    if call.reply is not None:
+        read_at = at.astimezone(UTC).strftime("%Y-%m-%d %H:%M UTC")
+        replayed["read_at"] = f"{read_at}; may be out of date"
+        replayed["reply"] = call.reply
+    return replayed
+
+
 async def history_for(
     session: AsyncSession,
     user_id: UUID,
@@ -647,7 +662,7 @@ async def history_for(
                     parts=[
                         ToolReturnPart(
                             c.tool,
-                            {"status": c.status, **(c.result or {})},
+                            _replayed(c, turn.started_at),
                             tool_call_id=f"{turn.id}:{c.position}",
                         )
                         for c in view.tool_calls
