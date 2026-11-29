@@ -5,9 +5,10 @@ Keycloak's real form, erases the User's data with Delete all my data, then
 records an earlier season and a current one with reach and keep goals (one a
 personal record), systems, habits, a target change, check-ins, goal values,
 strength sessions with sets, runs and walks, a workout template, training
-maxes and percentage workouts, Instructions and skills, an off day two days
-ago, planned rest and an easy run tomorrow (for the off day's confirmation
-sheet), and several weeks of steps, sleep, body weight, meals (with fibre,
+maxes and percentage workouts, progression rules (on strength and running,
+the lifting system and the template's deadlift), Instructions and skills, an
+off day two days ago, planned rest and an easy run tomorrow (for the off day's
+confirmation sheet), and several weeks of steps, sleep, body weight, meals (with fibre,
 sugar, saturated fat and sodium for some foods), drinks, usual meals and evening
 reflections (yesterday's with a long note) through Koach's own API. Koach's
 estimate of one portion's sodium yesterday and the conversation history are
@@ -844,6 +845,51 @@ async def seed_training_maxes(
         )
 
 
+async def seed_progression_rules(s: Session) -> int:
+    """A rule on strength and on running (You), on the lifting system (Season),
+    and on Strength A's deadlift (the template), so each level shows one (T56)."""
+    current = (await s.call("GET", "/api/seasons/current"))["current"]
+    lift = next(
+        n["system"]["id"]
+        for g in current["goals"]
+        for n in g["systems"]
+        if n["system"]["title"] == "Lift three times a week"
+    )
+    exercises = await s.call("GET", "/api/exercises")
+    deadlift = next(e["id"] for e in exercises["exercises"] if e["name"] == "Deadlift")
+    templates = (await s.call("GET", "/api/templates"))["templates"]
+    strength_a = next(t for t in templates if t["name"] == "Strength A")
+    row = next(e["id"] for e in strength_a["exercises"] if e["exercise_id"] == deadlift)
+    rules: list[tuple[dict[str, str], str]] = [
+        (
+            {"activity_type": "strength"},
+            "Add 2.5 kg when every working set hits its reps; "
+            "repeat the load otherwise.",
+        ),
+        (
+            {"activity_type": "run"},
+            "Add 5 minutes to the long run each week; "
+            "every fourth week, drop back by a third.",
+        ),
+        (
+            {"system_id": lift},
+            "Keep squat and deadlift moving first; "
+            "hold bench if a set falls short twice.",
+        ),
+        (
+            {"workout_exercise_id": row},
+            "Add 5 kg when all three sets of 3 move well; after two misses, drop 10%.",
+        ),
+    ]
+    for scope, words in rules:
+        await s.call(
+            "PUT",
+            "/api/progression-rules",
+            {"id": new_id(), "scope": scope, "text": words},
+        )
+    return len(rules)
+
+
 async def seed_instructions(s: Session) -> int:
     """The person's Instructions and two skills, one turned off."""
     await s.call(
@@ -1503,6 +1549,7 @@ async def main() -> None:
         entries += await seed_reflections(s, start, today)
         values = await seed_goal_values(s, rng, start, today, goals)
         sessions = await seed_training(s, start, today)
+        rules = await seed_progression_rules(s)
         skills = await seed_instructions(s)
         off = await seed_off_days(s, today)
         program = await seed_program(s, today)
@@ -1514,7 +1561,7 @@ async def main() -> None:
         print(
             f"Seeded {email}: 2 seasons, 5 goals, {len(habits)} habits, "
             f"{entries} entries, {values} goal values, {sessions} training "
-            f"sessions, {skills} skills, "
+            f"sessions, {rules} progression rules, {skills} skills, "
             f"{len(off)} off day, a program of {program} workouts, "
             f"{len(CONVERSATION) * 2 + 5} Turns, 2 open offers (Koach's and"
             " Claude's) and 1 not now, in Ask first."
