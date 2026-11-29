@@ -181,8 +181,15 @@ async def _make_current(
 # --- goals --------------------------------------------------------------------
 
 
+class FirstSystemArg(FirstSystemFields):
+    """The goal's first system. `id`, as its API operation takes, lets later
+    writes in the same offer add habits to it; left out, Koach derives one."""
+
+    id: UUID | None = None
+
+
 class AddGoalIn(ToolInput, GoalFields):
-    first_system: FirstSystemFields
+    first_system: FirstSystemArg
 
 
 async def _add_goal(context: ToolCallContext, body: AddGoalIn) -> ToolOutcome:
@@ -196,7 +203,7 @@ async def _add_goal(context: ToolCallContext, body: AddGoalIn) -> ToolOutcome:
         identity=body.identity,
         started_on=body.started_on,
         reading=reading(body),
-        system_id=uuid.uuid5(goal_id, "first-system"),
+        system_id=body.first_system.id or uuid.uuid5(goal_id, "first-system"),
         system_title=body.first_system.title,
         when_where=body.first_system.when_where,
     )
@@ -425,6 +432,7 @@ SEASON_TOOLS: tuple[CatalogTool, ...] = (
         CreateSeasonIn,
         _create_season,
         writes=True,
+        creates=True,
     ),
     CatalogTool(
         "edit_season",
@@ -444,7 +452,8 @@ SEASON_TOOLS: tuple[CatalogTool, ...] = (
     ),
     CatalogTool(
         "add_goal",
-        "Add a goal to a season with its first system. A reach goal is met once; "
+        "Add a goal to a season with its first system; give first_system an id "
+        "to add habits to it in the same offer. A reach goal is met once; "
         "a keep goal holds a number within its threshold over a window. It reads "
         "body weight (give load_unit kg or lb) or goal values the person records "
         "(name the unit, such as min or cm). `between` is for keep goals and "
@@ -454,6 +463,7 @@ SEASON_TOOLS: tuple[CatalogTool, ...] = (
         AddGoalIn,
         _add_goal,
         writes=True,
+        creates=True,
     ),
     CatalogTool(
         "edit_goal",
@@ -479,6 +489,7 @@ SEASON_TOOLS: tuple[CatalogTool, ...] = (
         AddSystemIn,
         _add_system,
         writes=True,
+        creates=True,
     ),
     CatalogTool(
         "edit_system",
@@ -510,6 +521,7 @@ SEASON_TOOLS: tuple[CatalogTool, ...] = (
         AddHabitIn,
         _add_habit,
         writes=True,
+        creates=True,
     ),
     CatalogTool(
         "edit_habit",

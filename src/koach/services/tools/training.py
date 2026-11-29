@@ -447,6 +447,7 @@ TRAINING_TOOLS: tuple[CatalogTool, ...] = (
         input=AddExerciseIn,
         run=_add_exercise,
         writes=True,
+        creates=True,
     ),
     CatalogTool(
         name="edit_exercise",
