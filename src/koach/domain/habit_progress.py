@@ -68,7 +68,7 @@ class HabitRule:
 @dataclass(frozen=True)
 class TrainingFact:
     local_date: date
-    # None when not known, such as before the exercise library (T13) lands.
+    # None when not known.
     activity_type: ActivityType | None = None
 
 

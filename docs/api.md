@@ -256,9 +256,9 @@ estimate in it. `incomplete` means a matching entry lacks the value, and `gaps`
 says what, such as `{"meal": 1}`. `state` carries the colour: `not_recorded`
 grey; `recorded`, `in_progress` and `not_reached` ink; `reached` and `on_target`
 green; `over` honey. A `mark` is `reached`, `recorded` or `not_recorded`, and
-`null` for a period the habit doesn't show in. Training sessions count with their
-activity type once T13 lands; until then a count filtered by type reads not
-recorded. The read takes the same queries for any number of habits.
+`null` for a period the habit doesn't show in. A training habit counts training
+sessions, of one activity type when it names one (T13). The read takes the same
+queries for any number of habits.
 
 | Operation | Method and path | Tool | Repeat-safe |
 | --------- | --------------- | ---- | ----------- |

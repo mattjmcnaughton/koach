@@ -192,6 +192,46 @@ async def test_a_target_from_wednesday_judges_that_week_and_not_the_one_before(
     assert last_week["progress"]["state"] == "not_recorded"
 
 
+async def _session(browser, day, activity_type: str) -> str:
+    body = {"id": str(uuid4()), "local_date": day.isoformat(),
+            "activity_type": activity_type}  # fmt: skip
+    await _ok(await browser.koach.post("/api/training-sessions", json=body))
+    return body["id"]
+
+
+async def test_a_training_habit_counts_sessions_of_its_activity_type(browsers):
+    """Training sessions carry their activity type into progress (T13)."""
+    ada, _ = await _signed_in(browsers)
+    system = await _system(ada)
+    strength = await _habit(
+        ada, system, title="Strength twice a week", period="week",
+        measure="count", matcher="training", measurement_kind=None,
+        activity_type="strength", target=_target("2", "at_least"),
+    )  # fmt: skip
+    any_training = await _habit(
+        ada, system, title="Training", period="week", measure="count",
+        matcher="training", measurement_kind=None,
+    )  # fmt: skip
+    await _session(ada, MONDAY, "strength")
+    await _session(ada, TUESDAY, "run")
+    await _session(ada, WEDNESDAY, "strength")
+    # A deleted session and another User's never count.
+    deleted = await _session(ada, TUESDAY, "strength")
+    await _ok(await ada.koach.delete(f"/api/entries/{deleted}"), 204)
+    grace, _ = await _signed_in(browsers, "grace")
+    await _session(grace, WEDNESDAY, "strength")
+
+    found = await _progress(ada)
+
+    def reads(habit):
+        p = found[habit["id"]]["progress"]
+        return p["state"], p["value"], p["incomplete"]
+
+    # Mon and Wed strength; the run counts only toward any training.
+    assert reads(strength) == ("reached", "2", False)
+    assert reads(any_training) == ("recorded", "3", False)
+
+
 async def test_no_current_season_reads_no_habits(browsers):
     ada, _ = await _signed_in(browsers)
     found = await _ok(await ada.koach.get("/api/progress"))

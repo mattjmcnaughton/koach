@@ -23,6 +23,7 @@ from koach.domain.habit_progress import (
 )
 from koach.models.entries import DAY_TOTALS, Entry, Measurement
 from koach.models.food import Drink, Meal, Portion
+from koach.models.training import TrainingSession
 
 
 def _live(model, user_id: UUID, first: date, last: date):
@@ -68,19 +69,12 @@ async def log_between(
             )
         )
     ).all()
-    # Activity types live with training sessions (T13); until then unknown.
+    # One statement, with each session's activity type (T13).
     training = (
-        await session.scalars(
-            select(Entry.local_date).where(
-                Entry.user_id == user_id,
-                Entry.deleted_at.is_(None),
-                Entry.kind == "training_session",
-                Entry.local_date.between(first, last),
-            )
-        )
+        await session.scalars(_live(TrainingSession, user_id, first, last))
     ).all()
     return Log(
-        training=[TrainingFact(day) for day in training],
+        training=[TrainingFact(t.local_date, t.activity_type) for t in training],
         meals=[
             MealFact(m.local_date, portions[m.id], _values(m), m.estimated)
             for m in meals
