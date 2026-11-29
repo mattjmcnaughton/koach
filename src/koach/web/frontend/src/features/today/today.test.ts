@@ -163,6 +163,14 @@ describe("quickChips (UI-10)", () => {
     expect(ids(8, [weight])).toEqual(["steps", "breakfast"]);
   });
 
+  it("on an off day asks for nothing: no Weigh in, while steps and breakfast still record", () => {
+    const off = (hour: number, today: Entry[]) =>
+      quickChips({ hour, today, usualMeals: [bowl, oats], usualBreakfastId: "oats", offDay: true });
+    expect(off(8, []).map((c) => c.id)).toEqual(["steps", "breakfast"]);
+    expect(off(8, [stepsEntry])[0]).toEqual({ id: "steps", entry: stepsEntry });
+    expect(off(14, []).map((c) => c.id)).toEqual(["steps"]);
+  });
+
   it("offers no breakfast without a usual breakfast", () => {
     expect(ids(8, [], null)).toEqual(["steps", "weigh"]);
     // One removed since: the ID no longer names a usual meal.

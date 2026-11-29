@@ -7,6 +7,7 @@ import {
   formatValue,
   unitFor,
 } from "@/features/log/measurements";
+import { useOffDays } from "@/features/off-days/offDays";
 import { apiFetch } from "@/lib/api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
@@ -34,6 +35,7 @@ const chipClass =
 export function QuickChips({ today, zone, units }: { today: string; zone: string; units: Units }) {
   const now = useNow();
   const log = useDayLog(today);
+  const offDays = useOffDays(today, today);
   // Without the usual meals only the breakfast chip waits; the Food card says
   // when they fail to load.
   const usual = useQuery(usualMealsQuery);
@@ -46,6 +48,8 @@ export function QuickChips({ today, zone, units }: { today: string; zone: string
     today: log.data.entries,
     usualMeals: usual.data?.usual_meals ?? [],
     usualBreakfastId: usual.data?.usual_breakfast_id,
+    // Until today's off day reads (Today's plan says when it fails), Weigh in waits.
+    offDay: offDays.data?.has(today) ?? true,
   });
   return (
     <>

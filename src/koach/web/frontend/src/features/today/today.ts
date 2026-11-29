@@ -85,19 +85,23 @@ export function timeIn(timeZone: string, now = new Date()): string {
  * The chips for this hour and today's log: steps at any time, opening today's
  * entry once there is one; then in the morning the usual breakfast until a
  * breakfast is recorded, and Weigh in until a body weight is. A breakfast is a
- * meal today timed before 11:00, or untimed. Off days (R2) and "How was today?"
- * (R2) join later.
+ * meal today timed before 11:00, or untimed. On an off day the chips that ask
+ * for something don't appear (PLAN-9, UI-10): Weigh in, and "How was today?"
+ * once reflections join (R2); steps and the usual breakfast record what the
+ * person did, which an off day still takes.
  */
 export function quickChips({
   hour,
   today,
   usualMeals,
   usualBreakfastId,
+  offDay = false,
 }: {
   hour: number;
   today: Entry[];
   usualMeals: UsualMeal[];
   usualBreakfastId: string | null | undefined;
+  offDay?: boolean;
 }): Chip[] {
   const steps = today.find((e) => e.measurement?.kind === "steps");
   const chips: Chip[] = [{ id: "steps", entry: steps }];
@@ -108,7 +112,9 @@ export function quickChips({
     (e) => e.kind === "meal" && (e.local_time == null || e.local_time < BREAKFAST_BEFORE),
   );
   if (breakfast && !hadBreakfast) chips.push({ id: "breakfast", meal: breakfast });
-  if (!today.some((e) => e.measurement?.kind === "body_weight")) chips.push({ id: "weigh" });
+  if (!offDay && !today.some((e) => e.measurement?.kind === "body_weight")) {
+    chips.push({ id: "weigh" });
+  }
   return chips;
 }
 

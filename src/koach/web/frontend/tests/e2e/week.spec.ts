@@ -254,11 +254,12 @@ test("Week and Earlier: the week's days and habits, then the log a week at a tim
     }).toPass({ intervals: [400] });
   };
   const earlierWeeks = page.locator("[data-earlier-week]");
-  // Every read since the screen opened, after its first three, is an entries,
+  // Every read since the screen opened, after its first four (the fourth the
+  // week's off days, which Earlier does not read), is an entries,
   // training or plan-items read of a week not read before, the three reads in
   // step, and each week read since `from` added a week.
   const oneReadPerWeek = async (from: number, weeksBefore: number) => {
-    expect(reads.length).toBe(3 + weeksRead.length + trainingRead.length + plansRead.length);
+    expect(reads.length).toBe(4 + weeksRead.length + trainingRead.length + plansRead.length);
     expect([...trainingRead].sort()).toEqual([...weeksRead].sort());
     expect([...plansRead].sort()).toEqual([...weeksRead].sort());
     expect(new Set(weeksRead).size, weeksRead.join(" ")).toBe(weeksRead.length);
@@ -286,6 +287,7 @@ test("Week and Earlier: the week's days and habits, then the log a week at a tim
   expect([...new Set(reads)].sort()).toEqual(
     [
       "GET /api/entries",
+      "GET /api/off-days",
       "GET /api/plan-items",
       "GET /api/profile",
       "GET /api/progress",

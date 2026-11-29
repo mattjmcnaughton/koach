@@ -37,6 +37,7 @@ export function RecordKey({ weeks }: { weeks: boolean }) {
     ["reached", weeks ? "Reached, or a week held" : "Reached"],
     ["recorded", weeks ? "Recorded, not reached, or a week slipped" : "Recorded, not reached"],
     ["not_recorded", "Not recorded"],
+    ["off", "Off day"],
   ];
   return (
     <ul
