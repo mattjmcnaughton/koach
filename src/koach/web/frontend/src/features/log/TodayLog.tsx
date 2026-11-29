@@ -88,7 +88,7 @@ export function TodayLog({ date, units }: { date: string; units: Units }) {
                                 : "bg-plum-soft text-plum"
                             }`}
                           >
-                            {entry.agent_id === "koach" ? "Koach" : (entry.agent_id ?? "Device")}
+                            {entry.agent_name ?? (entry.source === "device" ? "Device" : "Agent")}
                           </span>
                         )}
                       </span>

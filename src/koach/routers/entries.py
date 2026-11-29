@@ -51,6 +51,7 @@ def _out(recorded: entries.RecordedEntry) -> EntryOut:
         local_time=entry.local_time,
         source=entry.source,
         agent_id=entry.agent_id,
+        agent_name=recorded.agent_name,
         created_at=entry.created_at,
         measurement=None
         if measurement is None

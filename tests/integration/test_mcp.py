@@ -181,6 +181,15 @@ async def test_an_mcp_write_is_a_tool_call_on_the_keys_turn_with_its_name(
     assert entry["source"] == "agent"
     assert entry["agent_id"] == created["id"]
     assert entry["measurement"]["value"] == "8123"
+    # The log names the key, never its ID (LOG-2), on one entry and in a day's list.
+    assert entry["agent_name"] == "Claude Code"
+    day = entry["local_date"]
+    listed = (
+        await browser.koach.get("/api/entries", params={"from": day, "to": day})
+    ).json()["entries"]
+    assert [e["agent_name"] for e in listed if e["id"] == str(entry_id)] == [
+        "Claude Code"
+    ]
 
     audited = await _scalar(
         owner_engine,

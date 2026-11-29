@@ -48,6 +48,7 @@ from koach.repositories.food import (
     PortionRepository,
     soft_delete_food,
 )
+from koach.services.api_keys import agent_names
 from koach.services.unit_of_work import Actor, unit_of_work
 
 
@@ -76,6 +77,9 @@ class RecordedEntry:
     meal: Meal | None = None
     portions: list[Portion] = field(default_factory=list)
     drink: Drink | None = None
+    # The agent that recorded it, by name: Koach, or an external agent's API
+    # key name (LOG-2). Set where entries are read.
+    agent_name: str | None = None
 
 
 class NotYourEntryError(AppError):
@@ -261,7 +265,17 @@ async def get_entry(
         meal = await MealRepository(session, user_id).get(entry_id)
         portions = await PortionRepository(session, user_id).for_meals([entry_id])
         drink = await DrinkRepository(session, user_id).get(entry_id)
-    return RecordedEntry(entry, measurement, meal, portions[entry_id], drink)
+        names = await agent_names(
+            session, user_id, {entry.agent_id} if entry.agent_id else set()
+        )
+    return RecordedEntry(
+        entry,
+        measurement,
+        meal,
+        portions[entry_id],
+        drink,
+        names.get(entry.agent_id) if entry.agent_id else None,
+    )
 
 
 async def list_entries(
@@ -278,6 +292,9 @@ async def list_entries(
         meals = await MealRepository(session, user_id).for_entries(ids)
         portions = await PortionRepository(session, user_id).for_meals(list(meals))
         drinks = await DrinkRepository(session, user_id).for_entries(ids)
+        names = await agent_names(
+            session, user_id, {e.agent_id for e in entries if e.agent_id}
+        )
     return [
         RecordedEntry(
             entry,
@@ -285,6 +302,7 @@ async def list_entries(
             meals.get(entry.id),
             portions.get(entry.id, []),
             drinks.get(entry.id),
+            names.get(entry.agent_id) if entry.agent_id else None,
         )
         for entry in entries
     ]

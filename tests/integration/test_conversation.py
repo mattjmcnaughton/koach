@@ -842,7 +842,11 @@ async def test_koach_records_a_measurement_linked_to_its_tool_call(
         "skill_id": None,
     }
     entry = (await ada.koach.get(f"/api/entries/{call['entry_id']}")).json()
-    assert (entry["source"], entry["agent_id"]) == ("agent", "koach")
+    assert (entry["source"], entry["agent_id"], entry["agent_name"]) == (
+        "agent",
+        "koach",
+        "Koach",
+    )
     # Stored in kg, exactly (constitution 6.2), and not marked as an estimate.
     assert entry["measurement"] == {
         "kind": "body_weight",
