@@ -221,10 +221,6 @@ def season_out(season: Season) -> SeasonOut:
     )
 
 
-class SeasonsOut(BaseModel):
-    seasons: list[SeasonOut]
-
-
 class GoalOut(_Out):
     id: UUID
     season_id: UUID

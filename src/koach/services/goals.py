@@ -23,10 +23,12 @@ weight's mark reaches its goal's status, and no write here touches one.
 
 Status is computed on every read, never stored (constitution 1.6); the rules
 are pure, in `domain.goal_status`. Reading every goal's status takes a fixed
-number of queries however many goals the season has.
+number of queries however many goals the season has. The season list reads
+here too (`seasons_with_goals`, SEA-10), since each season carries its goals'
+status, and services/seasons cannot import this module back.
 """
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
@@ -46,7 +48,7 @@ from koach.domain.goal_status import (
 )
 from koach.errors import AppError
 from koach.models.goal_values import GoalValue
-from koach.models.seasons import Goal
+from koach.models.seasons import Goal, Season
 from koach.repositories.goal_values import (
     GoalValueRepository,
     body_weights,
@@ -187,6 +189,58 @@ def rule_of(goal: Goal) -> GoalRule:
     )
 
 
+async def _statuses(
+    session: AsyncSession,
+    user_id: UUID,
+    goals: Sequence[Goal],
+    as_of: Mapping[UUID, date],
+) -> list[tuple[Goal, GoalStatus]]:
+    """Each goal's status as of its season's day in `as_of`.
+
+    One query each for every goal value, and every weigh-in and working set
+    from the earliest goal's start to the latest as-of day, however many goals.
+    """
+    if not goals:
+        return []
+    first = min(g.started_on for g in goals)
+    last = max(as_of.values())
+    reading = {g.reads for g in goals}
+    values = await GoalValueRepository(session, user_id).for_goals(
+        [g.id for g in goals if g.reads == "goal_values"]
+    )
+    weights = (
+        latest_per_day(await body_weights(session, user_id, first, last))
+        if "body_weight" in reading
+        else []
+    )
+    sets = (
+        await working_sets(
+            session,
+            user_id,
+            [g.exercise_id for g in goals if g.exercise_id is not None],
+            first,
+            last,
+        )
+        if "personal_record" in reading
+        else []
+    )
+
+    def series(goal: Goal) -> list[DayValue]:
+        match goal.reads:
+            case "goal_values":
+                return values.get(goal.id, [])
+            case "body_weight":
+                return weights
+            case "personal_record":
+                assert goal.exercise_id is not None and goal.reps is not None
+                return personal_records(sets, goal.exercise_id, goal.reps)
+
+    return [
+        (goal, goal_status(rule_of(goal), series(goal), as_of[goal.season_id]))
+        for goal in goals
+    ]
+
+
 async def read_goal_status(
     sessions: async_sessionmaker[AsyncSession], user_id: UUID
 ) -> GoalStatusView:
@@ -201,42 +255,52 @@ async def read_goal_status(
         if season is None:
             return GoalStatusView(None, today, [])
         goals = await GoalRepository(session, user_id).under([season.id])
-        if not goals:
-            return GoalStatusView(season.id, today, [])
-        first = min(g.started_on for g in goals)
-        reading = {g.reads for g in goals}
-        values = await GoalValueRepository(session, user_id).for_goals(
-            [g.id for g in goals if g.reads == "goal_values"]
-        )
-        weights = (
-            latest_per_day(await body_weights(session, user_id, first, today))
-            if "body_weight" in reading
-            else []
-        )
-        sets = (
-            await working_sets(
-                session,
-                user_id,
-                [g.exercise_id for g in goals if g.exercise_id is not None],
-                first,
-                today,
-            )
-            if "personal_record" in reading
-            else []
+        return GoalStatusView(
+            season.id,
+            today,
+            await _statuses(session, user_id, goals, {season.id: today}),
         )
 
-    def series(goal: Goal) -> list[DayValue]:
-        match goal.reads:
-            case "goal_values":
-                return values.get(goal.id, [])
-            case "body_weight":
-                return weights
-            case "personal_record":
-                assert goal.exercise_id is not None and goal.reps is not None
-                return personal_records(sets, goal.exercise_id, goal.reps)
 
-    return GoalStatusView(
-        season.id,
-        today,
-        [(goal, goal_status(rule_of(goal), series(goal), today)) for goal in goals],
-    )
+@dataclass(frozen=True)
+class SeasonGoals:
+    """A season with its goals, each with its status as of `as_of` (SEA-10)."""
+
+    season: Season
+    as_of: date
+    goals: list[tuple[Goal, GoalStatus]]
+
+
+def season_as_of(season: Season, today: date) -> date:
+    """The season's end date once it has passed, otherwise today (TDD R2 Q14)."""
+    if season.ends_on is not None and season.ends_on < today:
+        return season.ends_on
+    return today
+
+
+async def seasons_with_goals(
+    sessions: async_sessionmaker[AsyncSession], user_id: UUID
+) -> list[SeasonGoals]:
+    """Every season, newest first, with its goals and their status (SEA-10).
+
+    A goal removed on or before its season's as-of day is left out; one
+    removed later stays, read as of the day before it was removed or the
+    season's as-of day, whichever is earlier. A goal that starts after that
+    day stays too, with nothing counted yet, so a season planned ahead lists
+    its goals. One query each for the profile, the seasons, their goals and
+    what the goals read, however many seasons and goals.
+    """
+    async with sessions() as session:
+        today = await _today(session, user_id)
+        found = await SeasonRepository(session, user_id).newest_first()
+        as_of = {s.id: season_as_of(s, today) for s in found}
+        goals = [
+            g
+            for g in await GoalRepository(session, user_id).under(list(as_of))
+            if g.ended_on is None or g.ended_on > as_of[g.season_id]
+        ]
+        statuses = await _statuses(session, user_id, goals, as_of)
+    return [
+        SeasonGoals(s, as_of[s.id], [r for r in statuses if r[0].season_id == s.id])
+        for s in found
+    ]

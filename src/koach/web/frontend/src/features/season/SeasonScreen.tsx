@@ -185,7 +185,12 @@ export function SeasonScreen() {
 
       {/* With no current season, the card above already starts one. */}
       {(tree || others.length > 0) && (
-        <OtherSeasons seasons={others} onStart={tree ? startSeason : undefined} />
+        <OtherSeasons
+          seasons={others}
+          units={units}
+          today={today}
+          onStart={tree ? startSeason : undefined}
+        />
       )}
 
       {open?.kind === "season" && (

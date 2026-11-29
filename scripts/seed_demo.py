@@ -138,7 +138,7 @@ async def seed_season(
     """The season tree; the habit IDs and goal-values goal IDs by short name."""
     # An earlier season, so Season lists other seasons.
     summer = date(start.year if start.month > 8 else start.year - 1, 6, 1)
-    await s.call(
+    earlier = await s.call(
         "POST",
         "/api/seasons",
         {
@@ -149,6 +149,34 @@ async def seed_season(
             "current": False,
         },
     )
+    # Its goal, so other seasons show a goal and its status as of its end (SEA-10).
+    summer_run = await s.call(
+        "POST",
+        "/api/goals",
+        {
+            "id": new_id(),
+            "season_id": earlier["id"],
+            "started_on": summer.isoformat(),
+            "title": "5 km in 25 minutes",
+            "kind": "reach",
+            "reads": "goal_values",
+            "unit": "min",
+            "direction": "at_most",
+            "threshold": "25",
+            "first_system": {"id": new_id(), "title": "Run three times a week"},
+        },
+    )
+    for days, minutes in ((20, "27.5"), (75, "24.8")):
+        await s.call(
+            "POST",
+            "/api/goal-values",
+            {
+                "id": new_id(),
+                "goal_id": summer_run["goal"]["id"],
+                "on_date": (summer + timedelta(days=days)).isoformat(),
+                "value": minutes,
+            },
+        )
     season = await s.call(
         "POST",
         "/api/seasons",
@@ -881,7 +909,7 @@ async def main() -> None:
         skills = await seed_instructions(s)
         await seed_conversation(args.database_url, me["user_id"], now)
         print(
-            f"Seeded {email}: 2 seasons, 4 goals, {len(habits)} habits, "
+            f"Seeded {email}: 2 seasons, 5 goals, {len(habits)} habits, "
             f"{entries} entries, {values} goal values, {sessions} training "
             f"sessions, {skills} skills, "
             f"{len(CONVERSATION) * 2} Turns."
