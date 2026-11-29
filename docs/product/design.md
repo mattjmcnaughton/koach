@@ -270,7 +270,7 @@ One of each, in `prototype/src/ui.tsx`:
   progression rule or the readings it followed, and looks like any other offer.
 - **Today.** While any offer is open, one plum line, "Koach has an offer", sits
   between the plan items and the habits and opens the conversation at the newest
-  open offer, with that turn ringed.
+  open offer, with that turn ringed. It shows no count (default (recommendation), awaiting Matt; TDD R2 Q15).
 - **Agent mode.** Three radio rows in You, each with one line saying what it
   means, and "Applies to Koach and to external agents. No agent can change it."
   The conversation shows the mode as a pill beside its title. In Ask first, what
@@ -313,7 +313,5 @@ One of each, in `prototype/src/ui.tsx`:
 - Units: the prototype shows lb and miles throughout, while the TDD's examples
   are in kg. Goal thresholds are shown in the unit the log shows, and goal values
   in the unit the person named.
-- Whether Today's offer line should say how many offers are open; it says only
-  that there is one.
 - A long confirmation, such as a pause that removes 18 plan items, lists every
   line. Whether to group them by program is undecided.
