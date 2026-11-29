@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { type ToolCall, dayLabel, joinWords, localParts, replyTo, viewCalls } from "./conversation";
+import {
+  type ToolCall,
+  answers,
+  asksQuestion,
+  dayLabel,
+  joinWords,
+  localParts,
+  replyTo,
+  viewCalls,
+} from "./conversation";
 
 const call = (position: number, tool: string, extra: Partial<ToolCall> = {}): ToolCall => ({
   position,
@@ -56,13 +65,11 @@ describe("an agent's edits and deletes", () => {
       call(3, "delete_entry"),
       call(4, "delete_usual_meal"),
     ]);
-    expect(rows.map((row) => (row.kind === "entry" ? row.verb : row.sentence))).toEqual([
-      "Recorded",
-      "Changed",
-      "Changed",
-      "Deleted an entry",
-      "Removed a usual meal",
-    ]);
+    expect(
+      rows.map((row) =>
+        row.kind === "entry" ? row.verb : "sentence" in row ? row.sentence : row.kind,
+      ),
+    ).toEqual(["Recorded", "Changed", "Changed", "Deleted an entry", "Removed a usual meal"]);
   });
 });
 
@@ -76,6 +83,62 @@ describe("loaded skills", () => {
     ]);
     expect(reads).toEqual(["your skills"]);
     expect(skills).toEqual(["s1"]);
+  });
+});
+
+describe("clarifying questions", () => {
+  const ask = {
+    position: 1,
+    tool: "ask_clarifying_question",
+    status: "done" as const,
+    entry_id: null,
+    question: "About a cup of rice, or more?",
+    options: ["About a cup", "Two cups"],
+  };
+  const read = { position: 0, tool: "read_usual_meals", status: "done" as const, entry_id: null };
+
+  it("shows a question as a question, never as a change row", () => {
+    const { reads, rows } = viewCalls([ask, read]);
+    expect(reads).toEqual(["your usual meals"]);
+    expect(rows).toEqual([
+      { kind: "question", call: ask, question: ask.question, options: ask.options },
+    ]);
+  });
+
+  it("asks only when the question is the reply's last call", () => {
+    expect(asksQuestion([read, ask])).toBe(true);
+    const after = { ...read, position: 2 };
+    expect(asksQuestion([ask, after])).toBe(false);
+    expect(asksQuestion([])).toBe(false);
+  });
+
+  it("reads each answer from the person's next Turn, and leaves the newest open", () => {
+    const base = {
+      agent_id: null,
+      agent_name: null,
+      reply_to: null,
+      photo_sent: false,
+      status: "done" as const,
+      started_at: "2026-11-29T12:00:00Z",
+    };
+    const person = (id: string, text: string | null) => ({
+      ...base,
+      id,
+      author: "person" as const,
+      text,
+      tool_calls: [],
+    });
+    const agent = (id: string) => ({
+      ...base,
+      id,
+      author: "agent" as const,
+      agent_id: "koach",
+      text: "",
+      tool_calls: [ask],
+    });
+    const turns = [person("p1", "lunch"), agent("a1"), person("p2", "Two cups"), agent("a2")];
+    expect([...answers(turns)]).toEqual([["a1", "Two cups"]]);
+    expect([...answers([agent("a1"), person("p2", null)])]).toEqual([["a1", "a photo"]]);
   });
 });
 

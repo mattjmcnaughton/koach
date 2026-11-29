@@ -37,9 +37,10 @@ export class StreamDropped extends Error {
  * Resolves with the terminal event. Rejects with `ApiError` when the Turn was
  * refused or never reached the server, and with `StreamDropped` when the
  * stream ended early. Sending the same `id` again never runs the reply twice.
+ * `photo` is a meal photo as base64, sent in the same JSON body (TDD 8).
  */
 export async function sendTurn(
-  turn: { id: string; text: string },
+  turn: { id: string; text: string; photo?: string },
   handlers: StreamHandlers,
 ): Promise<DoneEvent | ErrorEvent> {
   let response: Response;

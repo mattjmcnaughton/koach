@@ -5,6 +5,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Turn } from "./conversation";
 import { NOT_FINISHED, NOT_REACHED, useConversation, useTellKoach } from "./useTellKoach";
 
+// jsdom draws no images: a chosen photo reads as fixed base64.
+vi.mock("@/lib/mealPhoto", () => ({
+  readMealPhoto: async () => ({ base64: "cGhvdG8=", previewUrl: "blob:meal" }),
+  dropPhoto: () => {},
+}));
+
 // The send and recovery paths of Tell Koach against a stubbed server: what the
 // person sees, which Turn ID each send carries, and that typed words survive.
 
@@ -226,5 +232,86 @@ describe("useTellKoach", () => {
       void result.current.tell.send("and coffee");
     });
     await waitFor(() => expect(posts).toHaveLength(2));
+  });
+});
+
+describe("meal photos", () => {
+  const question = {
+    type: "tool_call",
+    position: 0,
+    tool: "ask_clarifying_question",
+    status: "done",
+    entry_id: null,
+    question: "About a cup of rice, or more?",
+    options: ["About a cup", "Two cups"],
+  };
+
+  /** Each POST's body, answered by the next reply in turn. */
+  function photoServer(replies: ((id: string) => string)[]) {
+    const bodies: { id: string; text: string; photo?: string }[] = [];
+    vi.stubGlobal("fetch", async (_url: string, init?: RequestInit) => {
+      if (init?.method !== "POST") return conversation([]);
+      const body = JSON.parse(String(init.body));
+      bodies.push(body);
+      const next = replies.shift();
+      if (!next) throw new Error("no POST expected");
+      return stream(next(body.id));
+    });
+    return bodies;
+  }
+  const started = (id: string, agent: string) =>
+    frame({ type: "started", person_turn_id: id, agent_turn_id: agent });
+
+  it("sends the photo again with the answer to a question, then lets it go", async () => {
+    const bodies = photoServer([
+      (id) =>
+        started(id, "a1") + frame(question) + frame({ type: "done", turn_id: "a1", text: "" }),
+      (id) => started(id, "a2") + frame({ type: "done", turn_id: "a2", text: "Recorded." }),
+    ]);
+    const { result } = setup();
+    await act(() => result.current.attach(new File(["x"], "meal.jpg", { type: "image/jpeg" })));
+    await act(() => result.current.send(""));
+    expect(bodies[0]).toMatchObject({ text: "", photo: "cGhvdG8=" });
+    // Asked: the photo stays for the answer.
+    expect(result.current.photo).not.toBeNull();
+
+    await act(() => result.current.send("About a cup"));
+    expect(bodies[1]).toMatchObject({ text: "About a cup", photo: "cGhvdG8=" });
+    expect(bodies[1].id).not.toBe(bodies[0].id);
+    // Recorded: nothing keeps the photo any more.
+    expect(result.current.photo).toBeNull();
+  });
+
+  it("sends a failed photo Turn again with its ID and photo; removing the photo drops it", async () => {
+    const failed = (agent: string) => (id: string) =>
+      started(id, agent) +
+      frame({ type: "error", code: "reply_failed", message: "Koach couldn't finish that reply." });
+    const bodies = photoServer([failed("a1"), failed("a2")]);
+    const { result } = setup();
+    await act(() => result.current.attach(new File(["x"], "meal.jpg", { type: "image/jpeg" })));
+    await act(() => result.current.send(""));
+    expect(result.current.failure).toMatchObject({ text: "" });
+    // Send again, as the banner does: the same Turn, with its photo.
+    await act(() => result.current.send(result.current.failure?.text ?? ""));
+    expect(bodies[1]).toEqual(bodies[0]);
+    expect(bodies[1].photo).toBe("cGhvdG8=");
+
+    // Removing the photo, as closing the sheet does, leaves no Send again that does nothing.
+    act(() => result.current.removePhoto());
+    expect(result.current.failure).toBeNull();
+    expect(result.current.photo).toBeNull();
+  });
+
+  it("drops the photo after a reply that does not ask, and sends none next", async () => {
+    const bodies = photoServer([
+      (id) => started(id, "a1") + frame({ type: "done", turn_id: "a1", text: "Recorded." }),
+      (id) => started(id, "a2") + frame({ type: "done", turn_id: "a2", text: "Noted." }),
+    ]);
+    const { result } = setup();
+    await act(() => result.current.attach(new File(["x"], "meal.jpg", { type: "image/jpeg" })));
+    await act(() => result.current.send("lunch"));
+    expect(result.current.photo).toBeNull();
+    await act(() => result.current.send("and a coffee"));
+    expect(bodies[1].photo).toBeUndefined();
   });
 });

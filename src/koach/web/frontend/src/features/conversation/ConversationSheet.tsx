@@ -2,8 +2,17 @@ import type { Units } from "@/features/log/measurements";
 import { todayIn } from "@/features/log/measurements";
 import { Fragment, useEffect, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
+import { AttachedPhoto, PhotoButton } from "./PhotoButton";
 import { AgentTurn, PersonBubble } from "./TurnItem";
-import { AGENT_NAME, agentModeLabels, dayLabel, isExternal, localParts } from "./conversation";
+import {
+  AGENT_NAME,
+  agentModeLabels,
+  answers,
+  asksQuestion,
+  dayLabel,
+  isExternal,
+  localParts,
+} from "./conversation";
 import "./conversation.css";
 import type { useTellKoach } from "./useTellKoach";
 import { useConversation } from "./useTellKoach";
@@ -49,7 +58,18 @@ export function ConversationSheet({
   timeZone: string;
   onClose: () => void;
 }) {
-  const { pending, failure, draft, setDraft, send } = tell;
+  const {
+    pending,
+    failure,
+    draft,
+    setDraft,
+    send,
+    photo,
+    photoError,
+    carried,
+    attach,
+    removePhoto,
+  } = tell;
   const conversation = useConversation(pending !== null);
   const dialog = useRef<HTMLDialogElement>(null);
   const log = useRef<HTMLDivElement>(null);
@@ -82,6 +102,11 @@ export function ConversationSheet({
   const shown = pending
     ? turns.filter((t) => t.id !== pending.id && t.reply_to !== pending.id)
     : turns;
+  const answered = answers(shown);
+  // Only the newest reply's question takes a tap, and not while one is on its way.
+  const last = shown[shown.length - 1];
+  const open =
+    !pending && last?.author === "agent" && asksQuestion(last.tool_calls) ? last.id : null;
   const resize = (el: HTMLTextAreaElement) => {
     el.style.height = "auto";
     el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
@@ -183,6 +208,8 @@ export function ConversationSheet({
                         text={turn.text}
                         status={turn.status}
                         units={units}
+                        answer={answered.get(turn.id)}
+                        onAnswer={turn.id === open ? (option) => void send(option) : undefined}
                       />
                     )}
                   </li>
@@ -192,7 +219,7 @@ export function ConversationSheet({
             {pending && (
               <>
                 <li data-turn="person">
-                  <PersonBubble text={pending.text} />
+                  <PersonBubble text={pending.text || null} photo={pending.photo} />
                 </li>
                 <li data-turn="agent" aria-busy="true">
                   <AgentTurn
@@ -244,7 +271,21 @@ export function ConversationSheet({
               </button>
             </div>
           )}
+          {photoError && (
+            <p role="alert" className="px-1 text-sm text-danger">
+              {photoError}
+            </p>
+          )}
+          {photo && (
+            <AttachedPhoto
+              photo={photo}
+              carried={carried && open !== null}
+              onRemove={removePhoto}
+              disabled={pending !== null}
+            />
+          )}
           <div className="flex items-end gap-2">
+            <PhotoButton onPhoto={(file) => void attach(file)} disabled={pending !== null} />
             <textarea
               ref={(el) => {
                 input.current = el;
@@ -272,7 +313,7 @@ export function ConversationSheet({
             <button
               type="submit"
               aria-label="Send"
-              disabled={!draft.trim() || pending !== null}
+              disabled={(!draft.trim() && !photo) || pending !== null}
               className="grid size-11 shrink-0 place-items-center rounded-2xl bg-pine text-white disabled:opacity-50 [@media(hover:hover)]:hover:bg-pine-strong"
             >
               <svg viewBox="0 0 24 24" aria-hidden="true" className="size-5" fill="none">
