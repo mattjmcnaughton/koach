@@ -160,7 +160,9 @@ async def send_turn(
     starts a new one. A second Turn while a reply runs is 409 `reply_running`.
     """
     photo = None if body.photo is None else await photos.prepare(body.photo)
-    started = await start_reply(sessions, person_actor(user), body.id, body.text, photo)
+    started = await start_reply(
+        sessions, person_actor(user), body.id, body.text, photo, body.starter
+    )
     if isinstance(started, SavedReply):
         return EventStreamResponse(_saved_stream(started), headers=_STREAM_HEADERS)
 

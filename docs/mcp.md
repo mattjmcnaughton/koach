@@ -63,6 +63,13 @@ header.
     that hint.
   - **Apply directly:** writes run at once. `offer_changes` still makes an
     offer.
+- Changes to your Instructions and skills (`edit_instructions`,
+  `create_skill`, `edit_skill`, `delete_skill`) are always offers, in Ask
+  first and Apply directly alike (TDD R2 6.6): each is an offer of one write on
+  a Turn of its own, and nothing changes until you apply it. Read only refuses
+  them. `edit_instructions` and `edit_skill` name the revision they read; an
+  edit you make by hand before applying refuses the offer with
+  `stale_revision`.
 - It can see the offers it and Koach's agent made with `read_offers` and
   `read_offer`, but it cannot apply or decline them: only you can, in Koach.
 - Nothing on `PERSON_ONLY` is offered: credentials (model key, API keys,
@@ -157,6 +164,10 @@ one through the conversation and through `/mcp`.
 | `read_instructions` | `GET /api/agent/instructions` | read |
 | `list_skills` | `GET /api/agent/skills` | read |
 | `load_skill` | `GET /api/agent/skills/{skill_id}` | read |
+| `edit_instructions` | `PUT /api/agent/instructions` | write |
+| `create_skill` | `POST /api/agent/skills` | write |
+| `edit_skill` | `PATCH /api/agent/skills/{skill_id}` | write |
+| `delete_skill` | `DELETE /api/agent/skills/{skill_id}` | write, destructive |
 | `read_goal_status` | `GET /api/goal-status` | read |
 | `read_goal_values` | `GET /api/goals/{goal_id}/values` | read |
 | `record_goal_value` | `POST /api/goal-values` | write |

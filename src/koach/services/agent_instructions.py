@@ -1,9 +1,12 @@
 """Instructions: the person's own document of how agents should work with them.
 
 TDD 8b, AGT-23, ADR 0008. Every agent reads it, and the built-in agent follows
-it each Turn below its own rules; only the person writes it, in the browser, so
-an agent, or an injection that reaches one, cannot plant text later Turns
-obey. The write refuses every agent actor here, not only by having no tool.
+it each Turn below its own rules; only the person changes it, so an agent, or
+an injection that reaches one, cannot plant text later Turns obey. An agent
+offers a change with `edit_instructions`, which is always drafted (TDD R2
+6.6); the write refuses every agent actor here except one with `offer_id`
+set, which only the person's Apply and drafting's rolled-back dry run
+create (`require_person_or_offer`).
 
 Repeat-safe (constitution 3.4): a save names the revision it was edited from,
 and one from any other revision is `409 stale_revision`, so two tabs cannot
@@ -23,7 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from koach.errors import AppError
 from koach.models.agent_instructions import AgentInstructions
-from koach.services.profile import require_person_in_browser
+from koach.services.profile import require_person_or_offer
 from koach.services.unit_of_work import Actor, unit_of_work
 
 
@@ -69,8 +72,11 @@ async def save_instructions(
     text: str,
     expected_revision: int,
 ) -> Instructions:
-    """Replace the Instructions, edited from `expected_revision`: the person only."""
-    require_person_in_browser(actor)
+    """Replace the Instructions, edited from `expected_revision`.
+
+    The person's own save, or an agent's offer they apply.
+    """
+    require_person_or_offer(actor)
     async with unit_of_work(actor, sessions) as session:
         row = await _locked(session, actor.user_id)
         if row is None:

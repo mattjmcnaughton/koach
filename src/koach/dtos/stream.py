@@ -18,6 +18,7 @@ from pydantic import (
     model_validator,
 )
 
+from koach.domain.prompt_blocks import Starter
 from koach.dtos.offers import OfferOut
 from koach.models.profiles import AgentMode
 
@@ -29,7 +30,10 @@ class TurnIn(BaseModel):
     """The person's Turn, with a client-chosen ID so a resend runs nothing twice.
 
     `photo` is a meal photo as base64 (JPEG, PNG or WebP), passed to the model
-    and never kept (AGT-6). A Turn has words, a photo or both.
+    and never kept (AGT-6). A Turn has words, a photo or both. `starter` adds a
+    fixed paragraph to this Turn's instructions: the Instructions interview, or
+    drafting a skill with Koach (TDD R2 6.6); the client sends it again with
+    each answer while the interview runs.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -40,6 +44,7 @@ class TurnIn(BaseModel):
         Annotated[str, StringConstraints(min_length=1, max_length=MAX_PHOTO_BASE64)]
         | None
     ) = None
+    starter: Starter | None = None
 
     @model_validator(mode="after")
     def _words_or_photo(self) -> "TurnIn":

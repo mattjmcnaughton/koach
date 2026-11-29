@@ -9,6 +9,21 @@ export const AGENT_NAME = "Koach";
 /** The built-in agent's ID on its Turns; any other agent ID is an external agent's API key. */
 export const AGENT_ID = "koach";
 
+/**
+ * The words that start the interview and skill drafting, and what the sheet
+ * calls each while it runs (TDD R2 6.6, Q12 default).
+ */
+export const STARTS = {
+  interview_instructions: {
+    text: "Interview me about how you should work with me.",
+    running: "Instructions interview",
+  },
+  draft_skill: { text: "Help me draft a new skill.", running: "Drafting a skill" },
+} as const;
+
+/** The first words when drafting starts from an existing skill's edit form. */
+export const improveSkill = (name: string) => `Help me improve my skill “${name}”.`;
+
 export type Conversation = ApiResult<"/api/conversation">;
 export type Turn = Conversation["turns"][number];
 export type ToolCall = Turn["tool_calls"][number];

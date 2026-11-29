@@ -2164,6 +2164,21 @@ export interface components {
        */
       type: "done";
     };
+    /**
+     * DraftedTextOut
+     * @description The Markdown an Instructions or skill write would save (TDD R2 6.6).
+     *
+     *     The agent's own words: the card renders them through `SafeText`, behind
+     *     "Show all" past 8 lines, with a skill's name and when to use it.
+     */
+    DraftedTextOut: {
+      /** Markdown */
+      markdown: string | null;
+      /** Name */
+      name: string | null;
+      /** When To Use */
+      when_to_use: string | null;
+    };
     /** DrinkEdit */
     DrinkEdit: {
       /** Calories */
@@ -3250,6 +3265,7 @@ export interface components {
     };
     /** OfferLineOut */
     OfferLineOut: {
+      drafted?: components["schemas"]["DraftedTextOut"] | null;
       /** Line */
       line: string;
       /** Noun */
@@ -4769,7 +4785,10 @@ export interface components {
      * @description The person's Turn, with a client-chosen ID so a resend runs nothing twice.
      *
      *     `photo` is a meal photo as base64 (JPEG, PNG or WebP), passed to the model
-     *     and never kept (AGT-6). A Turn has words, a photo or both.
+     *     and never kept (AGT-6). A Turn has words, a photo or both. `starter` adds a
+     *     fixed paragraph to this Turn's instructions: the Instructions interview, or
+     *     drafting a skill with Koach (TDD R2 6.6); the client sends it again with
+     *     each answer while the interview runs.
      */
     TurnIn: {
       /**
@@ -4779,6 +4798,8 @@ export interface components {
       id: string;
       /** Photo */
       photo?: string | null;
+      /** Starter */
+      starter?: ("interview_instructions" | "draft_skill") | null;
       /** Text */
       text: string;
     };

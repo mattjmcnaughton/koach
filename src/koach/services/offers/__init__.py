@@ -8,8 +8,9 @@ and in any mode but Read only, `offer_changes`. Nothing else calls `draft`.
 the input was validated by the tool's own model; the ID it would create is
 fixed (`created_id`), so later writes in the offer can name it and applying
 creates it once; in a rolled-back savepoint the offer's earlier writes and
-this one run through their tools as the agent, so a domain refusal reaches the
-model as the tool's error and nothing is drafted; the server writes the line
+this one run through their tools as the agent with the offer on its actor, as
+Apply runs them, so a domain refusal reaches the model as the tool's error and
+nothing is drafted; the server writes the line
 (`lines.py`), and a write touching a plan item with an outcome is refused
 (PROP-4). A recorded session's `fulfils: "auto"` is resolved here, so its line
 names the plan item it will mark done and applying marks that one.
@@ -32,7 +33,7 @@ agent mode. **Not now** changes nothing but the offer.
 import uuid
 from collections import Counter
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any, Literal
 from uuid import UUID
@@ -317,6 +318,10 @@ async def draft(
         if len(earlier) + len(writes) > MAX_WRITES:
             raise OfferTooLargeError()
         rows: list[OfferWrite] = []
+        # The dry run writes as the offer would be applied, then rolls back:
+        # with `offer_id` set, the Instructions and skill services run their
+        # real checks too (TDD R2 6.6), and later writes see earlier ones.
+        applying = replace(actor, offer_id=offer.id)
         dry_run = await session.begin_nested()
         # SAVEPOINT now, not lazily at this session's next statement: the tools
         # below write through other sessions on the same connection.
@@ -325,7 +330,7 @@ async def draft(
             for write in earlier:
                 earlier_tool = catalog[write.tool]
                 await earlier_tool.run(
-                    _context(sessions, actor, turn_id, write),
+                    _context(sessions, applying, turn_id, write),
                     earlier_tool.input.model_validate(write.input),
                 )
             for index, drafting in enumerate(writes):
@@ -334,7 +339,7 @@ async def draft(
                         await _dry_run(
                             session,
                             sessions,
-                            actor,
+                            applying,
                             turn_id,
                             offer.id,
                             len(earlier) + index + 1,

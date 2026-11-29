@@ -1,4 +1,6 @@
 import { SafeText } from "@/components/SafeText";
+import { useConversationOpener } from "@/components/TellKoach";
+import { STARTS } from "@/features/conversation/conversation";
 import { ApiError, apiFetch } from "@/lib/api";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -95,6 +97,7 @@ function Editor({ saved }: { saved: Instructions }) {
         save.mutate();
       }}
     >
+      <InterviewMe />
       <section className="space-y-3 rounded-3xl bg-card p-4 shadow-soft">
         <div className="md:grid md:grid-cols-2 md:gap-4">
           <div className="space-y-1.5">
@@ -164,8 +167,31 @@ function Editor({ saved }: { saved: Instructions }) {
         </div>
       </section>
       <p className="px-1 text-xs text-muted">
-        External agents can read them too. Only you can change them, here.
+        External agents can read them too, and can only offer changes: nothing changes until you
+        apply one.
       </p>
     </form>
+  );
+}
+
+/** Q12 default: the Instructions interview starts here, and ends in an offer. */
+function InterviewMe() {
+  const { start } = useConversationOpener();
+  return (
+    <section className="flex items-center gap-3 rounded-3xl bg-plum-soft/60 p-4">
+      <p className="min-w-0 flex-1 text-sm text-muted">
+        Not sure what to write? Koach asks one question at a time, then offers the whole draft.
+        Nothing is saved until you apply it.
+      </p>
+      <button
+        type="button"
+        onClick={() =>
+          start({ starter: "interview_instructions", text: STARTS.interview_instructions.text })
+        }
+        className="inline-flex min-h-11 shrink-0 items-center rounded-2xl border border-plum/30 bg-card px-4 text-sm font-semibold text-plum [@media(hover:hover)]:hover:border-plum"
+      >
+        Interview me
+      </button>
+    </section>
   );
 }

@@ -29,6 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from koach.domain.progression_rules import RuleScope
 from koach.domain.units import from_metric
+from koach.models.agent_instructions import AgentSkill
 from koach.models.base import UserOwned
 from koach.models.entries import Entry, Measurement
 from koach.models.food import Drink, Meal, UsualMeal
@@ -1030,6 +1031,52 @@ async def _remove_progression_rule(context: LineContext, body: Any) -> OfferedLi
     )
 
 
+# --- Instructions and skills (T52, TDD R2 6.6) --------------------------------
+# The drafted Markdown is shown on the card through SafeText, not in the line.
+
+
+def _lines_of(text: str) -> str:
+    return _plural(len(text.strip().splitlines()), "line")
+
+
+async def _edit_instructions(context: LineContext, body: Any) -> OfferedLine:
+    if not body.text.strip():
+        return OfferedLine("Clear your Instructions", "Instructions change")
+    return OfferedLine(
+        f"Replace your Instructions with the text below ({_lines_of(body.text)})",
+        "Instructions change",
+    )
+
+
+async def _skill_named(context: LineContext, skill_id: UUID) -> str:
+    skill = await context.row(AgentSkill, skill_id)
+    return _named(skill.name if skill else None, "a skill")
+
+
+async def _create_skill(context: LineContext, body: Any) -> OfferedLine:
+    return OfferedLine(f"New skill {quoted(body.name)}", "skill")
+
+
+async def _edit_skill(context: LineContext, body: Any) -> OfferedLine:
+    named = await _skill_named(context, body.skill_id)
+    changes = []
+    if body.name is not None:
+        changes.append(f"rename it {quoted(body.name)}")
+    if body.when_to_use is not None:
+        changes.append("new when to use")
+    if body.instructions is not None:
+        changes.append(f"new instructions ({_lines_of(body.instructions)})")
+    if body.enabled is not None:
+        changes.append("turn it on" if body.enabled else "turn it off")
+    said = ", ".join(changes) or "no change"
+    return OfferedLine(f"Change skill {named}: {said}", "skill")
+
+
+async def _delete_skill(context: LineContext, body: Any) -> OfferedLine:
+    named = await _skill_named(context, body.skill_id)
+    return OfferedLine(f"Delete skill {named}", "skill")
+
+
 LineFunction = Callable[[LineContext, Any], Awaitable[OfferedLine]]
 
 LINES: dict[str, LineFunction] = {
@@ -1089,5 +1136,9 @@ LINES: dict[str, LineFunction] = {
     "edit_later_weeks": _edit_later_weeks,
     "set_progression_rule": _set_progression_rule,
     "remove_progression_rule": _remove_progression_rule,
+    "edit_instructions": _edit_instructions,
+    "create_skill": _create_skill,
+    "edit_skill": _edit_skill,
+    "delete_skill": _delete_skill,
 }
 """Every catalog write tool's line function, by tool name."""

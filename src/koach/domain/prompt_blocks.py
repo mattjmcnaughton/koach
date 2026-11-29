@@ -11,7 +11,12 @@ pass for the rules around it.
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass
+from typing import Literal
 from uuid import UUID
+
+# What a person's Turn may start (TDD R2 6.6): a fixed paragraph for that
+# Turn's instructions, in `agents/instructions.py`.
+Starter = Literal["interview_instructions", "draft_skill"]
 
 INSTRUCTIONS_TAG = "person_instructions"
 SKILLS_TAG = "skills"

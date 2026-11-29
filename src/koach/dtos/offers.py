@@ -18,10 +18,39 @@ if TYPE_CHECKING:
 ListedStatus = Literal["open", "applied", "declined", "refused"]
 
 
+class DraftedTextOut(BaseModel):
+    """The Markdown an Instructions or skill write would save (TDD R2 6.6).
+
+    The agent's own words: the card renders them through `SafeText`, behind
+    "Show all" past 8 lines, with a skill's name and when to use it.
+    """
+
+    markdown: str | None
+    name: str | None
+    when_to_use: str | None
+
+
 class OfferLineOut(BaseModel):
     position: int
     line: str
     noun: str
+    # Set only for edit_instructions, create_skill and edit_skill.
+    drafted: DraftedTextOut | None = None
+
+
+_DRAFTS_TEXT = {"edit_instructions", "create_skill", "edit_skill"}
+
+
+def _drafted(tool: str, given: dict[str, Any]) -> DraftedTextOut | None:
+    if tool not in _DRAFTS_TEXT:
+        return None
+    drafted = DraftedTextOut(
+        # Instructions are `text`; a skill's are `instructions`.
+        markdown=given.get("text", given.get("instructions")),
+        name=given.get("name"),
+        when_to_use=given.get("when_to_use"),
+    )
+    return drafted if drafted.model_dump(exclude_none=True) else None
 
 
 class OfferCountOut(BaseModel):
@@ -62,7 +91,12 @@ class OfferOut(BaseModel):
             title=offer.title,
             status=offer.status,
             lines=[
-                OfferLineOut(position=w.position, line=w.line, noun=w.noun)
+                OfferLineOut(
+                    position=w.position,
+                    line=w.line,
+                    noun=w.noun,
+                    drafted=_drafted(w.tool, w.input),
+                )
                 for w in view.writes
             ],
             counts=[OfferCountOut(noun=n, count=c) for n, c in view.counts()],

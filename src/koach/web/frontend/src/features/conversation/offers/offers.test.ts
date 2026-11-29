@@ -4,6 +4,7 @@ import {
   appliedOn,
   countLine,
   counted,
+  draftedPreview,
   offerTitle,
   refusedWhy,
   shownLines,
@@ -93,5 +94,26 @@ describe("appliedOn", () => {
     // 02:30 UTC on Nov 29 is still Nov 28 in New York.
     expect(appliedOn("2026-11-29T02:30:00Z", "America/New_York")).toBe("Nov 28");
     expect(appliedOn("2026-11-29T02:30:00Z", "UTC")).toBe("Nov 29");
+  });
+});
+
+describe("draftedPreview", () => {
+  const nine = Array.from({ length: 9 }, (_, i) => `- line ${i + 1}`).join("\n");
+
+  it("shows 8 lines of 9 until Show all", () => {
+    const shown = draftedPreview(nine, false);
+    expect(shown.text.split("\n")).toHaveLength(8);
+    expect(shown.text.endsWith("- line 8")).toBe(true);
+    expect(shown.total).toBe(9);
+    expect(draftedPreview(nine, true).text).toBe(nine);
+  });
+
+  it("shows exactly 8 lines whole, ignoring a trailing newline", () => {
+    const eight = `${nine.split("\n").slice(0, 8).join("\n")}\n`;
+    expect(draftedPreview(eight, false)).toEqual({ text: eight.trimEnd(), total: 8 });
+  });
+
+  it("counts no lines in empty text", () => {
+    expect(draftedPreview("", false)).toEqual({ text: "", total: 0 });
   });
 });

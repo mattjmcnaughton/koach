@@ -47,6 +47,20 @@ export function draftingOffer(drafted: DraftedLines, turnId: string, agentId: st
 /** How many of a summary card's lines show before "Show all". */
 export const LINES_SHOWN = 8;
 
+/** The Markdown an Instructions or skill write would save, and a skill's name (6.6). */
+export type Drafted = NonNullable<Offer["lines"][number]["drafted"]>;
+
+/** Drafted Markdown as the card shows it: its first 8 lines until "Show all". */
+export function draftedPreview(
+  markdown: string,
+  expanded: boolean,
+): { text: string; total: number } {
+  const lines = markdown.replace(/\s+$/, "").split("\n");
+  const total = markdown.trim() ? lines.length : 0;
+  const shown = expanded ? lines : lines.slice(0, LINES_SHOWN);
+  return { text: shown.join("\n"), total };
+}
+
 /** A noun counted: "1 workout", "6 workouts", "2 entries", "5 rest days", "2 training maxes". */
 export function counted(count: number, noun: string): string {
   if (count === 1) return `1 ${noun}`;

@@ -777,6 +777,36 @@
           "temporary": false
         }
       ]
+    },
+    {
+      "username": "interview-phone",
+      "email": "interview-phone@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Iris",
+      "lastName": "Synthetic",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "synthetic-password",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "interview-desktop",
+      "email": "interview-desktop@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Iris",
+      "lastName": "Synthetic",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "synthetic-password",
+          "temporary": false
+        }
+      ]
     }
   ]
 }

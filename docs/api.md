@@ -137,7 +137,7 @@ are the person's too: their services refuse any agent actor the same way.
 | Read the agent mode | GET `/api/agent-mode` → `{agent_mode}` | person, browser only | A read |
 | Set the agent mode | PUT `/api/agent-mode` `{agent_mode}` → `{agent_mode}` | person, browser only | Setting it again writes nothing. Waits for an agent write in flight |
 | Read the conversation | GET `/api/conversation?before=&limit=` → `{turns, agent_mode}` | person, browser only | A read. Turns oldest first, each with its tool calls as references; a reply still `running` past the timeout reads `failed`. An `ask_clarifying_question` call carries its `question` and two to four `options`; the reply ends there, and the person's next Turn is the answer (T20) |
-| Tell Koach | POST `/api/conversation/turns` `{id, text, photo?}` → `text/event-stream` | person, browser only | `id` is the client's: resending a Turn whose reply is `done` replays it without running Koach; after a `failed` reply it starts a new one, given the failed reply's tool calls. The same `id` with other text, or with a photo where there was none, is `409 conflict`. `photo` is a meal photo as base64 (JPEG, PNG or WebP, at most 8,000,000 characters); a Turn has words, a photo or both. It is re-encoded, dropping EXIF location and every other tag, passed to the model and never kept: the Turn records `photo_sent`. One that cannot be read is `422 photo_unreadable` before the stream (T20) |
+| Tell Koach | POST `/api/conversation/turns` `{id, text, photo?, starter?}` → `text/event-stream` | person, browser only | `id` is the client's: resending a Turn whose reply is `done` replays it without running Koach; after a `failed` reply it starts a new one, given the failed reply's tool calls. The same `id` with other text, or with a photo where there was none, is `409 conflict`. `photo` is a meal photo as base64 (JPEG, PNG or WebP, at most 8,000,000 characters); a Turn has words, a photo or both. It is re-encoded, dropping EXIF location and every other tag, passed to the model and never kept: the Turn records `photo_sent`. One that cannot be read is `422 photo_unreadable` before the stream (T20). `starter` (`interview_instructions` or `draft_skill`) adds a fixed paragraph to this reply's instructions: the Instructions interview or drafting a skill, one question per reply, ending in an offer (T52); the app sends it again with each answer |
 
 Refusals come before the stream, as ordinary errors: `409 reply_running` while a
 reply of this User runs, `503 agent_busy` when the Box already runs its limit of
@@ -338,9 +338,17 @@ queries for any number of habits.
 ## Instructions and skills (T30)
 
 The person's own text for agents (TDD 8b, AGT-23, AGT-24). Every agent reads it
-through the tool catalog; only the person writes it, in the browser. The writes
-are on `PERSON_ONLY` in `services/tools/__init__.py`: they have no tool, and
-their services refuse every agent actor with `403 browser_only`. Instructions go
+through the tool catalog. Agents change it only through an offer the person
+applies (T52, TDD R2 6.6, D31): the writes are the tools `edit_instructions`,
+`create_skill`, `edit_skill` and `delete_skill`, each on `ALWAYS_OFFERS`, so in
+Ask first and Apply directly alike they are drafted, never run, and Read only
+refuses them. Their services refuse every agent actor with `403 browser_only`
+except one with `offer_id` set, which only applying an offer and drafting's
+rolled-back dry run create. Drafting runs each write after the offer's earlier
+ones and rolls back, so one offer can create a skill and then edit it; Apply
+runs them again, so an edit by hand in between refuses the offer with
+`stale_revision`, and a skill name taken since with `skill_exists`. The card shows the drafted Markdown
+through `SafeText`, with a skill's name and when to use it. Instructions go
 in each Turn's `<person_instructions>` block and the skills that are on in its
 `<skills>` block, below Koach's rules, with any spelling of either tag replaced
 by `[redacted]`. Neither text is logged or traced; a tool call keeps only what
@@ -349,12 +357,12 @@ was read and its ID or revision.
 | Operation | Method and path | Who | Repeat-safe |
 | --------- | --------------- | --- | ----------- |
 | Read Instructions | GET `/api/agent/instructions` → `{text, revision, updated_at}` | person; agents as `read_instructions` | A read. Empty at revision 0 until the first save |
-| Save Instructions | PUT `/api/agent/instructions` `{text, expected_revision}` | person only, browser only | Edited from another revision than the stored one is `409 stale_revision`. Saving the stored text changes nothing. At most 20,000 characters |
-| List skills | GET `/api/agent/skills` → `{skills}` | person; agents as `list_skills` (only those on) | A read. By name, without their instructions |
+| Save Instructions | PUT `/api/agent/instructions` `{text, expected_revision}` | person, browser only; agents offer it as `edit_instructions` | Edited from another revision than the stored one is `409 stale_revision`. Saving the stored text changes nothing. At most 20,000 characters |
+| List skills | GET `/api/agent/skills` → `{skills}` | person; agents as `list_skills` (only those on, with each `revision`) | A read. By name, without their instructions |
 | Read a skill | GET `/api/agent/skills/{id}` | person; agents as `load_skill` (`409 skill_turned_off` for one that is off) | A read |
-| Save a skill | POST `/api/agent/skills` `{id, name, when_to_use, instructions, enabled?}` | person only, browser only | Client-chosen `id`: repeating returns the original, other text is `409 conflict`. A live skill's name in any case, also from two saves at once, is `409 skill_exists`. Name ≤ 60, `when_to_use` ≤ 300, instructions ≤ 20,000 characters |
-| Edit a skill | PATCH `/api/agent/skills/{id}` `{expected_revision, name?, when_to_use?, instructions?, enabled?}` | person only, browser only | As for Instructions: another revision is `409 stale_revision`; an edit that changes nothing writes nothing. `enabled: false` turns it off |
-| Delete a skill | DELETE `/api/agent/skills/{id}` → `204` | person only, browser only | Soft; again changes nothing. Its name is free again |
+| Save a skill | POST `/api/agent/skills` `{id, name, when_to_use, instructions, enabled?}` | person, browser only; agents offer it as `create_skill` | Client-chosen `id`: repeating returns the original, other text is `409 conflict`. A live skill's name in any case, also from two saves at once, is `409 skill_exists`. Name ≤ 60, `when_to_use` ≤ 300, instructions ≤ 20,000 characters |
+| Edit a skill | PATCH `/api/agent/skills/{id}` `{expected_revision, name?, when_to_use?, instructions?, enabled?}` | person, browser only; agents offer it as `edit_skill` | As for Instructions: another revision is `409 stale_revision`; an edit that changes nothing writes nothing. `enabled: false` turns it off |
+| Delete a skill | DELETE `/api/agent/skills/{id}` → `204` | person, browser only; agents offer it as `delete_skill` | Soft; again changes nothing. Its name is free again |
 
 ## Goal values and goal status (T18)
 

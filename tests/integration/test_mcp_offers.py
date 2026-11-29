@@ -23,7 +23,7 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
 
 from koach.domain.dates import local_date
 from koach.mcp import offered
-from koach.services import oauth, tools
+from koach.services import oauth
 from koach.services.offers.external import MAX_OPEN
 from koach.services.tools import CATALOG, PERSON_ONLY
 from koach.telemetry import ScrubbingSpanExporter
@@ -488,26 +488,32 @@ async def test_revoking_the_key_closes_its_open_offers(
     assert (closed["status"], closed["disconnected"]) == ("declined", True)
 
 
-# --- ALWAYS_OFFERS: the seam T52 fills -----------------------------------------------
+# --- ALWAYS_OFFERS: Instructions and skills (T52) ---------------------------------
 
 
 @pytest.mark.parametrize("mode", ["ask_first", "apply_directly"])
-async def test_a_tool_on_always_offers_is_offered_over_mcp_in_either_mode(
-    browsers, agents, owner_engine, monkeypatch, mode
+async def test_edit_instructions_is_offered_over_mcp_in_either_mode(
+    browsers, agents, owner_engine, mode
 ):
-    """Stands in for `edit_instructions` until T52 merges (R3 TDD 6.2)."""
-    monkeypatch.setattr(tools, "ALWAYS_OFFERS", frozenset({"plan_rest"}))
-    ada, _, today = await _ada(browsers, mode)
+    """On `ALWAYS_OFFERS` (T52): one write offered in Ask first and Apply directly."""
+    ada, _, _ = await _ada(browsers, mode)
     agent = agents((await _key(ada))["key"])
     before = await _scalar(owner_engine, WRITTEN)
     made = await agent.call(
-        "plan_rest", {"id": str(uuid4()), "local_date": today.isoformat()}
+        "edit_instructions",
+        {"text": "Synthetic: keep replies short.", "expected_revision": 0},
     )
+    offer_id = made["structuredContent"]["offer_id"]
     assert made["structuredContent"]["offered"] is True, made
     assert await _scalar(owner_engine, WRITTEN) == before
+    assert (await ada.koach.get("/api/agent/instructions")).json()["revision"] == 0
+    applied = await ada.koach.post(f"/api/offers/{offer_id}/apply")
+    assert applied.json()["offer"]["status"] == "applied", applied.text
+    saved = (await ada.koach.get("/api/agent/instructions")).json()
+    assert (saved["text"], saved["revision"]) == ("Synthetic: keep replies short.", 1)
     await _mode(ada, "read_only")
     refused = await agent.call(
-        "plan_rest", {"id": str(uuid4()), "local_date": today.isoformat()}
+        "edit_instructions", {"text": "Synthetic.", "expected_revision": 1}
     )
     assert _error(refused).startswith("agent_mode_read_only")
 

@@ -51,6 +51,7 @@ from sqlalchemy import text as sql
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from koach.domain.dates import local_date
+from koach.domain.prompt_blocks import Starter
 from koach.errors import AppError, NotFoundError
 from koach.models.conversation import ToolCall, Turn, TurnStatus
 from koach.repositories.base import ConflictError
@@ -340,13 +341,15 @@ async def start_reply(
     person_turn_id: UUID,
     text: str,
     photo: bytes | None = None,
+    starter: Starter | None = None,
 ) -> StartedReply | SavedReply:
     """Save the person's Turn and start Koach's reply to it, or return the saved one.
 
     `photo` is a re-encoded meal photo for the model; only `photo_sent` is
     saved. Reusing a Turn's ID with other text, or with a photo where there
     was none, is a conflict (constitution 3.4). A Turn is the person's
-    message, so only the person sends one (`PERSON_ONLY`).
+    message, so only the person sends one (`PERSON_ONLY`). `starter` adds its
+    fixed paragraph to this reply's instructions only (TDD R2 6.6).
     """
     require_person_in_browser(actor)
     user_id = actor.user_id
@@ -394,7 +397,16 @@ async def start_reply(
     finally:
         _starting -= 1
     reply.task = asyncio.create_task(
-        _run(reply, sessions, user_id, person_turn_id, model, actor.request_id, photo)
+        _run(
+            reply,
+            sessions,
+            user_id,
+            person_turn_id,
+            model,
+            actor.request_id,
+            photo,
+            starter,
+        )
     )
     return StartedReply(person_turn_id, agent_turn_id, reply)
 
@@ -427,6 +439,7 @@ async def _run(
     model: "Model",
     request_id: str | None,
     photo: bytes | None,
+    starter: Starter | None,
 ) -> None:
     actor = _agent(user_id, request_id)
     turn_id = reply.agent_turn_id
@@ -436,7 +449,7 @@ async def _run(
         try:
             async with asyncio.timeout(REPLY_TIMEOUT.total_seconds()):
                 text = await _converse(
-                    reply, sessions, actor, person_turn_id, model, photo
+                    reply, sessions, actor, person_turn_id, model, photo, starter
                 )
         except asyncio.CancelledError:
             # Shutdown: save the reply as failed before the process goes.
@@ -543,6 +556,7 @@ async def _converse(
     person_turn_id: UUID,
     model: "Model",
     photo: bytes | None,
+    starter: Starter | None,
 ) -> str:
     from pydantic_ai import ToolOutput
     from pydantic_ai.messages import (
@@ -571,6 +585,7 @@ async def _converse(
         time_zone=profile.time_zone,
         instructions=person_instructions.text,
         skills=tuple(skills),
+        starter=starter,
     )
     positions = itertools.count()
     toolset = _toolset(reply, sessions, actor, positions)
