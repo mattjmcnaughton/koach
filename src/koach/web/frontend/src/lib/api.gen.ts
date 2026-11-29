@@ -50,6 +50,85 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/agent/instructions": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read Instructions
+     * @description The person's Instructions: empty at revision 0 until the first save.
+     */
+    get: operations["read_instructions_api_agent_instructions_get"];
+    /**
+     * Write Instructions
+     * @description Replace the Instructions, edited from `expected_revision`.
+     *
+     *     Another stored revision is `409 stale_revision`; saving the text already
+     *     saved changes nothing.
+     */
+    put: operations["write_instructions_api_agent_instructions_put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/agent/skills": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read Skills
+     * @description The person's skills, on and off, by name, without their instructions.
+     */
+    get: operations["read_skills_api_agent_skills_get"];
+    put?: never;
+    /**
+     * Create Skill
+     * @description Save a new skill. A live skill's name, ignoring case, is `409 skill_exists`.
+     */
+    post: operations["create_skill_api_agent_skills_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/agent/skills/{skill_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read Skill
+     * @description One skill with its instructions.
+     */
+    get: operations["read_skill_api_agent_skills__skill_id__get"];
+    put?: never;
+    post?: never;
+    /**
+     * Delete Skill
+     * @description Delete a skill; its name is free again. Deleting again changes nothing.
+     */
+    delete: operations["delete_skill_api_agent_skills__skill_id__delete"];
+    options?: never;
+    head?: never;
+    /**
+     * Edit Skill
+     * @description Change a skill, or turn it off or on, edited from `expected_revision`.
+     */
+    patch: operations["edit_skill_api_agent_skills__skill_id__patch"];
+    trace?: never;
+  };
   "/api/api-keys": {
     parameters: {
       query?: never;
@@ -1381,6 +1460,28 @@ export interface components {
       title: string;
     };
     /**
+     * InstructionsIn
+     * @description The whole text, replacing what is saved, and the revision it was edited from.
+     */
+    InstructionsIn: {
+      /** Expected Revision */
+      expected_revision: number;
+      /** Text */
+      text: string;
+    };
+    /**
+     * InstructionsOut
+     * @description Empty at revision 0, with no `updated_at`, until the first save.
+     */
+    InstructionsOut: {
+      /** Revision */
+      revision: number;
+      /** Text */
+      text: string;
+      /** Updated At */
+      updated_at: string | null;
+    };
+    /**
      * MeOut
      * @description The signed-in User, without provider tokens.
      */
@@ -1748,6 +1849,98 @@ export interface components {
     SignedOut: {
       /** Logout Url */
       logout_url: string | null;
+    };
+    /**
+     * SkillEdit
+     * @description The fields to change, and the revision they were edited from.
+     *
+     *     A field left out keeps its value.
+     */
+    SkillEdit: {
+      /** Enabled */
+      enabled?: boolean | null;
+      /** Expected Revision */
+      expected_revision: number;
+      /** Instructions */
+      instructions?: string | null;
+      /** Name */
+      name?: string | null;
+      /** When To Use */
+      when_to_use?: string | null;
+    };
+    /**
+     * SkillIn
+     * @description A new skill, with a client-chosen ID.
+     */
+    SkillIn: {
+      /**
+       * Enabled
+       * @default true
+       */
+      enabled: boolean;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Instructions */
+      instructions: string;
+      /** Name */
+      name: string;
+      /** When To Use */
+      when_to_use: string;
+    };
+    /** SkillOut */
+    SkillOut: {
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Enabled */
+      enabled: boolean;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Instructions */
+      instructions: string;
+      /** Name */
+      name: string;
+      /** Revision */
+      revision: number;
+      /** When To Use */
+      when_to_use: string;
+    };
+    /** SkillSummaryOut */
+    SkillSummaryOut: {
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Enabled */
+      enabled: boolean;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Name */
+      name: string;
+      /** Revision */
+      revision: number;
+      /** When To Use */
+      when_to_use: string;
+    };
+    /**
+     * SkillsOut
+     * @description Live skills, on and off, by name.
+     */
+    SkillsOut: {
+      /** Skills */
+      skills: components["schemas"]["SkillSummaryOut"][];
     };
     /**
      * StartedEvent
@@ -2148,6 +2341,270 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["AgentModeOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  read_instructions_api_agent_instructions_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["InstructionsOut"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  write_instructions_api_agent_instructions_put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["InstructionsIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["InstructionsOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  read_skills_api_agent_skills_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SkillsOut"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  create_skill_api_agent_skills_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SkillIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SkillOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  read_skill_api_agent_skills__skill_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        skill_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SkillOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  delete_skill_api_agent_skills__skill_id__delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        skill_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  edit_skill_api_agent_skills__skill_id__patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        skill_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SkillEdit"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SkillOut"];
         };
       };
       /** @description Validation Error */

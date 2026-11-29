@@ -53,6 +53,8 @@ from koach.repositories.conversation import (
     TurnRepository,
     recent,
 )
+from koach.services.agent_instructions import get_instructions
+from koach.services.agent_skills import enabled_skills
 from koach.services.api_keys import agent_names
 from koach.services.model_keys import key_for
 from koach.services.profile import get_profile
@@ -442,6 +444,8 @@ async def _converse(
     from koach.agents.koach import KoachDeps, koach
 
     profile = await get_profile(sessions, actor.user_id)
+    person_instructions = await get_instructions(sessions, actor.user_id)
+    skills = await enabled_skills(sessions, actor.user_id)
     async with sessions() as session:
         history = await history_for(
             session, actor.user_id, person_turn_id, reply.agent_turn_id
@@ -450,6 +454,8 @@ async def _converse(
         agent_mode=profile.agent_mode,
         today=local_date(datetime.now(UTC), profile.time_zone),
         time_zone=profile.time_zone,
+        instructions=person_instructions.text,
+        skills=tuple(skills),
     )
     toolset = _toolset(reply, sessions, actor)
     output = ""

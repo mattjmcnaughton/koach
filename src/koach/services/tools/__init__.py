@@ -259,11 +259,15 @@ RECORD_ENTRY = CatalogTool(
     creates=True,
 )
 
-# Season tools build on the types above, so they are imported after them.
+# Tool modules build on the types above, so they are imported after them.
+from koach.services.tools.agent_instructions import (  # noqa: E402
+    INSTRUCTION_TOOLS,
+)
 from koach.services.tools.seasons import SEASON_TOOLS  # noqa: E402
 
 CATALOG: dict[str, CatalogTool] = {
-    tool.name: tool for tool in (READ_PROFILE, RECORD_ENTRY, *SEASON_TOOLS)
+    tool.name: tool
+    for tool in (READ_PROFILE, RECORD_ENTRY, *SEASON_TOOLS, *INSTRUCTION_TOOLS)
 }
 
 PERSON_ONLY: dict[str, str] = {
@@ -271,6 +275,11 @@ PERSON_ONLY: dict[str, str] = {
     "GET /api/api-keys": "credential",
     "POST /api/api-keys": "credential",
     "DELETE /api/api-keys/{key_id}": "credential",
+    # Instructions and skills are text later Turns follow (T30, TDD 8b).
+    "PUT /api/agent/instructions": "agent instructions",
+    "POST /api/agent/skills": "agent instructions",
+    "PATCH /api/agent/skills/{skill_id}": "agent instructions",
+    "DELETE /api/agent/skills/{skill_id}": "agent instructions",
 }
 """Operations no agent reaches, in any mode, and why (ADR 0008, TDD 8).
 
