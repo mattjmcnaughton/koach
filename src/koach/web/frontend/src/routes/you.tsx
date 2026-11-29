@@ -1,4 +1,5 @@
 import { UsualMealsSection } from "@/features/food/UsualMealsSection";
+import { ActivityRulesSection } from "@/features/progression/ActivityRulesSection";
 import { AgentSection } from "@/features/you/AgentSection";
 import { BodyWeightSection } from "@/features/you/BodyWeightSection";
 import { DeleteDataSection } from "@/features/you/DeleteDataSection";
@@ -28,6 +29,7 @@ function You() {
       <ProfileSection />
       <BodyWeightSection />
       <CalorieSection />
+      <ActivityRulesSection />
       <UsualMealsSection />
       <AgentSection />
       <ProcessorsSection />

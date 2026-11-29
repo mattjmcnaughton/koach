@@ -390,6 +390,7 @@ test("Season: every goal state, each reading, weekly marks and the recent record
     "GET /api/goal-status",
     "GET /api/profile",
     "GET /api/progress",
+    "GET /api/progression-rules",
     "GET /api/seasons",
     "GET /api/seasons/current",
   ];

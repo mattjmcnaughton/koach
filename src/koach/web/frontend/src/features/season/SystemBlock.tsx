@@ -1,3 +1,4 @@
+import { ruleFor, useRules } from "@/features/progression/rules";
 import { Answer } from "./Answer";
 import { RecordMarks } from "./RecordMarks";
 import type { Habit, HabitNode, SystemNode, Target } from "./format";
@@ -15,8 +16,8 @@ export type ProgressOf = (habitId: string) => HabitProgress | undefined;
 
 /**
  * A system inside its goal (design.md, System): its title and when-and-where
- * line, then its habits. Tap the heading to edit it. R2's T56 shows the
- * system's progression rule under its when-and-where line (SEA-9).
+ * line, its progression rule for this season if it has one (SEA-9), then its
+ * habits. Tap the heading to edit it.
  */
 export function SystemBlock({
   node,
@@ -34,6 +35,7 @@ export function SystemBlock({
   onEditHabit: (habit: Habit, target: Target | null) => void;
 }) {
   const { system } = node;
+  const rule = ruleFor(useRules().data?.rules, { system_id: system.id });
   return (
     <section aria-label={system.title} className="overflow-hidden rounded-2xl bg-cream">
       <button
@@ -46,6 +48,11 @@ export function SystemBlock({
           <span className="block text-sm font-semibold">{system.title}</span>
           {system.when_where && (
             <span className="block text-xs text-muted">{system.when_where}</span>
+          )}
+          {rule && (
+            <span className="mt-1 block text-xs break-words whitespace-pre-line text-muted">
+              Progression: {rule.text}
+            </span>
           )}
         </span>
         <Icon name="edit" className="mt-0.5 size-4 text-faint" />

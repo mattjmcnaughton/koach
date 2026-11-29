@@ -807,6 +807,36 @@
           "temporary": false
         }
       ]
+    },
+    {
+      "username": "rules-phone",
+      "email": "rules-phone@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Rula",
+      "lastName": "Synthetic",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "synthetic-password",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "rules-desktop",
+      "email": "rules-desktop@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Rulon",
+      "lastName": "Synthetic",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "synthetic-password",
+          "temporary": false
+        }
+      ]
     }
   ]
 }
