@@ -265,11 +265,19 @@ Who or what recorded an entry or a goal value, answered a check-in, or recorded 
 _Avoid_: Origin, author, provider
 
 **Agent**:
-An AI acting for the person: the **built-in agent** or an **external agent**. It records what the person asks it to record, asks clarifying questions when an answer would materially change an estimate, and offers anything it originates for the person to confirm, as the **agent mode** allows. Whatever it records, the person can edit or enter by hand. It works through tools, each one capability such as reading the log or recording an entry; they are the same capabilities the app uses, and the conversation shows which ones it used.
+An AI acting for the person: the **built-in agent** or an **external agent**. It does what the person asks, through the same capabilities the app uses: recording, changing or removing anything except the person-only settings, as the **agent mode** allows. It asks clarifying questions when an answer would materially change an estimate, and offers anything it originates for the person to confirm, as the **agent mode** allows. Whatever it records, the person can edit or enter by hand. It works through tools, each one capability such as reading the log or recording an entry; they are the same capabilities the app uses, and the conversation shows which ones it used.
 _Avoid_: Bot, assistant
 
 **Agent mode**:
-How far the person lets agents write, set in You and enforced by the server for the built-in agent and external agents alike: **Read only** (agents read and answer; every write is refused), **Ask first** (every write is an offer), or **Apply directly**, the default (what the person explicitly asks for is recorded at once; everything else is an offer). No agent can change the mode.
+How far the person lets agents write, set in You and enforced by the server for the built-in agent and external agents alike: **Read only** (agents read and answer; every write is refused), **Ask first** (every write is an offer), or **Apply directly**, the default (what the person asks for is written at once, whatever it changes; anything the agent starts on its own is an offer). No agent can change the mode.
+
+**Instructions**:
+The person's own Markdown document of how they want agents to work with them, written in You. The built-in agent follows it every Turn, below its own rules, and every agent can read it. It never widens what an agent may do. Only the person writes it; from R2 an agent can offer a change.
+_Avoid_: AGENT.md, system prompt, memory
+
+**Skill**:
+Named instructions the person writes for one kind of request, with a "when to use" line, such as "Deload week". An agent loads a matching skill before acting on the request. Only the person writes skills; from R2 an agent can offer one.
+_Avoid_: Macro, routine, playbook
 _Avoid_: Permission, autonomy level
 
 **Built-in agent**:

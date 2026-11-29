@@ -162,7 +162,8 @@ them (PLAT-10).
 | Installing | The Home Screen app, added from Safari, full screen, online only; no install card; the R0 sign-in ticket (TDD T04) checks sign-in inside it |
 | Staying signed in | 90 days since the last visit, renewed on every response |
 | API keys | From R1, for external agents through MCP only, as in accanto: created and revoked in You from a signed-in browser, shown once, stored as hashes. Direct API access with a key waits until a script needs it |
-| External agents | Through the MCP server with an API key from R1, with the built-in agent's tools; they ask clarifying questions in their own app; their tool calls appear in the conversation. OAuth for hosted apps and season setup through one offer come in R3 |
+| External agents | Through the MCP server with an API key from R1, with the built-in agent's tools, which cover everything the API does except the person-only settings (AGT-21); they ask clarifying questions in their own app; their tool calls appear in the conversation. OAuth for hosted apps and season setup through one offer come in R3 |
+| Instructions and skills | From R1, as in accanto: the person's Instructions, which the built-in agent follows every Turn, and named skills an agent loads when a request matches, written in You and read by every agent (AGT-23, AGT-24) |
 | Agent quality | No quality bar yet, and quality is not measured; NFR-1 and NFR-2 figures are targets, not gates; evals deferred |
 | Weigh-in | A morning quick-add chip; an opt-in reminder comes with Notifications |
 | Notifications | The first slice outside the MVP, built after R4 and before R5: all three kinds together, through Web Push |
@@ -179,8 +180,8 @@ its own, and no personal health data is stored until R0 is done (PRIV-7).
 | Release | Contents | Exit criterion | Why in this order |
 |---|---|---|---|
 | R0 Foundation | Access: sign-in for allowlisted Users, sign out everywhere (ACC-1, ACC-2 without API keys or OAuth, ACC-8). Platform: the Home Screen app shell with manifest, full screen, safe areas and four tabs (PLAT-1 to PLAT-3, PLAT-8, PLAT-10, UI-1). Shared write path: server-set source, audit log, repeat-safe writes, database constraints for concurrent rules (LOG-2, PRIV-8, constitution 3.4). Operations: the Amp Box and Neon with health probes (NFR-8). Agent: the OpenRouter seam with the stub model (constitution 4.4). Profile: time zone and units only, taken from the browser at first sign-in. Privacy and accessibility rules (PRIV-1 to PRIV-3, PRIV-7, NFR-4, NFR-6) | RG-2 and RG-3 pass on the person's iPhone, and the probes report accurately | Every later release writes through it, and PRIV-7 forbids storing data without it |
-| R1 Daily driver | Profile units and time zone, weigh-in, Delete all my data (ACC-3 in part, ACC-4, ACC-7). Seasons, goals, systems, habits, with reach and keep goals, end dates and goal values (SEA-1 to SEA-8, SEA-11, SEA-12). Every entry kind except reflections (LOG-1, LOG-3 to LOG-5, LOG-8). Food with portions carrying calories, protein, carbs and fat, food labels, usual meals (FOOD-1 to FOOD-5). Plan items with one-tap outcomes and planned rest (PLAN-1 to PLAN-7, PLAN-11). Exercise library, workout templates without supersets, set-by-set logging, absolute loads, estimated one-rep max, personal records (TRN-1 to TRN-6, TRN-8). Today, Week, Earlier, Season, You, quick-add chips (UI-2 to UI-13). The built-in agent recording from a sentence or photo, with clarifying questions (AGT-1 to AGT-11, AGT-13). The agent mode with Read only and Apply directly (AGT-20). External agents through the MCP server with API keys, reading and recording with the same tools (PLAT-4, PLAT-6, AGT-2a, PRIV-5). PRIV-4, NFR-1 to NFR-3, NFR-5 | The person records a usual meal, a planned workout's outcome and today's steps on the phone, and uses Koach daily instead of separate apps | It is the smallest thing that replaces the separate apps for daily recording; everything later is planning help |
-| R2 Offers and programs | Offers and the summary card, the person's confirmations, and Ask first (PROP-3 to PROP-6, PROP-8, PROP-9, AGT-13 `offer_changes`, AGT-20). Off days (PLAN-8 to PLAN-10). Percentage loads and training max (TRN-7, TRN-7a). The rest of the profile, maintenance calories and the suggested calorie target (ACC-3, ACC-5). Programs and "this and later weeks", with the built-in agent drafting the first program (PROP-1, PROP-2, AGT-14). Progression rules and suggestions in the conversation (TRN-9, SEA-9, AGT-15, AGT-18, AGT-19). Adopting the suggested calorie target (ACC-6, AGT-12). Agent changes to the person's entries as offers (AGT-8, PROP-5). Other seasons (SEA-10). Reflections and the "How was today?" chip (LOG-6, UI-10). Fibre, sugar, saturated fat and sodium (FOOD-2) | A program the agent offered runs for a week, and a progression suggestion is applied | Builds offers with their real consumers, completes plans that bend and lifting depth, and unblocks R3 to R5 |
+| R1 Daily driver | Profile units and time zone, weigh-in, Delete all my data (ACC-3 in part, ACC-4, ACC-7). Seasons, goals, systems, habits, with reach and keep goals, end dates and goal values (SEA-1 to SEA-8, SEA-11, SEA-12). Every entry kind except reflections (LOG-1, LOG-3 to LOG-5, LOG-8). Food with portions carrying calories, protein, carbs and fat, food labels, usual meals (FOOD-1 to FOOD-5). Plan items with one-tap outcomes and planned rest (PLAN-1 to PLAN-7, PLAN-11). Exercise library, workout templates without supersets, set-by-set logging, absolute loads, estimated one-rep max, personal records (TRN-1 to TRN-6, TRN-8). Today, Week, Earlier, Season, You, quick-add chips (UI-2 to UI-13). The built-in agent recording from a sentence or photo, with clarifying questions (AGT-1 to AGT-11, AGT-13). Agents doing anything the API does, as the agent mode allows (AGT-21, AGT-22). The agent mode with Read only and Apply directly (AGT-20). Instructions and skills (AGT-23, AGT-24). External agents through the MCP server with API keys, reading and recording with the same tools (PLAT-4, PLAT-6, AGT-2a, PRIV-5). PRIV-4, NFR-1 to NFR-3, NFR-5 | The person records a usual meal, a planned workout's outcome and today's steps on the phone, and uses Koach daily instead of separate apps | It is the smallest thing that replaces the separate apps for daily recording; everything later is planning help |
+| R2 Offers and programs | Offers and the summary card, the person's confirmations, and Ask first (PROP-3 to PROP-6, PROP-8, PROP-9, AGT-13 `offer_changes`, AGT-20). Off days (PLAN-8 to PLAN-10). Percentage loads and training max (TRN-7, TRN-7a). The rest of the profile, maintenance calories and the suggested calorie target (ACC-3, ACC-5). Programs and "this and later weeks", with the built-in agent drafting the first program (PROP-1, PROP-2, AGT-14). Progression rules and suggestions in the conversation (TRN-9, SEA-9, AGT-15, AGT-18, AGT-19). Adopting the suggested calorie target (ACC-6, AGT-12). Agent changes to Instructions and skills as offers, with the interview and drafting a skill (AGT-23, AGT-24). Other seasons (SEA-10). Reflections and the "How was today?" chip (LOG-6, UI-10). Fibre, sugar, saturated fat and sodium (FOOD-2) | A program the agent offered runs for a week, and a progression suggestion is applied | Builds offers with their real consumers, completes plans that bend and lifting depth, and unblocks R3 to R5 |
 | R3 Hosted external agents | OAuth for apps that cannot hold an API key, such as claude.ai and phone apps, following aleph's flow, and season setup through one offer (PLAT-4 OAuth, PLAT-5) | Claude, connected through OAuth, offers a season setup that the person applies in Koach | Setup through one offer needs R2; API keys already serve CLI agents from R1 |
 | R4 Daily review | The scheduled job, the daily review and its budget, its settings in You, the weather tool after the weather ADR (AGT-16, PRIV-6, `read_weather`) | The review posts its suggestions in the conversation on schedule for a week within its budget, and stops when the budget is used up | It is the first agent work the person did not ask for, safest once offers are in use; Notifications reuse its job |
 | R5 Pause | Pause and resume (PLAN-12 to PLAN-16) | A pause started and ended mid-program resumes the program as PLAN-16 says | Resume depends on programs and offers; off days per date cover short absences until then |
@@ -618,7 +619,7 @@ period by period, and systems give habits a shape.
   then other seasons. "Add habit" sits on each goal and asks which system when the
   goal has more than one; "Add system" sits beside it.
 - **UI-8 (R1).** You shows the profile, body weight, usual meals, the agent mode
-  (AGT-20), external agents and their API keys (PLAT-6), and the processors (PRIV-3). Later releases add the
+  (AGT-20), Instructions and skills (AGT-23, AGT-24), external agents and their API keys (PLAT-6), and the processors (PRIV-3). Later releases add the
   rest of the profile, maintenance calories, the suggested calorie target and
   adopting it, and progression rules by activity type (R2), OAuth connections (R3),
   and the daily review's settings (AGT-16, R4).
@@ -646,8 +647,10 @@ period by period, and systems give habits a shape.
 
 ### 6.1 Tools
 
-The agent, Koach's own or a connected one, works only through these tools. They
-are the same capabilities the app uses.
+The agent, Koach's own or a connected one, works only through tools. They are the
+same capabilities the app uses: one tool for every API operation except the
+person-only ones (AGT-21). The table lists the families; each is named for what it
+does, such as `edit_measurement` or `end_goal`.
 
 | Tool | What it does | Release |
 |---|---|---|
@@ -660,6 +663,11 @@ are the same capabilities the app uses.
 | `record_goal_value` | Records a goal value at the person's request (SEA-2e) | R1 |
 | `read_usual_meals` | The person's usual meals, with their portions and identifying words | R1 |
 | `save_usual_meal` | Saves or updates a usual meal when the person asks or agrees | R1 |
+| Edit and delete tools | Change or delete any entry, goal value, check-in or usual meal, whoever recorded it | R1 |
+| Season tools | Create, change, make current and end seasons, goals, systems, habits and habit targets; answer check-ins | R1 |
+| Training and plan tools | Create and change exercises, workout templates and plan items; record outcomes | R1 |
+| `edit_profile` | Changes the profile's units and time zone | R1 |
+| `read_instructions`, `list_skills`, `load_skill` | The person's Instructions and skills (AGT-23, AGT-24) | R1 |
 | `ask_clarifying_question` | Asks one question with tappable options while recording | R1 |
 | `offer_changes` | Offers one or more writes for the person to apply, as one card (PROP-3) | R2 |
 
@@ -691,16 +699,14 @@ are the same capabilities the app uses.
   not stored. Model traces never include it; a trace records only that a photo was
   sent (constitution 8.2). The reply says the photo isn't kept.
 - **AGT-7 (R1).** The agent recognizes usual meals and uses the person's portions for
-  them. It saves or updates a usual meal when asked. Otherwise it may offer to save
-  one in its reply, and saves it only when the person says yes.
-- **AGT-8 (R1, offers in R2).** At the person's explicit request, the agent may
-  also correct or delete entries it recorded, and replace a day's total (AGT-5). In R1
-  it cannot change or delete an entry the person recorded; it says so and points to
-  Edit. From R2, changing or deleting an entry the person recorded is an offer
-  (PROP-5).
-- **AGT-8a (Later).** Answering check-ins and recording outcomes beyond AGT-4 on
-  request. The constitution allows check-ins; the MVP leaves them out to keep the
-  agent's scope small.
+  them. It saves, updates or removes a usual meal when asked. Otherwise it may
+  suggest saving one in its reply, and saves it only when the person says yes.
+- **AGT-8 (R1).** At the person's explicit request, the agent may correct or
+  delete any entry, whoever recorded it, and replace a day's total (AGT-5). A
+  corrected entry keeps its source, and the audit log names the agent; an agent's
+  write never clears an estimate mark (constitution 1.5).
+- **AGT-8a (R1).** On request, the agent answers check-ins and records outcomes
+  beyond AGT-4, such as Skipped on a plan item the person names (AGT-21).
 
 ### 6.3 Clarifying questions
 
@@ -719,11 +725,12 @@ are the same capabilities the app uses.
 
 ### 6.5 Offers, suggestions and the agent mode
 
-- **AGT-13 (R1, `offer_changes` in R2).** Anything that changes plans, programs,
-  habit targets, seasons, goals, systems, habits, exercises or templates goes through
-  `offer_changes`, whether the person asked for it or the agent started it. In R1,
-  before offers exist, the agent declines such requests and says where to make the
-  change by hand.
+- **AGT-13 (R1, `offer_changes` in R2).** A change the agent starts on its own,
+  rather than one the person asked for, is never written directly: in R1 it is a
+  suggestion in the agent's reply, and from R2 it goes through `offer_changes`. A
+  change the person asks for to plans, habit targets, seasons, goals, systems,
+  habits, exercises or templates is written as the agent mode allows (AGT-20,
+  AGT-21).
 - **AGT-14 (R2).** On request, the agent offers program changes, such as clearing a
   week for travel or swapping an exercise, and habit target changes.
 - **AGT-15 (R2).** Progression is the agent's job; there is no rules engine. After
@@ -765,11 +772,35 @@ are the same capabilities the app uses.
     refused, no suggestion is made, and the agent says the mode is Read only;
   - **Ask first:** every agent write is an offer, including what the person
     explicitly asked to record;
-  - **Apply directly**, the default: what the person explicitly asks to record is
-    recorded at once (constitution 4.1), and everything else is an offer.
+  - **Apply directly**, the default: what the person explicitly asks for is
+    written at once, whatever it changes (AGT-21, constitution 4.1), and anything
+    the agent starts on its own is an offer (AGT-13).
   The conversation shows the mode beside Tell Koach. No agent can change it, and
   applying or declining an offer works in every mode. In R1, before offers exist,
   the choices are Read only and Apply directly.
+- **AGT-21 (R1).** Agents can do anything the API does, as the agent mode allows,
+  as in accanto: every API operation is a tool for the built-in agent and external
+  agents alike, except the person-only ones (AGT-22). A test fails when an
+  operation has neither. Writes keep the source rules (constitution 1.4), and the
+  audit log names the agent.
+- **AGT-22 (R1).** Person-only operations need the person in a signed-in browser,
+  in every mode: the agent mode, API keys, the model key, signing in and out,
+  Delete all my data, access requests, the conversation's own routes, writing
+  Instructions and skills, and from R2 applying or declining an offer.
+- **AGT-23 (R1, agent changes as offers in R2).** The person's **Instructions**:
+  one Markdown document, written in You, that the built-in agent follows every
+  Turn below its own rules, and that every agent can read. It never widens what an
+  agent may do. In R1 only the person writes it. From R2 an agent can offer a
+  change, which waits for Apply in Ask first and Apply directly alike, and an
+  "Interview me for Instructions" start in an empty conversation asks one question
+  per reply and ends in such an offer.
+- **AGT-24 (R1, agent changes as offers in R2).** **Skills**: named instructions
+  the person writes in You, each with a "when to use" line and an on or off
+  switch, such as "Deload week". Each Turn lists the enabled skills by name and
+  "when to use", and an agent loads one before acting on a matching request; the
+  conversation shows it. A skill never changes tools, the agent mode or what the
+  person asked for. In R1 only the person writes skills; from R2 an agent's skill
+  change, and drafting a skill with Koach, ends in an offer that always waits.
 
 ## 7. Platforms
 
@@ -802,10 +833,11 @@ are the same capabilities the app uses.
   agent tool is the same entry in one tool catalog, calling one service operation.
   From R1 it accepts API keys (ACC-2); from R3 it also accepts OAuth, following
   aleph's flow, for apps such as claude.ai.
-- **PLAT-5 (R1, season setup in R3).** Through the MCP server, an external agent
-  can read data out for the person from R1, and from R3 can help set up a season
-  (goals, systems, habits, exercises, templates, programs) as one offer, a summary
-  card the person applies in Koach. Its tool calls appear in Koach's conversation
+- **PLAT-5 (R1, season setup as one offer in R3).** Through the MCP server, an
+  external agent can read data out for the person and, from R1, set up a season
+  (goals, systems, habits, exercises, templates) with the same tools as the
+  built-in agent, as the agent mode allows (AGT-21). From R3 it can also offer a
+  whole setup as one summary card the person applies in Koach. Its tool calls appear in Koach's conversation
   (AGT-2).
 - **PLAT-6 (R1).** The person creates and revokes external-agent access in You: an
   API key from R1, and OAuth connections from R3. Each key or connection has a name,
@@ -948,6 +980,15 @@ screens it adds, on the person's iPhone:
 ## 11. Open questions
 
 ### Settled
+
+On 2026-11-29, by the owner's decision, following accanto: agents can do anything
+the API does, as the agent mode allows (AGT-21, AGT-22, ADR 0008); in R1 the agent
+no longer declines plan and target changes (AGT-13). Decided by the AI, awaiting
+the owner: an agent may change or delete what the person recorded and remove a
+usual meal (AGT-7, AGT-8); it answers check-ins and records outcomes on request
+(AGT-8a); Instructions and skills come in R1, written only by the person until R2's
+offers (AGT-23, AGT-24). Earlier entries below that limit agents to what they
+recorded are superseded.
 
 On 2026-11-28, from the third prototype round: a refused apply closes the offer as
 refused (PROP-4, PROP-6); Read only refuses offers and makes no suggestions
