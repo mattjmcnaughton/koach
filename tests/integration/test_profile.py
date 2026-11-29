@@ -232,8 +232,25 @@ async def test_delete_all_my_data_removes_everything_of_that_user_only(
             "/api/api-keys", json={"id": str(uuid4()), "name": "Synthetic agent"}
         )
         assert created.status_code == 200, created.text
+        # Instructions and a skill (T30).
+        instructions = await browser.koach.put(
+            "/api/agent/instructions", json={"text": "Use kg.", "expected_revision": 0}
+        )
+        assert instructions.status_code == 200, instructions.text
+        skill = await browser.koach.post(
+            "/api/agent/skills",
+            json={
+                "id": str(uuid4()),
+                "name": "Deload week",
+                "when_to_use": "When I say deload",
+                "instructions": "Halve the sets.",
+            },
+        )
+        assert skill.status_code == 200, skill.text
     tables = await _user_tables(owner_engine)
     assert {
+        "agent_instructions",
+        "agent_skills",
         "api_keys",
         "audit_log",
         "check_ins",

@@ -11,7 +11,9 @@ from koach.mcp import LazyMCP, MountMCP
 from koach.middleware import RequestIDMiddleware
 from koach.routers import (
     access_requests,
+    agent_instructions,
     agent_mode,
+    agent_skills,
     api_keys,
     auth,
     conversation,
@@ -70,6 +72,8 @@ def create_app() -> FastAPI:
     app.include_router(seasons.router)
     app.include_router(api_keys.router)
     app.include_router(progress.router)
+    app.include_router(agent_instructions.router)
+    app.include_router(agent_skills.router)
 
     # Mount frontend static files (only serves if dist/ exists)
     mount_frontend(app)

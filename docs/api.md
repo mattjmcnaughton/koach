@@ -262,6 +262,27 @@ recorded. The read takes the same queries for any number of habits.
 | --------- | --------------- | ---- | ----------- |
 | Read habit progress | GET `/api/progress?on=` → `{season_id, on, habits}` | `read_progress` | A read; with no current season, `season_id` is `null` and `habits` empty |
 
+## Instructions and skills (T30)
+
+The person's own text for agents (TDD 8b, AGT-23, AGT-24). Every agent reads it
+through the tool catalog; only the person writes it, in the browser. The writes
+are on `PERSON_ONLY` in `services/tools/__init__.py`: they have no tool, and
+their services refuse every agent actor with `403 browser_only`. Instructions go
+in each Turn's `<person_instructions>` block and the skills that are on in its
+`<skills>` block, below Koach's rules, with any spelling of either tag replaced
+by `[redacted]`. Neither text is logged or traced; a tool call keeps only what
+was read and its ID or revision.
+
+| Operation | Method and path | Who | Repeat-safe |
+| --------- | --------------- | --- | ----------- |
+| Read Instructions | GET `/api/agent/instructions` → `{text, revision, updated_at}` | person; agents as `read_instructions` | A read. Empty at revision 0 until the first save |
+| Save Instructions | PUT `/api/agent/instructions` `{text, expected_revision}` | person only, browser only | Edited from another revision than the stored one is `409 stale_revision`. Saving the stored text changes nothing. At most 20,000 characters |
+| List skills | GET `/api/agent/skills` → `{skills}` | person; agents as `list_skills` (only those on) | A read. By name, without their instructions |
+| Read a skill | GET `/api/agent/skills/{id}` | person; agents as `load_skill` (`409 skill_turned_off` for one that is off) | A read |
+| Save a skill | POST `/api/agent/skills` `{id, name, when_to_use, instructions, enabled?}` | person only, browser only | Client-chosen `id`: repeating returns the original, other text is `409 conflict`. A live skill's name in any case, also from two saves at once, is `409 skill_exists`. Name ≤ 60, `when_to_use` ≤ 300, instructions ≤ 20,000 characters |
+| Edit a skill | PATCH `/api/agent/skills/{id}` `{expected_revision, name?, when_to_use?, instructions?, enabled?}` | person only, browser only | As for Instructions: another revision is `409 stale_revision`; an edit that changes nothing writes nothing. `enabled: false` turns it off |
+| Delete a skill | DELETE `/api/agent/skills/{id}` → `204` | person only, browser only | Soft; again changes nothing. Its name is free again |
+
 ## Endpoints
 
 Add API endpoint documentation here as you build out the service.
