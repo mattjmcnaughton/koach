@@ -69,6 +69,7 @@ from koach.services.photos import MEDIA_TYPE
 from koach.services.profile import get_profile, require_person_in_browser
 from koach.services.tools import (
     CATALOG,
+    LEFT_OUT,
     TRUNCATED,
     CatalogTool,
     ToolCallResult,
@@ -747,13 +748,15 @@ def _replayed(
     if call.reply is not None:
         read_at = at.astimezone(UTC).strftime("%Y-%m-%d %H:%M UTC")
         replayed["read_at"] = f"{read_at}; may be out of date"
-        if isinstance(call.reply, str) and call.reply.endswith(TRUNCATED):
+        if (isinstance(call.reply, str) and call.reply.endswith(TRUNCATED)) or (
+            isinstance(call.reply, dict) and LEFT_OUT in call.reply
+        ):
             # Said before the reply as well as at its cut: at the end of a long
             # string the marker alone did not stop the model disowning figures
             # it had read past the cut.
             replayed["shortened_for_replay"] = (
                 "You read this call's full result in that Turn, and your reply "
-                "then used all of it, including what is cut below. Only this "
+                "then used all of it, including what is left out below. Only this "
                 "replay is shortened; do not call those figures unread or wrong."
             )
         replayed["reply"] = call.reply

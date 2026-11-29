@@ -35,6 +35,7 @@ data (constitution 4.3).
 
 import json
 import uuid
+from collections import Counter
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Annotated, Any, Literal
@@ -78,10 +79,85 @@ TRUNCATED = (
 )
 
 
+# The last key of a list reply kept with whole entries only.
+LEFT_OUT = "left_out_of_replay"
+
+
+def _size(value: Any) -> int:
+    return len(json.dumps(value, ensure_ascii=False))
+
+
+def _longest_list(reply: dict[str, Any]) -> tuple[dict[str, Any], str] | None:
+    """The dict and key holding the reply's longest list, at most a level down."""
+    found = [
+        (holder, key)
+        for holder in [reply, *(v for v in reply.values() if isinstance(v, dict))]
+        for key, value in holder.items()
+        if isinstance(value, list) and value
+    ]
+    if not found:
+        return None
+    return max(found, key=lambda f: _size(f[0][f[1]]))
+
+
+def _left_out(left: list[Any], total: int, noun: str) -> str:
+    """How many were left out, and what they were where entries say."""
+    dicts = [i for i in left if isinstance(i, dict)]
+    dates = sorted(str(i["local_date"]) for i in dicts if i.get("local_date"))
+    kinds = Counter(str(i["kind"]).replace("_", " ") for i in dicts if i.get("kind"))
+    what = "; ".join(
+        part
+        for part in (
+            f"dated {dates[0]} to {dates[-1]}" if dates else "",
+            ", ".join(f"{n} {kind}" for kind, n in kinds.most_common()),
+        )
+        if part
+    )
+    return (
+        f"{len(left)} more {noun}{f' ({what})' if what else ''} were left out "
+        f"of this replay only. All {total} were read in full in that earlier "
+        "Turn and your reply then used them, so figures you took from them "
+        "still stand: never check them against only the ones shown here. "
+        "Read again only for what you need now."
+    )
+
+
 def kept_reply(reply: dict[str, Any]) -> dict[str, Any] | str:
-    """A read's reply as its tool call keeps it: whole, or cut with a marker."""
-    text = json.dumps(reply, ensure_ascii=False)
-    return reply if len(text) <= REPLY_CAP else text[:REPLY_CAP] + TRUNCATED
+    """A read's reply as its tool call keeps it, within `REPLY_CAP`.
+
+    Whole if it fits. Otherwise its longest list keeps the whole entries that
+    fit, in order, and a last line says how many were left out, so the replay
+    never shows half an entry (5.7). A reply with no list to shorten, or
+    whose other fields alone overflow, is cut with `TRUNCATED`.
+    """
+    if _size(reply) <= REPLY_CAP:
+        return reply
+    if (found := _longest_list(reply)) is not None:
+        holder, key = found
+        items = holder[key]
+        noun = key.replace("_", " ")
+
+        def kept(count: int) -> dict[str, Any]:
+            shortened = {**holder, key: items[:count]}
+            whole = (
+                shortened
+                if holder is reply
+                else {k: shortened if v is holder else v for k, v in reply.items()}
+            )
+            return {**whole, LEFT_OUT: _left_out(items[count:], len(items), noun)}
+
+        # The longest prefix that fits: sizes grow with the count.
+        low, high = 0, len(items) - 1
+        while low < high:
+            middle = (low + high + 1) // 2
+            low, high = (
+                (middle, high)
+                if _size(kept(middle)) <= REPLY_CAP
+                else (low, middle - 1)
+            )
+        if low > 0 and _size(kept(low)) <= REPLY_CAP:
+            return kept(low)
+    return json.dumps(reply, ensure_ascii=False)[:REPLY_CAP] + TRUNCATED
 
 
 class ToolInput(BaseModel):
