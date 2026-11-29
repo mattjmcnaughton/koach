@@ -4,10 +4,11 @@ Creates `demo@example.test` in the development Keycloak realm, signs in through
 Keycloak's real form, erases the User's data with Delete all my data, then
 records an earlier season and a current one with reach and keep goals (one a
 personal record), systems, habits, a target change, check-ins, goal values,
-strength sessions with sets, Instructions and skills, and several weeks of steps,
-sleep, body weight, meals, drinks and usual meals through Koach's own API. The
-conversation history is written to the database with past times, so it reads as
-weeks of real use. Every value is made up (constitution 5.6).
+strength sessions with sets, runs and walks, a workout template, Instructions
+and skills, and several weeks of steps, sleep, body weight, meals, drinks and
+usual meals through Koach's own API. The conversation history is written to the
+database with past times, so it reads as weeks of real use. Every value is made
+up (constitution 5.6).
 
     uv run python scripts/seed_demo.py --origin http://127.0.0.1:8765
 
@@ -398,6 +399,16 @@ async def seed_season(
         period="week",
         measure="check_in",
     )
+    await habit(
+        "runs",
+        run,
+        title="Runs",
+        period="week",
+        measure="count",
+        matcher="training",
+        activity_type="run",
+        target={"value": "3", "direction": "at_least"},
+    )
     return habits, {"heart": heart_goal, "run": run_goal}
 
 
@@ -520,7 +531,8 @@ async def seed_goal_values(
 
 async def seed_training(s: Session, start: date, today: date) -> int:
     """Strength on Mon, Wed and Fri, most weeks, with deadlifts climbing toward
-    140 kg for 3 but not there yet, and a warm-up set that never counts."""
+    140 kg for 3 but not there yet, and a warm-up set that never counts; runs on
+    Tue, Thu and Sat, a walk every other Sunday, and a Strength A template."""
     exercises = await s.call("GET", "/api/exercises")
     by_name = {e["name"]: e["id"] for e in exercises["exercises"]}
 
@@ -555,7 +567,73 @@ async def seed_training(s: Session, start: date, today: date) -> int:
                 },
             )
             count += 1
+        elif day.weekday() in (1, 3, 5) and not (weeks % 3 == 2 and day.weekday() == 3):
+            # Runs, the Saturday one long, getting a little faster each week.
+            km = 10.0 if day.weekday() == 5 else 5.0
+            pace = 5.6 - weeks * 0.05
+            await s.call(
+                "POST",
+                "/api/training-sessions",
+                {
+                    "id": new_id(),
+                    "local_date": day.isoformat(),
+                    "local_time": "08:30" if day.weekday() == 5 else "18:00",
+                    "activity_type": "run",
+                    "distance": {"value": f"{km:g}", "unit": "km"},
+                    "duration_seconds": int(km * pace * 60),
+                    "effort": 7 if day.weekday() == 5 else 5,
+                    "note": "Long run by the river" if day.weekday() == 5 else None,
+                },
+            )
+            count += 1
+        elif day.weekday() == 6 and weeks % 2 == 0:
+            await s.call(
+                "POST",
+                "/api/training-sessions",
+                {
+                    "id": new_id(),
+                    "local_date": day.isoformat(),
+                    "local_time": "10:00",
+                    "activity_type": "walk",
+                    "distance": {"value": "4", "unit": "km"},
+                    "duration_seconds": 45 * 60,
+                },
+            )
+            count += 1
         day += timedelta(days=1)
+
+    # A workout template, as the person would plan their usual session.
+    def target(reps: int, kg: float | None, set_type: str = "working") -> dict:
+        planned: dict[str, Any] = {
+            "set_type": set_type,
+            "reps_min": reps,
+            "reps_max": reps,
+        }
+        if kg is not None:
+            planned["load"] = {"value": f"{kg:g}", "unit": "kg"}
+            planned["rest_seconds"] = 180
+        return planned
+
+    await s.call(
+        "POST",
+        "/api/templates",
+        {
+            "id": new_id(),
+            "name": "Strength A",
+            "activity_type": "strength",
+            "exercises": [
+                {
+                    "exercise_id": by_name["Deadlift"],
+                    "sets": [target(5, None, "warm_up")]
+                    + [target(3, 135) for _ in range(3)],
+                },
+                {
+                    "exercise_id": by_name["Back squat"],
+                    "sets": [target(5, 110) for _ in range(3)],
+                },
+            ],
+        },
+    )
     return count
 
 
