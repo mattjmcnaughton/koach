@@ -22,9 +22,9 @@ the original and different input is a conflict. An edit's portion list names
 each portion by ID: a new ID adds one, an existing ID sets the fields given, and
 a portion left out is removed, so repeating the edit changes nothing.
 
-Agents (constitution 4.1): an agent may record meals and drinks and edit or
-delete only those it recorded; it may create and update usual meals, but only
-the person removes one.
+Agents (constitution 4.1, ADR 0008): an agent may record, edit and delete any
+meal or drink, the person's too, and save, edit and remove usual meals, as the
+agent mode allows; the catalog's write wrapper enforces the mode.
 """
 
 from collections.abc import Collection, Mapping, Sequence
@@ -62,7 +62,6 @@ from koach.services.entries import (
     KEEP,
     RecordedEntry,
     _Keep,
-    _may_change,
 )
 from koach.services.unit_of_work import Actor, unit_of_work
 
@@ -124,16 +123,6 @@ class NotADrinkError(AppError):
 
     def __init__(self) -> None:
         super().__init__("This entry is not a drink.")
-
-
-class UsualMealRemovalError(AppError):
-    """Only the person removes a usual meal (constitution 4.1, TDD 8)."""
-
-    status_code = 403
-    code = "usual_meal_removed_by_hand"
-
-    def __init__(self) -> None:
-        super().__init__("Only you can remove a usual meal, in You.")
 
 
 def _checked(marks: Collection[str], allowed: Collection[str]) -> Collection[str]:
@@ -373,7 +362,6 @@ async def edit_meal(
         entry = await entries.get(entry_id)
         if entry is None:
             raise NotFoundError()
-        _may_change(actor, entry)
         meal = await meals.get(entry_id)
         if meal is None:
             raise NotAMealError()
@@ -476,7 +464,6 @@ async def edit_drink(
         entry = await entries.get(entry_id)
         if entry is None:
             raise NotFoundError()
-        _may_change(actor, entry)
         drink = await drinks.get(entry_id)
         if drink is None:
             raise NotADrinkError()
@@ -638,8 +625,6 @@ async def delete_usual_meal(
     sessions: async_sessionmaker[AsyncSession], actor: Actor, usual_meal_id: UUID
 ) -> None:
     """Remove a usual meal; meals recorded from it stay. Again changes nothing."""
-    if not _by_person(actor):
-        raise UsualMealRemovalError()
     async with unit_of_work(actor, sessions) as session:
         await UsualMealPortionRepository(session, actor.user_id).soft_delete_of(
             usual_meal_id

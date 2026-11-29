@@ -1,8 +1,9 @@
 """The profile's time zone and units, and Delete all my data (T10).
 
 Every route here is browser only: `CurrentUserDep` refuses any
-`Authorization` header, and the services refuse any actor that is not the
-person on the web (TDD 6).
+`Authorization` header (TDD 6). Agents change the profile through the catalog
+tool `edit_profile` (ADR 0008); Delete all my data's service refuses any actor
+that is not the person on the web.
 """
 
 from fastapi import APIRouter, Response

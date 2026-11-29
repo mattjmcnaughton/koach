@@ -62,17 +62,17 @@ everyone, it answers `429 too_many_requests`. A request admits no one.
 ## Profile and Delete all my data (T10)
 
 Browser only, like the sign-in routes: a Sign-in cookie, no `Authorization` header
-(`403 browser_session_required`), Koach's own `Origin` and JSON bodies. The services
-also refuse any actor that is not the person on the web (`403 browser_only`), so no
-agent credential can change the profile or delete the User (constitution 4.1).
-From T28 (ADR 0008), `PATCH /api/profile` is also the agent tool `edit_profile`;
-Delete all my data stays person-only.
+(`403 browser_session_required`), Koach's own `Origin` and JSON bodies.
+Agents read and change the profile through the catalog tools `read_profile` and
+`edit_profile` (ADR 0008), as the agent mode allows. Delete all my data is on
+`PERSON_ONLY`: its service also refuses any actor that is not the person on the
+web (`403 browser_only`), so no agent credential can delete the User.
 
 | Operation | Method and path | Who | Repeat-safe |
 | --------- | --------------- | --- | ----------- |
-| Read the profile | GET `/api/profile` → `{time_zone, units, agent_mode}` | person, browser only | A read |
-| Change the profile | PATCH `/api/profile` `{time_zone?, units?}` → `{time_zone, units, agent_mode}` | person, browser only | Sets the values given; setting them again writes nothing. A zone `zoneinfo` does not know, or units other than `metric` and `us`, is `422 validation_failed`. No entry's date moves |
-| Delete all my data | POST `/api/delete-all-my-data` → `{logout_url}` | person, browser only | Removes the User and, by cascade, every row of theirs, the audit log and every Sign-in; then the browser goes to `logout_url`. Again: `401 not_signed_in`, nothing changes |
+| Read the profile | GET `/api/profile` → `{time_zone, units, agent_mode}` | person; agents (`read_profile`) | A read |
+| Change the profile | PATCH `/api/profile` `{time_zone?, units?}` → `{time_zone, units, agent_mode}` | person; agents (`edit_profile`) | Sets the values given; setting them again writes nothing. A zone `zoneinfo` does not know, or units other than `metric` and `us`, is `422 validation_failed`. No entry's date moves |
+| Delete all my data | POST `/api/delete-all-my-data` → `{logout_url}` | person only (`PERSON_ONLY`) | Removes the User and, by cascade, every row of theirs, the audit log and every Sign-in; then the browser goes to `logout_url`. Again: `401 not_signed_in`, nothing changes |
 
 ## Model key (T19a)
 
@@ -108,14 +108,17 @@ metric as a decimal string, with `estimated` naming the values that are estimate
 
 | Operation | Method and path | Who | Repeat-safe |
 | --------- | --------------- | --- | ----------- |
-| Read the log | GET `/api/entries?from=&to=` → `{entries}` | person, browser only | A read. Dates inclusive, at most a year apart; deleted entries are absent |
-| Read an entry | GET `/api/entries/{id}` | person, browser only | A read; another User's or a deleted entry is `404` |
-| Record a measurement | POST `/api/measurements` `{id, kind, local_date, local_time?, value?}` | person, browser only; agents through T19's tools | The client-chosen `id`: repeating returns the original, different input is `409 conflict`. Steps and sleep are a day's total (LOG-5): recording one for a date that has one replaces it, and two at once leave one. Body weight can be recorded several times a day |
-| Edit a measurement | PATCH `/api/measurements/{id}` `{local_date?, local_time?, value?}` | person, browser only; agents only their own entries | Sets what is given; setting it again changes nothing. The person's value clears its estimate mark. Moving a day total onto a date that has one is `409 conflict` |
-| Delete an entry | DELETE `/api/entries/{id}` → `204` | person, browser only; agents only their own entries | Soft delete; deleting again, or an ID that isn't the User's, changes nothing |
+| Read the log | GET `/api/entries?from=&to=` → `{entries}` | person; agents (`list_entries`) | A read. Dates inclusive, at most a year apart; deleted entries are absent |
+| Read an entry | GET `/api/entries/{id}` | person; agents (`read_entry`) | A read; another User's or a deleted entry is `404` |
+| Record a measurement | POST `/api/measurements` `{id, kind, local_date, local_time?, value?}` | person; agents (`record_entry`) | The client-chosen `id`: repeating returns the original, different input is `409 conflict`. Steps and sleep are a day's total (LOG-5): recording one for a date that has one replaces it, and two at once leave one. Body weight can be recorded several times a day |
+| Edit a measurement | PATCH `/api/measurements/{id}` `{local_date?, local_time?, value?}` | person; agents (`edit_measurement`) | Sets what is given; setting it again changes nothing. The person's value clears its estimate mark. Moving a day total onto a date that has one is `409 conflict` |
+| Delete an entry | DELETE `/api/entries/{id}` → `204` | person; agents (`delete_entry`), any kind | Soft delete; deleting again, or an ID that isn't the User's, changes nothing |
 
-An agent changing an entry it did not record is `403 entry_recorded_by_someone_else`
-(constitution 4.1, AGT-8).
+An agent may edit or delete any entry, the person's too, as the agent mode allows
+(ADR 0008): in Read only every write tool is refused with `403
+agent_mode_read_only`. An edit keeps the entry's `source`, and the audit log names
+the agent that made it (constitution 1.4). An agent's write never clears an
+estimate mark (1.5).
 
 ## Agent mode and the conversation (T19)
 
@@ -182,6 +185,12 @@ goes in as `{value, unit}` with `ml` or `fl_oz` and comes out as `volume_ml`.
 Food labels are `vegetable`, `fruit`, `whole_grain`, `legume` and
 `ultra_processed`.
 
+Every operation here is also a catalog tool, named in the table (ADR 0008): an
+agent may record, edit and delete any meal or drink and save, edit and remove
+usual meals, as the agent mode allows, with the same sources and marks as entries
+above. A tool's create takes no `id`: the built-in agent's comes from its Turn,
+an external agent's is its own.
+
 A meal holds portions or totals, never both (FOOD-1). With portions, `totals`
 adds them up: `incomplete` names a nutrient only some portions know (shown as
 "650+"), and `estimated` one whose sum includes an estimate. A meal recorded
@@ -193,14 +202,14 @@ removed.
 
 | Operation | Method and path | Who | Repeat-safe |
 | --------- | --------------- | --- | ----------- |
-| Record a meal | POST `/api/meals` `{id, local_date, local_time?, description?, totals?, portions?, usual_meal_id?}` | person, browser only; agents through the tool catalog | Client-chosen `id`: repeating returns the original, different input is `409 conflict`. Totals with portions, or either with `usual_meal_id`, is `422` |
-| Edit a meal | PATCH `/api/meals/{id}` `{local_date?, local_time?, description?, totals?, portions?}` | person; agents only their own meals | Sets what is given; again changes nothing. The person's value clears its estimate mark |
-| Record a drink | POST `/api/drinks` `{id, local_date, local_time?, what?, volume?, calories?}` | person; agents through the tool catalog | As for a meal |
-| Edit a drink | PATCH `/api/drinks/{id}` | person; agents only their own drinks | As for a meal |
-| Read usual meals | GET `/api/usual-meals`, GET `/api/usual-meals/{id}` | person | A read |
-| Save a usual meal | POST `/api/usual-meals` `{id, name, words?, portions?, from_meal_id?}` | person; agents at the person's word | As for a meal. A name clashing with another, in any case, is `409 conflict` |
-| Edit a usual meal | PATCH `/api/usual-meals/{id}` `{name?, words?, portions?}` | person; agents at the person's word | As for a meal |
-| Remove a usual meal | DELETE `/api/usual-meals/{id}` → `204` | person only (`403 usual_meal_removed_by_hand` for an agent) | Again changes nothing; meals recorded from it stay |
+| Record a meal | POST `/api/meals` `{id, local_date, local_time?, description?, totals?, portions?, usual_meal_id?}` | person; agents (`record_meal`) | Client-chosen `id`: repeating returns the original, different input is `409 conflict`. Totals with portions, or either with `usual_meal_id`, is `422` |
+| Edit a meal | PATCH `/api/meals/{id}` `{local_date?, local_time?, description?, totals?, portions?}` | person; agents (`edit_meal`) | Sets what is given; again changes nothing. The person's value clears its estimate mark |
+| Record a drink | POST `/api/drinks` `{id, local_date, local_time?, what?, volume?, calories?}` | person; agents (`record_drink`) | As for a meal |
+| Edit a drink | PATCH `/api/drinks/{id}` | person; agents (`edit_drink`) | As for a meal |
+| Read usual meals | GET `/api/usual-meals`, GET `/api/usual-meals/{id}` | person; agents (`read_usual_meals`, `read_usual_meal`) | A read |
+| Save a usual meal | POST `/api/usual-meals` `{id, name, words?, portions?, from_meal_id?}` | person; agents (`save_usual_meal`) | As for a meal. A name clashing with another, in any case, is `409 conflict` |
+| Edit a usual meal | PATCH `/api/usual-meals/{id}` `{name?, words?, portions?}` | person; agents (`edit_usual_meal`) | As for a meal |
+| Remove a usual meal | DELETE `/api/usual-meals/{id}` → `204` | person; agents (`delete_usual_meal`) | Again changes nothing; meals recorded from it stay |
 ## Seasons, goals, systems and habits (T16)
 
 The person's routes, with the sign-in rules above. Agents reach every one of them
@@ -351,7 +360,7 @@ known, none for bodyweight plus added), derived on read.
 | Read a session | GET `/api/training-sessions/{id}` | person; agents (`read_training_session`) | A read; another User's or a deleted one is `404` |
 | Record a session | POST `/api/training-sessions` `{id, local_date, activity_type, local_time?, duration_seconds?, distance?, effort?, note?, sets?}` | person; agents (`record_training_session`) | Client-chosen `id`: repeating returns the original, different input or sets is `409 conflict` |
 | Edit a session | PATCH `/api/training-sessions/{id}` `{local_date?, local_time?, activity_type?, duration_seconds?, distance?, effort?, note?, sets?}` | person; agents (`edit_training_session`) | Sets what is given; `null` clears a value. `sets` is the whole list and replaces it; sending the same list again changes nothing. The person's value clears its estimate mark |
-| Delete a session | DELETE `/api/entries/{id}` → `204` | person; agents (`delete_training_session`, replaced by T28's `delete_entry`) | Soft delete; again changes nothing |
+| Delete a session | DELETE `/api/entries/{id}` → `204` | person; agents (`delete_entry`) | Soft delete; again changes nothing |
 
 ## Endpoints
 

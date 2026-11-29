@@ -2,7 +2,8 @@
 
 By the owner's parity decision (2026-11-29), an agent can do with training
 whatever the person can through the API: one tool per API operation, each
-calling the service that operation calls. Writes go through `call_tool`, so the
+calling the service that operation calls. A session is deleted with the entry
+tool `delete_entry`. Writes go through `call_tool`, so the
 agent mode applies (Read only refuses them) and each write keeps the agent as
 its source (constitution 1.4). Creates take their ID from the Turn and
 position, so a repeated call creates once (3.4).
@@ -29,7 +30,7 @@ from koach.domain.training import (
     metres,
 )
 from koach.models.training import Exercise
-from koach.services import entries, training
+from koach.services import training
 from koach.services.profile import get_profile
 from koach.services.tools import (
     CatalogTool,
@@ -402,29 +403,6 @@ async def _edit_training_session(
     return _session_outcome(recorded)
 
 
-class DeleteTrainingSessionIn(ToolInput):
-    entry_id: UUID
-
-
-class DeletedReply(BaseModel):
-    entry_id: UUID
-    deleted: bool
-
-
-async def _delete_training_session(
-    context: ToolCallContext, body: DeleteTrainingSessionIn
-) -> ToolOutcome:
-    # Confirm it is a session first, so this tool never deletes another kind.
-    await training.get_training_session(
-        context.sessions, context.actor.user_id, body.entry_id
-    )
-    await entries.delete_entry(context.sessions, context.actor, body.entry_id)
-    return ToolOutcome(
-        reply=DeletedReply(entry_id=body.entry_id, deleted=True),
-        result={"deleted": str(body.entry_id), "kind": "training_session"},
-    )
-
-
 TRAINING_TOOLS: tuple[CatalogTool, ...] = (
     CatalogTool(
         name="list_exercises",
@@ -515,16 +493,6 @@ TRAINING_TOOLS: tuple[CatalogTool, ...] = (
         operation="PATCH /api/training-sessions/{entry_id}",
         input=EditTrainingSessionIn,
         run=_edit_training_session,
-        writes=True,
-    ),
-    # Until T28's generic `delete_entry`, which names the same operation,
-    # replaces it (ADR 0008: one tool per operation; Space decision 2026-11-29).
-    CatalogTool(
-        name="delete_training_session",
-        description="Delete a training session the person asked you to delete.",
-        operation="DELETE /api/entries/{entry_id}",
-        input=DeleteTrainingSessionIn,
-        run=_delete_training_session,
         writes=True,
     ),
 )

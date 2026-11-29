@@ -514,7 +514,7 @@ async def test_an_agent_records_edits_and_deletes_any_session_as_itself(
         == "agent koach"
     )
     deleted = await call_tool(
-        sessions, agent, turn, 3, "delete_training_session", {"entry_id": mine}
+        sessions, agent, turn, 3, "delete_entry", {"entry_id": mine}
     )
     assert deleted.status == "done", deleted.result
     gone = await ada.koach.get(f"/api/training-sessions/{mine}")
@@ -547,7 +547,7 @@ async def test_read_only_refuses_every_training_write_and_stores_nothing(
     writes = [
         ("record_training_session", {"local_date": SUNDAY, "activity_type": "walk"}),
         ("edit_training_session", {"entry_id": mine, "effort": 2}),
-        ("delete_training_session", {"entry_id": mine}),
+        ("delete_entry", {"entry_id": mine}),
         (
             "add_exercise",
             {"name": "Sled push", "load_convention": "total", "unit": "kg"},

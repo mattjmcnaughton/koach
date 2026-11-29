@@ -15,9 +15,11 @@ Repeat-safe (constitution 3.4):
 - editing sets the given values, so setting them again changes nothing;
 - deleting again changes nothing.
 
-Agents (constitution 4.1, AGT-5, AGT-8): an agent may record entries and
-replace a day's total the person recorded, but may edit or delete only the
-entries it recorded itself. Estimate marks follow `domain.estimates`.
+Agents (constitution 4.1, AGT-8, ADR 0008): an agent may record, edit and
+delete any of the User's entries, the person's too, as the agent mode allows;
+the catalog's write wrapper enforces the mode, not these operations. An edit
+keeps the entry's source, and the audit log names who made it (1.4).
+Estimate marks follow `domain.estimates`: an agent's write never clears one.
 """
 
 from collections.abc import Collection
@@ -86,16 +88,6 @@ class RecordedEntry:
     agent_name: str | None = None
 
 
-class NotYourEntryError(AppError):
-    """An agent may change only entries it recorded (constitution 4.1, AGT-8)."""
-
-    status_code = 403
-    code = "entry_recorded_by_someone_else"
-
-    def __init__(self) -> None:
-        super().__init__("Only you can change this entry, with Edit.")
-
-
 class NotAMeasurementError(AppError):
     status_code = 409
     code = "not_a_measurement"
@@ -130,17 +122,6 @@ def _marks(marked: Collection[str]) -> Collection[str]:
     if unknown:
         raise ValueError(f"not an estimable measurement column: {sorted(unknown)}")
     return marked
-
-
-def _may_change(actor: Actor, entry: Entry) -> None:
-    # Training sessions: an agent may change one the person recorded, as T13's
-    # proof requires under D22 (approved 2026-11-29). D22's line dropping
-    # "an agent changes only what it recorded" still awaits the owner; T28
-    # settles it for every kind. Other kinds keep the rule until then.
-    if actor.source == "person" or entry.kind == "training_session":
-        return
-    if entry.source != actor.source or entry.agent_id != actor.agent_id:
-        raise NotYourEntryError()
 
 
 async def _soft_delete(session: AsyncSession, user_id: UUID, entry_id: UUID) -> None:
@@ -223,7 +204,6 @@ async def edit_measurement(
         entry = await entries.get(entry_id)
         if entry is None:
             raise NotFoundError()
-        _may_change(actor, entry)
         measurement = await measurements.get(entry_id)
         if measurement is None:
             raise NotAMeasurementError()
@@ -260,7 +240,6 @@ async def delete_entry(
         entry = await entries.get(entry_id)
         if entry is None:
             return
-        _may_change(actor, entry)
         await _soft_delete(session, actor.user_id, entry_id)
 
 
