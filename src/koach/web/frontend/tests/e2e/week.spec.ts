@@ -2,8 +2,8 @@ import { type Browser, type Page, expect, test } from "@playwright/test";
 import { signInAs } from "./keycloak";
 
 // Week and Earlier (T23, UI-5, UI-6) from a log recorded through the API, with
-// synthetic data only. Plan items and planned rest join when T15 lands
-// (features/week/plans.ts).
+// synthetic data only. This User plans nothing, so every day is open; plan
+// items and planned rest have their own spec (plans.spec.ts, T15).
 
 const zone = "America/New_York";
 const DAY = 86_400_000;
@@ -226,6 +226,7 @@ test("Week and Earlier: the week's days and habits, then the log a week at a tim
   const reads: string[] = [];
   const weeksRead: string[] = [];
   const trainingRead: string[] = [];
+  const plansRead: string[] = [];
   let inFlight = 0;
   page.on("request", (r) => {
     const url = new URL(r.url());
@@ -235,6 +236,7 @@ test("Week and Earlier: the week's days and habits, then the log a week at a tim
     const from = url.searchParams.get("from") ?? "";
     if (url.pathname === "/api/entries") weeksRead.push(from);
     if (url.pathname === "/api/training-sessions") trainingRead.push(from);
+    if (url.pathname === "/api/plan-items") plansRead.push(from);
   });
   const done = () => {
     inFlight -= 1;
@@ -252,12 +254,13 @@ test("Week and Earlier: the week's days and habits, then the log a week at a tim
     }).toPass({ intervals: [400] });
   };
   const earlierWeeks = page.locator("[data-earlier-week]");
-  // Every read since the screen opened, after its first three, is an entries
-  // or training read of a week not read before, the two reads in step, and
-  // each week read since `from` added a week.
+  // Every read since the screen opened, after its first three, is an entries,
+  // training or plan-items read of a week not read before, the three reads in
+  // step, and each week read since `from` added a week.
   const oneReadPerWeek = async (from: number, weeksBefore: number) => {
-    expect(reads.length).toBe(3 + weeksRead.length + trainingRead.length);
+    expect(reads.length).toBe(3 + weeksRead.length + trainingRead.length + plansRead.length);
     expect([...trainingRead].sort()).toEqual([...weeksRead].sort());
+    expect([...plansRead].sort()).toEqual([...weeksRead].sort());
     expect(new Set(weeksRead).size, weeksRead.join(" ")).toBe(weeksRead.length);
     expect(weeksRead.length - from).toBe((await earlierWeeks.count()) - weeksBefore);
   };
@@ -275,7 +278,7 @@ test("Week and Earlier: the week's days and habits, then the log a week at a tim
   // The seven day rows, not the entry rows nested inside them.
   const dayRows = days.locator(":scope > ul > li");
   await expect(dayRows).toHaveCount(7);
-  // Nothing is planned until T15, so every day reads as open.
+  // Nothing is planned, so every day reads as open.
   await expect(days.getByText("Open", { exact: true })).toHaveCount(7);
   await expect(days.getByText("Today", { exact: true })).toBeVisible();
   await expect(earlierWeeks.first()).toBeAttached();
@@ -283,6 +286,7 @@ test("Week and Earlier: the week's days and habits, then the log a week at a tim
   expect([...new Set(reads)].sort()).toEqual(
     [
       "GET /api/entries",
+      "GET /api/plan-items",
       "GET /api/profile",
       "GET /api/progress",
       "GET /api/seasons/current",
@@ -352,6 +356,7 @@ test("Week and Earlier: the week's days and habits, then the log a week at a tim
     "Meals",
     "Drinks",
     "Measurements",
+    "Plans",
   ]);
   await shot(page, "earlier-everything");
   for (const [label, shows, hides] of [

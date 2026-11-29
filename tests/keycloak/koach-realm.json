@@ -464,11 +464,41 @@
       ]
     },
     {
+      "username": "plans-phone",
+      "email": "plans-phone@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Paz",
+      "lastName": "Synthetic",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "synthetic-password",
+          "temporary": false
+        }
+      ]
+    },
+    {
       "username": "today-desktop",
       "email": "today-desktop@example.test",
       "emailVerified": true,
       "enabled": true,
       "firstName": "Tobias",
+      "lastName": "Synthetic",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "synthetic-password",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "plans-desktop",
+      "email": "plans-desktop@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Paz",
       "lastName": "Synthetic",
       "credentials": [
         {

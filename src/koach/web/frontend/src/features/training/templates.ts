@@ -154,7 +154,10 @@ function amountLine(target: SetTargetOut): string {
  * The line under a template (UI-3): "3 exercises · Back squat 3×5 @ 135 lb".
  * It names the first exercise's working sets, and their load when they share one.
  */
-export function templateSummary(template: Template, library: Map<string, Exercise>): string {
+export function templateSummary(
+  template: Pick<Template, "exercises">,
+  library: Map<string, Exercise>,
+): string {
   const count = template.exercises.length;
   if (count === 0) return "No exercises yet";
   const parts = [`${count} exercise${count === 1 ? "" : "s"}`];

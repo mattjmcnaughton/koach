@@ -296,6 +296,7 @@ test("Today: rings, habits, the log and the chips through the morning and aftern
   expect(reads.filter((r) => r !== "GET /api/auth/me").sort()).toEqual(
     [
       "GET /api/entries",
+      "GET /api/plan-items",
       "GET /api/profile",
       "GET /api/progress",
       "GET /api/seasons/current",

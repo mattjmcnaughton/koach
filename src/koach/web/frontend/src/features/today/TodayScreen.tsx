@@ -1,6 +1,7 @@
 import { QUICK_ADD_SLOT } from "@/components/TellKoach";
+import { primaryButton, secondaryButton } from "@/features/food/FoodDialog";
 import { FoodQuickAdd } from "@/features/food/FoodQuickAdd";
-import { todayIn } from "@/features/log/measurements";
+import { type Units, todayIn } from "@/features/log/measurements";
 import { Answer } from "@/features/season/Answer";
 import type { HabitNode, Target } from "@/features/season/format";
 import {
@@ -10,7 +11,14 @@ import {
   progressTone,
 } from "@/features/season/progress";
 import { TrainingQuickAdd } from "@/features/training/TrainingQuickAdd";
-import { isOpen, usePlans } from "@/features/week/plans";
+import { PlanItemSheet, PlanRow, outcomeChoices } from "@/features/week/PlanRows";
+import {
+  type OutcomeKind,
+  type PlanItem,
+  isOpen,
+  planTitle,
+  plansByDate,
+} from "@/features/week/plans";
 import { apiFetch } from "@/lib/api";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -18,6 +26,7 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { QuickChips } from "./QuickChips";
 import { TodayLog } from "./TodayLog";
+import { useDayLog } from "./dayLog";
 import { dayLine, ringFill, ringHabits, ringValue, seasonWeek } from "./today";
 
 // Today (UI-2), top to bottom: the day and the season's week, up to four
@@ -98,7 +107,7 @@ export function TodayScreen() {
           )}
           {tree.data && !tree.data.current && <NoSeason />}
           <Rings rings={rings} progressOf={progressOf} />
-          <Plans today={today} />
+          <Plans today={today} units={profile.data.units} />
           <HabitLines habits={rest} today={today} progressOf={progressOf} />
           <TodayLog date={today} units={profile.data.units} />
           <FoodQuickAdd date={today} units={profile.data.units} />
@@ -141,20 +150,80 @@ function NoSeason() {
   );
 }
 
-// Today's plan items (UI-2 item 3, UI-3, PLAN-4, PLAN-7). Until T15 lands
-// nothing is planned, so today is an open day. T15 fills `usePlans` with one
-// read of the plan items (week/plans.ts) and this renders each item: a planned
-// workout's card with its one-line summary and one full-width Done, Partly,
-// Skipped and Something else beneath; planned rest as a sky card with Done and
-// Something else; an outcome as a filled pill. "Koach has an offer" (R2) sits
-// after this section, before the habits' rows.
-function Plans({ today }: { today: string }) {
-  const plans = usePlans(today, today)(today);
-  if (!isOpen(plans)) return null;
+// Today's plan items (UI-2 item 3, UI-3, PLAN-4, PLAN-7), from today's log
+// read, so they add no read of their own. Each item is its row, as on Week,
+// with its pill; unrecorded, a full-width Done and Partly, Skipped and
+// Something else beneath (planned rest: Done and Something else). Each opens
+// the plan item's sheet: Done records as it opens and offers Add details
+// (D13), the others open with their form. With nothing planned, an open day.
+// "Koach has an offer" (R2) sits after this section, before the habits' rows.
+function Plans({ today, units }: { today: string; units: Units }) {
+  const log = useDayLog(today);
+  const [open, setOpen] = useState<{ item: PlanItem; start?: OutcomeKind } | null>(null);
+  if (!log.data) return null;
+  const plans = plansByDate(log.data.plans)(today);
+  const sheet = open && (
+    <PlanItemSheet
+      key={open.item.id}
+      item={open.item}
+      start={open.start}
+      units={units}
+      onClose={() => setOpen(null)}
+    />
+  );
+  if (isOpen(plans)) {
+    return (
+      <section aria-label="Today's plan" className="rounded-3xl bg-pine-soft p-4">
+        <p className="font-display text-xl font-semibold text-pine-strong">An open day</p>
+        <p className="text-sm text-pine-strong">
+          Nothing planned. Move, rest, or see what happens.
+        </p>
+      </section>
+    );
+  }
+  const items = [...(plans.rest ? [plans.rest] : []), ...plans.workouts];
   return (
-    <section aria-label="Today's plan" className="rounded-3xl bg-pine-soft p-4">
-      <p className="font-display text-xl font-semibold text-pine-strong">An open day</p>
-      <p className="text-sm text-pine-strong">Nothing planned. Move, rest, or see what happens.</p>
+    <section aria-label="Today's plan" className="space-y-2">
+      {items.map((item) => (
+        <article
+          key={item.id}
+          aria-label={planTitle(item)}
+          className="rounded-3xl bg-card p-2 shadow-soft"
+        >
+          <ul>
+            <PlanRow
+              item={item}
+              today={today}
+              sessions={log.data.sessions}
+              onOpen={(plan) => setOpen({ item: plan })}
+            />
+          </ul>
+          {!item.outcome && (
+            <div className="space-y-2 px-2 pt-1 pb-2">
+              <button
+                type="button"
+                onClick={() => setOpen({ item, start: "done" })}
+                className={`${primaryButton} min-h-12 w-full text-base`}
+              >
+                Done
+              </button>
+              <div className="flex gap-2">
+                {outcomeChoices(item).map(([kind, label]) => (
+                  <button
+                    key={kind}
+                    type="button"
+                    onClick={() => setOpen({ item, start: kind })}
+                    className={`${secondaryButton} min-w-0 flex-1 px-3`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </article>
+      ))}
+      {sheet}
     </section>
   );
 }
