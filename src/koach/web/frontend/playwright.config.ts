@@ -63,6 +63,8 @@ export default defineConfig({
           "log-desktop@example.test",
           "food-phone@example.test",
           "food-desktop@example.test",
+          "training-phone@example.test",
+          "training-desktop@example.test",
           "season-phone@example.test",
           "season-desktop@example.test",
           "progress-phone@example.test",

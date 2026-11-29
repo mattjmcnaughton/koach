@@ -297,6 +297,36 @@
           "temporary": false
         }
       ]
+    },
+    {
+      "username": "training-phone",
+      "email": "training-phone@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Tess",
+      "lastName": "Synthetic",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "synthetic-password",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "training-desktop",
+      "email": "training-desktop@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Theo",
+      "lastName": "Synthetic",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "synthetic-password",
+          "temporary": false
+        }
+      ]
     }
   ]
 }
