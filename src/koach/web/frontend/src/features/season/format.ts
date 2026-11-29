@@ -10,6 +10,8 @@ export type HabitNode = SystemNode["habits"][number];
 export type Habit = HabitNode["habit"];
 export type Target = components["schemas"]["TargetOut"];
 export type Units = ApiResult<"/api/profile">["units"];
+export type Season = Tree["season"];
+export type Exercise = ApiResult<"/api/exercises">["exercises"][number];
 
 function number(value: number): string {
   return value.toLocaleString("en-US", { maximumFractionDigits: 2 });
@@ -40,9 +42,54 @@ export function goalKindLine(goal: Goal): string {
   return `${kind} · ${goal.kind === "reach" ? "by" : "until"} ${shortDate(goal.end_date)}`;
 }
 
-/** What the goal reads and its threshold: "Body weight between 165 and 172 lb". */
-export function goalThreshold(goal: Goal, units: Units): string {
-  const kg = goal.reads !== "goal_values";
+/** "Nov 2, 2026 – Mar 31, 2027", or "Since Nov 2, 2026, no end date". */
+export function seasonSpan(season: Season): string {
+  const long = (iso: string) =>
+    new Date(`${iso}T12:00:00`).toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    });
+  return season.ends_on
+    ? `${long(season.starts_on)} – ${long(season.ends_on)}`
+    : `Since ${long(season.starts_on)}, no end date`;
+}
+
+/** "Week 7" while today is inside the season; nothing before or after it. */
+export function seasonWeek(season: Season, today: string): string | null {
+  if (today < season.starts_on || (season.ends_on && today > season.ends_on)) return null;
+  const days =
+    (Date.parse(`${today}T12:00:00Z`) - Date.parse(`${season.starts_on}T12:00:00Z`)) / 86_400_000;
+  return `Week ${Math.floor(Math.round(days) / 7) + 1}`;
+}
+
+/** A personal record in words: "Deadlift: 3 reps or more at 140 kg or more". */
+function recordThreshold(goal: Goal, units: Units, exercise: Exercise | undefined): string {
+  const reps = `${goal.reps} rep${goal.reps === 1 ? "" : "s"} or more`;
+  const load = `${number(inUnits(goal.threshold, units))} ${units === "us" ? "lb" : "kg"}`;
+  const convention = exercise?.load_convention;
+  const at =
+    convention === "bodyweight_plus"
+      ? Number(goal.threshold) === 0
+        ? "at bodyweight or more"
+        : `with ${load} added or more`
+      : `at ${load}${convention === "per_hand" ? " per hand" : ""} or more`;
+  return `${exercise?.name ?? "An exercise"}: ${reps} ${at}`;
+}
+
+/**
+ * What the goal reads and its threshold: "Body weight between 165 and 172 lb",
+ * "Values you record at most 25 min", "Deadlift: 3 reps or more at 140 kg or more".
+ */
+export function goalThreshold(goal: Goal, units: Units, exercises: Exercise[] = []): string {
+  if (goal.reads === "personal_record") {
+    return recordThreshold(
+      goal,
+      units,
+      exercises.find((e) => e.id === goal.exercise_id),
+    );
+  }
+  const kg = goal.reads === "body_weight";
   const show = (v: string) => number(kg ? inUnits(v, units) : Number(v));
   const unit = kg ? (units === "us" ? "lb" : "kg") : goal.unit;
   const what = kg ? "Body weight" : "Values you record";

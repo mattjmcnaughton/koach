@@ -27,20 +27,22 @@ export function RecordMarks({ record, label }: { record: RecordMark[]; label: st
   );
 }
 
-const KEY: [Mark, string][] = [
-  ["reached", "Reached"],
-  ["recorded", "Recorded, not reached"],
-  ["not_recorded", "Not recorded"],
-];
-
-/** The key to the marks, once at the foot of Season. */
-export function RecordKey() {
+/**
+ * The key to the marks, once at the foot of Season. With a keep goal's weeks
+ * on the screen it names what the same shapes mean for a week too.
+ */
+export function RecordKey({ weeks }: { weeks: boolean }) {
+  const key: [Mark, string][] = [
+    ["reached", weeks ? "Reached, or a week held" : "Reached"],
+    ["recorded", weeks ? "Recorded, not reached, or a week slipped" : "Recorded, not reached"],
+    ["not_recorded", "Not recorded"],
+  ];
   return (
     <ul
       aria-label="Key to the marks"
       className="flex flex-wrap gap-x-4 gap-y-1 px-1 text-xs text-muted"
     >
-      {KEY.map(([mark, label]) => (
+      {key.map(([mark, label]) => (
         <li key={mark} className="flex items-center gap-1.5">
           <MarkView mark={mark} />
           {label}

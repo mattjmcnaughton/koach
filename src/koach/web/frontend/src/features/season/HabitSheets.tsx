@@ -136,8 +136,19 @@ function targetBody(direction: Direction, value: string, tolerance: string) {
   };
 }
 
-export function AddHabitSheet({ systemId, onClose }: { systemId: string; onClose: () => void }) {
+// "Add habit" sits on the goal and asks which system when it has more than
+// one (UI-7); it starts on the system it was opened from.
+export function AddHabitSheet({
+  systems,
+  systemId: initial,
+  onClose,
+}: {
+  systems: { id: string; title: string }[];
+  systemId: string;
+  onClose: () => void;
+}) {
   const [id] = useState(() => crypto.randomUUID());
+  const [systemId, setSystemId] = useState(initial);
   const [title, setTitle] = useState("");
   const [cue, setCue] = useState("");
   const [period, setPeriod] = useState<HabitIn["period"]>("day");
@@ -175,6 +186,24 @@ export function AddHabitSheet({ systemId, onClose }: { systemId: string; onClose
       onSubmit={() => save.mutate()}
       onClose={onClose}
     >
+      {systems.length > 1 && (
+        <Field label="System">
+          {(fid) => (
+            <select
+              id={fid}
+              value={systemId}
+              onChange={(e) => setSystemId(e.target.value)}
+              className={inputClass}
+            >
+              {systems.map((system) => (
+                <option key={system.id} value={system.id}>
+                  {system.title}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
+      )}
       <Field label="Habit">
         {(fid) => (
           <input
