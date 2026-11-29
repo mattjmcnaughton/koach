@@ -1,7 +1,8 @@
 import { QUICK_ADD_SLOT } from "@/components/TellKoach";
-import { primaryButton, secondaryButton } from "@/features/food/FoodDialog";
+import { FailureNote, primaryButton, secondaryButton } from "@/features/food/FoodDialog";
 import { FoodQuickAdd } from "@/features/food/FoodQuickAdd";
 import { type Units, todayIn } from "@/features/log/measurements";
+import { useOffDay, useOffDays } from "@/features/off-days/offDays";
 import { Answer } from "@/features/season/Answer";
 import type { HabitNode, Target } from "@/features/season/format";
 import {
@@ -10,6 +11,7 @@ import {
   progressSentence,
   progressTone,
 } from "@/features/season/progress";
+import { ghostButton } from "@/features/season/ui";
 import { TrainingQuickAdd } from "@/features/training/TrainingQuickAdd";
 import { PlanItemSheet, PlanRow, outcomeChoices } from "@/features/week/PlanRows";
 import {
@@ -155,13 +157,37 @@ function NoSeason() {
 // with its pill; unrecorded, a full-width Done and Partly, Skipped and
 // Something else beneath (planned rest: Done and Something else). Each opens
 // the plan item's sheet: Done records as it opens and offers Add details
-// (D13), the others open with their form. With nothing planned, an open day.
+// (D13), the others open with their form. With nothing planned, an open day,
+// which can be made an off day; an off day is a stone card that clears it (T43).
 // "Koach has an offer" (R2) sits after this section, before the habits' rows.
 function Plans({ today, units }: { today: string; units: Units }) {
   const log = useDayLog(today);
+  const offDays = useOffDays(today, today);
+  const offDay = useOffDay(today);
   const [open, setOpen] = useState<{ item: PlanItem; start?: OutcomeKind } | null>(null);
-  if (!log.data) return null;
+  if (offDays.isError) {
+    return (
+      <section role="alert" className="rounded-3xl bg-danger-soft p-4 text-sm text-danger">
+        <p>Koach couldn't load today's plan.</p>
+        <button
+          type="button"
+          onClick={() => offDays.refetch()}
+          className="inline-flex min-h-11 items-center font-semibold underline underline-offset-2"
+        >
+          Load again
+        </button>
+      </section>
+    );
+  }
+  if (!log.data || !offDays.data) return null;
   const plans = plansByDate(log.data.plans)(today);
+  const off = offDays.data.has(today);
+  const failed = (offDay.set.isError || offDay.clear.isError) && (
+    <FailureNote>
+      {off ? "Koach couldn't clear the off day." : "Koach couldn't make today an off day."} Try
+      again.
+    </FailureNote>
+  );
   const sheet = open && (
     <PlanItemSheet
       key={open.item.id}
@@ -171,19 +197,45 @@ function Plans({ today, units }: { today: string; units: Units }) {
       onClose={() => setOpen(null)}
     />
   );
-  if (isOpen(plans)) {
+  if (isOpen(plans) && !off) {
     return (
       <section aria-label="Today's plan" className="rounded-3xl bg-pine-soft p-4">
         <p className="font-display text-xl font-semibold text-pine-strong">An open day</p>
         <p className="text-sm text-pine-strong">
           Nothing planned. Move, rest, or see what happens.
         </p>
+        <button
+          type="button"
+          disabled={offDay.set.isPending}
+          onClick={() => offDay.set.mutate()}
+          className={`${ghostButton} mt-1 -mb-2 -ml-3`}
+        >
+          Off day
+        </button>
+        {failed}
+        {offDay.sheet}
       </section>
     );
   }
+  // On an off day only plan items with outcomes are left (PLAN-8).
   const items = [...(plans.rest ? [plans.rest] : []), ...plans.workouts];
   return (
     <section aria-label="Today's plan" className="space-y-2">
+      {off && (
+        <article aria-label="Off day" className="rounded-3xl bg-stone-soft p-4">
+          <p className="font-display text-xl font-semibold">Off day</p>
+          <p className="text-sm text-muted">Set aside from the season.</p>
+          <button
+            type="button"
+            disabled={offDay.clear.isPending}
+            onClick={() => offDay.clear.mutate()}
+            className={`${ghostButton} mt-1 -mb-2 -ml-3`}
+          >
+            Clear off day
+          </button>
+          {failed}
+        </article>
+      )}
       {items.map((item) => (
         <article
           key={item.id}
@@ -224,6 +276,7 @@ function Plans({ today, units }: { today: string; units: Units }) {
         </article>
       ))}
       {sheet}
+      {offDay.sheet}
     </section>
   );
 }
@@ -374,7 +427,8 @@ function HabitLine({
         <span className="line-clamp-2">{habit.title}</span>
         {habit.period === "week" && <span className="block text-xs text-muted">This week</span>}
       </span>
-      {habit.measure === "check_in" ? (
+      {/* On an off day a day habit reads Off, a check-in too (PLAN-9). */}
+      {habit.measure === "check_in" && progress?.progress.state !== "off" ? (
         <Answer node={node} today={today} />
       ) : (
         progress && (

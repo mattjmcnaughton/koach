@@ -6,7 +6,8 @@ records an earlier season and a current one with reach and keep goals (one a
 personal record), systems, habits, a target change, check-ins, goal values,
 strength sessions with sets, runs and walks, a workout template, training
 maxes and percentage workouts, Instructions and skills, an off day two days
-ago, and several weeks of steps, sleep, body weight, meals, drinks and usual
+ago, planned rest and an easy run tomorrow (for the off day's confirmation
+sheet), and several weeks of steps, sleep, body weight, meals, drinks and usual
 meals through Koach's own API. The conversation history is written to the
 database with past times, so it reads as weeks of real use, ending in Ask first
 with one open offer. Every value is made up (constitution 5.6).
@@ -952,11 +953,27 @@ CONVERSATION = [
 
 
 async def seed_off_days(s: Session, today: date) -> list[date]:
-    """Two days ago off, set as the person does: its preview, then its basis."""
+    """Two days ago off, set as the person does: its preview, then its basis.
+
+    Tomorrow gets planned rest and an easy run, unrecorded, so making it an off
+    day lists two plan items in the confirmation sheet (T43).
+    """
     day = (today - timedelta(days=2)).isoformat()
     preview = await s.call("GET", f"/api/off-days/{day}/preview")
     await s.call(
         "PUT", f"/api/off-days/{day}", {"remove_plan_item_ids": preview["basis"]}
+    )
+    tomorrow = (today + timedelta(days=1)).isoformat()
+    await s.call("POST", "/api/planned-rest", {"id": new_id(), "local_date": tomorrow})
+    await s.call(
+        "POST",
+        "/api/planned-workouts",
+        {
+            "id": new_id(),
+            "local_date": tomorrow,
+            "name": "Easy run",
+            "activity_type": "run",
+        },
     )
     return [today - timedelta(days=2)]
 

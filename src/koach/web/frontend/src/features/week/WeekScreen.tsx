@@ -1,5 +1,6 @@
 import { EntryRows, EntrySheet, type Open, type Sessions } from "@/features/log/EntryRows";
 import { type Entry, type Units, todayIn } from "@/features/log/measurements";
+import { useOffDay, useOffDays } from "@/features/off-days/offDays";
 import { RecordMarks } from "@/features/season/RecordMarks";
 import type { HabitNode } from "@/features/season/format";
 import { habitLine } from "@/features/season/format";
@@ -104,6 +105,8 @@ function WeekBody({ start, today, units }: { start: string; today: string; units
   const linked = linkedEntries(items);
   const [open, setOpen] = useState<Open>(null);
   const days = byDate(log.data?.entries ?? []);
+  // The week's off days in one range read beside its log (UI-5).
+  const offDays = useOffDays(start, end);
 
   return (
     <>
@@ -112,12 +115,15 @@ function WeekBody({ start, today, units }: { start: string; today: string; units
         aria-label={`Days, ${weekLabel(start)}`}
         className="overflow-hidden rounded-3xl bg-card shadow-soft"
       >
-        {log.isError ? (
+        {log.isError || offDays.isError ? (
           <div role="alert" className="space-y-1 bg-danger-soft p-4 text-sm text-danger">
             <p>Koach couldn't load this week's log.</p>
             <button
               type="button"
-              onClick={() => log.refetch()}
+              onClick={() => {
+                log.refetch();
+                offDays.refetch();
+              }}
               className="inline-flex min-h-11 items-center font-semibold underline underline-offset-2"
             >
               Load again
@@ -131,6 +137,7 @@ function WeekBody({ start, today, units }: { start: string; today: string; units
                 date={date}
                 today={today}
                 plans={plans(date)}
+                off={offDays.data?.has(date)}
                 linked={linked}
                 entries={log.data ? (days.get(date) ?? []) : null}
                 sessions={sessions}
@@ -156,6 +163,7 @@ function DayRow({
   date,
   today,
   plans,
+  off,
   linked,
   entries,
   sessions,
@@ -165,6 +173,8 @@ function DayRow({
   date: string;
   today: string;
   plans: DayPlans;
+  /** Undefined until the week's off days read, so nothing is offered that might be refused. */
+  off: boolean | undefined;
   linked: Set<string>;
   entries: Entry[] | null;
   sessions: Sessions;
@@ -186,6 +196,7 @@ function DayRow({
   );
   const items = [...(plans.rest ? [plans.rest] : []), ...plans.workouts];
   const queryClient = useQueryClient();
+  const offDay = useOffDay(date);
   const toggleRest = useMutation({
     mutationFn: async () => {
       if (plans.rest) {
@@ -220,7 +231,12 @@ function DayRow({
               Today
             </span>
           )}
-          {isOpen(plans) && <span className="text-xs text-faint">Open</span>}
+          {off && (
+            <span className="rounded-full bg-stone-soft px-2.5 py-0.5 text-2xs font-semibold text-muted">
+              Off day
+            </span>
+          )}
+          {isOpen(plans) && off === false && <span className="text-xs text-faint">Open</span>}
         </div>
         {count > 0 && (
           <button
@@ -236,8 +252,9 @@ function DayRow({
           type="button"
           aria-label={`Add to ${longDate(date)}`}
           aria-expanded={adding}
+          disabled={off === undefined}
           onClick={() => setAdding(!adding)}
-          className={`-mr-2 inline-flex size-11 items-center justify-center rounded-full transition-colors ${
+          className={`-mr-2 inline-flex size-11 items-center justify-center rounded-full transition-colors disabled:opacity-40 ${
             adding
               ? "bg-pine text-white"
               : "text-pine-strong [@media(hover:hover)]:hover:bg-pine-soft"
@@ -281,17 +298,20 @@ function DayRow({
       )}
       {adding && (
         <div className="mb-2 flex flex-wrap gap-2 border-t border-line pt-2">
-          <button
-            type="button"
-            onClick={() => {
-              setAdding(false);
-              onOpen({ planning: date });
-            }}
-            className={addClass}
-          >
-            Plan something
-          </button>
-          {!plans.rest?.outcome && (
+          {/* Nothing is planned on an off day (PLAN-1): clear it first. */}
+          {!off && (
+            <button
+              type="button"
+              onClick={() => {
+                setAdding(false);
+                onOpen({ planning: date });
+              }}
+              className={addClass}
+            >
+              Plan something
+            </button>
+          )}
+          {!off && !plans.rest?.outcome && (
             <button
               type="button"
               aria-pressed={plans.rest !== null}
@@ -302,6 +322,18 @@ function DayRow({
               {plans.rest ? "Not a rest day" : "Rest day"}
             </button>
           )}
+          <button
+            type="button"
+            disabled={offDay.set.isPending || offDay.clear.isPending}
+            onClick={() =>
+              (off ? offDay.clear : offDay.set).mutate(undefined, {
+                onSuccess: () => setAdding(false),
+              })
+            }
+            className={addClass}
+          >
+            {off ? "Clear off day" : "Off day"}
+          </button>
           {(date <= today
             ? ([
                 ["workout", "Workout"],
@@ -328,8 +360,14 @@ function DayRow({
               Koach couldn't change the rest day. Try again.
             </p>
           )}
+          {(offDay.set.isError || offDay.clear.isError) && (
+            <p role="alert" className="w-full text-sm text-danger">
+              Koach couldn't change the off day. Try again.
+            </p>
+          )}
         </div>
       )}
+      {offDay.sheet}
     </li>
   );
 }

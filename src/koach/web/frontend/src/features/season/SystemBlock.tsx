@@ -104,7 +104,8 @@ function HabitRow({
         </span>
       </button>
       <span className="flex shrink-0 flex-col items-end gap-1 py-1.5">
-        {habit.measure === "check_in" ? (
+        {/* On an off day a day habit reads Off, a check-in too (PLAN-9). */}
+        {habit.measure === "check_in" && progress?.progress.state !== "off" ? (
           <Answer node={node} today={today} />
         ) : (
           progress && (
