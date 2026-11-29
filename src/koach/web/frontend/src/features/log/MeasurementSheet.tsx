@@ -17,6 +17,8 @@ type Props = {
   units: Units;
   /** The entry to edit; absent to record a new one. */
   entry?: Entry;
+  /** Record only this kind, without the choice of kind, such as You's Weigh in. */
+  kind?: MeasurementKind;
   onClose: () => void;
 };
 
@@ -24,11 +26,11 @@ type Props = {
 // centred dialog from md up (design.md, Sheet). Only the kind and date are needed
 // (constitution 1.8). The entry's ID is chosen when the sheet opens, so saving
 // again after a lost answer returns the same entry (constitution 3.4).
-export function MeasurementSheet({ date, units, entry, onClose }: Props) {
+export function MeasurementSheet({ date, units, entry, kind: only, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const queryClient = useQueryClient();
   const [id] = useState(() => entry?.id ?? crypto.randomUUID());
-  const initialKind: MeasurementKind = entry?.measurement?.kind ?? "steps";
+  const initialKind: MeasurementKind = entry?.measurement?.kind ?? only ?? "steps";
   const initialValue =
     entry?.measurement?.value != null
       ? String(displayNumber(entry.measurement.value, unitFor(initialKind, units)))
@@ -106,10 +108,10 @@ export function MeasurementSheet({ date, units, entry, onClose }: Props) {
         }}
       >
         <h2 id="measurement-title" className="font-display text-xl font-semibold">
-          {entry ? kindLabels[kind] : "Add a measurement"}
+          {entry ? kindLabels[kind] : only === "body_weight" ? "Weigh in" : "Add a measurement"}
         </h2>
 
-        {!entry && (
+        {!entry && !only && (
           <fieldset>
             <legend className="mb-1.5 text-sm font-semibold">What</legend>
             <div className="grid grid-cols-3 gap-2">
