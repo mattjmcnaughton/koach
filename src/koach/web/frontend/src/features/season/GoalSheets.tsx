@@ -1,7 +1,8 @@
 import { apiFetch } from "@/lib/api";
 import type { components } from "@/lib/api.gen";
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { type Goal, type Units, goalKindLine, goalThreshold } from "./format";
+import { type Exercise, type Goal, type Units, goalKindLine, goalThreshold } from "./format";
 import { Choice, Field, Sheet, blankToNull, decimal, inputClass, useSave } from "./ui";
 
 type GoalIn = components["schemas"]["GoalIn"];
@@ -17,7 +18,7 @@ export function AddGoalSheet({
 }) {
   const [ids] = useState(() => ({ goal: crypto.randomUUID(), system: crypto.randomUUID() }));
   const [kind, setKind] = useState<GoalIn["kind"]>("reach");
-  const [reads, setReads] = useState<"goal_values" | "body_weight">("goal_values");
+  const [reads, setReads] = useState<GoalIn["reads"]>("goal_values");
   const [direction, setDirection] = useState<GoalIn["direction"]>("at_least");
   const [title, setTitle] = useState("");
   const [unit, setUnit] = useState("");
@@ -27,6 +28,14 @@ export function AddGoalSheet({
   const [identity, setIdentity] = useState("");
   const [systemTitle, setSystemTitle] = useState("");
   const [whenWhere, setWhenWhere] = useState("");
+  const [exerciseId, setExerciseId] = useState("");
+  const [reps, setReps] = useState("1");
+  // A personal record reads the heaviest load for some reps (SEA-2d), so only
+  // exercises measured by reps; the library loads with the sheet.
+  const library = useQuery({ queryKey: ["exercises"], queryFn: () => apiFetch("/api/exercises") });
+  const lifts = library.data?.exercises.filter((e) => e.measured_by === "reps") ?? [];
+  const exercise = lifts.find((e) => e.id === exerciseId) ?? lifts[0];
+  const record = reads === "personal_record";
   const weightUnit = units === "us" ? "lb" : "kg";
   const between = direction === "between" && kind === "keep";
   const save = useSave(
@@ -40,18 +49,26 @@ export function AddGoalSheet({
           identity: blankToNull(identity),
           kind,
           reads,
-          direction: between ? "between" : direction === "between" ? "at_least" : direction,
+          direction: record
+            ? "at_least"
+            : between
+              ? "between"
+              : direction === "between"
+                ? "at_least"
+                : direction,
           threshold: decimal(threshold),
-          threshold_high: between ? decimal(high) : null,
-          load_unit: reads === "body_weight" ? weightUnit : null,
+          threshold_high: between && !record ? decimal(high) : null,
+          load_unit: reads === "goal_values" ? null : weightUnit,
           unit: reads === "goal_values" ? unit : null,
+          exercise_id: record ? (exercise?.id ?? null) : null,
+          reps: record ? Number(reps) : null,
           end_date: endDate || null,
           first_system: { id: ids.system, title: systemTitle, when_where: blankToNull(whenWhere) },
         },
       }),
     onClose,
   );
-  const unitText = reads === "body_weight" ? weightUnit : unit || "units";
+  const unitText = reads === "goal_values" ? unit || "units" : weightUnit;
   return (
     <Sheet
       title="Add goal"
@@ -71,6 +88,8 @@ export function AddGoalSheet({
         onChange={(value) => {
           setKind(value);
           if (value === "reach" && direction === "between") setDirection("at_least");
+          // A personal record is reached once; it is never kept.
+          if (value === "keep" && reads === "personal_record") setReads("goal_values");
         }}
       />
       <Field label="The result, in your words">
@@ -86,13 +105,30 @@ export function AddGoalSheet({
       </Field>
       <Choice
         legend="What it reads"
+        columns={kind === "reach" ? 3 : 2}
         value={reads}
         options={[
           ["goal_values", "Values I record"],
           ["body_weight", "Body weight"],
+          ...(kind === "reach"
+            ? ([["personal_record", "Personal record"]] as [GoalIn["reads"], string][])
+            : []),
         ]}
         onChange={setReads}
       />
+      {record && (
+        <RecordFields
+          lifts={lifts}
+          exercise={exercise}
+          setExerciseId={setExerciseId}
+          reps={reps}
+          setReps={setReps}
+          load={threshold}
+          setLoad={setThreshold}
+          unit={weightUnit}
+          failed={library.isError}
+        />
+      )}
       {reads === "goal_values" && (
         <Field label="Unit" hint="Such as min, cm or km. Values you record stay in it.">
           {(fid) => (
@@ -105,43 +141,49 @@ export function AddGoalSheet({
           )}
         </Field>
       )}
-      <Choice
-        legend="Direction"
-        columns={kind === "keep" ? 3 : 2}
-        value={direction}
-        options={[
-          ["at_least", "At least"],
-          ["at_most", "At most"],
-          ...(kind === "keep" ? ([["between", "Between"]] as [GoalIn["direction"], string][]) : []),
-        ]}
-        onChange={setDirection}
-      />
-      <div className={`grid gap-3 ${between ? "grid-cols-2" : "grid-cols-1"}`}>
-        <Field label={between ? `From (${unitText})` : `Number (${unitText})`}>
-          {(fid) => (
-            <input
-              id={fid}
-              inputMode="decimal"
-              value={threshold}
-              onChange={(e) => setThreshold(e.target.value)}
-              className={`${inputClass} tabular-nums`}
-            />
-          )}
-        </Field>
-        {between && (
-          <Field label={`To (${unitText})`}>
-            {(fid) => (
-              <input
-                id={fid}
-                inputMode="decimal"
-                value={high}
-                onChange={(e) => setHigh(e.target.value)}
-                className={`${inputClass} tabular-nums`}
-              />
+      {!record && (
+        <>
+          <Choice
+            legend="Direction"
+            columns={kind === "keep" ? 3 : 2}
+            value={direction}
+            options={[
+              ["at_least", "At least"],
+              ["at_most", "At most"],
+              ...(kind === "keep"
+                ? ([["between", "Between"]] as [GoalIn["direction"], string][])
+                : []),
+            ]}
+            onChange={setDirection}
+          />
+          <div className={`grid gap-3 ${between ? "grid-cols-2" : "grid-cols-1"}`}>
+            <Field label={between ? `From (${unitText})` : `Number (${unitText})`}>
+              {(fid) => (
+                <input
+                  id={fid}
+                  inputMode="decimal"
+                  value={threshold}
+                  onChange={(e) => setThreshold(e.target.value)}
+                  className={`${inputClass} tabular-nums`}
+                />
+              )}
+            </Field>
+            {between && (
+              <Field label={`To (${unitText})`}>
+                {(fid) => (
+                  <input
+                    id={fid}
+                    inputMode="decimal"
+                    value={high}
+                    onChange={(e) => setHigh(e.target.value)}
+                    className={`${inputClass} tabular-nums`}
+                  />
+                )}
+              </Field>
             )}
-          </Field>
-        )}
-      </div>
+          </div>
+        </>
+      )}
       <Field label={kind === "reach" ? "Reach it by (optional)" : "Keep it until (optional)"}>
         {(fid) => (
           <input
@@ -195,11 +237,94 @@ export function AddGoalSheet({
   );
 }
 
+// A personal record's exercise, reps and load (SEA-2d). A bodyweight-plus-added
+// exercise reads its added load, so a first unassisted pull-up is 1 rep at 0.
+function RecordFields({
+  lifts,
+  exercise,
+  setExerciseId,
+  reps,
+  setReps,
+  load,
+  setLoad,
+  unit,
+  failed,
+}: {
+  lifts: Exercise[];
+  exercise: Exercise | undefined;
+  setExerciseId: (id: string) => void;
+  reps: string;
+  setReps: (v: string) => void;
+  load: string;
+  setLoad: (v: string) => void;
+  unit: string;
+  failed: boolean;
+}) {
+  const added = exercise?.load_convention === "bodyweight_plus";
+  const perHand = exercise?.load_convention === "per_hand";
+  return (
+    <div className="space-y-3 rounded-2xl bg-cream p-3">
+      <Field label="Exercise">
+        {(fid) => (
+          <select
+            id={fid}
+            value={exercise?.id ?? ""}
+            onChange={(e) => setExerciseId(e.target.value)}
+            className={inputClass}
+          >
+            {lifts.map((e) => (
+              <option key={e.id} value={e.id}>
+                {e.name}
+              </option>
+            ))}
+          </select>
+        )}
+      </Field>
+      {failed && (
+        <p role="alert" className="text-sm text-danger">
+          Koach couldn't load your exercises. Close the sheet and open it again.
+        </p>
+      )}
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Reps, at least">
+          {(fid) => (
+            <input
+              id={fid}
+              inputMode="numeric"
+              value={reps}
+              onChange={(e) => setReps(e.target.value)}
+              className={`${inputClass} tabular-nums`}
+            />
+          )}
+        </Field>
+        <Field
+          label={`${added ? "Added load" : perHand ? "Load per hand" : "Load"}, at least (${unit})`}
+        >
+          {(fid) => (
+            <input
+              id={fid}
+              inputMode="decimal"
+              value={load}
+              placeholder={added ? "0" : undefined}
+              onChange={(e) => setLoad(e.target.value)}
+              className={`${inputClass} tabular-nums`}
+            />
+          )}
+        </Field>
+      </div>
+      <p className="text-xs text-muted">
+        Reached by your heaviest working set with that many reps. Warm-ups never count.
+      </p>
+    </div>
+  );
+}
+
 export function EditGoalSheet({
   goal,
   units,
+  exercises,
   onClose,
-}: { goal: Goal; units: Units; onClose: () => void }) {
+}: { goal: Goal; units: Units; exercises: Exercise[]; onClose: () => void }) {
   const [title, setTitle] = useState(goal.title);
   const [identity, setIdentity] = useState(goal.identity ?? "");
   const [removing, setRemoving] = useState(false);
@@ -253,7 +378,7 @@ export function EditGoalSheet({
           </Field>
           <div className="rounded-2xl bg-cream p-3 text-sm">
             <p className="font-semibold">{goalKindLine(goal)}</p>
-            <p className="text-muted">{goalThreshold(goal, units)}</p>
+            <p className="text-muted">{goalThreshold(goal, units, exercises)}</p>
             <p className="mt-1 text-xs text-muted">
               To change these, remove the goal and add another.
             </p>

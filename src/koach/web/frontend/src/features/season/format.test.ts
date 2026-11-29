@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { type Goal, type Habit, goalKindLine, goalThreshold, habitLine } from "./format";
+import {
+  type Exercise,
+  type Goal,
+  type Habit,
+  type Season,
+  goalKindLine,
+  goalThreshold,
+  habitLine,
+  seasonSpan,
+  seasonWeek,
+} from "./format";
 
 const goal = (overrides: Partial<Goal>): Goal =>
   ({
@@ -60,6 +70,99 @@ describe("goal lines", () => {
     expect(goalThreshold(run, "us")).toBe("Values you record at most 25 min");
     expect(goalKindLine(run)).toBe("Reach goal · by Jan 31");
     expect(goalKindLine(goal({ end_date: "2027-03-31" }))).toBe("Keep goal · until Mar 31");
+  });
+});
+
+describe("personal-record goals", () => {
+  const library: Exercise[] = [
+    {
+      id: "dl",
+      name: "Deadlift",
+      load_convention: "total",
+      unit: "kg",
+      measured_by: "reps",
+      seeded: true,
+    },
+    {
+      id: "pu",
+      name: "Pull-up",
+      load_convention: "bodyweight_plus",
+      unit: "kg",
+      measured_by: "reps",
+      seeded: true,
+    },
+  ];
+  const record = (overrides: Partial<Goal>) =>
+    goal({
+      kind: "reach",
+      reads: "personal_record",
+      direction: "at_least",
+      threshold_high: null,
+      exercise_id: "dl",
+      reps: 3,
+      // 310 lb, stored in kg exactly.
+      threshold: "140.6136",
+      ...overrides,
+    });
+  it("names the exercise, reps and load, never body weight", () => {
+    expect(goalThreshold(record({}), "us", library)).toBe(
+      "Deadlift: 3 reps or more at 310 lb or more",
+    );
+    expect(goalThreshold(record({ reps: 1, threshold: "140" }), "metric", library)).toBe(
+      "Deadlift: 1 rep or more at 140 kg or more",
+    );
+  });
+  it("reads a bodyweight-plus exercise's added load, so 0 is bodyweight alone", () => {
+    const pullUp = record({ exercise_id: "pu", reps: 1, threshold: "0" });
+    expect(goalThreshold(pullUp, "metric", library)).toBe(
+      "Pull-up: 1 rep or more at bodyweight or more",
+    );
+    expect(goalThreshold({ ...pullUp, threshold: "10" }, "metric", library)).toBe(
+      "Pull-up: 1 rep or more with 10 kg added or more",
+    );
+  });
+  it("says a per-hand load is per hand, so it never reads as the total", () => {
+    const dumbbells: Exercise = {
+      ...library[0],
+      id: "db",
+      name: "Dumbbell row",
+      load_convention: "per_hand",
+    };
+    expect(
+      goalThreshold(record({ exercise_id: "db", threshold: "20" }), "metric", [dumbbells]),
+    ).toBe("Dumbbell row: 3 reps or more at 20 kg per hand or more");
+  });
+  it("still reads before the library loads", () => {
+    expect(goalThreshold(record({ threshold: "140" }), "metric")).toBe(
+      "An exercise: 3 reps or more at 140 kg or more",
+    );
+  });
+});
+
+describe("season lines", () => {
+  const season = (ends_on: string | null): Season =>
+    ({
+      id: "s",
+      name: "Winter strength",
+      starts_on: "2026-11-02",
+      ends_on,
+      current: true,
+    }) as Season;
+  it("counts weeks from the start day, a new one every seventh day", () => {
+    expect(seasonWeek(season(null), "2026-11-02")).toBe("Week 1");
+    expect(seasonWeek(season(null), "2026-11-08")).toBe("Week 1");
+    expect(seasonWeek(season(null), "2026-11-09")).toBe("Week 2");
+    // Across the clocks going back (1 Nov 2026 in New York) and into a new year.
+    expect(seasonWeek(season(null), "2027-01-04")).toBe("Week 10");
+  });
+  it("has no week before the season starts or after it ends", () => {
+    expect(seasonWeek(season("2026-12-31"), "2026-11-01")).toBeNull();
+    expect(seasonWeek(season("2026-12-31"), "2026-12-31")).toBe("Week 9");
+    expect(seasonWeek(season("2026-12-31"), "2027-01-01")).toBeNull();
+  });
+  it("gives the span with years, or says there is no end date", () => {
+    expect(seasonSpan(season("2027-03-31"))).toBe("Nov 2, 2026 – Mar 31, 2027");
+    expect(seasonSpan(season(null))).toBe("Since Nov 2, 2026, no end date");
   });
 });
 

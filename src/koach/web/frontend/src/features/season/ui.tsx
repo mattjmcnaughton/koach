@@ -18,6 +18,52 @@ export const ghostButton =
 export const dangerButton =
   "inline-flex min-h-11 items-center justify-center rounded-2xl px-3 text-sm font-semibold text-danger transition-[background-color,transform] active:scale-[0.98] disabled:opacity-50 [@media(hover:hover)]:hover:bg-danger-soft";
 
+const ICONS = {
+  plus: "M12 5v14M5 12h14",
+  edit: "M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4",
+};
+
+export function Icon({
+  name,
+  className = "size-4",
+}: { name: keyof typeof ICONS; className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className={`shrink-0 ${className}`} fill="none">
+      <path
+        d={ICONS[name]}
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+/** A 44-point icon button, always with a spoken label (design.md). */
+export function IconButton({
+  icon,
+  label,
+  onClick,
+  className = "",
+}: {
+  icon: keyof typeof ICONS;
+  label: string;
+  onClick: () => void;
+  className?: string;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      onClick={onClick}
+      className={`grid size-11 shrink-0 place-items-center rounded-full text-muted transition-colors [@media(hover:hover)]:hover:bg-cream [@media(hover:hover)]:hover:text-ink ${className}`}
+    >
+      <Icon name={icon} className="size-[18px]" />
+    </button>
+  );
+}
+
 export function Field({
   label,
   hint,

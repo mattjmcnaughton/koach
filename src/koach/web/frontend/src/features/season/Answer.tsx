@@ -30,7 +30,7 @@ export function Answer({ node, today }: { node: HabitNode; today: string }) {
   const which = node.habit.period === "day" ? "today" : "this week";
   return (
     <fieldset
-      className="flex shrink-0 items-center gap-1.5"
+      className="-my-1 flex shrink-0 items-center gap-1.5"
       aria-label={`${node.habit.title}, ${which}`}
     >
       {set.isError && (
@@ -45,11 +45,11 @@ export function Answer({ node, today }: { node: HabitNode; today: string }) {
           aria-pressed={answer === value}
           disabled={set.isPending}
           onClick={() => set.mutate(answer === value ? null : value)}
-          className={`inline-flex min-h-11 min-w-12 items-center justify-center rounded-xl border px-3 text-sm font-semibold transition-colors disabled:opacity-60 ${
+          className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border px-3 text-xs font-semibold transition-colors disabled:opacity-60 ${
             answer === value
               ? value
                 ? "border-pine bg-pine text-white"
-                : "border-ink bg-ink text-white"
+                : "border-ink bg-ink text-cream"
               : "border-edge bg-card text-ink [@media(hover:hover)]:hover:bg-cream"
           }`}
         >
