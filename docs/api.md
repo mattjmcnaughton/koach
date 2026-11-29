@@ -87,6 +87,34 @@ dollars per `daily`, `weekly` or `monthly` period (`null`: in all).
 | Save an own key | PUT `/api/model-key` `{key}` | person, browser only | Checked with OpenRouter first; saving again stores the same key. Refusals: `422 model_key_invalid` (not `sk-or-…`), `422 model_key_rejected` (OpenRouter refused it, or a management key), `502 model_key_unavailable`, `409 model_key_provisioned` |
 | Remove an own key | DELETE `/api/model-key` | person, browser only | Removing again changes nothing. `409 model_key_provisioned` for a key Koach provides |
 
+## Entries and measurements (T11)
+
+The person's own log, with the sign-in rules above: a Sign-in cookie, no
+`Authorization` header, Koach's own `Origin` and JSON bodies. Every write here has
+the person as its source; agents record through the tool catalog (T19), which
+calls the same services with the agent's credential, so no body has a `source`
+(constitution 1.4) and one sent anyway is `422 validation_failed`. An entry needs
+only its kind and local date; every value is optional and `null` means unknown,
+never 0 (constitution 1.1, 1.8).
+
+A measurement's `value` goes in as `{value, unit}` with a decimal string: steps in
+`count` (whole), sleep in `h` (at most 24), body weight in `kg` or `lb`; anything
+else, on a record or an edit, is `422 validation_failed` naming `value`. It comes out in
+metric as a decimal string, with `estimated` naming the values that are estimates
+(D10): an agent's marks stay until the person sets the value, and a value set to
+`null` loses its mark.
+
+| Operation | Method and path | Who | Repeat-safe |
+| --------- | --------------- | --- | ----------- |
+| Read the log | GET `/api/entries?from=&to=` → `{entries}` | person, browser only | A read. Dates inclusive, at most a year apart; deleted entries are absent |
+| Read an entry | GET `/api/entries/{id}` | person, browser only | A read; another User's or a deleted entry is `404` |
+| Record a measurement | POST `/api/measurements` `{id, kind, local_date, local_time?, value?}` | person, browser only; agents through T19's tools | The client-chosen `id`: repeating returns the original, different input is `409 conflict`. Steps and sleep are a day's total (LOG-5): recording one for a date that has one replaces it, and two at once leave one. Body weight can be recorded several times a day |
+| Edit a measurement | PATCH `/api/measurements/{id}` `{local_date?, local_time?, value?}` | person, browser only; agents only their own entries | Sets what is given; setting it again changes nothing. The person's value clears its estimate mark. Moving a day total onto a date that has one is `409 conflict` |
+| Delete an entry | DELETE `/api/entries/{id}` → `204` | person, browser only; agents only their own entries | Soft delete; deleting again, or an ID that isn't the User's, changes nothing |
+
+An agent changing an entry it did not record is `403 entry_recorded_by_someone_else`
+(constitution 4.1, AGT-8).
+
 ## Endpoints
 
 Add API endpoint documentation here as you build out the service.

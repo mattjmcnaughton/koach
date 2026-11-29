@@ -1,0 +1,63 @@
+"""Entries and their measurements, one User's, without deleted ones (ADR 0006)."""
+
+from collections.abc import Sequence
+from datetime import date
+from uuid import UUID
+
+from sqlalchemy import select, text
+
+from koach.models.entries import Entry, Measurement, MeasurementKind
+from koach.repositories.base import UserRepository
+
+
+class EntryRepository(UserRepository[Entry]):
+    model = Entry
+
+    async def recorded(self, entry_id: UUID) -> bool:
+        """Whether this User ever recorded this ID, deleted or not."""
+        found = await self.session.scalar(
+            select(Entry.id).where(Entry.id == entry_id, Entry.user_id == self.user_id)
+        )
+        return found is not None
+
+    async def between(self, start: date, end: date) -> Sequence[Entry]:
+        """Live entries dated `start` to `end`, oldest first."""
+        return (
+            await self.session.scalars(
+                self.select()
+                .where(Entry.local_date.between(start, end))
+                .order_by(
+                    Entry.local_date,
+                    Entry.local_time.nulls_last(),
+                    Entry.created_at,
+                    Entry.id,
+                )
+            )
+        ).all()
+
+
+class MeasurementRepository(UserRepository[Measurement]):
+    model = Measurement
+
+    async def for_entries(self, ids: Sequence[UUID]) -> dict[UUID, Measurement]:
+        if not ids:
+            return {}
+        rows = await self.session.scalars(self.select().where(Measurement.id.in_(ids)))
+        return {row.id: row for row in rows}
+
+    async def day_total(self, kind: MeasurementKind, day: date) -> Measurement | None:
+        return await self.session.scalar(
+            self.select().where(Measurement.kind == kind, Measurement.local_date == day)
+        )
+
+    async def lock_day_total(self, kind: MeasurementKind, day: date) -> None:
+        """Serialize writes of one day total until the transaction ends (LOG-5).
+
+        Two requests entering the same day's steps at once then run one after
+        the other, so the later replaces the earlier instead of failing on the
+        unique index.
+        """
+        await self.session.execute(
+            text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
+            {"key": f"day_total:{self.user_id}:{kind}:{day.isoformat()}"},
+        )

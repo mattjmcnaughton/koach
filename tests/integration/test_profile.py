@@ -167,9 +167,17 @@ async def test_delete_all_my_data_removes_everything_of_that_user_only(
                 ),
                 {"id": uuid4(), "u": user_id},
             )
+        # An entry and its measurement (T11), recorded as the person would.
+        recorded = await browser.koach.post(
+            "/api/measurements",
+            json={"id": str(uuid4()), "kind": "steps", "local_date": "2026-11-29"},
+        )
+        assert recorded.status_code == 200, recorded.text
     tables = await _user_tables(owner_engine)
     assert {
         "audit_log",
+        "entries",
+        "measurements",
         "model_keys",
         "profiles",
         "sign_ins",
