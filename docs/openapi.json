@@ -2681,6 +2681,124 @@
         "title": "InstructionsOut",
         "type": "object"
       },
+      "LaterWeeksEditedOut": {
+        "properties": {
+          "plan_items": {
+            "items": {
+              "$ref": "#/components/schemas/PlanItemOut"
+            },
+            "title": "Plan Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "plan_items"
+        ],
+        "title": "LaterWeeksEditedOut",
+        "type": "object"
+      },
+      "LaterWeeksIn": {
+        "additionalProperties": false,
+        "description": "Replace each listed workout's whole list; name what the preview listed.",
+        "properties": {
+          "exercises": {
+            "items": {
+              "$ref": "#/components/schemas/WorkoutExerciseIn"
+            },
+            "maxItems": 50,
+            "title": "Exercises",
+            "type": "array"
+          },
+          "planned_workout_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 364,
+            "minItems": 1,
+            "title": "Planned Workout Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "exercises",
+          "planned_workout_ids"
+        ],
+        "title": "LaterWeeksIn",
+        "type": "object"
+      },
+      "LaterWeeksOut": {
+        "description": "The run's unrecorded workouts of one template from this week on, it first.",
+        "properties": {
+          "basis": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Basis",
+            "type": "array"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "lines": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "plan_item_id": {
+            "format": "uuid",
+            "title": "Plan Item Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "plan_item_id",
+          "lines",
+          "count",
+          "basis"
+        ],
+        "title": "LaterWeeksOut",
+        "type": "object"
+      },
+      "LeftOutOut": {
+        "description": "A slot the start leaves out, and why: before the start, or an off day.",
+        "properties": {
+          "on_date": {
+            "format": "date",
+            "title": "On Date",
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "before_start",
+              "off_day",
+              "template_removed"
+            ],
+            "title": "Reason",
+            "type": "string"
+          },
+          "template_name": {
+            "title": "Template Name",
+            "type": "string"
+          },
+          "week": {
+            "title": "Week",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "on_date",
+          "week",
+          "template_name",
+          "reason"
+        ],
+        "title": "LeftOutOut",
+        "type": "object"
+      },
       "ListedSeasonOut": {
         "properties": {
           "as_of": {
@@ -4158,6 +4276,16 @@
             "title": "Name",
             "type": "string"
           },
+          "program": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProgramMarkOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "template_id": {
             "anyOf": [
               {
@@ -4725,6 +4853,287 @@
           "calorie_aim"
         ],
         "title": "ProfileOut",
+        "type": "object"
+      },
+      "ProgramEdit": {
+        "additionalProperties": false,
+        "description": "The fields to set; left out keeps; `slots` replaces the whole list.",
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "slots": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SlotIn"
+                },
+                "maxItems": 364,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slots"
+          },
+          "system_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "System Id"
+          },
+          "weeks": {
+            "anyOf": [
+              {
+                "maximum": 52.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weeks"
+          }
+        },
+        "title": "ProgramEdit",
+        "type": "object"
+      },
+      "ProgramIn": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "slots": {
+            "items": {
+              "$ref": "#/components/schemas/SlotIn"
+            },
+            "maxItems": 364,
+            "minItems": 1,
+            "title": "Slots",
+            "type": "array"
+          },
+          "system_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "System Id"
+          },
+          "weeks": {
+            "maximum": 52.0,
+            "minimum": 1.0,
+            "title": "Weeks",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "weeks",
+          "slots"
+        ],
+        "title": "ProgramIn",
+        "type": "object"
+      },
+      "ProgramMarkOut": {
+        "description": "The program run that planned a workout, shown \"Strength block \u00b7 week 4\".\n\nIt stays when the program is removed (Q17 default, awaiting Matt).",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "program_id": {
+            "format": "uuid",
+            "title": "Program Id",
+            "type": "string"
+          },
+          "program_run_id": {
+            "format": "uuid",
+            "title": "Program Run Id",
+            "type": "string"
+          },
+          "week": {
+            "title": "Week",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "program_run_id",
+          "program_id",
+          "name",
+          "week"
+        ],
+        "title": "ProgramMarkOut",
+        "type": "object"
+      },
+      "ProgramOut": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "slots": {
+            "items": {
+              "$ref": "#/components/schemas/SlotOut"
+            },
+            "title": "Slots",
+            "type": "array"
+          },
+          "system_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "System Id"
+          },
+          "weeks": {
+            "title": "Weeks",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "system_id",
+          "weeks",
+          "created_at",
+          "slots"
+        ],
+        "title": "ProgramOut",
+        "type": "object"
+      },
+      "ProgramRunIn": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "program_id": {
+            "format": "uuid",
+            "title": "Program Id",
+            "type": "string"
+          },
+          "slots": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 364,
+            "title": "Slots",
+            "type": "array"
+          },
+          "starts_on": {
+            "format": "date",
+            "title": "Starts On",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "program_id",
+          "starts_on",
+          "slots"
+        ],
+        "title": "ProgramRunIn",
+        "type": "object"
+      },
+      "ProgramRunOut": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "planned": {
+            "items": {
+              "$ref": "#/components/schemas/PlanItemOut"
+            },
+            "title": "Planned",
+            "type": "array"
+          },
+          "program_id": {
+            "format": "uuid",
+            "title": "Program Id",
+            "type": "string"
+          },
+          "starts_on": {
+            "format": "date",
+            "title": "Starts On",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "program_id",
+          "starts_on",
+          "planned"
+        ],
+        "title": "ProgramRunOut",
+        "type": "object"
+      },
+      "ProgramsOut": {
+        "properties": {
+          "programs": {
+            "items": {
+              "$ref": "#/components/schemas/ProgramOut"
+            },
+            "title": "Programs",
+            "type": "array"
+          }
+        },
+        "required": [
+          "programs"
+        ],
+        "title": "ProgramsOut",
         "type": "object"
       },
       "ProgressOut": {
@@ -5866,6 +6275,131 @@
           "skills"
         ],
         "title": "SkillsOut",
+        "type": "object"
+      },
+      "SlotIn": {
+        "additionalProperties": false,
+        "properties": {
+          "template_id": {
+            "format": "uuid",
+            "title": "Template Id",
+            "type": "string"
+          },
+          "week": {
+            "maximum": 52.0,
+            "minimum": 1.0,
+            "title": "Week",
+            "type": "integer"
+          },
+          "weekday": {
+            "maximum": 7.0,
+            "minimum": 1.0,
+            "title": "Weekday",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "week",
+          "weekday",
+          "template_id"
+        ],
+        "title": "SlotIn",
+        "type": "object"
+      },
+      "SlotOut": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "position": {
+            "title": "Position",
+            "type": "integer"
+          },
+          "template_id": {
+            "format": "uuid",
+            "title": "Template Id",
+            "type": "string"
+          },
+          "template_name": {
+            "title": "Template Name",
+            "type": "string"
+          },
+          "template_removed": {
+            "title": "Template Removed",
+            "type": "boolean"
+          },
+          "week": {
+            "title": "Week",
+            "type": "integer"
+          },
+          "weekday": {
+            "title": "Weekday",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "week",
+          "weekday",
+          "position",
+          "template_id",
+          "template_name",
+          "template_removed"
+        ],
+        "title": "SlotOut",
+        "type": "object"
+      },
+      "StartPreviewOut": {
+        "description": "What starting the program on `starts_on` would plan (5.7).\n\nOne line per workout; `basis` holds their slot IDs, to send back as\n`slots`. `left_out` lists the slots it would not plan.",
+        "properties": {
+          "basis": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Basis",
+            "type": "array"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "left_out": {
+            "items": {
+              "$ref": "#/components/schemas/LeftOutOut"
+            },
+            "title": "Left Out",
+            "type": "array"
+          },
+          "lines": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "program_id": {
+            "format": "uuid",
+            "title": "Program Id",
+            "type": "string"
+          },
+          "starts_on": {
+            "format": "date",
+            "title": "Starts On",
+            "type": "string"
+          }
+        },
+        "required": [
+          "program_id",
+          "starts_on",
+          "lines",
+          "count",
+          "basis",
+          "left_out"
+        ],
+        "title": "StartPreviewOut",
         "type": "object"
       },
       "StartedEvent": {
@@ -11318,6 +11852,122 @@
         ]
       }
     },
+    "/api/planned-workouts/{plan_item_id}/later-weeks": {
+      "get": {
+        "description": "The run's unrecorded workouts of this template from this week on (PROP-2).",
+        "operationId": "preview_later_weeks_api_planned_workouts__plan_item_id__later_weeks_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_item_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Plan Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LaterWeeksOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Preview Later Weeks",
+        "tags": [
+          "programs"
+        ]
+      },
+      "put": {
+        "description": "Replace each listed workout's whole list, all or none (D3, 1.2).",
+        "operationId": "edit_later_weeks_api_planned_workouts__plan_item_id__later_weeks_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_item_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Plan Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LaterWeeksIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LaterWeeksEditedOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Edit Later Weeks",
+        "tags": [
+          "programs"
+        ]
+      }
+    },
     "/api/profile": {
       "get": {
         "description": "The signed-in User's time zone, units, agent mode and calorie inputs.",
@@ -11397,6 +12047,364 @@
         "summary": "Change Profile",
         "tags": [
           "profile"
+        ]
+      }
+    },
+    "/api/program-runs": {
+      "post": {
+        "description": "Start a program, planning each slot its preview listed; a repeat plans none.",
+        "operationId": "start_program_api_program_runs_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProgramRunIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProgramRunOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Start Program",
+        "tags": [
+          "programs"
+        ]
+      }
+    },
+    "/api/programs": {
+      "get": {
+        "description": "The User's programs by name, each with its slots.",
+        "operationId": "read_programs_api_programs_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProgramsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Read Programs",
+        "tags": [
+          "programs"
+        ]
+      },
+      "post": {
+        "description": "Create a program with its whole slot list (PROP-1).",
+        "operationId": "create_program_api_programs_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProgramIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProgramOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Create Program",
+        "tags": [
+          "programs"
+        ]
+      }
+    },
+    "/api/programs/{program_id}": {
+      "delete": {
+        "description": "Take the program out of the list; the workouts it planned stay (Q17).",
+        "operationId": "remove_program_api_programs__program_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "program_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Program Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Remove Program",
+        "tags": [
+          "programs"
+        ]
+      },
+      "get": {
+        "operationId": "read_program_api_programs__program_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "program_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Program Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProgramOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Read Program",
+        "tags": [
+          "programs"
+        ]
+      },
+      "patch": {
+        "description": "Set what is given; `slots` replaces the list. Planned workouts stay (1.7).",
+        "operationId": "edit_program_api_programs__program_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "program_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Program Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProgramEdit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProgramOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Edit Program",
+        "tags": [
+          "programs"
+        ]
+      }
+    },
+    "/api/programs/{program_id}/start-preview": {
+      "get": {
+        "description": "What starting the program on `starts_on` would plan, and what it leaves out.",
+        "operationId": "preview_program_start_api_programs__program_id__start_preview_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "program_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Program Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "starts_on",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "Starts On",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartPreviewOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Preview Program Start",
+        "tags": [
+          "programs"
         ]
       }
     },
