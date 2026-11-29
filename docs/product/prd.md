@@ -228,6 +228,10 @@ R2, so R2 should follow R1 closely.
   weight is not part of it. R1 has preferred units and time zone, set from the
   browser at first sign-in and editable in You; the rest comes in R2 with ACC-5,
   except home location, which waits for R4's weather ADR (PRIV-6) (default (recommendation), awaiting Matt; TDD R2 Q5).
+  From R4 the home location is a city, town or district the person picks from a
+  search, stored as its coordinates rounded to 0.01°, and never the device's
+  location (default (recommendation), awaiting Matt; TDD R4 Q2); an agent may set it at the person's request, as the
+  agent mode allows (default (recommendation), awaiting Matt; TDD R4 Q11).
 - **ACC-4 (R1).** You shows body weight measurements newest first and a "Weigh in"
   action.
 - **ACC-5 (R2).** You shows maintenance calories and the suggested calorie target,
@@ -643,7 +647,8 @@ period by period, and systems give habits a shape.
   (AGT-20), Instructions and skills (AGT-23, AGT-24), external agents and their API keys (PLAT-6), and the processors (PRIV-3). Later releases add the
   rest of the profile, maintenance calories, the suggested calorie target and
   adopting it, and progression rules by activity type (R2), OAuth connections (R3),
-  and the daily review's settings (AGT-16, R4).
+  and the daily review's settings and home city (AGT-16, R4), which no agent can
+  change (default (recommendation), awaiting Matt; TDD R4 Q4).
 - **UI-9 (R1).** A Tell Koach bar sits above the tabs on every screen. Typing in it
   opens the conversation as a sheet over the current screen. A camera button beside
   it attaches a meal photo.
@@ -781,8 +786,17 @@ does, such as `edit_measurement` or `end_goal`.
   or after the review time in the profile's time zone; a database constraint keeps
   two machines from both claiming it (constitution 3.4). Spending against the budget
   is OpenRouter's reported cost for each call the review makes, and the month is a
-  calendar month in the profile's time zone (NFR-5).
-- **AGT-17 (Cut).** The agent can suggest an entry it inferred, as an offer that
+  calendar month in the profile's time zone (NFR-5). The review is on by default
+  for everyone with a model key (default (recommendation), awaiting Matt; TDD R4 Q3), and its settings are
+  person-only, so no agent changes them (default (recommendation), awaiting Matt; TDD R4 Q4). It runs only between
+  its time and 12:00 local, a missed morning is not caught up, and times run from
+  04:00 to 11:00 (default (recommendation), awaiting Matt; TDD R4 Q5). It does not run when its date is an
+  off day (default (recommendation), awaiting Matt; TDD R4 Q6). The person may set 1 to 3 suggestions and a budget of
+  $1 to $50 (default (recommendation), awaiting Matt; TDD R4 Q14). A review may pass its budget by at most the one
+  model response that crossed it (default (recommendation), awaiting Matt; TDD R4 Q9), and a call whose cost
+  OpenRouter does not report stops the review until the person turns it off and
+  on again (default (recommendation), awaiting Matt; TDD R4 Q10). Each suggestion is a turn of its own (AGT-18).
+- **AGT-17 (Cut). The agent can suggest an entry it inferred, as an offer that
   adds the entry with its estimates marked. Cut: with no device data, what the
   person says is recorded directly (AGT-3), so it has no distinct use. It returns for
   decision with the device endpoint (LOG-9).
@@ -948,8 +962,10 @@ them.
 - **PRIV-6 (R4).** The weather tool sends only the home location, never health data,
   and a city-level location is enough. The weather provider is not yet a named
   processor, so the weather ADR chooses it, and how precise the location sent must
-  be, before the tool is built.
-- **PRIV-7 (R0).** No personal health data is stored before ACC-1 is in place.
+  be, before the tool is built. ADR 0013 chooses Open-Meteo, called only from the
+  server with the home city's rounded coordinates and the time zone, and listed in
+  You's processors as receiving the home city only (default (recommendation), awaiting Matt; TDD R4 Q1, Q2).
+- **PRIV-7 (R0). No personal health data is stored before ACC-1 is in place.
 - **PRIV-8 (R0).** Every saved write goes into an internal audit log with its
   before and after, source, interface and time. The audit log is not the change
   history and is never shown as one.
@@ -1018,6 +1034,16 @@ screens it adds, on the person's iPhone:
 ## 11. Open questions
 
 ### Settled
+
+On 2026-11-29, with the owner away and overnight work authorized through R4, the
+AI's recommendations for the questions the R4 TDD raised (its Q1 to Q15) became
+defaults R4 builds to, each a **default (recommendation), awaiting Matt** that the
+owner can veto: Open-Meteo as the weather provider and a home city rounded to
+0.01°, set by the person or an agent at their request (PRIV-6, ACC-3); the daily
+review on by default, with person-only settings, between its time and noon, not
+on off days, within 1 to 3 suggestions and $1 to $50, passing its budget by at
+most one response and stopping on an unreported cost (AGT-16, UI-8); and no
+weather on Today.
 
 On 2026-11-29, with the owner away and overnight work authorized through R4, the
 AI's recommendations for the questions the R3 TDD raised (its Q1 to Q13) became
@@ -1154,7 +1180,9 @@ provider (OpenRouter), and time zones.
 ### Still open
 
 1. **Weather provider.** The weather ADR chooses the provider and how precise the
-   location sent must be (PRIV-6), before R4 builds `read_weather`.
+   location sent must be (PRIV-6), before R4 builds `read_weather`. ADR 0013
+   proposes Open-Meteo and a home city rounded to 0.01° (default (recommendation),
+   awaiting Matt; TDD R4 Q1, Q2); the owner confirms Koach's use is non-commercial.
 2. **After Notifications.** Which comes next: the device endpoint (LOG-9) or the
    speak button?
 3. **Evals.** Deferred: the built-in agent has no quality bar yet, and its quality is

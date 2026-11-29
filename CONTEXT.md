@@ -82,6 +82,10 @@ _Avoid_: Session (a training session is an entry), login
 The steady facts about the person that calculations need, such as birth date, sex, height, activity level, calorie aim, preferred units, time zone, and home location (for weather). Body weight is not part of the profile; it is a measurement, because it changes.
 _Avoid_: Account, settings, bio
 
+**Home location**:
+The city, town or district the person picks as home, used only for the weather. Koach keeps the place's name and its coordinates rounded to about a kilometre, never the device's position or an address, and sends only those coordinates to the weather provider (default (recommendation), awaiting Matt; TDD R4 Q2, ADR 0013).
+_Avoid_: Address, GPS, current location
+
 **Activity level**:
 The person's own description of how active they generally are, from sedentary to very active, used to estimate daily energy needs. It already accounts for training, so calories burned in a session are never added back to a day's calorie target. The levels are sedentary, lightly active, moderately active, very active and extra active (default (recommendation), awaiting Matt; TDD R2 Q3).
 _Avoid_: Fitness level, training load
@@ -321,8 +325,16 @@ An offer the agent makes on its own rather than at the person's request, such as
 _Avoid_: Recommendation, nudge
 
 **Suggestion run**:
-One piece of agent work Koach starts on its own, such as following a recorded strength session with a progression suggestion. It runs as its own turn, can only offer, never runs on an off day or in Read only, and shows nothing when it has nothing to offer (default (recommendation), awaiting Matt; TDD R2 D27).
+One piece of agent work Koach starts on its own, such as following a recorded strength session with a progression suggestion, or the daily review. It runs as its own turn, can only offer, never runs on an off day or in Read only, and shows nothing when it has nothing to offer (default (recommendation), awaiting Matt; TDD R2 D27).
 _Avoid_: Job, background task, automation
+
+**Daily review**:
+The suggestion run Koach starts each morning, from 05:30 in the profile's time zone by default: the built-in agent reads the log, plans, season and weather and offers at most a few changes, each as a turn of its own with its reason. It is on by default, runs once a day at most and not on an off day, and its settings are the person's alone (default (recommendation), awaiting Matt; TDD R4 Q3, Q4, Q6). External agents don't run it.
+_Avoid_: Morning check-in, digest, report
+
+**Review budget**:
+The most the daily review may spend in a calendar month, $10 by default, counted from what OpenRouter reports each of its model calls cost on the person's own key. Once it is used up the review stops until the next month; the person's own conversation is not counted against it (default (recommendation), awaiting Matt; TDD R4 Q9, Q10).
+_Avoid_: Allowance, credits, quota
 
 **Audit log**:
 The internal, append-only record of every saved write, with its before and after, source, interface and time. It is not shown in the app and never counts toward a habit.
