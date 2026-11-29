@@ -22,6 +22,7 @@ from koach.services.outcomes import set_outcome
 from koach.services.tools import CATALOG, call_tool
 from koach.services.unit_of_work import Actor, unit_of_work
 from tests.integration import test_auth
+from tests.integration.conftest import suggestions_settled
 from tests.integration.test_progress import _statements
 from tests.integration.test_templates import _create, _five, _ok
 from tests.integration.test_training import _agent, _library, _signed_in, _turn
@@ -645,6 +646,7 @@ async def test_a_week_of_plan_items_takes_the_same_queries_however_full(
     template, library = await _strength_a(ada)
 
     async def count() -> int:
+        await suggestions_settled()
         with _statements(app_engine) as seen:
             found = await plans.list_plan_items(
                 sessions, ada_id, date(2026, 11, 23), date(2026, 11, 29)

@@ -1,6 +1,6 @@
 # Suggestion runs start agent Turns that can only offer
 
-**Status:** default (recommendation), awaiting Matt: proposed by the AI 2026-11-29 and adopted by the Space as the default R2 builds to; the owner may veto it · **Builds on:**
+**Status:** default (recommendation), awaiting Matt: proposed by the AI 2026-11-29, adopted by the Space as the default R2 builds to, and built in T51 (2026-11-29); the owner may veto it · **Builds on:**
 ADR 0004, ADR 0007, ADR 0008, ADR 0009
 **Applies to:** R2 onward (R4's daily review reuses it) · **Constitution:** 1.9, 2.1, 3.4 · **PRD:** AGT-15, AGT-16, AGT-18, PLAN-9, AGT-20 · **TDD:** [R2](../technical/tdd-r2.md) 7, D27
 

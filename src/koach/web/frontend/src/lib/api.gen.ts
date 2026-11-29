@@ -4960,6 +4960,12 @@ export interface components {
        * Format: uuid
        */
       id: string;
+      /**
+       * Kind
+       * @default reply
+       * @enum {string}
+       */
+      kind: "reply" | "suggestion";
       offer?: components["schemas"]["OfferOut"] | null;
       /** Photo Sent */
       photo_sent: boolean;

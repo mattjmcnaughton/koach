@@ -17,6 +17,7 @@ from koach.models import (  # noqa: F401
     reflections,
     seasons,
     sign_ins,
+    suggestion_runs,
     templates,
     training,
     training_maxes,

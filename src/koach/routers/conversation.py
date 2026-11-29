@@ -82,6 +82,7 @@ def _turn(view: TurnView) -> TurnOut:
             for c in view.tool_calls
         ],
         offer=None if view.offer is None else OfferOut.of(view.offer),
+        kind=turn.kind,
     )
 
 

@@ -9,6 +9,7 @@ call alike (constitution 3.2).
 Distances are stored in metres, exactly (constitution 6.2, U9).
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Literal
@@ -66,3 +67,15 @@ def refused_fields(measured_by: MeasuredBy, values: SetValues) -> list[str]:
         for by, field in _FIELDS.items()
         if by != measured_by and getattr(values, field) is not None
     ]
+
+
+def suggests_progression(
+    activity_type: ActivityType, sets: Sequence[SetValues]
+) -> bool:
+    """Whether a session is followed by a progression suggestion (TDD R2 7, Q8).
+
+    A strength session with at least one working set whose reps are known.
+    """
+    return activity_type == "strength" and any(
+        s.set_type == "working" and s.reps is not None for s in sets
+    )

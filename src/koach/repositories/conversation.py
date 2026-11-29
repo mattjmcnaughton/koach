@@ -7,7 +7,7 @@ from uuid import UUID
 from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert
 
-from koach.models.conversation import ToolCall, Turn, TurnStatus
+from koach.models.conversation import ToolCall, Turn, TurnKind, TurnStatus
 from koach.repositories.base import UserRepository
 
 
@@ -54,6 +54,37 @@ class TurnRepository(UserRepository[Turn]):
         )
         return started is not None
 
+    async def start_suggestion(self, turn_id: UUID, agent_id: str) -> bool:
+        """Insert a `running` suggestion Turn; False while a reply runs (TDD R2 7)."""
+        started = await self.session.scalar(
+            insert(Turn)
+            .values(
+                id=turn_id,
+                user_id=self.user_id,
+                author="agent",
+                agent_id=agent_id,
+                reply_to=None,
+                kind="suggestion",
+                status="running",
+            )
+            # The one-running-reply index: a suggestion never runs beside one.
+            .on_conflict_do_nothing()
+            .returning(Turn.id)
+        )
+        return started is not None
+
+    async def hide(self, turn_id: UUID) -> None:
+        """Hide a suggestion Turn that offered nothing (PRD 11)."""
+        await self.session.execute(
+            update(Turn)
+            .where(
+                Turn.id == turn_id,
+                Turn.user_id == self.user_id,
+                Turn.kind == "suggestion",
+            )
+            .values(hidden=True)
+        )
+
     async def finish(self, turn_id: UUID, status: TurnStatus, text: str | None) -> None:
         """Write a running reply's status and text, once."""
         await self.session.execute(
@@ -83,10 +114,25 @@ class ToolCallRepository(UserRepository[ToolCall]):
         ).all()
 
 
+async def turn_kind(session, user_id: UUID, turn_id: UUID) -> TurnKind | None:
+    """A Turn's kind: `suggestion` for one the server started (TDD R2 7)."""
+    return await session.scalar(
+        select(Turn.kind).where(Turn.id == turn_id, Turn.user_id == user_id)
+    )
+
+
 def recent(user_id: UUID):
-    """The User's live Turns, newest first; callers add the window and limit."""
+    """The User's live, shown Turns, newest first; callers add window and limit.
+
+    A hidden suggestion Turn is left out of the conversation and of what the
+    model sees again; its tool calls stay stored (TDD R2 7).
+    """
     return (
         select(Turn)
-        .where(Turn.user_id == user_id, Turn.deleted_at.is_(None))
+        .where(
+            Turn.user_id == user_id,
+            Turn.deleted_at.is_(None),
+            Turn.hidden.is_(False),
+        )
         .order_by(Turn.started_at.desc(), Turn.id.desc())
     )

@@ -38,7 +38,7 @@ startup path never loads them.
 import asyncio
 import itertools
 import uuid
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
@@ -144,6 +144,13 @@ class _Reply:
 
 
 _running: dict[UUID, _Reply] = {}
+
+
+def running() -> bool:
+    """Whether any agent Turn runs on this process."""
+    return bool(_running)
+
+
 # Slots taken by replies being started, so the cap holds across the awaits
 # between the check and `_running` (constitution 3.4 holds per User through
 # the database; this cap is the Box's own, in memory).
@@ -178,6 +185,9 @@ async def follow(reply: "_Reply") -> AsyncIterator[dict[str, Any] | None]:
 
 async def shutdown_replies() -> None:
     """Cancel every running reply; each saves itself as `failed` first."""
+    from koach.services import suggestion_runs
+
+    await suggestion_runs.stop_kicks()
     tasks = [r.task for r in list(_running.values()) if r.task is not None]
     for task in tasks:
         task.cancel()
@@ -304,7 +314,8 @@ class SavedReply:
     agent: TurnView
 
 
-def _agent(user_id: UUID, request_id: str | None) -> Actor:
+def agent_actor(user_id: UUID, request_id: str | None = None) -> Actor:
+    """The built-in agent writing for the User."""
     return Actor(
         user_id=user_id,
         source="agent",
@@ -397,19 +408,60 @@ async def start_reply(
         _running[agent_turn_id] = reply
     finally:
         _starting -= 1
+    agent = agent_actor(user_id, actor.request_id)
     reply.task = asyncio.create_task(
         _run(
             reply,
             sessions,
-            user_id,
-            person_turn_id,
-            model,
-            actor.request_id,
-            photo,
-            starter,
+            agent,
+            lambda: _converse(
+                reply, sessions, agent, person_turn_id, model, photo, starter
+            ),
         )
     )
     return StartedReply(person_turn_id, agent_turn_id, reply)
+
+
+async def model_for(
+    sessions: async_sessionmaker[AsyncSession], user_id: UUID
+) -> "Model | None":
+    """The User's model, or None without a model key."""
+    try:
+        return _resolve(await key_for(sessions, user_id))
+    except ModelKeyMissingError:
+        return None
+
+
+async def start_agent_turn(
+    sessions: async_sessionmaker[AsyncSession],
+    actor: Actor,
+    claim: Callable[[], Awaitable[UUID | None]],
+    converse: Callable[[_Reply], Awaitable[str]],
+    *,
+    suggestion: bool,
+) -> UUID | None:
+    """Start an agent Turn the server begins on its own, within the Box's cap.
+
+    `claim` inserts the `running` Turn in its own transaction and returns its
+    ID, or None when there is nothing to start. At the cap it raises
+    `AgentBusyError` before claiming anything.
+    """
+    global _starting
+    if len(_running) + _starting >= MAX_CONCURRENT_REPLIES:
+        raise AgentBusyError()
+    _starting += 1
+    try:
+        turn_id = await claim()
+        if turn_id is None:
+            return None
+        reply = _Reply(turn_id)
+        _running[turn_id] = reply
+    finally:
+        _starting -= 1
+    reply.task = asyncio.create_task(
+        _run(reply, sessions, actor, lambda: converse(reply), suggestion=suggestion)
+    )
+    return turn_id
 
 
 # --- running ------------------------------------------------------------------
@@ -421,37 +473,45 @@ async def _finish(
     turn_id: UUID,
     status: TurnStatus,
     text: str | None,
+    suggestion: bool,
 ) -> UUID | None:
     """Write the reply's text and status once, when it ends, and settle its offer.
 
     A `done` reply opens its offer; a failed one drops it, in the same
-    transaction (TDD R2 6.1, Q2 default). Returns the opened offer.
+    transaction (TDD R2 6.1, Q2 default). A suggestion also ends its run, and
+    one that opened no offer is hidden (TDD R2 7). Returns the opened offer.
     """
+    from koach.repositories.suggestion_runs import SuggestionRunRepository
+
     async with unit_of_work(actor, sessions) as session:
-        await TurnRepository(session, actor.user_id).finish(turn_id, status, text)
-        return await offers.settle(session, turn_id, done=status == "done")
+        turns = TurnRepository(session, actor.user_id)
+        await turns.finish(turn_id, status, text)
+        opened = await offers.settle(session, turn_id, done=status == "done")
+        if suggestion:
+            if status == "done" and opened is None:
+                await turns.hide(turn_id)
+            await SuggestionRunRepository(session, actor.user_id).finish_turn(
+                turn_id, status
+            )
+        return opened
 
 
 async def _run(
     reply: _Reply,
     sessions: async_sessionmaker[AsyncSession],
-    user_id: UUID,
-    person_turn_id: UUID,
-    model: "Model",
-    request_id: str | None,
-    photo: bytes | None,
-    starter: Starter | None,
+    actor: Actor,
+    converse: Callable[[], Awaitable[str]],
+    *,
+    suggestion: bool = False,
 ) -> None:
-    actor = _agent(user_id, request_id)
+    """Run one agent Turn to its end, save it, then start a waiting suggestion."""
     turn_id = reply.agent_turn_id
     text: str | None = None
     failure: str | None = None
     try:
         try:
             async with asyncio.timeout(REPLY_TIMEOUT.total_seconds()):
-                text = await _converse(
-                    reply, sessions, actor, person_turn_id, model, photo, starter
-                )
+                text = await converse()
         except asyncio.CancelledError:
             # Shutdown: save the reply as failed before the process goes.
             failure = "reply_interrupted"
@@ -467,7 +527,12 @@ async def _run(
     finally:
         try:
             offer_id = await _finish(
-                sessions, actor, turn_id, "failed" if failure else "done", text
+                sessions,
+                actor,
+                turn_id,
+                "failed" if failure else "done",
+                text,
+                suggestion,
             )
             await reply.publish(
                 _error(failure)
@@ -489,6 +554,12 @@ async def _run(
                 await reply.publish(_error("reply_failed"), final=True)
         finally:
             _running.pop(turn_id, None)
+            task = asyncio.current_task()
+            if failure != "reply_interrupted" and not (task and task.cancelling()):
+                # A suggestion waits for the reply running before it (TDD R2 7).
+                from koach.services import suggestion_runs
+
+                suggestion_runs.after_turn(sessions, actor.user_id)
 
 
 _ERRORS = {
@@ -589,7 +660,7 @@ async def _converse(
         starter=starter,
     )
     positions = itertools.count()
-    toolset = _toolset(reply, sessions, actor, positions)
+    tools = toolset(reply, sessions, actor, positions)
     streamed = ""
     output: object = None
     async with koach.run_stream_events(
@@ -597,7 +668,7 @@ async def _converse(
         message_history=history,
         model=model,
         deps=deps,
-        toolsets=[toolset],
+        toolsets=[tools],
         # Text ends the reply, and so does asking: the answer is the next Turn.
         output_type=[
             str,
@@ -635,13 +706,19 @@ async def _converse(
     return str(output)
 
 
-def _toolset(
+def toolset(
     reply: _Reply,
     sessions: async_sessionmaker[AsyncSession],
     actor: Actor,
     positions: "itertools.count[int]",
+    *,
+    offer_only: bool = False,
 ):
-    """The catalog as pydantic-ai tools for one reply, numbered as they are called."""
+    """The catalog as pydantic-ai tools for one reply, numbered as they are called.
+
+    `offer_only` leaves the read tools and `offer_changes`: a suggestion's
+    (TDD R2 7).
+    """
     from pydantic_ai.tools import Tool
     from pydantic_ai.toolsets import FunctionToolset
 
@@ -670,7 +747,15 @@ def _toolset(
             sequential=True,
         )
 
-    return FunctionToolset([wrap(tool) for tool in CATALOG.values()])
+    from koach.services.tools.offers import OFFER_CHANGES
+
+    return FunctionToolset(
+        [
+            wrap(tool)
+            for tool in CATALOG.values()
+            if not offer_only or not tool.writes or tool.name == OFFER_CHANGES
+        ]
+    )
 
 
 # --- external agents ----------------------------------------------------------
@@ -712,9 +797,15 @@ async def call_external_tool(
             sql("SELECT nextval('external_tool_call_positions')")
         )
     assert position is not None
-    return await call_tool(
+    called = await call_tool(
         sessions, actor, turn_id, position, name, arguments, CATALOG, client_id
     )
+    if called.status == "done" and CATALOG[name].writes:
+        # A session it recorded may be followed by a suggestion (TDD R2 7).
+        from koach.services import suggestion_runs
+
+        suggestion_runs.kick(sessions, actor.user_id)
+    return called
 
 
 # --- what the model sees ------------------------------------------------------

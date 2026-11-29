@@ -56,6 +56,7 @@ from koach.domain.training import (
     SetValues,
     metres,
     refused_fields,
+    suggests_progression,
 )
 from koach.domain.units import to_metric
 from koach.errors import AppError, ErrorDetail, InvalidFieldError, NotFoundError
@@ -69,6 +70,7 @@ from koach.models.training import (
 from koach.repositories.base import ConflictError
 from koach.repositories.entries import EntryRepository
 from koach.repositories.plans import OutcomeRepository
+from koach.repositories.suggestion_runs import SuggestionRunRepository
 from koach.repositories.templates import WorkoutExerciseRepository
 from koach.repositories.training import (
     ExerciseRepository,
@@ -105,6 +107,9 @@ class RecordedSession:
     # the choices it left to the person (D6, AGT-4).
     fulfilled: UUID | None = None
     fulfil_choices: Sequence[UUID] = ()
+    # This write queued the session's progression suggestion (TDD R2 7): the
+    # caller starts it once the write has committed.
+    suggestion_queued: bool = False
 
 
 class InvalidSetError(AppError):
@@ -375,6 +380,24 @@ def _given_signature(sets: Sequence[SetIn]) -> list[tuple]:
     ]
 
 
+async def _follow(
+    session: AsyncSession,
+    user_id: UUID,
+    training: TrainingSession,
+    sets: Sequence[RecordedSet],
+) -> bool:
+    """Queue the session's progression suggestion once it qualifies (Q8 default).
+
+    In the write's own transaction, whoever recorded it; at most once per
+    session, so later edits and retries add nothing (TDD R2 7). The runner
+    starts it after the commit (services/suggestion_runs.py). True when this
+    write queued it.
+    """
+    if not suggests_progression(training.activity_type, [_values(s) for s in sets]):
+        return False
+    return await SuggestionRunRepository(session, user_id).follow_session(training.id)
+
+
 def _marks(marked: Collection[str]) -> Collection[str]:
     unknown = set(marked) - set(SESSION_ESTIMABLE)
     if unknown:
@@ -455,9 +478,10 @@ async def record_training_session(
                 )
                 auto = outcomes.AutoFulfil(fulfilled=fulfils)
         found = (await recorded_sets.for_sessions([entry_id]))[entry_id]
+        queued = await _follow(session, actor.user_id, training, found)
         rest = await outcomes.rest_to_replace(session, actor.user_id, local_date)
     return RecordedSession(
-        entry, training, found, rest, auto.fulfilled, list(auto.choices)
+        entry, training, found, rest, auto.fulfilled, list(auto.choices), queued
     )
 
 
@@ -512,7 +536,8 @@ async def edit_training_session(
         await session.refresh(entry)
         await session.refresh(training)
         found = (await recorded_sets.for_sessions([entry_id]))[entry_id]
-    return RecordedSession(entry, training, found)
+        queued = await _follow(session, actor.user_id, training, found)
+    return RecordedSession(entry, training, found, suggestion_queued=queued)
 
 
 async def list_training_sessions(

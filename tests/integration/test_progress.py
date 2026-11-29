@@ -14,6 +14,7 @@ from sqlalchemy import event
 from koach.services import progress
 from koach.services.tools import call_tool
 from tests.integration import test_auth
+from tests.integration.conftest import suggestions_settled
 from tests.integration.test_seasons import (
     MONDAY,
     TUESDAY,
@@ -248,6 +249,7 @@ async def test_reading_progress_takes_the_same_queries_for_any_number_of_habits(
     await _steps(ada, WEDNESDAY, 5000)
 
     async def count() -> int:
+        await suggestions_settled()
         with _statements(app_engine) as seen:
             await _progress(ada)
         return len(seen)
@@ -268,6 +270,7 @@ async def test_reading_progress_takes_the_same_queries_for_any_number_of_habits(
     assert many == few, (few, many)
     # The read itself: profile, season tree, targets, check-ins, the log and
     # its off days (T42).
+    await suggestions_settled()
     with _statements(app_engine) as seen:
         view = await progress.read_progress(sessions, ada_id)
     assert len(view.habits) == 15

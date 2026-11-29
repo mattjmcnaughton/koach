@@ -16,7 +16,8 @@ operation; `tests/unit/test_catalog.py` checks it against `docs/openapi.json`.
   (`services.offers`); otherwise it runs. `offer_changes` always drafts. An
   external agent's drafting write, and its `offer_changes`, is an offer whole
   in that call, saved at position 0 of a Turn of its own
-  (`services.offers.external`, R3 Q1 default, awaiting Matt). The operation
+  (`services.offers.external`, R3 Q1 default, awaiting Matt). In a suggestion
+  Turn (TDD R2 7) every write is drafted, in any mode but Read only. The operation
   receives a sessionmaker
   that joins this transaction, so a service operation that opens its own
   `unit_of_work` commits with the tool call;
@@ -49,6 +50,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from koach.errors import AppError
 from koach.models.conversation import ToolCall
 from koach.repositories.base import ConflictError
+from koach.repositories.conversation import turn_kind
 from koach.services.agent_mode import AgentModeReadOnlyError, mode_for_write
 from koach.services.unit_of_work import Actor, unit_of_work
 
@@ -595,7 +597,9 @@ async def _write(
             expire_on_commit=False,
         )
         context = ToolCallContext(joined, actor, turn_id, position, client_id)
-        route = _route(actor, mode, tool)
+        # A suggestion Turn can only offer, whatever the mode (TDD R2 7).
+        suggestion = await turn_kind(session, actor.user_id, turn_id) == "suggestion"
+        route = _route(actor, mode, tool, suggestion)
         saved_at = (turn_id, position)
         if route == "offer_whole":
             made = await external.offer(
@@ -627,7 +631,7 @@ async def _write(
 Route = Literal["run", "draft", "offer_whole"]
 
 
-def _route(actor: Actor, mode: str, tool: CatalogTool) -> Route:
+def _route(actor: Actor, mode: str, tool: CatalogTool, suggestion: bool) -> Route:
     """How a write goes in Ask first or Apply directly (TDD R2 6.2, R3 6.2).
 
     `offer_whole` is an external agent's offer, whole in this call, on a Turn
@@ -635,7 +639,10 @@ def _route(actor: Actor, mode: str, tool: CatalogTool) -> Route:
     `offer_changes` runs, drafting into its Turn's offer itself.
     """
     offers_it = (
-        tool.name == OFFER_CHANGES or mode == "ask_first" or tool.name in ALWAYS_OFFERS
+        tool.name == OFFER_CHANGES
+        or mode == "ask_first"
+        or tool.name in ALWAYS_OFFERS
+        or suggestion
     )
     if not offers_it:
         return "run"

@@ -20,6 +20,7 @@ from koach.models.base import UserOwned
 
 Author = Literal["person", "agent"]
 TurnStatus = Literal["running", "done", "failed"]
+TurnKind = Literal["reply", "suggestion"]
 ToolCallStatus = Literal["done", "failed"]
 
 
@@ -44,6 +45,10 @@ class Turn(UserOwned, Base):
     started_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=sql("clock_timestamp()")
     )
+    # A suggestion is an agent Turn the server starts on its own (TDD R2 7).
+    kind: Mapped[TurnKind] = mapped_column(Text, server_default="reply")
+    # A suggestion that offered nothing: saved, never shown (PRD 11).
+    hidden: Mapped[bool] = mapped_column(Boolean, server_default="false")
 
 
 class ToolCall(UserOwned, Base):

@@ -127,6 +127,7 @@ describe("clarifying questions", () => {
       agent_name: null,
       reply_to: null,
       photo_sent: false,
+      kind: "reply" as const,
       status: "done" as const,
       started_at: "2026-11-29T12:00:00Z",
     };
@@ -191,6 +192,7 @@ describe("replyTo", () => {
       agent_name: "Koach",
       text: null,
       photo_sent: false,
+      kind: "reply" as const,
       started_at: "2026-11-29T12:00:00Z",
       tool_calls: [],
     });

@@ -14,7 +14,7 @@ from fastapi import APIRouter, Query, Response
 
 from koach.dependencies import CurrentUserDep, Sessions, person_actor
 from koach.dtos.offers import AppliedOut, ListedStatus, OfferIn, OfferOut, OffersOut
-from koach.services import offers
+from koach.services import offers, suggestion_runs
 from koach.services.tools import CATALOG
 
 router = APIRouter(prefix="/api/offers", tags=["offers"])
@@ -62,6 +62,8 @@ async def apply_offer(
     offer refused with that line, and nothing changes.
     """
     applied = await offers.apply_offer(sessions, person_actor(user), offer_id, CATALOG)
+    # An applied session may be followed by a suggestion (TDD R2 7).
+    suggestion_runs.kick(sessions, user.user_id)
     return AppliedOut.of(applied)
 
 

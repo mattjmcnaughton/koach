@@ -148,3 +148,19 @@ def _no_real_weather(monkeypatch):
     monkeypatch.setattr(
         weather, "provider", weather.OpenMeteo(httpx.MockTransport(refuse))
     )
+
+
+async def suggestions_settled(attempts: int = 500) -> None:
+    """Poll until no suggestion run is starting or running (TDD R2 7).
+
+    A strength session with sets starts one in the background; a test that
+    counts queries, or sends the next Turn, waits for it first. Never a fixed
+    sleep.
+    """
+    from koach.services import suggestion_runs
+
+    for _ in range(attempts):
+        if suggestion_runs.idle():
+            return
+        await asyncio.sleep(0.01)
+    raise AssertionError("timed out waiting for suggestion runs to end")

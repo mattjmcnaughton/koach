@@ -35,7 +35,7 @@ from koach.dtos.training import (
 )
 from koach.middleware import request_id
 from koach.models.training import Exercise
-from koach.services import training
+from koach.services import suggestion_runs, training
 from koach.services.auth import CurrentUser
 from koach.services.profile import get_profile
 from koach.services.unit_of_work import Actor
@@ -308,6 +308,9 @@ async def record_training_session(
         fulfils=body.fulfils,
         fulfils_outcome=body.fulfils_outcome or "done",
     )
+    if recorded.suggestion_queued:
+        # After the commit: the session's suggestion starts (TDD R2 7).
+        suggestion_runs.kick(sessions, user.user_id)
     return _session_out(recorded, await _library(sessions, user))
 
 
@@ -341,4 +344,6 @@ async def edit_training_session(
         changes=changes,
         sets=_sets(body.sets) if body.sets is not None else None,
     )
+    if recorded.suggestion_queued:
+        suggestion_runs.kick(sessions, user.user_id)
     return _session_out(recorded, await _library(sessions, user))

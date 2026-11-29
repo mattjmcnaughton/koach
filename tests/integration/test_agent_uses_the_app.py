@@ -38,6 +38,7 @@ from koach.services.conversation import MAX_TOOL_CALLS
 from koach.services.models_stub import _function_model, scripted_model
 from koach.services.tools import ALWAYS_OFFERS, CATALOG
 from tests.integration import test_auth, test_mcp, test_weather
+from tests.integration.conftest import suggestions_settled
 from tests.integration.test_agent_instructions import Seen, recording
 from tests.integration.test_weather import BROOKLYN
 
@@ -571,6 +572,8 @@ def _conversation(browser, monkeypatch) -> Run:
         seen = Seen()
         parts = [ToolCallPart(name, args) for name, args in calls]
         model = recording(scripted_model(parts, "Done."), seen)
+        # The last stage's session may be followed by a suggestion: let it end.
+        await suggestions_settled()
         monkeypatch.setattr(conversation, "_resolve", lambda key: model)
         sent = await browser.koach.post(
             "/api/conversation/turns", json={"id": str(uuid4()), "text": "Go on."}
@@ -743,7 +746,10 @@ async def test_the_agent_uses_the_app_then_read_only_refuses_every_write(
     # Turn per stage in order, or the key's with its name.
     turns = (await browser.koach.get("/api/conversation")).json()["turns"]
     if key is None:
-        agent_turns = [t for t in turns if t["agent_id"] == "koach"]
+        # A session the tour records may be followed by a suggestion (T51).
+        agent_turns = [
+            t for t in turns if t["agent_id"] == "koach" and t["kind"] == "reply"
+        ]
         assert [
             [(c["tool"], c["status"]) for c in t["tool_calls"]] for t in agent_turns
         ] == [[(name, "done") for name, _ in stage] for stage in stages]
@@ -883,7 +889,8 @@ async def test_docs_mcp_lists_every_tool_an_external_agent_has():
 # offers, and a key's `last_used_at`.
 OFFERING = (
     "SELECT count(*) FROM audit_log WHERE table_name NOT IN"
-    " ('tool_calls', 'turns', 'offers', 'offer_writes', 'api_keys')"
+    " ('tool_calls', 'turns', 'offers', 'offer_writes', 'api_keys',"
+    " 'suggestion_runs')"
 )
 # Writes no offer may hold, with the reason Ask first gives.
 NOT_OFFERED = {"clear_outcome": "offer_touches_recorded_outcome"}
@@ -908,6 +915,7 @@ async def test_in_ask_first_each_write_over_mcp_drafts_one_offer_and_nothing_els
         for name, arguments, *keeps in stage(ids):
             if CATALOG[name].writes:
                 await mode("ask_first")
+                await suggestions_settled()
                 before = await _scalar(owner_engine, OFFERING)
                 status, reply = await _mcp_call(agent, name, arguments)
                 assert await _scalar(owner_engine, OFFERING) == before, name

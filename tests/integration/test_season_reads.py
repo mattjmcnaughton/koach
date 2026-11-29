@@ -14,6 +14,7 @@ from uuid import uuid4
 import pytest
 
 from tests.integration import test_auth
+from tests.integration.conftest import suggestions_settled
 from tests.integration.test_goal_values import (
     FIVE_K,
     WAIST,
@@ -97,6 +98,7 @@ async def test_season_takes_the_same_queries_however_full(browsers, app_engine):
     deadlift = await _deadlift(ada)
 
     async def count() -> int:
+        await suggestions_settled()
         with _statements(app_engine) as seen:
             for path, params in SEASON_READS:
                 await _ok(await ada.koach.get(path, params=params))

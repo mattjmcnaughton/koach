@@ -19,6 +19,7 @@ from koach.services.food import PortionChange
 from koach.services.tools import call_tool
 from koach.services.unit_of_work import Actor
 from tests.integration import test_auth
+from tests.integration.conftest import suggestions_settled
 from tests.integration.test_progress import _statements
 from tests.integration.test_seasons import _turn
 
@@ -697,6 +698,7 @@ async def test_the_usual_breakfast_is_the_usual_meal_recorded_most_often_before_
 
     # The read takes the same queries however long the log (the Accanto lesson).
     async def count() -> int:
+        await suggestions_settled()
         with _statements(app_engine) as seen:
             await breakfast()
         return len(seen)

@@ -12,8 +12,10 @@ this one run through their tools as the agent with the offer on its actor, as
 Apply runs them, so a domain refusal reaches the model as the tool's error and
 nothing is drafted; the server writes the line
 (`lines.py`), and a write touching a plan item with an outcome is refused
-(PROP-4). A recorded session's `fulfils: "auto"` is resolved here, so its line
-names the plan item it will mark done and applying marks that one.
+(PROP-4). In a suggestion Turn's offer, a write dated on an off day is refused
+with `409 off_day` (TDD R2 7, PLAN-9). A recorded session's `fulfils: "auto"`
+is resolved here, so its line names the plan item it will mark done and
+applying marks that one.
 
 **One offer per Turn**, at most `MAX_WRITES` writes, opened when the Turn ends
 `done` and dropped when it fails (Q2 default, awaiting Matt), so a
@@ -49,8 +51,11 @@ from koach.models.offers import MAX_WRITES, Offer, OfferStatus, OfferWrite
 from koach.models.plans import Outcome
 from koach.models.profiles import Profile
 from koach.repositories.base import ConflictError
+from koach.repositories.conversation import turn_kind
+from koach.repositories.off_days import OffDayRepository
 from koach.services.api_keys import agent_names
 from koach.services.offers.lines import LINES, NOUN_ORDER, LineContext
+from koach.services.plans import OffDayError
 from koach.services.profile import require_person_in_browser
 from koach.services.tools import (
     CatalogTool,
@@ -254,13 +259,15 @@ async def _new_offer(
 ) -> Offer:
     """A Turn's first, drafting offer; with `opening`, an external agent's open one."""
     assert actor.agent_id is not None
+    kind = await turn_kind(session, actor.user_id, turn_id)
     offer = Offer(
         id=offer_id,
         user_id=actor.user_id,
         turn_id=turn_id,
         agent_id=actor.agent_id,
         interface="mcp" if actor.interface == "mcp" else "agent",
-        kind="requested",
+        # A suggestion Turn's offer is a suggestion (TDD R2 7).
+        kind="suggestion" if kind == "suggestion" else "requested",
         status="drafting",
     )
     if opening is not None:
@@ -344,6 +351,7 @@ async def draft(
                             offer.id,
                             len(earlier) + index + 1,
                             drafting,
+                            suggestion=offer.kind == "suggestion",
                         )
                     )
                 except (AppError, ConflictError) as error:
@@ -362,6 +370,8 @@ async def _dry_run(
     offer_id: UUID,
     position: int,
     drafting: Drafting,
+    *,
+    suggestion: bool = False,
 ) -> OfferWrite:
     """Run one write inside the dry run, after those before it; return its row."""
     # Read again for each write: an earlier one may change the units or zone.
@@ -379,6 +389,9 @@ async def _dry_run(
     if resolved is not body:
         body = resolved
         line = await line_for(lines, body)
+    if suggestion and await OffDayRepository(session, actor.user_id).any_on(line.dates):
+        # PLAN-9: nothing suggested lands on an off day.
+        raise OffDayError()
     return OfferWrite(
         id=uuid.uuid5(offer_id, str(position)),
         user_id=actor.user_id,

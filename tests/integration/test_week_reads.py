@@ -14,6 +14,7 @@ from uuid import uuid4
 import pytest
 
 from tests.integration import test_auth
+from tests.integration.conftest import suggestions_settled
 from tests.integration.test_progress import _statements, _steps, _system
 from tests.integration.test_seasons import (
     MONDAY,
@@ -60,6 +61,7 @@ async def test_a_week_of_entries_takes_the_same_queries_however_full(
     await _record_a_day(ada, MONDAY)
 
     async def count() -> tuple[int, int]:
+        await suggestions_settled()
         with _statements(app_engine) as seen:
             found = await _ok(await ada.koach.get("/api/entries", params=WEEK))
         return len(seen), len(found["entries"])
@@ -84,6 +86,7 @@ async def test_the_week_s_season_tree_takes_the_same_queries_for_any_number_of_h
     await _habit(ada, system, title="Alcohol-free", measurement_kind=None, **check_in)
 
     async def count() -> int:
+        await suggestions_settled()
         with _statements(app_engine) as seen:
             await _ok(
                 await ada.koach.get(
@@ -130,6 +133,7 @@ async def test_a_week_of_training_takes_the_same_queries_however_full(
     await _workout(ada, MONDAY, library, sets=1)
 
     async def count() -> tuple[int, int]:
+        await suggestions_settled()
         with _statements(app_engine) as seen:
             found = await _ok(
                 await ada.koach.get("/api/training-sessions", params=WEEK)
@@ -198,6 +202,7 @@ async def test_a_week_of_plans_takes_the_same_queries_however_full(
     await _plan_a_day(ada, MONDAY, template["id"], session["id"])
 
     async def count() -> tuple[int, int]:
+        await suggestions_settled()
         with _statements(app_engine) as seen:
             found = await _ok(await ada.koach.get("/api/plan-items", params=WEEK))
         return len(seen), len(found["plan_items"])
