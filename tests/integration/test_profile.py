@@ -227,8 +227,14 @@ async def test_delete_all_my_data_removes_everything_of_that_user_only(
         assert drink.status_code == 200, drink.text
         # A season with a goal, its system, a habit, its target and a check-in (T16).
         await _season_with_a_check_in(browser)
+        # An API key (T21), so its table is covered too.
+        created = await browser.koach.post(
+            "/api/api-keys", json={"id": str(uuid4()), "name": "Synthetic agent"}
+        )
+        assert created.status_code == 200, created.text
     tables = await _user_tables(owner_engine)
     assert {
+        "api_keys",
         "audit_log",
         "check_ins",
         "drinks",

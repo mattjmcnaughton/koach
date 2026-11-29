@@ -38,6 +38,8 @@ class TurnOut(BaseModel):
     id: UUID
     author: Literal["person", "agent"]
     agent_id: str | None
+    # "Koach", or the name of the external agent's API key (LOG-2).
+    agent_name: str | None
     reply_to: UUID | None
     text: str | None
     photo_sent: bool

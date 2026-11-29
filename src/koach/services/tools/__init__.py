@@ -80,9 +80,17 @@ class ToolCallContext:
     actor: Actor
     turn_id: UUID
     position: int
+    # The ID an external agent chose for what this call creates (TDD 8a).
+    client_id: UUID | None = None
 
     def derived_id(self) -> UUID:
-        """The ID of what this call creates: the same for the same Turn and position."""
+        """The ID of what this call creates.
+
+        An external agent's own ID when it sent one, so its retry returns the
+        original; otherwise the same for the same Turn and position (5.7).
+        """
+        if self.client_id is not None:
+            return self.client_id
         return uuid.uuid5(self.turn_id, str(self.position))
 
 
@@ -105,6 +113,10 @@ class CatalogTool:
     input: type[ToolInput]
     run: Callable[[ToolCallContext, Any], Awaitable[ToolOutcome]]
     writes: bool
+    # A create takes a client-chosen ID over MCP (constitution 3.4).
+    creates: bool = False
+    # A delete: MCP marks it `destructiveHint`.
+    deletes: bool = False
 
 
 @dataclass(frozen=True)
@@ -244,6 +256,7 @@ RECORD_ENTRY = CatalogTool(
     input=RecordEntryIn,
     run=_record_entry,
     writes=True,
+    creates=True,
 )
 
 # Season tools build on the types above, so they are imported after them.
@@ -252,6 +265,19 @@ from koach.services.tools.seasons import SEASON_TOOLS  # noqa: E402
 CATALOG: dict[str, CatalogTool] = {
     tool.name: tool for tool in (READ_PROFILE, RECORD_ENTRY, *SEASON_TOOLS)
 }
+
+PERSON_ONLY: dict[str, str] = {
+    # API keys are credentials: no agent creates, lists or revokes one (T21).
+    "GET /api/api-keys": "credential",
+    "POST /api/api-keys": "credential",
+    "DELETE /api/api-keys/{key_id}": "credential",
+}
+"""Operations no agent reaches, in any mode, and why (ADR 0008, TDD 8).
+
+They have no catalog tool, and the MCP server refuses any that does. T28 owns
+the rest of this list and its two-way check in `tests/unit/test_catalog.py`;
+each ticket adds one line per operation it puts here.
+"""
 
 
 # --- running a tool -----------------------------------------------------------
@@ -344,6 +370,7 @@ async def call_tool(
     name: str,
     arguments: dict[str, Any],
     catalog: dict[str, CatalogTool] = CATALOG,
+    client_id: UUID | None = None,
 ) -> ToolCallResult:
     """Run catalog tool `name` as call `position` of agent Turn `turn_id`.
 
@@ -365,7 +392,14 @@ async def call_tool(
     try:
         if tool.writes:
             return await _write(
-                sessions, actor, turn_id, position, tool, parsed, stored_arguments
+                sessions,
+                actor,
+                turn_id,
+                position,
+                tool,
+                parsed,
+                stored_arguments,
+                client_id,
             )
         return await _read(
             sessions, actor, turn_id, position, tool, parsed, stored_arguments
@@ -411,6 +445,7 @@ async def _write(
     tool: CatalogTool,
     parsed: ToolInput,
     arguments: dict[str, Any],
+    client_id: UUID | None = None,
 ) -> ToolCallResult:
     async with unit_of_work(actor, sessions) as session:
         # The mode first: held FOR SHARE, so a change waits for this write.
@@ -426,7 +461,7 @@ async def _write(
             expire_on_commit=False,
         )
         outcome = await tool.run(
-            ToolCallContext(joined, actor, turn_id, position), parsed
+            ToolCallContext(joined, actor, turn_id, position, client_id), parsed
         )
         session.add(
             _row(
