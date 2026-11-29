@@ -201,6 +201,7 @@ export function AgentTurn({
   offer,
   answer,
   onAnswer,
+  kind,
 }: {
   name: string;
   external: boolean;
@@ -214,6 +215,8 @@ export function AgentTurn({
   offer?: Offer | null;
   answer?: string;
   onAnswer?: (option: string) => void;
+  /** A suggestion is a Turn Koach started on its own, after a session (TDD R2 7). */
+  kind: Turn["kind"];
 }) {
   return (
     <div className="flex gap-2">
@@ -232,9 +235,15 @@ export function AgentTurn({
             {AGENT_NAME} is answering…
           </p>
         ) : null}
-        {status === "failed" && (
-          <p className="text-xs text-danger">This reply didn't finish. Nothing else was saved.</p>
-        )}
+        {status === "failed" &&
+          (kind === "suggestion" ? (
+            // Quiet: nobody asked for it, and nothing retries it (constitution 1.9).
+            <p className="text-xs text-muted">
+              {name}'s suggestion after your session didn't finish. Nothing was changed.
+            </p>
+          ) : (
+            <p className="text-xs text-danger">This reply didn't finish. Nothing else was saved.</p>
+          ))}
         {offer?.status === "drafting" ? (
           <DraftingCard offer={offer} />
         ) : offer && offer.status !== "dropped" ? (

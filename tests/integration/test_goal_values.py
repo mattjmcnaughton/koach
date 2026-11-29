@@ -21,6 +21,7 @@ from koach.services.tools import call_tool
 from koach.services.tools.goals import GOAL_TOOLS
 from koach.services.unit_of_work import unit_of_work
 from tests.integration import test_auth
+from tests.integration.conftest import suggestions_settled
 from tests.integration.test_progress import _statements
 from tests.integration.test_seasons import (
     MONDAY,
@@ -555,6 +556,7 @@ async def test_reading_goal_status_takes_the_same_queries_for_any_number_of_goal
     await _weigh_in(ada, MONDAY, "77")
 
     async def count() -> int:
+        await suggestions_settled()
         with _statements(app_engine) as seen:
             await _status(ada)
         return len(seen)
@@ -577,6 +579,7 @@ async def test_reading_goal_status_takes_the_same_queries_for_any_number_of_goal
     many = await count()
     assert many == few, (few, many)
     # The read itself: profile, season, goals, goal values, weigh-ins and sets.
+    await suggestions_settled()
     with _statements(app_engine) as seen:
         view = await goals.read_goal_status(sessions, ada_id)
     assert len(view.goals) == 21

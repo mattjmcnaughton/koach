@@ -6,7 +6,11 @@ fails when that prompt contains `FORCE_FAILURE`, so an end-to-end test can
 force a model failure without a script. A prompt that contains `STUB_CALLS`
 followed by a JSON list of `{"tool", "args"}` makes those tool calls first,
 then replies as usual once their results are back, so an end-to-end test can
-draft an offer through Ask first without a script.
+draft an offer through Ask first without a script. `STUB_REPLY` followed by
+text to the end of its line is the reply instead of the hashed one. A Turn
+with no prompt of the person's, such as a suggestion (TDD R2 7), takes these
+cues from the person's Instructions in the agent's instructions, so an
+end-to-end test can drive one through the app's own routes.
 
 `scripted_model(...)` replays a fixed sequence of steps, one per model request,
 so a test drives an agent's tool calls and replies exactly:
@@ -49,6 +53,7 @@ from pydantic_ai.models.function import (
 
 FORCE_FAILURE = "[force-model-failure]"
 STUB_CALLS = "[stub-calls]"
+STUB_REPLY = "[stub-reply]"
 
 Step = str | ToolCallPart | Sequence[ToolCallPart | TextPart]
 
@@ -89,10 +94,16 @@ def stub_model() -> FunctionModel:
 
     def respond(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
         prompt = _latest_user_text(messages)
-        if FORCE_FAILURE in prompt:
+        # A Turn the person did not prompt, such as a suggestion, takes its
+        # cues from the instructions, where the person's Instructions are.
+        cues = prompt if _cued(prompt) else info.instructions or ""
+        if FORCE_FAILURE in cues:
             raise StubModelError("forced model failure")
-        if STUB_CALLS in prompt and not _answers_calls(messages):
-            return ModelResponse(parts=_calls(prompt))
+        if STUB_CALLS in cues and not _answers_calls(messages):
+            return ModelResponse(parts=_calls(cues))
+        if STUB_REPLY in cues:
+            reply = cues.split(STUB_REPLY, 1)[1].lstrip().splitlines()[0]
+            return ModelResponse(parts=[TextPart(reply)])
         digest = hashlib.sha256(prompt.encode()).hexdigest()[:8]
         return ModelResponse(parts=[TextPart(f"Stub reply {digest}.")])
 
@@ -138,6 +149,10 @@ def _answers_calls(messages: list[ModelMessage]) -> bool:
     return isinstance(latest, ModelRequest) and any(
         isinstance(p, ToolReturnPart) for p in latest.parts
     )
+
+
+def _cued(text: str) -> bool:
+    return any(cue in text for cue in (FORCE_FAILURE, STUB_CALLS, STUB_REPLY))
 
 
 def _latest_user_text(messages: list[ModelMessage]) -> str:

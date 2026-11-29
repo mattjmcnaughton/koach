@@ -30,6 +30,15 @@ class OffDayRepository(UserRepository[OffDay]):
     async def on(self, day: date) -> OffDay | None:
         return await self.session.scalar(self.select().where(OffDay.on_date == day))
 
+    async def any_on(self, days: Sequence[date]) -> bool:
+        """Whether any of these dates is an off day."""
+        if not days:
+            return False
+        found = await self.session.scalar(
+            self.select().where(OffDay.on_date.in_(days)).limit(1)
+        )
+        return found is not None
+
     async def between(self, start: date, end: date) -> Sequence[OffDay]:
         return (
             await self.session.scalars(

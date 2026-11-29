@@ -272,6 +272,7 @@ export function ConversationSheet({
                         units={units}
                         timeZone={timeZone}
                         offer={turn.offer}
+                        kind={turn.kind}
                         answer={answered.get(turn.id)}
                         onAnswer={turn.id === open ? (option) => void send(option) : undefined}
                       />
@@ -293,6 +294,7 @@ export function ConversationSheet({
                     calls={pending.calls}
                     text={pending.reply || null}
                     status="streaming"
+                    kind="reply"
                     units={units}
                     timeZone={timeZone}
                     offer={

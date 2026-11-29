@@ -8846,6 +8846,15 @@
             "title": "Id",
             "type": "string"
           },
+          "kind": {
+            "default": "reply",
+            "enum": [
+              "reply",
+              "suggestion"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
           "offer": {
             "anyOf": [
               {

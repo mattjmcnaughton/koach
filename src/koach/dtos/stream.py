@@ -79,6 +79,8 @@ class TurnOut(BaseModel):
     tool_calls: list[ToolCallOut]
     # The agent Turn's offer, shown at its Turn (TDD R2 6.5).
     offer: OfferOut | None = None
+    # `suggestion`: an agent Turn Koach started on its own (TDD R2 7).
+    kind: Literal["reply", "suggestion"] = "reply"
 
 
 class ConversationOut(BaseModel):

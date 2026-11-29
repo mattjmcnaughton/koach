@@ -38,6 +38,7 @@ from koach.routers import (
     training,
     training_maxes,
 )
+from koach.services import suggestion_runs
 from koach.services.conversation import shutdown_replies
 from koach.telemetry import configure_telemetry
 from koach.web.serve import mount_frontend
@@ -47,6 +48,8 @@ from koach.web.serve import mount_frontend
 async def lifespan(app: FastAPI):
     """Application lifespan handler."""
     configure_logging()
+    # Suggestion runs left waiting by the last process start now (TDD R2 7).
+    suggestion_runs.kick_all(app.dependency_overrides.get(get_sessions, get_sessions)())
     async with app.state.mcp.serving():
         yield
         # Replies still running are saved as failed before the process goes (5.7).
