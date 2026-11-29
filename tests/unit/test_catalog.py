@@ -21,6 +21,7 @@ from koach.services.tools import (
     ToolInput,
     UntrustedText,
     kept_reply,
+    reply_cap,
 )
 
 OPENAPI = json.loads(
@@ -161,3 +162,23 @@ def test_a_long_list_reply_keeps_whole_entries_and_says_how_many_were_left_out()
     assert line.startswith(f"{left} more entries (dated 2026-11-")
     assert f"to 2026-11-29; {left} meal) were left out of this replay only" in line
     assert "read in full" in line
+
+
+def test_list_entries_replays_a_typical_week_whole_and_cuts_only_past_its_own_cap():
+    # Cut at 16,000 characters, a week's entries (about 48 KB) replayed as two
+    # days, and the agent disowned weekly figures it had read in full (5.7).
+    assert reply_cap("list_entries") == 64_000
+    assert reply_cap("read_progress") == REPLY_CAP == 16_000
+    entry = {"kind": "meal", "local_date": "2026-11-23", "note": "y" * 470}
+    week = {"entries": [entry] * 100}  # about 50,000 characters
+    assert REPLY_CAP < len(json.dumps(week)) < 64_000
+    assert kept_reply(week, reply_cap("list_entries")) == week
+    assert kept_reply(week, reply_cap("read_progress")) != week
+    month = {"entries": [entry] * 200}
+    kept = kept_reply(month, reply_cap("list_entries"))
+    assert isinstance(kept, dict)
+    assert len(json.dumps(kept, ensure_ascii=False)) <= 64_000
+    assert len(kept["entries"]) > 100
+    assert kept["left_out_of_replay"].startswith(
+        f"{200 - len(kept['entries'])} more entries"
+    )
