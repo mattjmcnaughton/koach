@@ -2,11 +2,11 @@
 
 from decimal import Decimal
 
-from koach.domain.food import portion_totals
+from koach.domain.food import NUTRIENTS, portion_totals
 
 
 def _portion(marks=(), **values):
-    nutrients = {n: None for n in ("calories", "protein", "carbs", "fat")}
+    nutrients = dict.fromkeys(NUTRIENTS)
     nutrients.update({k: Decimal(v) for k, v in values.items()})
     return nutrients, frozenset(marks)
 
@@ -23,6 +23,10 @@ def test_known_values_add_up_and_unknown_is_neither_zero_nor_dropped():
         "protein": Decimal(22),
         "carbs": Decimal("27.5"),
         "fat": None,
+        "fibre_g": None,
+        "sugar_g": None,
+        "saturated_fat_g": None,
+        "sodium_mg": None,
     }
     # Carbs are known for one portion of two: at least 27.5, not 27.5.
     assert totals.incomplete == {"carbs"}

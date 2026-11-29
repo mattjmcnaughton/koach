@@ -3,6 +3,7 @@ import { MealSheet } from "@/features/food/MealSheet";
 import { foodRow } from "@/features/food/food";
 import { MeasurementSheet } from "@/features/log/MeasurementSheet";
 import { type Entry, type Units, formatValue, kindLabels } from "@/features/log/measurements";
+import { reflectionRow } from "@/features/reflections/reflections";
 import { ApiError, apiFetch } from "@/lib/api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -48,7 +49,7 @@ export function EntryRow({
   if (!entry.data) return <p className="text-xs text-faint">{verb} an entry…</p>;
 
   const e: Entry = entry.data;
-  const food = foodRow(e, units);
+  const food = foodRow(e, units) ?? reflectionRow(e);
   const title = food?.title ?? (e.measurement ? kindLabels[e.measurement.kind] : e.kind);
   const detail = food?.detail ?? formatValue(e, units);
   return (
@@ -67,16 +68,21 @@ export function EntryRow({
           <span className="text-faint" aria-hidden="true">
             ·
           </span>
-          <button
-            type="button"
-            className={`${link} text-pine-strong`}
-            onClick={() => setEditing(true)}
-          >
-            Edit<span className="sr-only"> {title}</span>
-          </button>
-          <span className="text-faint" aria-hidden="true">
-            ·
-          </span>
+          {/* A reflection's form comes with its screens (T46); until then, delete only. */}
+          {!e.reflection && (
+            <>
+              <button
+                type="button"
+                className={`${link} text-pine-strong`}
+                onClick={() => setEditing(true)}
+              >
+                Edit<span className="sr-only"> {title}</span>
+              </button>
+              <span className="text-faint" aria-hidden="true">
+                ·
+              </span>
+            </>
+          )}
           <button
             type="button"
             className={`${link} text-danger`}

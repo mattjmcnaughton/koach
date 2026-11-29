@@ -1,6 +1,7 @@
 import { DrinkSheet } from "@/features/food/DrinkSheet";
 import { MealSheet } from "@/features/food/MealSheet";
 import { foodRow } from "@/features/food/food";
+import { reflectionRow } from "@/features/reflections/reflections";
 import { TrainingSheet } from "@/features/training/TrainingSheet";
 import { type Session, activityLabel, sessionDetail } from "@/features/training/training";
 import { PlanItemSheet, PlanSheet } from "@/features/week/PlanRows";
@@ -55,7 +56,7 @@ function rowText(
   session: Session | undefined,
   units: Units,
 ): { title: string; detail: string } {
-  const food = foodRow(entry, units);
+  const food = foodRow(entry, units) ?? reflectionRow(entry);
   if (food) return food;
   if (entry.measurement) {
     return { title: kindLabels[entry.measurement.kind], detail: formatValue(entry, units) };

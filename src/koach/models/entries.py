@@ -3,7 +3,8 @@
 `entries` holds what every entry kind has: its kind, local date and optional
 local time (constitution 6.1), and its source, which the service takes from the
 credential (1.4). Each kind's own values live in its child table, keyed by the
-entry's ID: `measurements` here, meals and training sessions in their tickets.
+entry's ID: `measurements` here, meals, training sessions and reflections in
+their tickets.
 
 A measurement is one dated number with a unit. Steps and sleep are a day's
 total, so a date has at most one live one of each (LOG-5); body weight can be
@@ -33,7 +34,7 @@ from koach.db import Base
 from koach.domain.measurements import MeasurementKind
 from koach.models.base import UserOwned
 
-EntryKind = Literal["training_session", "meal", "drink", "measurement"]
+EntryKind = Literal["training_session", "meal", "drink", "measurement", "reflection"]
 Source = Literal["person", "agent", "device"]
 
 # Day totals: a date has at most one of each (LOG-5).

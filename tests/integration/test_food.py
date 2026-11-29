@@ -145,6 +145,10 @@ async def test_a_meal_is_recorded_with_portions_or_totals_only(browsers):
         "protein": None,
         "carbs": None,
         "fat": None,
+        "fibre_g": None,
+        "sugar_g": None,
+        "saturated_fat_g": None,
+        "sodium_mg": None,
         "estimated": [],
         "incomplete": [],
     }

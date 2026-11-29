@@ -6,8 +6,9 @@ records an earlier season and a current one with reach and keep goals (one a
 personal record), systems, habits, a target change, check-ins, goal values,
 strength sessions with sets, runs and walks, a workout template, training
 maxes and percentage workouts, Instructions and skills, an off day two days
-ago, and several weeks of steps, sleep, body weight, meals, drinks and usual
-meals through Koach's own API. The conversation history is written to the
+ago, and several weeks of steps, sleep, body weight, meals (with fibre, sugar,
+saturated fat and sodium for some foods), drinks, usual meals and evening
+reflections through Koach's own API. The conversation history is written to the
 database with past times, so it reads as weeks of real use, ending in Ask first
 with one open offer. Every value is made up (constitution 5.6).
 
@@ -251,6 +252,17 @@ async def seed_season(
         nutrient="protein",
         target={"value": "140", "direction": "at_least"},
     )
+    # Fibre (T45): some foods give none, so most days read "+" (incomplete).
+    await habit(
+        "fibre",
+        food,
+        title="Fibre 30 g",
+        period="day",
+        measure="amount",
+        matcher="nutrient",
+        nutrient="fibre_g",
+        target={"value": "30", "direction": "at_least"},
+    )
     # A day calorie habit with no target yet, so You's Adopt has somewhere to go.
     await habit(
         "calories",
@@ -383,6 +395,15 @@ async def seed_season(
         measure="check_in",
     )
     await habit(
+        "reflect",
+        recover,
+        title="Reflect three evenings a week",
+        period="week",
+        measure="count",
+        matcher="reflections",
+        target={"value": "3", "direction": "at_least"},
+    )
+    await habit(
         "stretch",
         recover,
         title="Stretch 10 minutes",
@@ -488,7 +509,31 @@ USUAL_MEALS: list[tuple[str, list[str], list[Portion]]] = [
 ]
 
 
+# Fibre, sugar and saturated fat in g and sodium in mg, for the foods that give
+# them (FOOD-2, T45); the rest leave them unknown.
+EXTRAS: dict[str, tuple[float, float, float, int]] = {
+    "Rolled oats": (6, 1, 0.7, 5),
+    "Blueberries": (3.6, 15, 0, 1),
+    "Greek yogurt": (0, 6, 0, 60),
+    "Whole-wheat toast": (4, 4, 0.4, 290),
+    "Spinach": (0.7, 0.1, 0, 24),
+    "Banana": (3.1, 14, 0.1, 1),
+    "Brown rice": (3.5, 0.7, 0.4, 10),
+    "Roasted broccoli": (5, 2, 0.1, 30),
+    "Lentil soup": (16, 6, 0.6, 1100),
+    "Apple": (4.4, 19, 0, 2),
+    "Burrito bowl": (14, 6, 7, 1800),
+    "Quinoa": (5, 1.6, 0.4, 13),
+    "Green salad": (2, 2, 0, 20),
+    "Beef chili": (11, 9, 8, 1400),
+    "Frozen pizza": (4, 9, 12, 1500),
+    "Protein bar": (5, 6, 3.5, 200),
+    "Almonds": (3.5, 1.2, 1.1, 0),
+}
+
+
 def portions(items: list[Portion]) -> list[dict[str, Any]]:
+    extras = ("fibre_g", "sugar_g", "saturated_fat_g", "sodium_mg")
     return [
         {
             "food": food,
@@ -498,9 +543,44 @@ def portions(items: list[Portion]) -> list[dict[str, Any]]:
             "carbs": c,
             "fat": f,
             "labels": labels,
+            **dict(zip(extras, EXTRAS.get(food, ()), strict=False)),
         }
         for food, amount, cal, p, c, f, labels in items
     ]
+
+
+NOTES = [
+    "Legs heavy after the run; skipped the second coffee.",
+    "Good focus at work. Dinner was late.",
+    "Slept badly, kids up twice. Took the stairs anyway.",
+    "Felt strong on the squats. A quiet evening.",
+]
+
+
+async def seed_reflections(s: Session, start: date, today: date) -> int:
+    """Evening reflections on most days but today, which "How was today?" asks for."""
+    rng = random.Random(45)
+    count = 0
+    day = start
+    while day < today:
+        if rng.random() < 0.6:
+            body: dict[str, Any] = {
+                "id": new_id(),
+                "local_date": day.isoformat(),
+                "local_time": time(21, rng.randint(0, 50)).isoformat("minutes"),
+                "energy": rng.randint(2, 5),
+                "mood": rng.randint(2, 5),
+                "soreness": rng.randint(1, 4),
+                "stress": rng.randint(1, 4),
+            }
+            if rng.random() < 0.7:
+                body["sleep_quality"] = rng.randint(2, 5)
+            if rng.random() < 0.4:
+                body["note"] = rng.choice(NOTES)
+            await s.call("POST", "/api/reflections", body)
+            count += 1
+        day += timedelta(days=1)
+    return count
 
 
 async def seed_goal_values(
@@ -1159,6 +1239,7 @@ async def main() -> None:
         rng = random.Random(7)
         habits, goals = await seed_season(s, start, today)
         entries = await seed_log(s, rng, start, today, habits)
+        entries += await seed_reflections(s, start, today)
         values = await seed_goal_values(s, rng, start, today, goals)
         sessions = await seed_training(s, start, today)
         skills = await seed_instructions(s)

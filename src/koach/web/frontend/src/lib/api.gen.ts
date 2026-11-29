@@ -1210,6 +1210,46 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/reflections": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Record Reflection
+     * @description Record a reflection. Only its date is needed; a day may hold several.
+     */
+    post: operations["record_reflection_api_reflections_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/reflections/{entry_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Edit Reflection
+     * @description Change a reflection's date, time, ratings or note; `null` clears one.
+     */
+    patch: operations["edit_reflection_api_reflections__entry_id__patch"];
+    trace?: never;
+  };
   "/api/seasons": {
     parameters: {
       query?: never;
@@ -1909,7 +1949,7 @@ export interface components {
        * Kind
        * @enum {string}
        */
-      kind: "training_session" | "meal" | "drink" | "measurement";
+      kind: "training_session" | "meal" | "drink" | "measurement" | "reflection";
       /**
        * Local Date
        * Format: date
@@ -1919,6 +1959,7 @@ export interface components {
       local_time: string | null;
       meal?: components["schemas"]["MealOut"] | null;
       measurement: components["schemas"]["MeasurementOut"] | null;
+      reflection?: components["schemas"]["ReflectionOut"] | null;
       /**
        * Source
        * @enum {string}
@@ -2344,7 +2385,18 @@ export interface components {
       /** Measurement Kind */
       measurement_kind?: ("steps" | "sleep") | null;
       /** Nutrient */
-      nutrient?: ("calories" | "protein" | "carbs" | "fat") | null;
+      nutrient?:
+        | (
+            | "calories"
+            | "protein"
+            | "carbs"
+            | "fat"
+            | "fibre_g"
+            | "sugar_g"
+            | "saturated_fat_g"
+            | "sodium_mg"
+          )
+        | null;
       /**
        * Period
        * @enum {string}
@@ -2404,7 +2456,18 @@ export interface components {
       /** Measurement Kind */
       measurement_kind: ("steps" | "sleep") | null;
       /** Nutrient */
-      nutrient: ("calories" | "protein" | "carbs" | "fat") | null;
+      nutrient:
+        | (
+            | "calories"
+            | "protein"
+            | "carbs"
+            | "fat"
+            | "fibre_g"
+            | "sugar_g"
+            | "saturated_fat_g"
+            | "sodium_mg"
+          )
+        | null;
       /**
        * Period
        * @enum {string}
@@ -2692,7 +2755,7 @@ export interface components {
     };
     /**
      * Nutrients
-     * @description Calories in kcal; protein, carbs and fat in grams.
+     * @description Calories in kcal; sodium in mg; the others in grams.
      */
     Nutrients: {
       /** Calories */
@@ -2701,8 +2764,16 @@ export interface components {
       carbs?: number | string | null;
       /** Fat */
       fat?: number | string | null;
+      /** Fibre G */
+      fibre_g?: number | string | null;
       /** Protein */
       protein?: number | string | null;
+      /** Saturated Fat G */
+      saturated_fat_g?: number | string | null;
+      /** Sodium Mg */
+      sodium_mg?: number | string | null;
+      /** Sugar G */
+      sugar_g?: number | string | null;
     };
     /**
      * OffDayIn
@@ -3017,6 +3088,8 @@ export interface components {
       carbs?: number | string | null;
       /** Fat */
       fat?: number | string | null;
+      /** Fibre G */
+      fibre_g?: number | string | null;
       /** Food */
       food?: string | null;
       /**
@@ -3028,6 +3101,12 @@ export interface components {
       labels?: ("vegetable" | "fruit" | "whole_grain" | "legume" | "ultra_processed")[] | null;
       /** Protein */
       protein?: number | string | null;
+      /** Saturated Fat G */
+      saturated_fat_g?: number | string | null;
+      /** Sodium Mg */
+      sodium_mg?: number | string | null;
+      /** Sugar G */
+      sugar_g?: number | string | null;
     };
     /** PortionIn */
     PortionIn: {
@@ -3039,12 +3118,20 @@ export interface components {
       carbs?: number | string | null;
       /** Fat */
       fat?: number | string | null;
+      /** Fibre G */
+      fibre_g?: number | string | null;
       /** Food */
       food: string;
       /** Labels */
       labels?: ("vegetable" | "fruit" | "whole_grain" | "legume" | "ultra_processed")[];
       /** Protein */
       protein?: number | string | null;
+      /** Saturated Fat G */
+      saturated_fat_g?: number | string | null;
+      /** Sodium Mg */
+      sodium_mg?: number | string | null;
+      /** Sugar G */
+      sugar_g?: number | string | null;
     };
     /** PortionOut */
     PortionOut: {
@@ -3058,6 +3145,8 @@ export interface components {
       estimated: string[];
       /** Fat */
       fat: string | null;
+      /** Fibre G */
+      fibre_g: string | null;
       /** Food */
       food: string;
       /**
@@ -3069,6 +3158,12 @@ export interface components {
       labels: ("vegetable" | "fruit" | "whole_grain" | "legume" | "ultra_processed")[];
       /** Protein */
       protein: string | null;
+      /** Saturated Fat G */
+      saturated_fat_g: string | null;
+      /** Sodium Mg */
+      sodium_mg: string | null;
+      /** Sugar G */
+      sugar_g: string | null;
     };
     /**
      * ProfileIn
@@ -3252,6 +3347,78 @@ export interface components {
        * @enum {string}
        */
       set_type: "warm_up" | "working";
+    };
+    /**
+     * ReflectionEdit
+     * @description The fields to set; a field left out keeps its value, `null` clears it.
+     */
+    ReflectionEdit: {
+      /** Energy */
+      energy?: number | null;
+      /** Local Date */
+      local_date?: string | null;
+      /** Local Time */
+      local_time?: string | null;
+      /** Mood */
+      mood?: number | null;
+      /** Note */
+      note?: string | null;
+      /** Sleep Quality */
+      sleep_quality?: number | null;
+      /** Soreness */
+      soreness?: number | null;
+      /** Stress */
+      stress?: number | null;
+    };
+    /**
+     * ReflectionIn
+     * @description Record a reflection. Only `id` and `local_date` are needed.
+     */
+    ReflectionIn: {
+      /** Energy */
+      energy?: number | null;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Local Date
+       * Format: date
+       */
+      local_date: string;
+      /** Local Time */
+      local_time?: string | null;
+      /** Mood */
+      mood?: number | null;
+      /** Note */
+      note?: string | null;
+      /** Sleep Quality */
+      sleep_quality?: number | null;
+      /** Soreness */
+      soreness?: number | null;
+      /** Stress */
+      stress?: number | null;
+    };
+    /**
+     * ReflectionOut
+     * @description Each rating 1 to 5 or `null`; `estimated` names the agent's estimates.
+     */
+    ReflectionOut: {
+      /** Energy */
+      energy: number | null;
+      /** Estimated */
+      estimated: string[];
+      /** Mood */
+      mood: number | null;
+      /** Note */
+      note: string | null;
+      /** Sleep Quality */
+      sleep_quality: number | null;
+      /** Soreness */
+      soreness: number | null;
+      /** Stress */
+      stress: number | null;
     };
     /**
      * ResolvedLoadOut
@@ -3784,10 +3951,18 @@ export interface components {
       estimated: string[];
       /** Fat */
       fat: string | null;
+      /** Fibre G */
+      fibre_g: string | null;
       /** Incomplete */
       incomplete: string[];
       /** Protein */
       protein: string | null;
+      /** Saturated Fat G */
+      saturated_fat_g: string | null;
+      /** Sodium Mg */
+      sodium_mg: string | null;
+      /** Sugar G */
+      sugar_g: string | null;
     };
     /** TrainingMaxIn */
     TrainingMaxIn: {
@@ -7016,6 +7191,92 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["ProgressOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  record_reflection_api_reflections_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ReflectionIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["EntryOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  edit_reflection_api_reflections__entry_id__patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        entry_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ReflectionEdit"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["EntryOut"];
         };
       };
       /** @description Validation Error */

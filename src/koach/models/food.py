@@ -7,8 +7,9 @@ portions its calories and nutrients add up from them, and its own totals stay
 absent. A usual meal holds the portions a meal recorded from it copies, with
 their estimate marks (D5).
 
-Calories are in kcal and protein, carbs and fat in grams; a drink's volume is
-in millilitres (constitution 6.2). Every value is absent when not known (1.1).
+Calories are in kcal; protein, carbs, fat, fibre, sugar and saturated fat in
+grams; sodium in milligrams (FOOD-2); a drink's volume is in millilitres
+(constitution 6.2). Every value is absent when not known (1.1).
 """
 
 from datetime import date
@@ -37,6 +38,10 @@ class _Nutrients:
     protein: Mapped[Decimal | None] = mapped_column(Numeric)
     carbs: Mapped[Decimal | None] = mapped_column(Numeric)
     fat: Mapped[Decimal | None] = mapped_column(Numeric)
+    fibre_g: Mapped[Decimal | None] = mapped_column(Numeric)
+    sugar_g: Mapped[Decimal | None] = mapped_column(Numeric)
+    saturated_fat_g: Mapped[Decimal | None] = mapped_column(Numeric)
+    sodium_mg: Mapped[Decimal | None] = mapped_column(Numeric)
 
 
 class _PortionColumns(_Nutrients):

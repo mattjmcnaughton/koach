@@ -34,6 +34,7 @@ from koach.models.food import Drink, Meal, UsualMeal
 from koach.models.goal_values import GoalValue
 from koach.models.plans import PlanItem, PlannedWorkout
 from koach.models.profiles import Units
+from koach.models.reflections import RATINGS
 from koach.models.seasons import Goal, Habit, HabitTarget, Season, System
 from koach.models.templates import WorkoutTemplate
 from koach.models.training import Exercise, TrainingSession
@@ -242,6 +243,8 @@ async def _entry_named(context: LineContext, entry_id: UUID) -> tuple[str, date 
         drink = await context.row(Drink, entry_id)
         what = _named(drink.what if drink else None, "drink")
         return f"{what} {when}", entry.local_date
+    if entry.kind == "reflection":
+        return f"reflection {when}", entry.local_date
     session = await context.row(TrainingSession, entry_id)
     activity = session.activity_type if session else "training"
     return f"{activity} session {when}", entry.local_date
@@ -374,6 +377,44 @@ async def _delete_usual_meal(context: LineContext, body: Any) -> OfferedLine:
     return OfferedLine(f"Remove usual meal {named}", "usual meal")
 
 
+# --- reflections --------------------------------------------------------------
+
+
+def _ratings(body: Any) -> str:
+    """ "energy 4, mood 3 (estimate)": the ratings given, with their marks."""
+    return ", ".join(
+        f"{name.replace('_', ' ')} {getattr(body, name)}"
+        + _estimate(name in body.estimated)
+        for name in RATINGS
+        if getattr(body, name) is not None
+    )
+
+
+async def _record_reflection(context: LineContext, body: Any) -> OfferedLine:
+    parts = [p for p in (_ratings(body), "with a note" if body.note else "") if p]
+    line = f"Reflection {context.day(body.local_date)}"
+    return OfferedLine(
+        f"{line}: {', '.join(parts)}" if parts else line,
+        "reflection",
+        dates=(body.local_date,),
+    )
+
+
+async def _edit_reflection(context: LineContext, body: Any) -> OfferedLine:
+    named, on = await _entry_named(context, body.entry_id)
+    # A note can run long: the line says that it changes, not what it says.
+    parts = []
+    if _set(body, exclude=("entry_id", "note", "estimated")):
+        parts.append(_changes(context, body, exclude=("entry_id", "note")))
+    if "note" in body.model_fields_set:
+        parts.append("a new note" if body.note else "note cleared")
+    return OfferedLine(
+        f"Change {named}: {', '.join(parts) or 'no change'}",
+        "reflection",
+        dates=tuple(d for d in (on, body.local_date) if d),
+    )
+
+
 # --- seasons, goals, systems, habits ------------------------------------------
 
 
@@ -447,7 +488,16 @@ async def _remove_system(context: LineContext, body: Any) -> OfferedLine:
     return OfferedLine(f"End system {named} from today", "system")
 
 
-_NUTRIENT_UNITS = {"calories": "kcal", "protein": "g", "carbs": "g", "fat": "g"}
+_NUTRIENT_UNITS = {
+    "calories": "kcal",
+    "protein": "g",
+    "carbs": "g",
+    "fat": "g",
+    "fibre_g": "g",
+    "sugar_g": "g",
+    "saturated_fat_g": "g",
+    "sodium_mg": "mg",
+}
 _DIRECTIONS = {"at_least": "at least", "at_most": "at most", "about": "about"}
 
 
@@ -890,6 +940,8 @@ LINES: dict[str, LineFunction] = {
     "delete_goal_value": _delete_goal_value,
     "add_exercise": _add_exercise,
     "edit_exercise": _edit_exercise,
+    "record_reflection": _record_reflection,
+    "edit_reflection": _edit_reflection,
     "record_training_session": _record_training_session,
     "edit_training_session": _edit_training_session,
     "create_template": _create_template,

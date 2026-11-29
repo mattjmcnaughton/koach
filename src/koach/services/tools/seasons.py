@@ -501,10 +501,11 @@ SEASON_TOOLS: tuple[CatalogTool, ...] = (
         "add_habit",
         "Add a habit to a system: a period (day or week) and one measure. A "
         "check_in has no matcher. A count matches training (optional "
-        "activity_type) or meals. An amount matches a nutrient (calories, "
-        "protein, carbs, fat), a food_label, or a measurement_kind (steps, "
-        "sleep). An optional target has a value and a direction (at_least, "
-        "at_most, or about with a tolerance).",
+        "activity_type), meals or reflections. An amount matches a nutrient "
+        "(calories, protein, carbs, fat, fibre_g, sugar_g, saturated_fat_g, "
+        "sodium_mg), a food_label, or a measurement_kind (steps, sleep). An "
+        "optional target has a value and a direction (at_least, at_most, or "
+        "about with a tolerance).",
         "POST /api/habits",
         AddHabitIn,
         _add_habit,

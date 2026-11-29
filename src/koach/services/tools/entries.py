@@ -34,7 +34,7 @@ from koach.services.tools import (
 
 # Free text in the entry and food DTOs: words the person or an agent wrote.
 FREE_TEXT = frozenset(
-    {"description", "food", "amount", "what", "name", "words", "agent_name"}
+    {"description", "food", "amount", "what", "name", "words", "agent_name", "note"}
 )
 
 # The longest span one read returns, as `GET /api/entries` allows.
@@ -235,9 +235,9 @@ ENTRY_TOOLS: tuple[CatalogTool, ...] = (
     CatalogTool(
         name="list_entries",
         description=(
-            "The person's log between two dates: measurements, meals, drinks and "
-            "training sessions, oldest first, with who recorded each. Use "
-            "read_training_session for a session's sets."
+            "The person's log between two dates: measurements, meals, drinks, "
+            "reflections and training sessions, oldest first, with who recorded "
+            "each. Use read_training_session for a session's sets."
         ),
         operation="GET /api/entries",
         input=ListEntriesIn,
@@ -282,8 +282,8 @@ ENTRY_TOOLS: tuple[CatalogTool, ...] = (
         name="delete_entry",
         description=(
             "Delete an entry of any kind the person asked you to delete, whoever "
-            "recorded it: a measurement, meal, drink or training session with its "
-            "sets. Deleting again changes nothing."
+            "recorded it: a measurement, meal, drink, reflection or training "
+            "session with its sets. Deleting again changes nothing."
         ),
         operation="DELETE /api/entries/{entry_id}",
         input=DeleteEntryIn,

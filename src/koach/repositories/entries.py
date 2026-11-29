@@ -1,4 +1,4 @@
-"""Entries and their measurements, one User's, without deleted ones (ADR 0006)."""
+"""Entries, measurements and reflections: one User's live rows (ADR 0006)."""
 
 from collections.abc import Sequence
 from datetime import date
@@ -7,6 +7,7 @@ from uuid import UUID
 from sqlalchemy import select, text
 
 from koach.models.entries import Entry, Measurement, MeasurementKind
+from koach.models.reflections import Reflection
 from koach.repositories.base import UserRepository
 
 
@@ -67,3 +68,13 @@ class MeasurementRepository(UserRepository[Measurement]):
             text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
             {"key": f"day_total:{self.user_id}:{kind}:{day.isoformat()}"},
         )
+
+
+class ReflectionRepository(UserRepository[Reflection]):
+    model = Reflection
+
+    async def for_entries(self, ids: Sequence[UUID]) -> dict[UUID, Reflection]:
+        if not ids:
+            return {}
+        rows = await self.session.scalars(self.select().where(Reflection.id.in_(ids)))
+        return {row.id: row for row in rows}

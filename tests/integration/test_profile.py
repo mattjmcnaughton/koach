@@ -331,6 +331,11 @@ async def test_delete_all_my_data_removes_everything_of_that_user_only(
             "/api/off-days/2026-11-28", json={"remove_plan_item_ids": []}
         )
         assert off.status_code == 200, off.text
+        reflected = await browser.koach.post(
+            "/api/reflections",
+            json={"id": str(uuid4()), "local_date": "2026-11-28", "mood": 4},
+        )
+        assert reflected.status_code == 200, reflected.text
     tables = await _user_tables(owner_engine)
     assert {
         "agent_instructions",
@@ -357,6 +362,7 @@ async def test_delete_all_my_data_removes_everything_of_that_user_only(
         "portions",
         "profiles",
         "recorded_sets",
+        "reflections",
         "seasons",
         "set_targets",
         "sign_ins",

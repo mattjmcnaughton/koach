@@ -9,6 +9,10 @@ const saved = {
   protein: "32",
   carbs: null,
   fat: "7",
+  fibre_g: null,
+  sugar_g: null,
+  saturated_fat_g: null,
+  sodium_mg: null,
   labels: ["legume" as const, "vegetable" as const],
   estimated: ["calories", "protein"],
 };

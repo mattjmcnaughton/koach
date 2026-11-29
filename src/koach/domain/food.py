@@ -9,8 +9,21 @@ sum is an estimate when any value in it is one (1.5).
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
+from typing import Literal, get_args
 
-NUTRIENTS: tuple[str, ...] = ("calories", "protein", "carbs", "fat")
+# Calories in kcal; protein, carbs, fat, fibre, sugar and saturated fat in
+# grams; sodium in milligrams (FOOD-2). The names are the columns.
+Nutrient = Literal[
+    "calories",
+    "protein",
+    "carbs",
+    "fat",
+    "fibre_g",
+    "sugar_g",
+    "saturated_fat_g",
+    "sodium_mg",
+]
+NUTRIENTS: tuple[str, ...] = get_args(Nutrient)
 
 
 @dataclass(frozen=True)

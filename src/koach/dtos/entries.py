@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from koach.domain.measurements import MeasurementKind, MeasurementUnit, metric_value
 from koach.dtos.food import DrinkOut, MealOut
+from koach.dtos.reflections import ReflectionOut
 from koach.models.entries import EntryKind, Source
 
 if TYPE_CHECKING:
@@ -89,6 +90,7 @@ class EntryOut(BaseModel):
     measurement: MeasurementOut | None
     meal: MealOut | None = None
     drink: DrinkOut | None = None
+    reflection: ReflectionOut | None = None
 
 
 class EntriesOut(BaseModel):
@@ -118,4 +120,7 @@ def entry_out(recorded: "RecordedEntry") -> EntryOut:
         if recorded.meal is None
         else MealOut.of(recorded.meal, recorded.portions),
         drink=None if recorded.drink is None else DrinkOut.of(recorded.drink),
+        reflection=None
+        if recorded.reflection is None
+        else ReflectionOut.of(recorded.reflection),
     )
