@@ -2,16 +2,16 @@
 
 Creates `demo@example.test` in the development Keycloak realm, signs in through
 Keycloak's real form, erases the User's data with Delete all my data, then
-records a season with reach and keep goals, systems, habits, a target change,
-check-ins, goal values, Instructions and skills, and several weeks of steps,
+records an earlier season and a current one with reach and keep goals (one a
+personal record), systems, habits, a target change, check-ins, goal values,
+strength sessions with sets, Instructions and skills, and several weeks of steps,
 sleep, body weight, meals, drinks and usual meals through Koach's own API. The
 conversation history is written to the database with past times, so it reads as
 weeks of real use. Every value is made up (constitution 5.6).
 
     uv run python scripts/seed_demo.py --origin http://127.0.0.1:8765
 
-The server must list demo@example.test on SIGN_UP_ALLOWLIST. Training sessions
-are not seeded until they have a write path (T13).
+The server must list demo@example.test on SIGN_UP_ALLOWLIST.
 """
 
 import argparse
@@ -136,6 +136,19 @@ async def seed_season(
     s: Session, start: date, today: date
 ) -> tuple[dict[str, str], dict[str, str]]:
     """The season tree; the habit IDs and goal-values goal IDs by short name."""
+    # An earlier season, so Season lists other seasons.
+    summer = date(start.year if start.month > 8 else start.year - 1, 6, 1)
+    await s.call(
+        "POST",
+        "/api/seasons",
+        {
+            "id": new_id(),
+            "name": "Summer base",
+            "starts_on": summer.isoformat(),
+            "ends_on": (summer + timedelta(days=91)).isoformat(),
+            "current": False,
+        },
+    )
     season = await s.call(
         "POST",
         "/api/seasons",
@@ -266,9 +279,28 @@ async def seed_season(
         f"/api/habits/{habits['steps']}/targets/{raised}",
         {"value": "9000", "direction": "at_least"},
     )
+
+    exercises = await s.call("GET", "/api/exercises")
+    deadlift = next(e["id"] for e in exercises["exercises"] if e["name"] == "Deadlift")
+    _, lift = await goal(
+        {
+            "title": "Deadlift 140 kg for 3",
+            "identity": "Someone who trains, whatever the week brings.",
+            "kind": "reach",
+            "reads": "personal_record",
+            "direction": "at_least",
+            "threshold": "140",
+            "load_unit": "kg",
+            "exercise_id": deadlift,
+            "reps": 3,
+            "end_date": (start + timedelta(days=90)).isoformat(),
+        },
+        "Lift three times a week",
+        "Mon, Wed and Fri at 7, the gym on the way to work",
+    )
     await habit(
         "strength",
-        move,
+        lift,
         title="Strength sessions",
         period="week",
         measure="count",
@@ -439,19 +471,63 @@ async def seed_goal_values(
             },
         )
         count += 1
-        if day.weekday() == 5 and int(weeks) % 2 == 0:
+        day += timedelta(days=3 if day.weekday() < 4 else 4)
+    saturday = start + timedelta(days=(5 - start.weekday()) % 7)
+    while saturday < today:
+        weeks = (saturday - start).days / 7
+        await s.call(
+            "POST",
+            "/api/goal-values",
+            {
+                "id": new_id(),
+                "goal_id": goals["run"],
+                "on_date": saturday.isoformat(),
+                "value": f"{27.6 - weeks * 0.3 + rng.uniform(-0.3, 0.3):.1f}",
+            },
+        )
+        count += 1
+        saturday += timedelta(days=14)
+    return count
+
+
+async def seed_training(s: Session, start: date, today: date) -> int:
+    """Strength on Mon, Wed and Fri, most weeks, with deadlifts climbing toward
+    140 kg for 3 but not there yet, and a warm-up set that never counts."""
+    exercises = await s.call("GET", "/api/exercises")
+    by_name = {e["name"]: e["id"] for e in exercises["exercises"]}
+
+    def lift(name: str, kg: float, reps: int, set_type: str = "working") -> dict:
+        return {
+            "exercise_id": by_name[name],
+            "set_type": set_type,
+            "reps": reps,
+            "load": {"value": f"{kg:g}", "unit": "kg"},
+        }
+
+    count = 0
+    day = start
+    while day < today:
+        weeks = (day - start).days // 7
+        # One missed session in each odd week, so the record is not all filled.
+        if day.weekday() in (0, 2, 4) and not (weeks % 2 and day.weekday() == 4):
+            top = min(120 + weeks * 2.5, 137.5)
+            sets = [lift("Deadlift", 60, 5, "warm_up")]
+            sets += [lift("Deadlift", top, 3) for _ in range(3)]
+            sets += [lift("Back squat", 100 + weeks * 2.5, 5) for _ in range(3)]
             await s.call(
                 "POST",
-                "/api/goal-values",
+                "/api/training-sessions",
                 {
                     "id": new_id(),
-                    "goal_id": goals["run"],
-                    "on_date": day.isoformat(),
-                    "value": f"{27.6 - weeks * 0.3 + rng.uniform(-0.3, 0.3):.1f}",
+                    "local_date": day.isoformat(),
+                    "local_time": "07:00",
+                    "activity_type": "strength",
+                    "duration_seconds": 3600,
+                    "sets": sets,
                 },
             )
             count += 1
-        day += timedelta(days=3 if day.weekday() < 4 else 4)
+        day += timedelta(days=1)
     return count
 
 
@@ -801,11 +877,13 @@ async def main() -> None:
         habits, goals = await seed_season(s, start, today)
         entries = await seed_log(s, rng, start, today, habits)
         values = await seed_goal_values(s, rng, start, today, goals)
+        sessions = await seed_training(s, start, today)
         skills = await seed_instructions(s)
         await seed_conversation(args.database_url, me["user_id"], now)
         print(
-            f"Seeded {email}: 1 season, 3 goals, {len(habits)} habits, "
-            f"{entries} entries, {values} goal values, {skills} skills, "
+            f"Seeded {email}: 2 seasons, 4 goals, {len(habits)} habits, "
+            f"{entries} entries, {values} goal values, {sessions} training "
+            f"sessions, {skills} skills, "
             f"{len(CONVERSATION) * 2} Turns."
         )
     finally:
