@@ -1,0 +1,530 @@
+"""Catalog tools for the exercise library and training sessions (T13).
+
+By the owner's parity decision (2026-11-29), an agent can do with training
+whatever the person can through the API: one tool per API operation, each
+calling the service that operation calls. Writes go through `call_tool`, so the
+agent mode applies (Read only refuses them) and each write keeps the agent as
+its source (constitution 1.4). Creates take their ID from the Turn and
+position, so a repeated call creates once (3.4).
+
+Replies carry metric values: loads in kg, distances in metres, durations in
+seconds. Names and notes the person wrote reach the model as `UntrustedText`
+(constitution 4.3). A tool call's `result` keeps references only.
+"""
+
+from datetime import date, time
+from decimal import Decimal
+from uuid import UUID
+
+from pydantic import BaseModel, Field
+
+from koach.domain.personal_records import PersonalRecords
+from koach.domain.training import (
+    ActivityType,
+    DistanceUnit,
+    LoadConvention,
+    LoadUnit,
+    MeasuredBy,
+    SetType,
+    metres,
+)
+from koach.models.training import Exercise
+from koach.services import entries, training
+from koach.services.profile import get_profile
+from koach.services.tools import (
+    CatalogTool,
+    ToolCallContext,
+    ToolInput,
+    ToolInputError,
+    ToolOutcome,
+    UntrustedText,
+)
+
+# --- shared shapes ------------------------------------------------------------
+
+
+class LoadArg(ToolInput):
+    """A load as the person said it; 0 is "Bodyweight" on a bodyweight-plus one."""
+
+    value: Decimal = Field(ge=0, max_digits=20, decimal_places=6)
+    unit: LoadUnit
+
+
+class DistanceArg(ToolInput):
+    value: Decimal = Field(ge=0, max_digits=20, decimal_places=6)
+    unit: DistanceUnit
+
+
+class SetArg(ToolInput):
+    """One set. Give reps, seconds or a distance, by how the exercise is measured.
+
+    Leave out what the person didn't say: unknown, never 0.
+    """
+
+    exercise_id: UUID
+    set_type: SetType = "working"
+    reps: int | None = Field(default=None, ge=0, le=1000)
+    duration_seconds: int | None = Field(default=None, ge=0, le=86_400)
+    distance: DistanceArg | None = None
+    load: LoadArg | None = None
+    effort: int | None = Field(default=None, ge=1, le=10)
+
+
+def _sets(sets: list[SetArg]) -> list[training.SetIn]:
+    return [
+        training.set_in(
+            s.exercise_id,
+            set_type=s.set_type,
+            reps=s.reps,
+            duration_seconds=s.duration_seconds,
+            distance=None
+            if s.distance is None
+            else (s.distance.value, s.distance.unit),
+            load=None if s.load is None else (s.load.value, s.load.unit),
+            effort=s.effort,
+        )
+        for s in sets
+    ]
+
+
+class ExerciseReply(BaseModel):
+    id: UUID
+    name: UntrustedText
+    load_convention: LoadConvention
+    unit: LoadUnit
+    measured_by: MeasuredBy
+
+
+def _exercise(exercise: Exercise) -> ExerciseReply:
+    return ExerciseReply(
+        id=exercise.id,
+        name=exercise.name,
+        load_convention=exercise.load_convention,
+        unit=exercise.unit,
+        measured_by=exercise.measured_by,
+    )
+
+
+class SetReply(BaseModel):
+    exercise_id: UUID
+    set_type: SetType
+    reps: int | None
+    duration_seconds: int | None
+    distance_m: Decimal | None
+    load_kg: Decimal | None
+    effort: int | None
+
+
+class SessionReply(BaseModel):
+    entry_id: UUID
+    local_date: date
+    local_time: time | None
+    activity_type: ActivityType
+    duration_seconds: int | None
+    distance_m: Decimal | None
+    effort: int | None
+    note: UntrustedText | None
+    estimated: list[str]
+    sets: list[SetReply]
+
+
+def _session(recorded: training.RecordedSession) -> SessionReply:
+    entry, session = recorded.entry, recorded.session
+    return SessionReply(
+        entry_id=entry.id,
+        local_date=entry.local_date,
+        local_time=entry.local_time,
+        activity_type=session.activity_type,
+        duration_seconds=session.duration_seconds,
+        distance_m=session.distance_m,
+        effort=session.effort,
+        note=session.note,
+        estimated=list(session.estimated),
+        sets=[
+            SetReply(
+                exercise_id=row.exercise_id,
+                set_type=row.set_type,
+                reps=row.reps,
+                duration_seconds=row.duration_seconds,
+                distance_m=row.distance_m,
+                load_kg=row.load_kg,
+                effort=row.effort,
+            )
+            for row in recorded.sets
+        ],
+    )
+
+
+def _session_outcome(recorded: training.RecordedSession) -> ToolOutcome:
+    entry_id = recorded.entry.id
+    return ToolOutcome(
+        reply=_session(recorded),
+        result={
+            "entry_id": str(entry_id),
+            "kind": "training_session",
+            "local_date": recorded.entry.local_date.isoformat(),
+        },
+        entry_id=entry_id,
+    )
+
+
+# --- exercises ----------------------------------------------------------------
+
+
+class ListExercisesIn(ToolInput):
+    pass
+
+
+class ExercisesReply(BaseModel):
+    exercises: list[ExerciseReply]
+
+
+async def _list_exercises(context: ToolCallContext, _: ListExercisesIn) -> ToolOutcome:
+    found = await training.list_exercises(context.sessions, context.actor.user_id)
+    return ToolOutcome(
+        reply=ExercisesReply(exercises=[_exercise(e) for e in found]),
+        result={"read": "exercises"},
+    )
+
+
+class AddExerciseIn(ToolInput):
+    name: str = Field(min_length=1, max_length=80)
+    load_convention: LoadConvention
+    unit: LoadUnit
+    measured_by: MeasuredBy = "reps"
+
+
+async def _add_exercise(context: ToolCallContext, body: AddExerciseIn) -> ToolOutcome:
+    exercise = await training.add_exercise(
+        context.sessions,
+        context.actor,
+        exercise_id=context.derived_id(),
+        name=body.name,
+        load_convention=body.load_convention,
+        unit=body.unit,
+        measured_by=body.measured_by,
+    )
+    return ToolOutcome(
+        reply=_exercise(exercise), result={"exercise_id": str(exercise.id)}
+    )
+
+
+class EditExerciseIn(ToolInput):
+    """Set what is given; leave out what stays. Renaming keeps its history."""
+
+    exercise_id: UUID
+    name: str | None = Field(default=None, min_length=1, max_length=80)
+    load_convention: LoadConvention | None = None
+    unit: LoadUnit | None = None
+    measured_by: MeasuredBy | None = None
+
+
+async def _edit_exercise(context: ToolCallContext, body: EditExerciseIn) -> ToolOutcome:
+    exercise = await training.edit_exercise(
+        context.sessions,
+        context.actor,
+        body.exercise_id,
+        name=body.name,
+        load_convention=body.load_convention,
+        unit=body.unit,
+        measured_by=body.measured_by,
+    )
+    return ToolOutcome(
+        reply=_exercise(exercise), result={"exercise_id": str(exercise.id)}
+    )
+
+
+class ReadExerciseRecordsIn(ToolInput):
+    exercise_id: UUID
+
+
+class RecordsReply(BaseModel):
+    exercise: ExerciseReply
+    # Loads in kg; amounts in reps, seconds or metres, by the exercise.
+    records: PersonalRecords
+
+
+async def _read_exercise_records(
+    context: ToolCallContext, body: ReadExerciseRecordsIn
+) -> ToolOutcome:
+    user_id = context.actor.user_id
+    profile = await get_profile(context.sessions, user_id)
+    exercise, records = await training.exercise_records(
+        context.sessions, user_id, body.exercise_id, profile.units
+    )
+    return ToolOutcome(
+        reply=RecordsReply(exercise=_exercise(exercise), records=records),
+        result={"read": "exercise_records", "exercise_id": str(exercise.id)},
+    )
+
+
+# --- training sessions --------------------------------------------------------
+
+
+class ListTrainingSessionsIn(ToolInput):
+    """Sessions dated `start` to `end` inclusive, at most a year apart."""
+
+    start: date
+    end: date
+
+
+class SessionsReply(BaseModel):
+    training_sessions: list[SessionReply]
+
+
+async def _list_training_sessions(
+    context: ToolCallContext, body: ListTrainingSessionsIn
+) -> ToolOutcome:
+    if body.end < body.start or (body.end - body.start).days > 366:
+        raise ToolInputError("end is on or after start, at most a year later.")
+    found = await training.list_training_sessions(
+        context.sessions, context.actor.user_id, body.start, body.end
+    )
+    return ToolOutcome(
+        reply=SessionsReply(training_sessions=[_session(s) for s in found]),
+        result={
+            "read": "training_sessions",
+            "from": body.start.isoformat(),
+            "to": body.end.isoformat(),
+        },
+    )
+
+
+class ReadTrainingSessionIn(ToolInput):
+    entry_id: UUID
+
+
+async def _read_training_session(
+    context: ToolCallContext, body: ReadTrainingSessionIn
+) -> ToolOutcome:
+    found = await training.get_training_session(
+        context.sessions, context.actor.user_id, body.entry_id
+    )
+    return ToolOutcome(
+        reply=_session(found),
+        result={"read": "training_session", "entry_id": str(body.entry_id)},
+    )
+
+
+_ESTIMABLE = {"duration_seconds", "distance"}
+
+
+class RecordTrainingSessionIn(ToolInput):
+    """Only the date and activity type are needed; leave out what wasn't said."""
+
+    local_date: date
+    local_time: time | None = None
+    activity_type: ActivityType
+    duration_seconds: int | None = Field(default=None, ge=0, le=86_400)
+    distance: DistanceArg | None = None
+    effort: int | None = Field(default=None, ge=1, le=10)
+    note: str | None = Field(default=None, max_length=4000)
+    sets: list[SetArg] = Field(default_factory=list, max_length=200)
+    # Which of duration_seconds and distance are your estimates.
+    estimated: list[str] = Field(default_factory=list)
+
+
+def _session_marks(marked: list[str]) -> list[str]:
+    unknown = set(marked) - _ESTIMABLE
+    if unknown:
+        raise ToolInputError("Only duration_seconds and distance can be estimates.")
+    return ["distance_m" if name == "distance" else name for name in marked]
+
+
+async def _record_training_session(
+    context: ToolCallContext, body: RecordTrainingSessionIn
+) -> ToolOutcome:
+    distance = body.distance
+    recorded = await training.record_training_session(
+        context.sessions,
+        context.actor,
+        entry_id=context.derived_id(),
+        local_date=body.local_date,
+        local_time=body.local_time,
+        activity_type=body.activity_type,
+        duration_seconds=body.duration_seconds,
+        distance_m=None if distance is None else metres(distance.value, distance.unit),
+        effort=body.effort,
+        note=body.note,
+        sets=_sets(body.sets),
+        estimated=_session_marks(body.estimated),
+    )
+    return _session_outcome(recorded)
+
+
+class EditTrainingSessionIn(ToolInput):
+    """Set the fields given; `null` clears one; `sets`, if given, replaces all."""
+
+    entry_id: UUID
+    local_date: date | None = None
+    local_time: time | None = None
+    activity_type: ActivityType | None = None
+    duration_seconds: int | None = Field(default=None, ge=0, le=86_400)
+    distance: DistanceArg | None = None
+    effort: int | None = Field(default=None, ge=1, le=10)
+    note: str | None = Field(default=None, max_length=4000)
+    sets: list[SetArg] | None = Field(default=None, max_length=200)
+    estimated: list[str] = Field(default_factory=list)
+
+
+async def _edit_training_session(
+    context: ToolCallContext, body: EditTrainingSessionIn
+) -> ToolOutcome:
+    given = body.model_fields_set
+    for name in ("local_date", "activity_type", "sets"):
+        if name in given and getattr(body, name) is None:
+            raise ToolInputError(f"{name} can't be null.")
+    changes: dict[str, object] = {
+        name: getattr(body, name)
+        for name in (
+            "local_date",
+            "local_time",
+            "activity_type",
+            "duration_seconds",
+            "effort",
+            "note",
+        )
+        if name in given
+    }
+    if "distance" in given:
+        distance = body.distance
+        changes["distance_m"] = (
+            None if distance is None else metres(distance.value, distance.unit)
+        )
+    recorded = await training.edit_training_session(
+        context.sessions,
+        context.actor,
+        body.entry_id,
+        changes=changes,
+        sets=None if body.sets is None else _sets(body.sets),
+        estimated=_session_marks(body.estimated),
+    )
+    return _session_outcome(recorded)
+
+
+class DeleteTrainingSessionIn(ToolInput):
+    entry_id: UUID
+
+
+class DeletedReply(BaseModel):
+    entry_id: UUID
+    deleted: bool
+
+
+async def _delete_training_session(
+    context: ToolCallContext, body: DeleteTrainingSessionIn
+) -> ToolOutcome:
+    # Confirm it is a session first, so this tool never deletes another kind.
+    await training.get_training_session(
+        context.sessions, context.actor.user_id, body.entry_id
+    )
+    await entries.delete_entry(context.sessions, context.actor, body.entry_id)
+    return ToolOutcome(
+        reply=DeletedReply(entry_id=body.entry_id, deleted=True),
+        result={"deleted": str(body.entry_id), "kind": "training_session"},
+    )
+
+
+TRAINING_TOOLS: tuple[CatalogTool, ...] = (
+    CatalogTool(
+        name="list_exercises",
+        description=(
+            "The person's exercise library: each exercise's ID, name, load "
+            "convention (total, per hand, or bodyweight plus added), the unit "
+            "they use, and whether it is measured by reps, time or distance."
+        ),
+        operation="GET /api/exercises",
+        input=ListExercisesIn,
+        run=_list_exercises,
+        writes=False,
+    ),
+    CatalogTool(
+        name="add_exercise",
+        description=(
+            "Add an exercise to the person's library. A name already there, in "
+            "any case, is refused."
+        ),
+        operation="POST /api/exercises",
+        input=AddExerciseIn,
+        run=_add_exercise,
+        writes=True,
+    ),
+    CatalogTool(
+        name="edit_exercise",
+        description=(
+            "Rename an exercise or change its load convention, unit or what it is "
+            "measured by. Renaming keeps its history. How it is measured can't "
+            "change once it has recorded sets."
+        ),
+        operation="PATCH /api/exercises/{exercise_id}",
+        input=EditExerciseIn,
+        run=_edit_exercise,
+        writes=True,
+    ),
+    CatalogTool(
+        name="read_exercise_records",
+        description=(
+            "An exercise's personal records, derived from recorded working sets: "
+            "best estimated one-rep max, heaviest load for 1, 3, 5, 8 and 10 reps, "
+            "set records, or for time and distance exercises the longest set and "
+            "heaviest load for a time or distance. Loads in kg."
+        ),
+        operation="GET /api/exercises/{exercise_id}/records",
+        input=ReadExerciseRecordsIn,
+        run=_read_exercise_records,
+        writes=False,
+    ),
+    CatalogTool(
+        name="list_training_sessions",
+        description=(
+            "The person's training sessions between two dates, with their sets. "
+            "Loads in kg, distances in metres, durations in seconds."
+        ),
+        operation="GET /api/training-sessions",
+        input=ListTrainingSessionsIn,
+        run=_list_training_sessions,
+        writes=False,
+    ),
+    CatalogTool(
+        name="read_training_session",
+        description="One training session with its sets.",
+        operation="GET /api/training-sessions/{entry_id}",
+        input=ReadTrainingSessionIn,
+        run=_read_training_session,
+        writes=False,
+    ),
+    CatalogTool(
+        name="record_training_session",
+        description=(
+            "Record a training session the person asked you to record: its "
+            "activity type and date, and whatever they said of duration, "
+            "distance, effort (1 to 10), a note and sets. Use exercise IDs from "
+            "list_exercises. Leave out anything they didn't say."
+        ),
+        operation="POST /api/training-sessions",
+        input=RecordTrainingSessionIn,
+        run=_record_training_session,
+        writes=True,
+    ),
+    CatalogTool(
+        name="edit_training_session",
+        description=(
+            "Change a training session as the person asked. Send `sets` only to "
+            "replace the whole list of sets."
+        ),
+        operation="PATCH /api/training-sessions/{entry_id}",
+        input=EditTrainingSessionIn,
+        run=_edit_training_session,
+        writes=True,
+    ),
+    # Until T28's generic `delete_entry`, which names the same operation,
+    # replaces it (ADR 0008: one tool per operation; Space decision 2026-11-29).
+    CatalogTool(
+        name="delete_training_session",
+        description="Delete a training session the person asked you to delete.",
+        operation="DELETE /api/entries/{entry_id}",
+        input=DeleteTrainingSessionIn,
+        run=_delete_training_session,
+        writes=True,
+    ),
+)

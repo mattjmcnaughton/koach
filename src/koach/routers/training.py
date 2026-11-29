@@ -17,7 +17,7 @@ from fastapi.exceptions import RequestValidationError
 from koach.dependencies import CurrentUserDep, Sessions
 from koach.domain.one_rep_max import estimated_one_rep_max
 from koach.domain.personal_records import PersonalRecords
-from koach.domain.training import SetValues, metres
+from koach.domain.training import metres
 from koach.dtos.training import (
     DistanceIn,
     ExerciseEdit,
@@ -71,18 +71,16 @@ def _distance(value: DistanceIn | None):
 
 def _sets(sets: list[RecordedSetIn]) -> list[training.SetIn]:
     return [
-        training.SetIn(
-            exercise_id=s.exercise_id,
-            values=SetValues(
-                set_type=s.set_type,
-                reps=s.reps,
-                duration_seconds=s.duration_seconds,
-                distance_m=_distance(s.distance),
-                load_kg=None
-                if s.load is None
-                else training.kilograms(s.load.value, s.load.unit),
-                effort=s.effort,
-            ),
+        training.set_in(
+            s.exercise_id,
+            set_type=s.set_type,
+            reps=s.reps,
+            duration_seconds=s.duration_seconds,
+            distance=None
+            if s.distance is None
+            else (s.distance.value, s.distance.unit),
+            load=None if s.load is None else (s.load.value, s.load.unit),
+            effort=s.effort,
         )
         for s in sets
     ]

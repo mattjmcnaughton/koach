@@ -133,7 +133,10 @@ def _marks(marked: Collection[str]) -> Collection[str]:
 
 
 def _may_change(actor: Actor, entry: Entry) -> None:
-    if actor.source == "person":
+    # Training sessions follow the owner's parity decision (2026-11-29): an
+    # agent may change any of them. Other kinds keep the rule until their
+    # tickets adopt it.
+    if actor.source == "person" or entry.kind == "training_session":
         return
     if entry.source != actor.source or entry.agent_id != actor.agent_id:
         raise NotYourEntryError()

@@ -312,6 +312,44 @@ read sets once T13 lands. The read takes the same queries for any number of goal
 | Edit a goal value | PATCH `/api/goal-values/{value_id}` `{on_date?, value?}` | `edit_goal_value` | Sets the given fields; moving onto a date that has a value is 409 `conflict` |
 | Delete a goal value | DELETE `/api/goal-values/{value_id}` → 204 | `delete_goal_value` | Deleting again, or another User's ID, does nothing |
 
+## Exercise library and training sessions (T13)
+
+The same sign-in rules and sources as entries above. Every operation here is also
+a catalog tool (ADR 0008), named in the table, so an agent can do what the person
+can, as the agent mode allows: in Read only every write tool is refused with `403
+agent_mode_read_only`. An agent may edit or delete a session the person recorded;
+the session keeps the person as its source and the audit log names the agent.
+
+Each User's library starts with 34 seeded exercises in their units (lb for US
+units, kg for metric). An exercise has a `load_convention` (`total`, `per_hand`,
+`bodyweight_plus`), a `unit` (`lb`, `kg`) and a `measured_by` (`reps`, `time`,
+`distance`). Exercises can't be removed in R1.
+
+A training session is an entry: `GET /api/entries` lists it as
+`training_session`, and `DELETE /api/entries/{id}` deletes it with its sets. It
+needs only `local_date` and `activity_type` (`strength`, `ride`, `run`, `walk`,
+`ruck`, `other`); everything else is optional and `null` is unknown, never 0.
+Loads go in as `{value, unit}` with `lb` or `kg` and come out as `load_kg`;
+distances go in with `m`, `km`, `mi`, `yd` or `ft` and come out as `distance_m`;
+durations are whole seconds. A bodyweight-plus-added set at bodyweight alone
+sends a load of 0. A set states at most one of `reps`, `duration_seconds` and
+`distance`, the one its exercise is measured by; any other is `422
+validation_failed` naming `sets.<position>`. Each set comes back with its
+`estimated_one_rep_max_kg` (Epley, working sets of 1 to 10 reps with reps and load
+known, none for bodyweight plus added), derived on read.
+
+| Operation | Method and path | Who (tool) | Repeat-safe |
+| --------- | --------------- | ---------- | ----------- |
+| Read the library | GET `/api/exercises` → `{exercises}` | person; agents (`list_exercises`) | A read, by name |
+| Add an exercise | POST `/api/exercises` `{id, name, load_convention, unit, measured_by?}` | person; agents (`add_exercise`) | Client-chosen `id`: repeating returns the original, different input is `409 conflict`. A name already in the library, in any case, is `409 exercise_name_taken` |
+| Edit an exercise | PATCH `/api/exercises/{id}` `{name?, load_convention?, unit?, measured_by?}` | person; agents (`edit_exercise`) | Sets what is given. Renaming keeps history. A clashing name is `409 exercise_name_taken`; changing `measured_by` once the exercise has a recorded set is `409 exercise_measured_by_fixed` |
+| Read personal records | GET `/api/exercises/{id}/records` → `{exercise, records}` | person; agents (`read_exercise_records`) | A read. Records are `estimated_one_rep_max`, `reps` (heaviest load for at least 1, 3, 5, 8, 10), `sets` (heaviest load at which every working set of a session reached N reps), `longest` and `load_for` (time or distance exercises). Warm-ups and unknown values never count |
+| Read sessions | GET `/api/training-sessions?from=&to=` → `{training_sessions}` | person; agents (`list_training_sessions`) | A read. Dates inclusive, at most a year apart |
+| Read a session | GET `/api/training-sessions/{id}` | person; agents (`read_training_session`) | A read; another User's or a deleted one is `404` |
+| Record a session | POST `/api/training-sessions` `{id, local_date, activity_type, local_time?, duration_seconds?, distance?, effort?, note?, sets?}` | person; agents (`record_training_session`) | Client-chosen `id`: repeating returns the original, different input or sets is `409 conflict` |
+| Edit a session | PATCH `/api/training-sessions/{id}` `{local_date?, local_time?, activity_type?, duration_seconds?, distance?, effort?, note?, sets?}` | person; agents (`edit_training_session`) | Sets what is given; `null` clears a value. `sets` is the whole list and replaces it; sending the same list again changes nothing. The person's value clears its estimate mark |
+| Delete a session | DELETE `/api/entries/{id}` → `204` | person; agents (`delete_training_session`, replaced by T28's `delete_entry`) | Soft delete; again changes nothing |
+
 ## Endpoints
 
 Add API endpoint documentation here as you build out the service.
