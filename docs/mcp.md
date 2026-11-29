@@ -161,6 +161,10 @@ one through the conversation and through `/mcp`.
 | `start_program` | `POST /api/program-runs` | write |
 | `preview_later_weeks` | `GET /api/planned-workouts/{plan_item_id}/later-weeks` | read |
 | `edit_later_weeks` | `PUT /api/planned-workouts/{plan_item_id}/later-weeks` | write |
+| `read_progression_rules` | `GET /api/progression-rules` | read |
+| `set_progression_rule` | `PUT /api/progression-rules` | write |
+| `remove_progression_rule` | `DELETE /api/progression-rules/{rule_id}` | write, destructive |
+| `read_rules_for_session` | `GET /api/training-sessions/{entry_id}/progression-rules` | read |
 | `read_training_maxes` | `GET /api/exercises/{exercise_id}/training-maxes` | read |
 | `set_training_max` | `PUT /api/exercises/{exercise_id}/training-maxes/{effective_from}` | write |
 | `clear_training_max` | `DELETE /api/exercises/{exercise_id}/training-maxes/{effective_from}` | write, destructive |

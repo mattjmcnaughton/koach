@@ -380,6 +380,15 @@ def _stages() -> list[Callable[[Ids], list[Step]]]:
             ("read_programs", {}),
             ("read_program", {"program_id": ids["program"]}),
             ("edit_program", {"program_id": ids["program"], "name": "Winter block"}),
+            # The person states how they progress in this system (T50).
+            (
+                "set_progression_rule",
+                {
+                    "scope": {"system_id": ids["system"]},
+                    "text": "Add 2.5 kg when every working set hits its reps",
+                },
+                ("rule", ("id",)),
+            ),
             (
                 "preview_program_start",
                 {"program_id": ids["program"], "starts_on": PROGRAM_START},
@@ -390,6 +399,9 @@ def _stages() -> list[Callable[[Ids], list[Step]]]:
 
     def tidy(ids: Ids) -> list[Step]:
         return [
+            # The rule set in the stage before, read before it is removed (T50).
+            ("read_progression_rules", {}),
+            ("read_rules_for_session", {"entry_id": ids["session"]}),
             # Before the template goes: the program copies it as it is now.
             (
                 "start_program",
@@ -409,6 +421,7 @@ def _stages() -> list[Callable[[Ids], list[Step]]]:
             ("remove_system", {"system_id": ids["waist_system"]}),
             ("remove_goal", {"goal_id": ids["waist_goal"]}),
             ("remove_template", {"template_id": ids["template"]}),
+            ("remove_progression_rule", {"rule_id": ids["rule"]}),
             (
                 "clear_training_max",
                 {"exercise_id": ids["exercise"], "effective_from": SUNDAY},

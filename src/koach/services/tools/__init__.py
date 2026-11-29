@@ -189,6 +189,9 @@ from koach.services.tools.plans import PLAN_TOOLS  # noqa: E402
 from koach.services.tools.profile import PROFILE_TOOLS  # noqa: E402
 from koach.services.tools.programs import PROGRAM_TOOLS  # noqa: E402
 from koach.services.tools.progress import PROGRESS_TOOLS  # noqa: E402
+from koach.services.tools.progression_rules import (  # noqa: E402
+    PROGRESSION_RULE_TOOLS,
+)
 from koach.services.tools.reflections import REFLECTION_TOOLS  # noqa: E402
 from koach.services.tools.seasons import SEASON_TOOLS  # noqa: E402
 from koach.services.tools.templates import TEMPLATE_TOOLS  # noqa: E402
@@ -213,6 +216,7 @@ CATALOG: dict[str, CatalogTool] = {
         *OFF_DAY_TOOLS,
         *TRAINING_MAX_TOOLS,
         *PROGRAM_TOOLS,
+        *PROGRESSION_RULE_TOOLS,
         *OFFER_TOOLS,
     )
 }

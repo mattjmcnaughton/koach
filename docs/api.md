@@ -616,6 +616,39 @@ changes (constitution 1.2). A workout no run planned is `409 not_in_program`.
 | Preview later weeks | GET `/api/planned-workouts/{id}/later-weeks` → `{plan_item_id, lines, count, basis}` | person; agents (`preview_later_weeks`) | A read |
 | Change later weeks | PUT `/api/planned-workouts/{id}/later-weeks` `{exercises, planned_workout_ids}` → `{plan_items}` | person; agents (`edit_later_weeks`) | The same list again changes nothing |
 
+## Progression rules (T50)
+
+A progression rule is the person's words for how to progress (TRN-9, SEA-9,
+D30), at most 1,000 characters, on exactly one `scope`: `{activity_type}`
+(kept across seasons), `{system_id}` (for that system's season), or
+`{workout_exercise_id}`, an exercise in a template, the `id` a template read
+gives each of its `exercises`. A scope has one live rule. Two scopes or none
+is `422`, and so is an exercise in a planned workout: a planned workout reads
+the rule on its template's exercise. Saving a template's list moves each rule
+to the new row for its exercise (the first time the exercise appears to the
+first, the second to the second); a rule whose exercise leaves the list, or
+whose template is removed, is removed with it. The agent follows a rule's text
+and names it (AGT-15); there is no rules engine. Every operation is a catalog
+tool (ADR 0008); in Read only each write tool is refused with `403
+agent_mode_read_only`, and in Ask first it is drafted into an offer.
+
+A rule comes out as `{id, scope: {kind, activity_type, system_id,
+workout_exercise_id, template_id, exercise_id}, text, created_at}`, where
+`kind` is `activity_type`, `system` or `template_exercise`, and the last two
+are the template and exercise of a template exercise's rule.
+
+For a session, each exercise it recorded, in order, gets the most specific
+rule that fits: the rule on that exercise in the template of the planned
+workout the session fulfils; else the rule on the system of that workout's
+program; else the rule on the session's activity type; else `null`.
+
+| Operation | Method and path | Who (tool) | Repeat-safe |
+| --------- | --------------- | ---------- | ----------- |
+| Read rules | GET `/api/progression-rules` → `{rules}` | person; agents (`read_progression_rules`) | A read, oldest first |
+| Set a rule | PUT `/api/progression-rules` `{id, scope, text}` | person; agents (`set_progression_rule`) | Sets the scope's rule: a new one takes `id`; one the scope already has keeps its ID and takes the text. The same text again writes nothing and adds no audit row. An `id` already used for another rule is `409 conflict` |
+| Remove a rule | DELETE `/api/progression-rules/{id}` → `204` | person; agents (`remove_progression_rule`) | Soft delete; again changes nothing |
+| Rules for a session | GET `/api/training-sessions/{id}/progression-rules` → `{session_id, activity_type, planned_workout_id, exercises: [{exercise_id, rule}]}` | person; agents (`read_rules_for_session`) | A read; another User's session is `404` |
+
 ## Offers (T40)
 
 An offer is an agent Turn's writes waiting for the person (TDD R2 6, ADR 0009).

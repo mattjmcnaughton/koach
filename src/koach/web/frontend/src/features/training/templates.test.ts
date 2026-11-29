@@ -147,6 +147,7 @@ const strengthA: Template = {
   created_at: "2026-11-29T12:00:00Z",
   exercises: [
     {
+      id: "we-squat",
       exercise_id: squat.id,
       sets: [
         { ...target, set_type: "warm_up", load_kind: null, load_kg: null },
@@ -156,6 +157,7 @@ const strengthA: Template = {
       ],
     },
     {
+      id: "we-plank",
       exercise_id: plank.id,
       sets: [
         {
@@ -179,7 +181,9 @@ describe("templateSummary", () => {
   it("leaves the load out when the working sets differ", () => {
     const pyramid: Template = {
       ...strengthA,
-      exercises: [{ exercise_id: squat.id, sets: [target, { ...target, load_kg: "70" }] }],
+      exercises: [
+        { id: "we-squat", exercise_id: squat.id, sets: [target, { ...target, load_kg: "70" }] },
+      ],
     };
     expect(templateSummary(pyramid, library)).toBe("1 exercise · Back squat 2×5");
   });
@@ -265,7 +269,7 @@ describe("percentage loads (TRN-7)", () => {
     expect(sent.sets[0].load_percent).toBe("75");
     expect(sent.sets[0].load).toBeUndefined();
     const back = templateDrafts(
-      { ...strengthA, exercises: [{ exercise_id: lbSquat.id, sets: [percent] }] },
+      { ...strengthA, exercises: [{ id: "we-squat", exercise_id: lbSquat.id, sets: [percent] }] },
       lbLibrary,
     );
     expect(back[0].sets[0].load).toBe("75%");

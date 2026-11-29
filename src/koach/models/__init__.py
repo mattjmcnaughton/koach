@@ -13,6 +13,7 @@ from koach.models import (  # noqa: F401
     plans,
     profiles,
     programs,
+    progression_rules,
     reflections,
     seasons,
     sign_ins,

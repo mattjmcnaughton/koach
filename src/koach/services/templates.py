@@ -38,6 +38,7 @@ from uuid import UUID, uuid4
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from koach.domain.percent_load import PercentLoad
+from koach.domain.progression_rules import moves
 from koach.domain.set_targets import LoadKind, SetTarget, problem
 from koach.domain.training import (
     ActivityType,
@@ -49,6 +50,7 @@ from koach.domain.training import (
 from koach.errors import InvalidFieldError, NotFoundError
 from koach.models.templates import SetTargetRow, WorkoutExercise, WorkoutTemplate
 from koach.repositories.base import ConflictError
+from koach.repositories.progression_rules import ProgressionRuleRepository
 from koach.repositories.templates import (
     SetTargetRepository,
     TemplateRepository,
@@ -205,7 +207,7 @@ async def write_list(
     *,
     template_id: UUID | None = None,
     planned_workout_id: UUID | None = None,
-) -> None:
+) -> list[WorkoutExercise]:
     """Insert a template's or a planned workout's whole list, in order."""
     rows = [
         WorkoutExercise(
@@ -242,6 +244,7 @@ async def write_list(
                 )
             )
     await session.flush()
+    return rows
 
 
 async def template_lists(
@@ -351,8 +354,15 @@ async def edit_template(
                 # this list is empty and so meets no live position.
                 if len(removed) != len(current):
                     raise ConflictError(f"{template_id} changed during this save")
-                await write_list(
+                written = await write_list(
                     session, actor.user_id, exercises, template_id=template_id
+                )
+                # Each rule follows its exercise to the new list (T50).
+                await ProgressionRuleRepository(session, actor.user_id).move(
+                    moves(
+                        [(e.row.id, e.row.exercise_id) for e in current],
+                        [(w.id, w.exercise_id) for w in written],
+                    )
                 )
         changes: dict[str, object] = {}
         if name is not None and workout_name(name) != template.name:
@@ -370,12 +380,13 @@ async def remove_template(
     """Remove a template with its list; plans keep their copy. Repeat-safe.
 
     The list goes too, so a removed template no longer fixes how its
-    exercises are measured.
+    exercises are measured, and so do the progression rules on its exercises.
     """
     async with unit_of_work(actor, sessions) as session:
         templates = TemplateRepository(session, actor.user_id)
         if await templates.get(template_id) is not None:
-            await _remove_list(session, actor.user_id, template_id)
+            removed = await _remove_list(session, actor.user_id, template_id)
+            await ProgressionRuleRepository(session, actor.user_id).remove_for(removed)
             await templates.soft_delete(template_id)
 
 

@@ -375,6 +375,16 @@ async def test_delete_all_my_data_removes_everything_of_that_user_only(
             json={"id": str(uuid4()), "local_date": "2026-11-28", "mood": 4},
         )
         assert reflected.status_code == 200, reflected.text
+        # A progression rule on strength sessions (T50).
+        rule = await browser.koach.put(
+            "/api/progression-rules",
+            json={
+                "id": str(uuid4()),
+                "scope": {"activity_type": "strength"},
+                "text": "Add 5 lb when every working set hits its reps",
+            },
+        )
+        assert rule.status_code == 200, rule.text
     tables = await _user_tables(owner_engine)
     assert {
         "agent_instructions",
@@ -402,6 +412,7 @@ async def test_delete_all_my_data_removes_everything_of_that_user_only(
         "program_runs",
         "program_slots",
         "programs",
+        "progression_rules",
         "portions",
         "profiles",
         "recorded_sets",

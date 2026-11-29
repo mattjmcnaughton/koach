@@ -2,6 +2,8 @@ import type { components } from "@/lib/api.gen";
 import { type Exercise, displayLoad, formatSeconds, typed } from "./training";
 
 export type Template = components["schemas"]["TemplateOut"];
+/** A template's or a planned workout's exercise; only a template's has an `id`. */
+type WorkoutExercise = components["schemas"]["WorkoutExerciseOut"];
 export type SetTargetIn = components["schemas"]["SetTargetIn"];
 export type SetTargetOut = components["schemas"]["SetTargetOut"];
 export type WorkoutExerciseIn = components["schemas"]["WorkoutExerciseIn"];
@@ -198,7 +200,7 @@ function amountLine(target: SetTargetOut): string {
  * It names the first exercise's working sets, and their load when they share one.
  */
 export function templateSummary(
-  template: Pick<Template, "exercises">,
+  template: { exercises: WorkoutExercise[] },
   library: Map<string, Exercise>,
 ): string {
   const count = template.exercises.length;

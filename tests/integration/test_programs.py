@@ -135,7 +135,10 @@ async def test_the_worked_example_plans_eight_workouts_once(browsers, owner_engi
     assert first["program"]["program_run_id"] == run_id
     # Targets copied from the template (1.7), and the template kept.
     assert first["template_id"] == upper["id"]
-    assert first["exercises"] == upper["exercises"]
+    # A template's exercises also carry their own IDs (T50); a copy has new rows.
+    assert first["exercises"] == [
+        {k: v for k, v in e.items() if k != "id"} for e in upper["exercises"]
+    ]
     # Each workout's ID is derived from the run and its slot.
     assert planned[0]["id"] == str(uuid5(UUID(run_id), "1/1/0"))
 

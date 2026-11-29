@@ -54,6 +54,17 @@ class TemplateRepository(UserRepository[WorkoutTemplate]):
 class WorkoutExerciseRepository(UserRepository[WorkoutExercise]):
     model = WorkoutExercise
 
+    async def live_shared(self, workout_exercise_id: UUID) -> WorkoutExercise | None:
+        """A live workout exercise, share-locked so no save replaces it meanwhile.
+
+        A save that came first has removed it, so it reads as not found (T50).
+        """
+        return await self.session.scalar(
+            self.select()
+            .where(WorkoutExercise.id == workout_exercise_id)
+            .with_for_update(read=True)
+        )
+
     async def for_templates(
         self, ids: Sequence[UUID]
     ) -> dict[UUID, list[WorkoutExercise]]:
