@@ -95,12 +95,17 @@ class WorkoutExerciseOut(BaseModel):
     sets: list[SetTargetOut]
 
 
+class TemplateExerciseOut(WorkoutExerciseOut):
+    # The template's exercise: a progression rule's scope (T50).
+    id: UUID
+
+
 class TemplateOut(BaseModel):
     id: UUID
     name: str
     activity_type: ActivityType
     created_at: datetime
-    exercises: list[WorkoutExerciseOut]
+    exercises: list[TemplateExerciseOut]
 
 
 class TemplatesOut(BaseModel):

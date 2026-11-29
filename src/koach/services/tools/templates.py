@@ -125,11 +125,16 @@ class ExerciseTargetsReply(BaseModel):
     sets: list[SetTargetReply]
 
 
+class TemplateExerciseReply(ExerciseTargetsReply):
+    # The template's exercise: a progression rule's scope (T50).
+    id: UUID
+
+
 class TemplateReply(BaseModel):
     id: UUID
     name: UntrustedText
     activity_type: ActivityType
-    exercises: list[ExerciseTargetsReply]
+    exercises: list[TemplateExerciseReply]
 
 
 def _template(found: templates.Template) -> TemplateReply:
@@ -138,7 +143,8 @@ def _template(found: templates.Template) -> TemplateReply:
         name=found.template.name,
         activity_type=found.template.activity_type,
         exercises=[
-            ExerciseTargetsReply(
+            TemplateExerciseReply(
+                id=e.row.id,
                 exercise_id=e.row.exercise_id,
                 sets=[set_target_reply(s, found.loads) for s in e.sets],
             )

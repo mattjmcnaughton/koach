@@ -27,6 +27,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from koach.domain.progression_rules import RuleScope
 from koach.domain.units import from_metric
 from koach.models.base import UserOwned
 from koach.models.entries import Entry, Measurement
@@ -35,11 +36,13 @@ from koach.models.goal_values import GoalValue
 from koach.models.plans import PlanItem, PlannedWorkout
 from koach.models.profiles import Units
 from koach.models.programs import Program
+from koach.models.progression_rules import ProgressionRule
 from koach.models.reflections import RATINGS
 from koach.models.seasons import Goal, Habit, HabitTarget, Season, System
-from koach.models.templates import WorkoutTemplate
+from koach.models.templates import WorkoutExercise, WorkoutTemplate
 from koach.models.training import Exercise, TrainingSession
 from koach.models.training_maxes import TrainingMax
+from koach.repositories.progression_rules import scope_filter
 from koach.services.calorie_target import DEFAULT_TOLERANCE, calorie_target_view
 
 
@@ -968,6 +971,65 @@ async def _edit_later_weeks(context: LineContext, body: Any) -> OfferedLine:
     )
 
 
+# --- progression rules --------------------------------------------------------
+
+_ACTIVITIES = {
+    "strength": "strength sessions",
+    "ride": "rides",
+    "run": "runs",
+    "walk": "walks",
+    "ruck": "rucks",
+    "other": "other sessions",
+}
+
+
+async def _scope_named(context: LineContext, scope: RuleScope | ProgressionRule) -> str:
+    """A rule's scope: "strength sessions", "system “…”", "“…” in template “…”"."""
+    if scope.activity_type is not None:
+        return _ACTIVITIES[scope.activity_type]
+    if scope.system_id is not None:
+        return f"system {await _system_named(context, scope.system_id)}"
+    row = await context.row(WorkoutExercise, scope.workout_exercise_id)
+    if row is None:
+        return "an exercise in a template"
+    exercise = await _exercise_named(context, row.exercise_id)
+    return f"{exercise} in template {await _template_named(context, row.template_id)}"
+
+
+async def _live_rule(context: LineContext, scope: RuleScope) -> ProgressionRule | None:
+    return await context.session.scalar(
+        select(ProgressionRule).where(
+            ProgressionRule.user_id == context.user_id,
+            ProgressionRule.deleted_at.is_(None),
+            scope_filter(scope),
+        )
+    )
+
+
+async def _set_progression_rule(context: LineContext, body: Any) -> OfferedLine:
+    # The whole text: it is what the person applies (constitution 2.1).
+    text = body.text.strip()
+    line = (
+        f"Progression rule for {await _scope_named(context, body.scope.given())}:"
+        f" {quoted(text)}"
+    )
+    held = await _live_rule(context, body.scope.given())
+    if held is not None and held.text != text:
+        line += f", instead of {quoted(held.text)}"
+    return OfferedLine(line, "progression rule")
+
+
+async def _remove_progression_rule(context: LineContext, body: Any) -> OfferedLine:
+    rule = await context.row(ProgressionRule, body.rule_id)
+    if rule is None:
+        return OfferedLine("Remove a progression rule", "progression rule")
+    return OfferedLine(
+        f"Remove the progression rule for {await _scope_named(context, rule)}:"
+        f" {quoted(rule.text)}",
+        "progression rule",
+    )
+
+
 LineFunction = Callable[[LineContext, Any], Awaitable[OfferedLine]]
 
 LINES: dict[str, LineFunction] = {
@@ -1025,5 +1087,7 @@ LINES: dict[str, LineFunction] = {
     "remove_program": _remove_program,
     "start_program": _start_program,
     "edit_later_weeks": _edit_later_weeks,
+    "set_progression_rule": _set_progression_rule,
+    "remove_progression_rule": _remove_progression_rule,
 }
 """Every catalog write tool's line function, by tool name."""

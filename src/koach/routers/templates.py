@@ -16,11 +16,11 @@ from koach.dtos.templates import (
     SetTargetIn,
     SetTargetOut,
     TemplateEdit,
+    TemplateExerciseOut,
     TemplateIn,
     TemplateOut,
     TemplatesOut,
     WorkoutExerciseIn,
-    WorkoutExerciseOut,
 )
 from koach.dtos.training_maxes import ResolvedLoadOut
 from koach.middleware import request_id
@@ -80,7 +80,8 @@ def template_out(found: templates.Template) -> TemplateOut:
         activity_type=t.activity_type,
         created_at=t.created_at,
         exercises=[
-            WorkoutExerciseOut(
+            TemplateExerciseOut(
+                id=e.row.id,
                 exercise_id=e.row.exercise_id,
                 sets=[set_target_out(s, found.loads) for s in e.sets],
             )

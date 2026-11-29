@@ -44,6 +44,14 @@ class ProgramRepository(UserRepository[Program]):
         )
         return dict(rows.tuples().all())
 
+    async def system_of(self, run_id: UUID) -> UUID | None:
+        """The system of a run's program; a removed program still names it (Q17)."""
+        return await self.session.scalar(
+            select(Program.system_id)
+            .join(ProgramRun, ProgramRun.program_id == Program.id)
+            .where(ProgramRun.id == run_id, ProgramRun.user_id == self.user_id)
+        )
+
 
 class ProgramSlotRepository(UserRepository[ProgramSlot]):
     model = ProgramSlot
@@ -110,3 +118,11 @@ class ProgramRunRepository(UserRepository[ProgramRun]):
             )
         )
         return dict(rows.tuples().all())
+
+    async def system_of(self, run_id: UUID) -> UUID | None:
+        """The system of a run's program; a removed program still names it (Q17)."""
+        return await self.session.scalar(
+            select(Program.system_id)
+            .join(ProgramRun, ProgramRun.program_id == Program.id)
+            .where(ProgramRun.id == run_id, ProgramRun.user_id == self.user_id)
+        )

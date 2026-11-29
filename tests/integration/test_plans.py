@@ -107,7 +107,10 @@ async def test_planning_from_a_template_copies_it_and_a_later_edit_leaves_the_pl
     workout = planned["workout"]
     assert (workout["name"], workout["activity_type"]) == ("Strength A", "strength")
     assert workout["template_id"] == template["id"]
-    assert workout["exercises"] == template["exercises"]
+    # A template's exercises also carry their own IDs (T50); a copy has new rows.
+    assert workout["exercises"] == [
+        {k: v for k, v in e.items() if k != "id"} for e in template["exercises"]
+    ]
     assert workout["exercises"][0]["sets"][1]["load_kg"] == LB_135_KG
 
     bench = library["Bench press"]["id"]
