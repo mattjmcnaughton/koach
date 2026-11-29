@@ -177,6 +177,18 @@ async def test_delete_all_my_data_removes_everything_of_that_user_only(
                 ),
                 {"id": uuid4(), "u": user_id},
             )
+            # A connect request the User answered (T57), so it is covered.
+            await session.execute(
+                text(
+                    "INSERT INTO oauth_requests (id, client_id, client_name,"
+                    " client_host, redirect_uri, loopback, code_challenge,"
+                    " binding_digest, user_id, status, expires_at) VALUES (:id,"
+                    " 'https://claude.example.test/c.json', 'Claude',"
+                    " 'claude.example.test', 'https://claude.example.test/cb',"
+                    " false, :challenge, repeat('a', 64), :u, 'denied', now())"
+                ),
+                {"id": uuid4(), "u": user_id, "challenge": "c" * 43},
+            )
             # A Turn, Koach's reply and its tool call (T19), so they are covered.
             person, reply = uuid4(), uuid4()
             await session.execute(
@@ -317,6 +329,7 @@ async def test_delete_all_my_data_removes_everything_of_that_user_only(
         "exercises",
         "measurements",
         "model_keys",
+        "oauth_requests",
         "outcomes",
         "plan_items",
         "planned_workouts",

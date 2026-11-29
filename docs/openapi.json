@@ -101,6 +101,20 @@
         "title": "AgentModeOut",
         "type": "object"
       },
+      "AnsweredOut": {
+        "description": "Where the browser goes next: the client's redirect URI.",
+        "properties": {
+          "redirect_to": {
+            "title": "Redirect To",
+            "type": "string"
+          }
+        },
+        "required": [
+          "redirect_to"
+        ],
+        "title": "AnsweredOut",
+        "type": "object"
+      },
       "ApiKeyIn": {
         "additionalProperties": false,
         "description": "Create a key named for its external agent, such as \"Claude Code\".",
@@ -177,6 +191,13 @@
       },
       "ApiKeysOut": {
         "properties": {
+          "connections": {
+            "items": {
+              "$ref": "#/components/schemas/ConnectionOut"
+            },
+            "title": "Connections",
+            "type": "array"
+          },
           "keys": {
             "items": {
               "$ref": "#/components/schemas/ApiKeyOut"
@@ -186,9 +207,26 @@
           }
         },
         "required": [
-          "keys"
+          "keys",
+          "connections"
         ],
         "title": "ApiKeysOut",
+        "type": "object"
+      },
+      "ApproveIn": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "ApproveIn",
         "type": "object"
       },
       "CalorieHabitOut": {
@@ -521,6 +559,63 @@
           "agent_id"
         ],
         "title": "CheckInOut",
+        "type": "object"
+      },
+      "ConnectionOut": {
+        "description": "An app connected through OAuth (R3, ADR 0011): a key row with a client.\n\n`client_host` published the client's metadata; it shows beside the name,\nwhich the person chose on the consent page. Never a token.",
+        "properties": {
+          "client_host": {
+            "title": "Client Host",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "created_at",
+          "last_used_at",
+          "revoked_at",
+          "client_host"
+        ],
+        "title": "ConnectionOut",
         "type": "object"
       },
       "ConversationOut": {
@@ -3303,6 +3398,60 @@
         "title": "Nutrients",
         "type": "object"
       },
+      "OAuthRequestOut": {
+        "description": "Who is asking and where Koach sends the person back, as plain text.",
+        "properties": {
+          "agent_mode": {
+            "enum": [
+              "read_only",
+              "apply_directly"
+            ],
+            "title": "Agent Mode",
+            "type": "string"
+          },
+          "client_host": {
+            "title": "Client Host",
+            "type": "string"
+          },
+          "client_name": {
+            "title": "Client Name",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "loopback": {
+            "title": "Loopback",
+            "type": "boolean"
+          },
+          "redirect_host": {
+            "title": "Redirect Host",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "approved",
+              "denied"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "client_name",
+          "client_host",
+          "redirect_host",
+          "loopback",
+          "agent_mode",
+          "status"
+        ],
+        "title": "OAuthRequestOut",
+        "type": "object"
+      },
       "OutcomeIn": {
         "additionalProperties": false,
         "description": "An outcome; `entry_id` names a training session already in the log.",
@@ -5107,6 +5256,18 @@
             "maxLength": 35,
             "title": "Language",
             "type": "string"
+          },
+          "return_to": {
+            "anyOf": [
+              {
+                "maxLength": 512,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Return To"
           },
           "switch": {
             "default": false,
@@ -7434,7 +7595,7 @@
     },
     "/api/api-keys": {
       "get": {
-        "description": "The User's keys, revoked ones too, newest first. Never the keys themselves.",
+        "description": "The User's keys and OAuth connections, revoked ones too, newest first.\n\nNever a key or a token.",
         "operationId": "list_api_keys_api_api_keys_get",
         "responses": {
           "200": {
@@ -7516,7 +7677,7 @@
     },
     "/api/api-keys/{key_id}": {
       "delete": {
-        "description": "Revoke a key: refused on its next call. Revoking again changes nothing.",
+        "description": "Revoke a key, or disconnect a connection: refused on its next call, and a\nconnection's refresh token with it. Revoking again changes nothing.",
         "operationId": "revoke_api_key_api_api_keys__key_id__delete",
         "parameters": [
           {
@@ -7666,7 +7827,7 @@
     },
     "/api/auth/start": {
       "post": {
-        "description": "Start signing in; the page then sends the browser to `url`.\n\nA POST, because it stores the sign-in state: reads never change anything\n(ADR 0001). `switch` asks the provider to choose the account again.",
+        "description": "Start signing in; the page then sends the browser to `url`.\n\nA POST, because it stores the sign-in state: reads never change anything\n(ADR 0001). `switch` asks the provider to choose the account again.\n`return_to` is a consent page, `/connect/{uuid}`, to land on afterwards;\nanything else lands on Today.",
         "operationId": "start_api_auth_start_post",
         "requestBody": {
           "content": {
@@ -9562,6 +9723,178 @@
         "summary": "Put Model Key",
         "tags": [
           "model key"
+        ]
+      }
+    },
+    "/api/oauth/requests/{request_id}": {
+      "get": {
+        "description": "A request to connect, for the consent page.\n\nBound to another browser is `403 oauth_wrong_browser`; expired is `410\noauth_expired`.",
+        "operationId": "read_oauth_request_api_oauth_requests__request_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthRequestOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Read Oauth Request",
+        "tags": [
+          "OAuth"
+        ]
+      }
+    },
+    "/api/oauth/requests/{request_id}/approve": {
+      "post": {
+        "description": "Connect the app as `name`; the browser then goes to `redirect_to`.\n\nAnswered already is `409 oauth_answered`; the 11th approval in an hour is\n`429 too_many_approvals`; \"Koach\" as the name is `422`.",
+        "operationId": "approve_oauth_request_api_oauth_requests__request_id__approve_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnsweredOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Approve Oauth Request",
+        "tags": [
+          "OAuth"
+        ]
+      }
+    },
+    "/api/oauth/requests/{request_id}/deny": {
+      "post": {
+        "description": "Cancel: the browser goes back to the app with `error=access_denied`.",
+        "operationId": "deny_oauth_request_api_oauth_requests__request_id__deny_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnsweredOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Deny Oauth Request",
+        "tags": [
+          "OAuth"
         ]
       }
     },

@@ -67,6 +67,8 @@ async def start(
 
     A POST, because it stores the sign-in state: reads never change anything
     (ADR 0001). `switch` asks the provider to choose the account again.
+    `return_to` is a consent page, `/connect/{uuid}`, to land on afterwards;
+    anything else lands on Today.
     """
     binding, url = await begin_sign_in(
         sessions,
@@ -74,6 +76,7 @@ async def start(
         time_zone=body.time_zone,
         language=body.language,
         prompt_login=body.switch,
+        return_to=body.return_to,
     )
     _no_store(response)
     response.set_cookie(
@@ -96,7 +99,7 @@ async def callback(
     # Keep the code and state out of anything that logs the query string.
     request.scope["query_string"] = b""
     try:
-        token = await finish_sign_in(
+        token, return_to = await finish_sign_in(
             sessions,
             provider,
             openrouter,
@@ -109,7 +112,7 @@ async def callback(
     else:
         if previous := request.cookies.get(SIGN_IN_COOKIE):
             await end_sign_in(sessions, previous)
-        response = _no_store(RedirectResponse("/today", status_code=303))
+        response = _no_store(RedirectResponse(return_to or "/today", status_code=303))
         set_sign_in_cookie(response, token)
     response.delete_cookie(START_COOKIE, path="/api/auth")
     return response

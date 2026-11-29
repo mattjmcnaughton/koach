@@ -46,3 +46,28 @@ class RequestIDMiddleware:
                 await self.app(scope, receive, send_with_id)
         finally:
             request_id.reset(token)
+
+
+# Pages no other site may frame, so none can trick a tap on Connect (R3 TDD 5.8).
+_UNFRAMED_PREFIX = "/connect/"
+
+
+class NoFramingMiddleware:
+    """Refuse framing of the OAuth consent and error pages."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or not scope["path"].startswith(_UNFRAMED_PREFIX):
+            await self.app(scope, receive, send)
+            return
+
+        async def send_unframed(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                headers["Content-Security-Policy"] = "frame-ancestors 'none'"
+                headers["X-Frame-Options"] = "DENY"
+            await send(message)
+
+        await self.app(scope, receive, send_unframed)

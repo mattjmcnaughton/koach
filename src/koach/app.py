@@ -8,7 +8,7 @@ from koach.dependencies import get_sessions
 from koach.errors import install_error_handlers
 from koach.logging import configure_logging
 from koach.mcp import LazyMCP, MountMCP
-from koach.middleware import RequestIDMiddleware
+from koach.middleware import NoFramingMiddleware, RequestIDMiddleware
 from koach.routers import (
     access_requests,
     agent_instructions,
@@ -23,6 +23,8 @@ from koach.routers import (
     goals,
     health,
     model_keys,
+    oauth,
+    oauth_requests,
     plans,
     profile,
     progress,
@@ -62,6 +64,7 @@ def create_app() -> FastAPI:
         lambda: app.dependency_overrides.get(get_sessions, get_sessions)()
     )
     app.add_middleware(MountMCP, mcp=app.state.mcp)
+    app.add_middleware(NoFramingMiddleware)
     app.add_middleware(RequestIDMiddleware)
     configure_telemetry(app)
 
@@ -84,6 +87,9 @@ def create_app() -> FastAPI:
     app.include_router(templates.router)
     app.include_router(plans.router)
     app.include_router(calorie_target.router)
+    # OAuth for hosted apps (R3 TDD 5): protocol routes, then the consent API.
+    app.include_router(oauth.router)
+    app.include_router(oauth_requests.router)
 
     # Mount frontend static files (only serves if dist/ exists)
     mount_frontend(app)

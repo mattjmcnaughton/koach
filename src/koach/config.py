@@ -69,6 +69,10 @@ class Settings(BaseSettings):
     sign_up_allowlist: str = ""
     # At most this many new Request access emails an hour, from everyone.
     access_requests_per_hour: int = 100
+    # Lets an OAuth client's metadata document be fetched over http from a
+    # loopback address, for R3's end-to-end test only (T62); production
+    # refuses to start with it (R3 TDD 5.3, constitution 5.5).
+    oauth_allow_loopback_metadata: bool = False
 
     # Refusals must not echo secrets such as the database password.
     model_config = {
@@ -132,6 +136,8 @@ class Settings(BaseSettings):
             raise ValueError("production OIDC_CLIENT_SECRET is a development value")
         if not self.allowed_emails():
             raise ValueError("production SIGN_UP_ALLOWLIST is empty")
+        if self.oauth_allow_loopback_metadata:
+            raise ValueError("production OAUTH_ALLOW_LOOPBACK_METADATA is test-only")
         return self
 
     def allowed_emails(self) -> frozenset[str]:

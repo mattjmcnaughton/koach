@@ -37,7 +37,8 @@ class SignInStart(Base):
 
     The browser holds `binding` in a cookie and the provider echoes `state`; both
     are stored hashed. The time zone and units come from the sign-in page and
-    seed the profile (D8).
+    seed the profile (D8). `return_to` is where the callback lands instead of
+    Today: only a consent page, `/connect/{uuid}` (R3 TDD 5.4).
     """
 
     __tablename__ = "sign_in_starts"
@@ -50,3 +51,4 @@ class SignInStart(Base):
     time_zone: Mapped[str] = mapped_column(Text)
     units: Mapped[Units] = mapped_column(Text)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    return_to: Mapped[str | None] = mapped_column(Text)

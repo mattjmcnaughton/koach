@@ -35,5 +35,16 @@ class CreatedApiKeyOut(ApiKeyOut):
     key: str | None
 
 
+class ConnectionOut(ApiKeyOut):
+    """An app connected through OAuth (R3, ADR 0011): a key row with a client.
+
+    `client_host` published the client's metadata; it shows beside the name,
+    which the person chose on the consent page. Never a token.
+    """
+
+    client_host: str
+
+
 class ApiKeysOut(BaseModel):
     keys: list[ApiKeyOut]
+    connections: list[ConnectionOut]

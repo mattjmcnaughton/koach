@@ -1,9 +1,33 @@
 # Connecting an external agent through MCP
 
 Koach's MCP server is at `/mcp` (D15, TDD 8a): stateless Streamable HTTP with
-JSON responses, authenticated by an API key sent as a Bearer token. It offers
+JSON responses, authenticated by an API key or an OAuth access token sent as a
+Bearer token. It offers
 the same tool catalog as the built-in agent, except `ask_clarifying_question`:
 an external agent asks its questions in its own app (AGT-2a).
+
+## Connect with OAuth (T57)
+
+Apps that cannot hold a key, such as claude.ai and the Claude iPhone app,
+connect with the URL alone (ADR 0011):
+
+- **claude.ai:** Settings › Connectors › Add custom connector, with
+  `https://koach.mattjmcnaughton.com/mcp`. The Claude iPhone app then uses the
+  connector from the same account.
+- **Claude Code:** `claude mcp add --transport http koach https://koach.mattjmcnaughton.com/mcp`,
+  with no header.
+
+The app opens Koach's consent page in a browser. Sign in there if asked (on the
+iPhone that is Safari or an in-app browser, not the Home Screen app), check who
+is asking and where Koach will send you back, name the connection, and
+Connect. An app that runs on your computer shows a note to connect only if you
+just started it. Everything the app reads goes to its provider (PRIV-5).
+
+A connection acts exactly as a key does: its name is on what it records, your
+agent mode applies (Read only refuses every write), and the audit log names it.
+It is listed in You › External agents beside keys; Disconnect stops it at once.
+Its access token lasts an hour and refreshes; a connection unused for 90 days
+lapses.
 
 ## Create a key
 

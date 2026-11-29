@@ -49,6 +49,24 @@ class Actor:
             raise ValueError("agent_id is set exactly when the source is an agent")
 
 
+async def set_actor(session: AsyncSession, actor: Actor) -> None:
+    """Set the actor for the rest of the session's transaction.
+
+    `unit_of_work` does this first; a transaction that learns its actor from
+    a row it reads, such as redeeming an OAuth code, calls it once it knows.
+    """
+    await session.execute(
+        _SET_ACTOR,
+        {
+            "user_id": str(actor.user_id),
+            "source": actor.source,
+            "agent_id": actor.agent_id or "",
+            "interface": actor.interface,
+            "request_id": actor.request_id or "",
+        },
+    )
+
+
 @asynccontextmanager
 async def unit_of_work(
     actor: Actor, sessionmaker: async_sessionmaker[AsyncSession] = async_session
@@ -61,16 +79,7 @@ async def unit_of_work(
     async with sessionmaker() as session:
         try:
             async with session.begin():
-                await session.execute(
-                    _SET_ACTOR,
-                    {
-                        "user_id": str(actor.user_id),
-                        "source": actor.source,
-                        "agent_id": actor.agent_id or "",
-                        "interface": actor.interface,
-                        "request_id": actor.request_id or "",
-                    },
-                )
+                await set_actor(session, actor)
                 yield session
         except IntegrityError as error:
             if getattr(error.orig, "sqlstate", None) == _UNIQUE_VIOLATION:

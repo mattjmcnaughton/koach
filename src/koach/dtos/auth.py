@@ -49,6 +49,9 @@ class SignInStartIn(BaseModel):
     time_zone: str = Field(default="", max_length=64)
     language: str = Field(default="", max_length=35)
     switch: bool = False
+    # An OAuth consent page, /connect/{uuid}, to land on after signing in;
+    # anything else lands on Today (R3 TDD 5.4).
+    return_to: str | None = Field(default=None, max_length=512)
 
 
 class SignInStartOut(BaseModel):
