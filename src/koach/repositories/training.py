@@ -8,6 +8,7 @@ from sqlalchemy.dialects.postgresql import insert
 
 from koach.domain.training import LoadUnit
 from koach.models.entries import Entry
+from koach.models.seasons import Goal
 from koach.models.training import Exercise, RecordedSet, TrainingSession
 from koach.repositories.base import UserRepository
 from koach.seeds.exercises import SEED_EXERCISES
@@ -50,6 +51,42 @@ class ExerciseRepository(UserRepository[Exercise]):
             )
             .on_conflict_do_nothing()
         )
+
+    async def locked(
+        self, exercise_id: UUID, *, update: bool = False
+    ) -> Exercise | None:
+        """The live exercise, locked until the transaction ends.
+
+        A share lock for a write that relies on how it is measured (a recorded
+        set, a goal); an update lock for a change to it, so the two serialize.
+        """
+        statement = self.select().where(Exercise.id == exercise_id)
+        locked = (
+            statement.with_for_update()
+            if update
+            else statement.with_for_update(read=True)
+        )
+        return await self.session.scalar(locked)
+
+    async def lock_shared(self, ids: Sequence[UUID]) -> None:
+        """Share-lock these exercises, so how they are measured can't change."""
+        if ids:
+            await self.session.execute(
+                self.select().where(Exercise.id.in_(ids)).with_for_update(read=True)
+            )
+
+    async def has_goals(self, exercise_id: UUID) -> bool:
+        """Whether a goal, live or ended, reads this exercise's personal records."""
+        found = await self.session.scalar(
+            select(Goal.id)
+            .where(
+                Goal.user_id == self.user_id,
+                Goal.exercise_id == exercise_id,
+                Goal.deleted_at.is_(None),
+            )
+            .limit(1)
+        )
+        return found is not None
 
     async def has_recorded_sets(self, exercise_id: UUID) -> bool:
         found = await self.session.scalar(

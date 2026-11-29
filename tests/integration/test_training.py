@@ -600,3 +600,77 @@ async def test_koach_app_cannot_delete_training_rows_or_change_a_seed_key(
 
 def test_set_values_default_to_a_working_set_with_nothing_known():
     assert SetValues() == SetValues(set_type="working")
+
+
+async def _personal_record_goal(browser, exercise_id: str, reps: int = 1):
+    season = await browser.koach.post(
+        "/api/seasons",
+        json={
+            "id": str(uuid4()),
+            "name": "Winter strength",
+            "starts_on": "2026-11-02",
+            "current": True,
+        },
+    )
+    assert season.status_code == 200, season.text
+    return await browser.koach.post(
+        "/api/goals",
+        json={
+            "id": str(uuid4()),
+            "season_id": season.json()["id"],
+            "title": "Deadlift 140 kg for 1",
+            "started_on": "2026-11-02",
+            "kind": "reach",
+            "reads": "personal_record",
+            "direction": "at_least",
+            "threshold": "140",
+            "load_unit": "kg",
+            "exercise_id": exercise_id,
+            "reps": reps,
+            "first_system": {"id": str(uuid4()), "title": "Lift twice a week"},
+        },
+    )
+
+
+async def test_a_personal_record_goal_reads_an_exercise_measured_by_reps(
+    browsers, sessions, owner_engine
+):
+    ada, ada_id = await _signed_in(browsers, "ada")
+    grace, _ = await _signed_in(browsers, "grace")
+    library = await _library(ada)
+    deadlift = library["Deadlift"]["id"]
+    added = await _personal_record_goal(ada, deadlift)
+    assert added.status_code == 200, added.text
+    assert added.json()["goal"]["exercise_id"] == deadlift
+    # Another User's exercise, and one measured by time, are refused by name.
+    for browser, exercise in (
+        (grace, deadlift),
+        (ada, library["Plank"]["id"]),
+        (ada, str(uuid4())),
+    ):
+        refused = await _personal_record_goal(browser, exercise)
+        assert refused.status_code == 422, refused.text
+        assert refused.json()["error"]["details"][0]["field"] == "exercise_id"
+    # A goal reading it fixes how the exercise is measured, as a set does.
+    fixed = await ada.koach.patch(
+        f"/api/exercises/{deadlift}", json={"measured_by": "time"}
+    )
+    assert fixed.status_code == 409
+    assert fixed.json()["error"]["code"] == "exercise_measured_by_fixed"
+    # The database refuses a goal naming another User's exercise, too.
+    grace_squat = (await _library(grace))["Back squat"]["id"]
+    goal_id = added.json()["goal"]["id"]
+    with pytest.raises(DBAPIError, match="goals_exercise"):
+        async with unit_of_work(
+            Actor(user_id=ada_id, source="person", interface="web"), sessions
+        ) as session:
+            await session.execute(
+                text(
+                    "INSERT INTO goals (id, user_id, season_id, title, position,"
+                    " started_on, kind, reads, direction, threshold, exercise_id,"
+                    " reps) SELECT :id, user_id, season_id, title, position + 1,"
+                    " started_on, kind, reads, direction, threshold, :x, reps"
+                    " FROM goals WHERE id = :g"
+                ),
+                {"id": uuid4(), "x": grace_squat, "g": goal_id},
+            )

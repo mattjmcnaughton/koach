@@ -79,7 +79,7 @@ class FirstSystemIn(FirstSystemFields):
 
 
 class GoalFields(_In):
-    """A goal (SEA-2). `reads: personal_record` arrives with T13's exercises."""
+    """A goal (SEA-2). `reads: personal_record` names an exercise measured by reps."""
 
     season_id: UUID
     title: Title

@@ -21,6 +21,10 @@ a foreign key that also carries the User, so a set can't refer to another
 User's session or exercise. All three are made with `create_user_table`, so
 Delete all my data's cascade removes them.
 
+`goals.exercise_id` (T16) gets its foreign key to `exercises`, through the User
+as well, so a personal-record goal names one of its own User's exercises. T16's
+release refuses personal-record goals, so no row names one yet.
+
 Grants: new tables get `koach_app`'s default SELECT, INSERT, UPDATE, DELETE.
 None is ever hard-deleted, so `koach_app` loses DELETE and TRUNCATE on all
 three, and UPDATE except on the columns a write may change: an exercise's
@@ -214,6 +218,19 @@ def upgrade() -> None:
     ):
         op.execute(f"REVOKE UPDATE, DELETE, TRUNCATE ON {table} FROM koach_app")
         op.execute(f"GRANT UPDATE ({columns}) ON {table} TO koach_app")
+
+    # Personal-record goals (T16) name an exercise of the same User. No goal
+    # names one yet: T16's release refuses personal-record goals, so this
+    # validates no rows and the running release is unaffected.
+    op.create_foreign_key(
+        "goals_exercise",
+        "goals",
+        "exercises",
+        ["exercise_id", "user_id"],
+        ["id", "user_id"],
+        ondelete="CASCADE",
+    )
+    op.create_index("ix_goals_exercise_id", "goals", ["exercise_id"])
 
     _seed_existing_users()
 

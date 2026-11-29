@@ -441,7 +441,7 @@ async def test_goal_readings_are_checked_and_fixed_once_added(browsers, sessions
             "/api/goals", json=_goal(season["id"], **overrides)
         )
         assert refused.status_code == 422, (overrides, refused.text)
-    # Personal records wait for the exercise library (T13).
+    # A personal record names one of the User's exercises (T13).
     record = _goal(
         season["id"],
         kind="reach",
@@ -452,7 +452,8 @@ async def test_goal_readings_are_checked_and_fixed_once_added(browsers, sessions
         exercise_id=str(uuid4()),
     )
     refused = await ada.koach.post("/api/goals", json=record)
-    assert refused.json()["error"]["code"] == "personal_record_unavailable"
+    assert refused.status_code == 422, refused.text
+    assert refused.json()["error"]["details"][0]["field"] == "exercise_id"
 
     added = await _ok(
         await ada.koach.post(

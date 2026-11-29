@@ -215,8 +215,10 @@ live under it (D2).
 
 A goal's threshold goes in with `load_unit` (`kg` or `lb`) when it reads body
 weight and comes out in kg; a goal-values threshold is in the goal's own `unit`.
-`reads: "personal_record"` is `422 personal_record_unavailable` until the exercise
-library (T13) lands. A read takes `on`, a day of the periods to show (today by
+A personal-record goal is an at-least reach goal with `exercise_id` and `reps`;
+its threshold is the load, with `load_unit`. The exercise must be one of the
+User's, measured by reps, or it is `422 validation_failed` naming `exercise_id`
+(T13). A read takes `on`, a day of the periods to show (today by
 default): a habit shows when its period's last day is on or after `started_on`
 and before `ended_on`, with the target in force on that last day and the
 period's check-in answer.
@@ -342,7 +344,7 @@ known, none for bodyweight plus added), derived on read.
 | --------- | --------------- | ---------- | ----------- |
 | Read the library | GET `/api/exercises` → `{exercises}` | person; agents (`list_exercises`) | A read, by name |
 | Add an exercise | POST `/api/exercises` `{id, name, load_convention, unit, measured_by?}` | person; agents (`add_exercise`) | Client-chosen `id`: repeating returns the original, different input is `409 conflict`. A name already in the library, in any case, is `409 exercise_name_taken` |
-| Edit an exercise | PATCH `/api/exercises/{id}` `{name?, load_convention?, unit?, measured_by?}` | person; agents (`edit_exercise`) | Sets what is given. Renaming keeps history. A clashing name is `409 exercise_name_taken`; changing `measured_by` once the exercise has a recorded set is `409 exercise_measured_by_fixed` |
+| Edit an exercise | PATCH `/api/exercises/{id}` `{name?, load_convention?, unit?, measured_by?}` | person; agents (`edit_exercise`) | Sets what is given. Renaming keeps history. A clashing name is `409 exercise_name_taken`; changing `measured_by` once the exercise has a recorded set or a goal reads it is `409 exercise_measured_by_fixed` |
 | Read personal records | GET `/api/exercises/{id}/records` → `{exercise, records}` | person; agents (`read_exercise_records`) | A read. Records are `estimated_one_rep_max`, `reps` (heaviest load for at least 1, 3, 5, 8, 10), `sets` (heaviest load at which every working set of a session reached N reps), `longest` and `load_for` (time or distance exercises). Warm-ups and unknown values never count |
 | Read sessions | GET `/api/training-sessions?from=&to=` → `{training_sessions}` | person; agents (`list_training_sessions`) | A read. Dates inclusive, at most a year apart |
 | Read a session | GET `/api/training-sessions/{id}` | person; agents (`read_training_session`) | A read; another User's or a deleted one is `404` |

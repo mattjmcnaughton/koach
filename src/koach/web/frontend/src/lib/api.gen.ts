@@ -1476,7 +1476,7 @@ export interface components {
        * Unit
        * @enum {string}
        */
-      unit: "lb" | "kg";
+      unit: "kg" | "lb";
     };
     /** ExerciseOut */
     ExerciseOut: {
@@ -1503,7 +1503,7 @@ export interface components {
        * Unit
        * @enum {string}
        */
-      unit: "lb" | "kg";
+      unit: "kg" | "lb";
     };
     /** ExerciseRecordsOut */
     ExerciseRecordsOut: {
@@ -1950,7 +1950,7 @@ export interface components {
        * Unit
        * @enum {string}
        */
-      unit: "lb" | "kg";
+      unit: "kg" | "lb";
       /** Value */
       value: number | string;
     };
