@@ -40,6 +40,8 @@ from koach.middleware import request_id
 from koach.models.profiles import Profile, Units
 from koach.models.sign_ins import SignIn, SignInStart
 from koach.models.users import User
+from koach.repositories.training import ExerciseRepository
+from koach.seeds.exercises import seed_unit
 from koach.services import model_keys
 from koach.services.openrouter import OpenRouterKeys
 from koach.services.unit_of_work import Actor, unit_of_work
@@ -373,6 +375,9 @@ async def ensure_user(
                 index_elements=["user_id"], index_where=Profile.deleted_at.is_(None)
             )
         )
+        # The exercise library starts seeded, in the User's units (D4, TRN-1);
+        # a User who has it gains none twice.
+        await ExerciseRepository(session, user_id).seed(seed_unit(units))
     # Per-account resources (ADR 0007): a model key for a User who never had
     # one. It calls OpenRouter, so it runs outside any transaction, and a
     # failure never stops the sign-in.

@@ -48,6 +48,10 @@ from koach.repositories.food import (
     PortionRepository,
     soft_delete_food,
 )
+from koach.repositories.training import (
+    RecordedSetRepository,
+    TrainingSessionRepository,
+)
 from koach.services.api_keys import agent_names
 from koach.services.unit_of_work import Actor, unit_of_work
 
@@ -139,6 +143,8 @@ async def _soft_delete(session: AsyncSession, user_id: UUID, entry_id: UUID) -> 
     """Soft-delete an entry and its kind's values together."""
     await MeasurementRepository(session, user_id).soft_delete(entry_id)
     await soft_delete_food(session, user_id, entry_id)
+    await RecordedSetRepository(session, user_id).soft_delete_for_session(entry_id)
+    await TrainingSessionRepository(session, user_id).soft_delete(entry_id)
     await EntryRepository(session, user_id).soft_delete(entry_id)
 
 

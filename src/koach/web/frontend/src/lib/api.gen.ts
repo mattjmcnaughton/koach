@@ -403,6 +403,70 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/exercises": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read Exercises
+     * @description The User's exercise library, by name.
+     */
+    get: operations["read_exercises_api_exercises_get"];
+    put?: never;
+    /**
+     * Add Exercise
+     * @description Add an exercise; a name already in the library, in any case, is 409.
+     */
+    post: operations["add_exercise_api_exercises_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/exercises/{exercise_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Edit Exercise
+     * @description Rename or change an exercise. Renaming keeps its history (TRN-1).
+     */
+    patch: operations["edit_exercise_api_exercises__exercise_id__patch"];
+    trace?: never;
+  };
+  "/api/exercises/{exercise_id}/records": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read Exercise Records
+     * @description An exercise's personal records, derived from recorded working sets.
+     */
+    get: operations["read_exercise_records_api_exercises__exercise_id__records_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/goal-status": {
     parameters: {
       query?: never;
@@ -906,6 +970,51 @@ export interface paths {
     patch: operations["edit_system_api_systems__system_id__patch"];
     trace?: never;
   };
+  "/api/training-sessions": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read Training Sessions
+     * @description The User's training sessions dated `from` to `to` inclusive, oldest first.
+     */
+    get: operations["read_training_sessions_api_training_sessions_get"];
+    put?: never;
+    /**
+     * Record Training Session
+     * @description Record a training session with its sets (TRN-5).
+     */
+    post: operations["record_training_session_api_training_sessions_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/training-sessions/{entry_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read Training Session */
+    get: operations["read_training_session_api_training_sessions__entry_id__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Edit Training Session
+     * @description Set what is given; `null` clears a value; `sets` replaces the whole list.
+     */
+    patch: operations["edit_training_session_api_training_sessions__entry_id__patch"];
+    trace?: never;
+  };
   "/api/usual-meals": {
     parameters: {
       query?: never;
@@ -1167,6 +1276,19 @@ export interface components {
       value: string;
     };
     /**
+     * DistanceIn
+     * @description A distance with its unit, such as `{"value": "3.1", "unit": "mi"}`.
+     */
+    DistanceIn: {
+      /**
+       * Unit
+       * @enum {string}
+       */
+      unit: "m" | "km" | "mi" | "yd" | "ft";
+      /** Value */
+      value: number | string;
+    };
+    /**
      * DoneEvent
      * @description Terminal: the reply is saved as `done`.
      */
@@ -1315,6 +1437,84 @@ export interface components {
        * @enum {string}
        */
       type: "error";
+    };
+    /**
+     * ExerciseEdit
+     * @description The fields to set; a field left out keeps its value.
+     */
+    ExerciseEdit: {
+      /** Load Convention */
+      load_convention?: ("total" | "per_hand" | "bodyweight_plus") | null;
+      /** Measured By */
+      measured_by?: ("reps" | "time" | "distance") | null;
+      /** Name */
+      name?: string | null;
+      /** Unit */
+      unit?: ("kg" | "lb") | null;
+    };
+    /** ExerciseIn */
+    ExerciseIn: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Load Convention
+       * @enum {string}
+       */
+      load_convention: "total" | "per_hand" | "bodyweight_plus";
+      /**
+       * Measured By
+       * @default reps
+       * @enum {string}
+       */
+      measured_by: "reps" | "time" | "distance";
+      /** Name */
+      name: string;
+      /**
+       * Unit
+       * @enum {string}
+       */
+      unit: "lb" | "kg";
+    };
+    /** ExerciseOut */
+    ExerciseOut: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Load Convention
+       * @enum {string}
+       */
+      load_convention: "total" | "per_hand" | "bodyweight_plus";
+      /**
+       * Measured By
+       * @enum {string}
+       */
+      measured_by: "reps" | "time" | "distance";
+      /** Name */
+      name: string;
+      /** Seeded */
+      seeded: boolean;
+      /**
+       * Unit
+       * @enum {string}
+       */
+      unit: "lb" | "kg";
+    };
+    /** ExerciseRecordsOut */
+    ExerciseRecordsOut: {
+      exercise: components["schemas"]["ExerciseOut"];
+      /** Records */
+      records: components["schemas"]["RecordOut"][];
+    };
+    /** ExercisesOut */
+    ExercisesOut: {
+      /** Exercises */
+      exercises: components["schemas"]["ExerciseOut"][];
     };
     /** FirstSystemIn */
     FirstSystemIn: {
@@ -1742,6 +1942,19 @@ export interface components {
       updated_at: string | null;
     };
     /**
+     * LoadIn
+     * @description A load with its unit, such as `{"value": "135", "unit": "lb"}`.
+     */
+    LoadIn: {
+      /**
+       * Unit
+       * @enum {string}
+       */
+      unit: "lb" | "kg";
+      /** Value */
+      value: number | string;
+    };
+    /**
      * MeOut
      * @description The signed-in User, without provider tokens.
      */
@@ -2060,6 +2273,78 @@ export interface components {
        * Format: date
        */
       period_start: string;
+    };
+    /**
+     * RecordOut
+     * @description One record; `amount` is reps, seconds or metres, by the exercise.
+     */
+    RecordOut: {
+      /** Amount */
+      amount: string | null;
+      /** Kind */
+      kind: string;
+      /** Load Kg */
+      load_kg: string | null;
+      /**
+       * Local Date
+       * Format: date
+       */
+      local_date: string;
+      /** Sets */
+      sets: number | null;
+    };
+    /**
+     * RecordedSetIn
+     * @description One set; at most one of reps, seconds and distance, by its exercise.
+     *
+     *     A bodyweight-plus-added set at bodyweight alone sends a load of 0 (TRN-5a);
+     *     a load left out stays unknown.
+     */
+    RecordedSetIn: {
+      distance?: components["schemas"]["DistanceIn"] | null;
+      /** Duration Seconds */
+      duration_seconds?: number | null;
+      /** Effort */
+      effort?: number | null;
+      /**
+       * Exercise Id
+       * Format: uuid
+       */
+      exercise_id: string;
+      load?: components["schemas"]["LoadIn"] | null;
+      /** Reps */
+      reps?: number | null;
+      /**
+       * Set Type
+       * @default working
+       * @enum {string}
+       */
+      set_type: "warm_up" | "working";
+    };
+    /** RecordedSetOut */
+    RecordedSetOut: {
+      /** Distance M */
+      distance_m: string | null;
+      /** Duration Seconds */
+      duration_seconds: number | null;
+      /** Effort */
+      effort: number | null;
+      /** Estimated One Rep Max Kg */
+      estimated_one_rep_max_kg: string | null;
+      /**
+       * Exercise Id
+       * Format: uuid
+       */
+      exercise_id: string;
+      /** Load Kg */
+      load_kg: string | null;
+      /** Reps */
+      reps: number | null;
+      /**
+       * Set Type
+       * @enum {string}
+       */
+      set_type: "warm_up" | "working";
     };
     /**
      * SeasonEdit
@@ -2454,6 +2739,108 @@ export interface components {
       incomplete: string[];
       /** Protein */
       protein: string | null;
+    };
+    /**
+     * TrainingSessionEdit
+     * @description The fields to set; left out keeps, `null` clears; `sets` replaces all.
+     */
+    TrainingSessionEdit: {
+      /** Activity Type */
+      activity_type?: ("strength" | "ride" | "run" | "walk" | "ruck" | "other") | null;
+      distance?: components["schemas"]["DistanceIn"] | null;
+      /** Duration Seconds */
+      duration_seconds?: number | null;
+      /** Effort */
+      effort?: number | null;
+      /** Local Date */
+      local_date?: string | null;
+      /** Local Time */
+      local_time?: string | null;
+      /** Note */
+      note?: string | null;
+      /** Sets */
+      sets?: components["schemas"]["RecordedSetIn"][] | null;
+    };
+    /**
+     * TrainingSessionIn
+     * @description Record a session. Only `id`, `local_date` and `activity_type` are needed.
+     */
+    TrainingSessionIn: {
+      /**
+       * Activity Type
+       * @enum {string}
+       */
+      activity_type: "strength" | "ride" | "run" | "walk" | "ruck" | "other";
+      distance?: components["schemas"]["DistanceIn"] | null;
+      /** Duration Seconds */
+      duration_seconds?: number | null;
+      /** Effort */
+      effort?: number | null;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Local Date
+       * Format: date
+       */
+      local_date: string;
+      /** Local Time */
+      local_time?: string | null;
+      /** Note */
+      note?: string | null;
+      /** Sets */
+      sets?: components["schemas"]["RecordedSetIn"][];
+    };
+    /** TrainingSessionOut */
+    TrainingSessionOut: {
+      /**
+       * Activity Type
+       * @enum {string}
+       */
+      activity_type: "strength" | "ride" | "run" | "walk" | "ruck" | "other";
+      /** Agent Id */
+      agent_id: string | null;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Distance M */
+      distance_m: string | null;
+      /** Duration Seconds */
+      duration_seconds: number | null;
+      /** Effort */
+      effort: number | null;
+      /** Estimated */
+      estimated: string[];
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Local Date
+       * Format: date
+       */
+      local_date: string;
+      /** Local Time */
+      local_time: string | null;
+      /** Note */
+      note: string | null;
+      /** Sets */
+      sets: components["schemas"]["RecordedSetOut"][];
+      /**
+       * Source
+       * @enum {string}
+       */
+      source: "person" | "agent" | "device";
+    };
+    /** TrainingSessionsOut */
+    TrainingSessionsOut: {
+      /** Training Sessions */
+      training_sessions: components["schemas"]["TrainingSessionOut"][];
     };
     /**
      * TurnIn
@@ -3508,6 +3895,161 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  read_exercises_api_exercises_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ExercisesOut"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  add_exercise_api_exercises_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ExerciseIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ExerciseOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  edit_exercise_api_exercises__exercise_id__patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        exercise_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ExerciseEdit"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ExerciseOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  read_exercise_records_api_exercises__exercise_id__records_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        exercise_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ExerciseRecordsOut"];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -4830,6 +5372,173 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["SystemOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  read_training_sessions_api_training_sessions_get: {
+    parameters: {
+      query: {
+        from: string;
+        to: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TrainingSessionsOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  record_training_session_api_training_sessions_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["TrainingSessionIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TrainingSessionOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  read_training_session_api_training_sessions__entry_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        entry_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TrainingSessionOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  edit_training_session_api_training_sessions__entry_id__patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        entry_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["TrainingSessionEdit"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TrainingSessionOut"];
         };
       };
       /** @description Validation Error */

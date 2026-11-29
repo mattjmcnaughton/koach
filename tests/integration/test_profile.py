@@ -247,6 +247,18 @@ async def test_delete_all_my_data_removes_everything_of_that_user_only(
             },
         )
         assert skill.status_code == 200, skill.text
+        # A training session with a recorded set of a seeded exercise (T13).
+        library = (await browser.koach.get("/api/exercises")).json()["exercises"]
+        trained = await browser.koach.post(
+            "/api/training-sessions",
+            json={
+                "id": str(uuid4()),
+                "local_date": "2026-11-29",
+                "activity_type": "strength",
+                "sets": [{"exercise_id": library[0]["id"], "reps": 5}],
+            },
+        )
+        assert trained.status_code == 200, trained.text
     tables = await _user_tables(owner_engine)
     assert {
         "agent_instructions",
@@ -261,15 +273,18 @@ async def test_delete_all_my_data_removes_everything_of_that_user_only(
         "habit_targets",
         "habits",
         "meals",
+        "exercises",
         "measurements",
         "model_keys",
         "portions",
         "profiles",
+        "recorded_sets",
         "seasons",
         "sign_ins",
         "systems",
         "test_day_totals",
         "tool_calls",
+        "training_sessions",
         "turns",
         "usual_meal_portions",
         "usual_meals",

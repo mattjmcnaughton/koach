@@ -355,7 +355,12 @@ async def test_user_writes_are_audited_and_identity_is_fixed(
         "SELECT string_agg(table_name || ' ' || operation, ', ' ORDER BY id)"
         " FROM audit_log",
     )
-    assert audited == "users INSERT, profiles INSERT, sign_ins INSERT"
+    # The exercise library is seeded with the profile, audited row by row (T13).
+    assert audited == ", ".join(
+        ["users INSERT", "profiles INSERT"]
+        + ["exercises INSERT"] * 34
+        + ["sign_ins INSERT"]
+    )
     # koach_app can change only a User's email, and only as that User.
     for column in ("issuer", "subject"):
         with pytest.raises(DBAPIError, match="permission denied"):
@@ -481,4 +486,9 @@ async def test_seeding_a_user_is_repeat_safe(sessions, app_engine, owner_engine)
     )
     assert row == "seed:demo@example.test Europe/London metric"
     audited = await _scalar(owner_engine, "SELECT count(*) FROM audit_log")
-    assert audited == 2  # the User and the profile, once each
+    # The User, the profile and the 34 seeded exercises, once each (T13).
+    assert audited == 36
+    units = await _scalar(
+        owner_engine, "SELECT string_agg(DISTINCT unit, ',') FROM exercises"
+    )
+    assert units == "kg"

@@ -1,0 +1,183 @@
+"""Exercise and training session DTOs (T13, D9, TDD 5.6).
+
+No write DTO has a source field (constitution 1.4), and `extra="forbid"`
+refuses one sent anyway. Loads and distances go in as decimal strings with
+their unit and come out in metric: loads in kg, distances in metres. Durations
+are whole seconds. Every value but a session's activity type and date is
+optional, and `null` means unknown, never 0 (constitution 1.1, 1.8).
+"""
+
+from datetime import date, datetime, time
+from decimal import Decimal
+from typing import Self
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from koach.domain.training import (
+    ActivityType,
+    DistanceUnit,
+    LoadConvention,
+    LoadUnit,
+    MeasuredBy,
+    SetType,
+)
+from koach.models.entries import Source
+
+_Number = Field(ge=0, max_digits=20, decimal_places=6, allow_inf_nan=False)
+_Effort = Field(default=None, ge=1, le=10)
+_Seconds = Field(default=None, ge=0, le=86_400)
+
+
+class LoadIn(BaseModel):
+    """A load with its unit, such as `{"value": "135", "unit": "lb"}`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    value: Decimal = _Number
+    unit: LoadUnit
+
+
+class DistanceIn(BaseModel):
+    """A distance with its unit, such as `{"value": "3.1", "unit": "mi"}`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    value: Decimal = _Number
+    unit: DistanceUnit
+
+
+class ExerciseIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    name: str = Field(min_length=1, max_length=80)
+    load_convention: LoadConvention
+    unit: LoadUnit
+    measured_by: MeasuredBy = "reps"
+
+
+class ExerciseEdit(BaseModel):
+    """The fields to set; a field left out keeps its value."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = Field(default=None, min_length=1, max_length=80)
+    load_convention: LoadConvention | None = None
+    unit: LoadUnit | None = None
+    measured_by: MeasuredBy | None = None
+
+
+class ExerciseOut(BaseModel):
+    id: UUID
+    name: str
+    load_convention: LoadConvention
+    unit: LoadUnit
+    measured_by: MeasuredBy
+    seeded: bool
+
+
+class ExercisesOut(BaseModel):
+    exercises: list[ExerciseOut]
+
+
+class RecordedSetIn(BaseModel):
+    """One set; at most one of reps, seconds and distance, by its exercise.
+
+    A bodyweight-plus-added set at bodyweight alone sends a load of 0 (TRN-5a);
+    a load left out stays unknown.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    exercise_id: UUID
+    set_type: SetType = "working"
+    reps: int | None = Field(default=None, ge=0, le=1000)
+    duration_seconds: int | None = _Seconds
+    distance: DistanceIn | None = None
+    load: LoadIn | None = None
+    effort: int | None = _Effort
+
+
+class TrainingSessionIn(BaseModel):
+    """Record a session. Only `id`, `local_date` and `activity_type` are needed."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    local_date: date
+    local_time: time | None = None
+    activity_type: ActivityType
+    duration_seconds: int | None = _Seconds
+    distance: DistanceIn | None = None
+    effort: int | None = _Effort
+    note: str | None = Field(default=None, max_length=4000)
+    sets: list[RecordedSetIn] = Field(default_factory=list, max_length=200)
+
+
+class TrainingSessionEdit(BaseModel):
+    """The fields to set; left out keeps, `null` clears; `sets` replaces all."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    local_date: date | None = None
+    local_time: time | None = None
+    activity_type: ActivityType | None = None
+    duration_seconds: int | None = _Seconds
+    distance: DistanceIn | None = None
+    effort: int | None = _Effort
+    note: str | None = Field(default=None, max_length=4000)
+    sets: list[RecordedSetIn] | None = Field(default=None, max_length=200)
+
+    @model_validator(mode="after")
+    def _required_are_never_absent(self) -> Self:
+        for name in ("local_date", "activity_type", "sets"):
+            if name in self.model_fields_set and getattr(self, name) is None:
+                raise ValueError(f"{name} can't be null")
+        return self
+
+
+class RecordedSetOut(BaseModel):
+    exercise_id: UUID
+    set_type: SetType
+    reps: int | None
+    duration_seconds: int | None
+    distance_m: Decimal | None
+    load_kg: Decimal | None
+    effort: int | None
+    estimated_one_rep_max_kg: Decimal | None
+
+
+class TrainingSessionOut(BaseModel):
+    id: UUID
+    local_date: date
+    local_time: time | None
+    source: Source
+    agent_id: str | None
+    created_at: datetime
+    activity_type: ActivityType
+    duration_seconds: int | None
+    distance_m: Decimal | None
+    effort: int | None
+    note: str | None
+    estimated: list[str]
+    sets: list[RecordedSetOut]
+
+
+class TrainingSessionsOut(BaseModel):
+    training_sessions: list[TrainingSessionOut]
+
+
+class RecordOut(BaseModel):
+    """One record; `amount` is reps, seconds or metres, by the exercise."""
+
+    kind: str
+    amount: Decimal | None
+    sets: int | None
+    load_kg: Decimal | None
+    local_date: date
+
+
+class ExerciseRecordsOut(BaseModel):
+    exercise: ExerciseOut
+    records: list[RecordOut]

@@ -1,0 +1,465 @@
+"""The exercise library and training sessions (T13, D4, TRN-1 to TRN-8, TDD 5.6).
+
+Every write is one transaction through `unit_of_work`, so it and its audit rows
+commit together (ADR 0005), and takes its source from the actor (constitution
+1.4). A session needs only its activity type and date; every other value is
+optional, and absent means unknown, never zero (1.1, 1.8).
+
+Repeat-safe (constitution 3.4):
+- adding an exercise or recording a session takes a client-chosen ID, so
+  repeating it returns the original, and the same ID with different input is
+  a conflict;
+- editing an exercise or a session sets what is given; a session's sets are
+  sent whole and replace the old list, so sending them again gives the same
+  sets;
+- deleting a session is deleting its entry (services/entries.py).
+
+Rules the database can't check, because they read another row (TDD 5.6):
+- a recorded set refuses a field its exercise is not measured by;
+- `measured_by` cannot change once the exercise has a recorded set.
+
+Agents may change only the sessions they recorded (constitution 4.1, AGT-8).
+Estimated one-rep max and personal records are derived on read (1.6).
+"""
+
+from collections.abc import Collection, Sequence
+from dataclasses import dataclass
+from datetime import date, time
+from decimal import Decimal
+from uuid import UUID, uuid4
+
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from koach.domain.estimates import marks_after
+from koach.domain.personal_records import (
+    METRIC_DISTANCES_M,
+    DatedSet,
+    PersonalRecords,
+    personal_records,
+)
+from koach.domain.training import (
+    ActivityType,
+    LoadConvention,
+    LoadUnit,
+    MeasuredBy,
+    SetValues,
+    refused_fields,
+)
+from koach.domain.units import to_metric
+from koach.errors import AppError, ErrorDetail, NotFoundError
+from koach.models.entries import Entry
+from koach.models.training import (
+    SESSION_ESTIMABLE,
+    Exercise,
+    RecordedSet,
+    TrainingSession,
+)
+from koach.repositories.base import ConflictError
+from koach.repositories.entries import EntryRepository
+from koach.repositories.training import (
+    ExerciseRepository,
+    RecordedSetRepository,
+    TrainingSessionRepository,
+)
+from koach.seeds.exercises import seed_unit
+from koach.services.entries import NotYourEntryError
+from koach.services.unit_of_work import Actor, unit_of_work
+
+# Distances with a heaviest-load record for US units: 25, 50, 75 and 100 yd.
+_YARD = Decimal("0.9144")
+US_DISTANCES_M: tuple[Decimal, ...] = tuple(_YARD * n for n in (25, 50, 75, 100))
+
+
+@dataclass(frozen=True)
+class SetIn:
+    """One recorded set as given; the load is in kg already (D9)."""
+
+    exercise_id: UUID
+    values: SetValues
+
+
+@dataclass(frozen=True)
+class RecordedSession:
+    entry: Entry
+    session: TrainingSession
+    sets: list[RecordedSet]
+
+
+class InvalidSetError(AppError):
+    status_code = 422
+    code = "validation_failed"
+
+    def __init__(self, position: int, problem: str, field: str = "sets") -> None:
+        super().__init__(
+            "The request is not valid.",
+            [ErrorDetail(field=f"{field}.{position}", problem=problem)],
+        )
+
+
+class ExerciseNameTakenError(AppError):
+    status_code = 409
+    code = "exercise_name_taken"
+
+    def __init__(self) -> None:
+        super().__init__("Your library already has an exercise with that name.")
+
+
+class MeasuredByFixedError(AppError):
+    status_code = 409
+    code = "exercise_measured_by_fixed"
+
+    def __init__(self) -> None:
+        super().__init__(
+            "This exercise has recorded sets, so how it is measured can't change."
+        )
+
+
+class NotATrainingSessionError(AppError):
+    status_code = 409
+    code = "not_a_training_session"
+
+    def __init__(self) -> None:
+        super().__init__("This entry is not a training session.")
+
+
+def kilograms(value: Decimal, unit: LoadUnit) -> Decimal:
+    """A load in kg, exactly; 0 in any unit is plain 0, "Bodyweight" (TRN-5a)."""
+    return Decimal(0) if value == 0 else to_metric(value, unit)
+
+
+# ---- Exercises ----
+
+
+async def seed_library(session: AsyncSession, user_id: UUID, units: str) -> None:
+    """Copy the seed list into the User's library; inside the creating write."""
+    await ExerciseRepository(session, user_id).seed(seed_unit(units))
+
+
+async def list_exercises(
+    sessions: async_sessionmaker[AsyncSession], user_id: UUID
+) -> Sequence[Exercise]:
+    async with sessions() as session:
+        return await ExerciseRepository(session, user_id).library()
+
+
+async def add_exercise(
+    sessions: async_sessionmaker[AsyncSession],
+    actor: Actor,
+    *,
+    exercise_id: UUID,
+    name: str,
+    load_convention: LoadConvention,
+    unit: LoadUnit,
+    measured_by: MeasuredBy,
+) -> Exercise:
+    """Add an exercise; a name already in the library, in any case, conflicts."""
+    name = name.strip()
+    async with unit_of_work(actor, sessions) as session:
+        exercises = ExerciseRepository(session, actor.user_id)
+        clash = await exercises.named(name)
+        if clash is not None and clash.id != exercise_id:
+            raise ExerciseNameTakenError()
+        return await exercises.create(
+            exercise_id,
+            name=name,
+            load_convention=load_convention,
+            unit=unit,
+            measured_by=measured_by,
+            seed_key=None,
+        )
+
+
+async def edit_exercise(
+    sessions: async_sessionmaker[AsyncSession],
+    actor: Actor,
+    exercise_id: UUID,
+    *,
+    name: str | None = None,
+    load_convention: LoadConvention | None = None,
+    unit: LoadUnit | None = None,
+    measured_by: MeasuredBy | None = None,
+) -> Exercise:
+    """Set what is given; None keeps it. Renaming keeps history (TRN-1)."""
+    async with unit_of_work(actor, sessions) as session:
+        exercises = ExerciseRepository(session, actor.user_id)
+        exercise = await exercises.get(exercise_id)
+        if exercise is None:
+            raise NotFoundError()
+        changes: dict[str, object] = {}
+        if name is not None and name.strip() != exercise.name:
+            clash = await exercises.named(name.strip())
+            if clash is not None and clash.id != exercise_id:
+                raise ExerciseNameTakenError()
+            changes["name"] = name.strip()
+        if measured_by is not None and measured_by != exercise.measured_by:
+            if await exercises.has_recorded_sets(exercise_id):
+                raise MeasuredByFixedError()
+            changes["measured_by"] = measured_by
+        if load_convention is not None:
+            changes["load_convention"] = load_convention
+        if unit is not None:
+            changes["unit"] = unit
+        # Two renames to one name at once: the index refuses the later (409).
+        updated = await exercises.update(exercise_id, **changes)
+        assert updated is not None
+        return updated
+
+
+async def exercise_records(
+    sessions: async_sessionmaker[AsyncSession],
+    user_id: UUID,
+    exercise_id: UUID,
+    units: str,
+) -> tuple[Exercise, PersonalRecords]:
+    """An exercise and its personal records, from live recorded sets (TRN-8)."""
+    async with sessions() as session:
+        exercise = await ExerciseRepository(session, user_id).get(exercise_id)
+        if exercise is None:
+            raise NotFoundError()
+        rows = await RecordedSetRepository(session, user_id).of_exercise(exercise_id)
+    dated = [
+        DatedSet(row.session_id, entry.local_date, _values(row)) for row, entry in rows
+    ]
+    distances = METRIC_DISTANCES_M if units == "metric" else US_DISTANCES_M
+    return exercise, personal_records(
+        exercise.measured_by, exercise.load_convention, dated, distances
+    )
+
+
+def _values(row: RecordedSet) -> SetValues:
+    return SetValues(
+        set_type=row.set_type,
+        reps=row.reps,
+        duration_seconds=row.duration_seconds,
+        distance_m=row.distance_m,
+        load_kg=row.load_kg,
+        effort=row.effort,
+    )
+
+
+# ---- Training sessions ----
+
+
+async def _checked_sets(exercises: ExerciseRepository, sets: Sequence[SetIn]) -> None:
+    """Each set names a live exercise of the User and fits how it is measured."""
+    library = {exercise.id: exercise for exercise in await exercises.library()}
+    for position, given in enumerate(sets):
+        exercise = library.get(given.exercise_id)
+        if exercise is None:
+            raise InvalidSetError(position, "not an exercise in your library")
+        refused = refused_fields(exercise.measured_by, given.values)
+        if refused:
+            raise InvalidSetError(
+                position,
+                f"{exercise.name} is measured by {exercise.measured_by},"
+                f" so a set can't record {', '.join(refused)}",
+            )
+
+
+async def _write_sets(
+    session: AsyncSession, user_id: UUID, session_id: UUID, sets: Sequence[SetIn]
+) -> None:
+    for position, given in enumerate(sets):
+        v = given.values
+        session.add(
+            RecordedSet(
+                id=uuid4(),
+                user_id=user_id,
+                session_id=session_id,
+                position=position,
+                exercise_id=given.exercise_id,
+                set_type=v.set_type,
+                reps=v.reps,
+                duration_seconds=v.duration_seconds,
+                distance_m=v.distance_m,
+                load_kg=v.load_kg,
+                effort=v.effort,
+            )
+        )
+    await session.flush()
+
+
+def _set_signature(rows: Sequence[RecordedSet]) -> list[tuple]:
+    return [
+        (
+            row.exercise_id,
+            row.set_type,
+            row.reps,
+            row.duration_seconds,
+            row.distance_m,
+            row.load_kg,
+            row.effort,
+        )
+        for row in rows
+    ]
+
+
+def _given_signature(sets: Sequence[SetIn]) -> list[tuple]:
+    return [
+        (
+            s.exercise_id,
+            s.values.set_type,
+            s.values.reps,
+            s.values.duration_seconds,
+            s.values.distance_m,
+            s.values.load_kg,
+            s.values.effort,
+        )
+        for s in sets
+    ]
+
+
+def _marks(marked: Collection[str]) -> Collection[str]:
+    unknown = set(marked) - set(SESSION_ESTIMABLE)
+    if unknown:
+        raise ValueError(f"not an estimable session column: {sorted(unknown)}")
+    return marked
+
+
+async def record_training_session(
+    sessions: async_sessionmaker[AsyncSession],
+    actor: Actor,
+    *,
+    entry_id: UUID,
+    local_date: date,
+    activity_type: ActivityType,
+    local_time: time | None = None,
+    duration_seconds: int | None = None,
+    distance_m: Decimal | None = None,
+    effort: int | None = None,
+    note: str | None = None,
+    sets: Sequence[SetIn] = (),
+    estimated: Collection[str] = (),
+) -> RecordedSession:
+    """Record a training session with its sets (TRN-5)."""
+    values = {
+        "activity_type": activity_type,
+        "duration_seconds": duration_seconds,
+        "distance_m": distance_m,
+        "effort": effort,
+        "note": note,
+    }
+    marks = marks_after(
+        (), values, _marks(estimated), by_person=actor.source == "person"
+    )
+    async with unit_of_work(actor, sessions) as session:
+        entries = EntryRepository(session, actor.user_id)
+        trainings = TrainingSessionRepository(session, actor.user_id)
+        recorded_sets = RecordedSetRepository(session, actor.user_id)
+        exercises = ExerciseRepository(session, actor.user_id)
+        await _checked_sets(exercises, sets)
+        repeat = await entries.recorded(entry_id)
+        entry = await entries.create(
+            entry_id,
+            kind="training_session",
+            local_date=local_date,
+            local_time=local_time,
+            source=actor.source,
+            agent_id=actor.agent_id,
+        )
+        training = await trainings.create(
+            entry_id, local_date=local_date, **values, estimated=sorted(marks)
+        )
+        if repeat:
+            existing = (await recorded_sets.for_sessions([entry_id]))[entry_id]
+            if _set_signature(existing) != _given_signature(sets):
+                raise ConflictError(f"{entry_id} already exists with different sets")
+        else:
+            await _write_sets(session, actor.user_id, entry_id, sets)
+        found = (await recorded_sets.for_sessions([entry_id]))[entry_id]
+    return RecordedSession(entry, training, found)
+
+
+async def edit_training_session(
+    sessions: async_sessionmaker[AsyncSession],
+    actor: Actor,
+    entry_id: UUID,
+    *,
+    changes: dict[str, object],
+    sets: Sequence[SetIn] | None = None,
+    estimated: Collection[str] = (),
+) -> RecordedSession:
+    """Set the given fields; `sets`, when given, replaces the whole set list.
+
+    `changes` may hold local_date, local_time, activity_type, duration_seconds,
+    distance_m, effort and note; a value of None clears one.
+    """
+    marked = _marks(estimated)
+    async with unit_of_work(actor, sessions) as session:
+        entries = EntryRepository(session, actor.user_id)
+        trainings = TrainingSessionRepository(session, actor.user_id)
+        recorded_sets = RecordedSetRepository(session, actor.user_id)
+        entry = await entries.get(entry_id)
+        if entry is None:
+            raise NotFoundError()
+        if actor.source != "person" and (
+            entry.source != actor.source or entry.agent_id != actor.agent_id
+        ):
+            raise NotYourEntryError()
+        training = await trainings.get(entry_id)
+        if training is None:
+            raise NotATrainingSessionError()
+        entry_changes = {
+            name: changes[name]
+            for name in ("local_date", "local_time")
+            if name in changes
+        }
+        await entries.update(entry_id, **entry_changes)
+        written = {
+            name: value
+            for name, value in changes.items()
+            if name not in ("local_date", "local_time")
+        }
+        marks = marks_after(
+            training.estimated, written, marked, by_person=actor.source == "person"
+        )
+        if set(marks) != set(training.estimated):
+            written["estimated"] = sorted(marks)
+        await trainings.update(entry_id, **written)
+        if sets is not None:
+            await _checked_sets(ExerciseRepository(session, actor.user_id), sets)
+            current = (await recorded_sets.for_sessions([entry_id]))[entry_id]
+            if _set_signature(current) != _given_signature(sets):
+                await recorded_sets.soft_delete_for_session(entry_id)
+                await _write_sets(session, actor.user_id, entry_id, sets)
+        await session.refresh(entry)
+        await session.refresh(training)
+        found = (await recorded_sets.for_sessions([entry_id]))[entry_id]
+    return RecordedSession(entry, training, found)
+
+
+async def list_training_sessions(
+    sessions: async_sessionmaker[AsyncSession],
+    user_id: UUID,
+    start: date,
+    end: date,
+) -> list[RecordedSession]:
+    """The User's live training sessions dated `start` to `end`, oldest first."""
+    async with sessions() as session:
+        entries = [
+            entry
+            for entry in await EntryRepository(session, user_id).between(start, end)
+            if entry.kind == "training_session"
+        ]
+        ids = [entry.id for entry in entries]
+        trainings = await TrainingSessionRepository(session, user_id).for_entries(ids)
+        sets = await RecordedSetRepository(session, user_id).for_sessions(ids)
+    return [
+        RecordedSession(entry, trainings[entry.id], sets[entry.id])
+        for entry in entries
+        if entry.id in trainings
+    ]
+
+
+async def get_training_session(
+    sessions: async_sessionmaker[AsyncSession], user_id: UUID, entry_id: UUID
+) -> RecordedSession:
+    async with sessions() as session:
+        entry = await EntryRepository(session, user_id).get(entry_id)
+        training = await TrainingSessionRepository(session, user_id).get(entry_id)
+        if entry is None or training is None:
+            raise NotFoundError()
+        sets = (await RecordedSetRepository(session, user_id).for_sessions([entry_id]))[
+            entry_id
+        ]
+    return RecordedSession(entry, training, sets)
