@@ -5,6 +5,14 @@ import {
   dangerButton,
   inputClass,
 } from "@/features/food/FoodDialog";
+import {
+  MAX_RULE,
+  type Rule,
+  ruleFor,
+  rulesKey,
+  useRules,
+  writeRule,
+} from "@/features/progression/rules";
 import { ApiError, apiFetch } from "@/lib/api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -40,13 +48,16 @@ export function WorkoutsSheet({ onClose }: { onClose: () => void }) {
     queryFn: () => apiFetch("/api/templates"),
   });
   const library = useQuery({ queryKey: ["exercises"], queryFn: () => apiFetch("/api/exercises") });
+  const rules = useRules();
   const [editing, setEditing] = useState<Template | "new" | null>(null);
   const byId = new Map((library.data?.exercises ?? []).map((x) => [x.id, x]));
 
-  if (editing && library.data)
+  // A rule failing to load costs only the rule fields, never the workouts.
+  if (editing && library.data && (rules.data || rules.isError))
     return (
       <TemplateSheet
         template={editing === "new" ? undefined : editing}
+        rules={rules.data?.rules ?? null}
         exercises={[...library.data.exercises].sort((a, b) => a.name.localeCompare(b.name))}
         onClose={() => setEditing(null)}
       />
@@ -97,10 +108,13 @@ export function WorkoutsSheet({ onClose }: { onClose: () => void }) {
 
 function TemplateSheet({
   template,
+  rules,
   exercises,
   onClose,
 }: {
   template?: Template;
+  /** Null when they couldn't load: the editor then neither shows nor writes rules. */
+  rules: Rule[] | null;
   exercises: Exercise[];
   onClose: () => void;
 }) {
@@ -111,7 +125,12 @@ function TemplateSheet({
   const [name, setName] = useState(template?.name ?? "");
   const [activity, setActivity] = useState<ActivityType>(template?.activity_type ?? "strength");
   const [drafts, setListDrafts] = useState<TemplateExerciseDraft[]>(() =>
-    template ? templateDrafts(template, byId) : [],
+    template
+      ? templateDrafts(template, byId).map((d, i) => ({
+          ...d,
+          rule: ruleFor(rules ?? [], { workout_exercise_id: template.exercises[i].id })?.text ?? "",
+        }))
+      : [],
   );
   const [problem, setProblem] = useState<string | null>(null);
   // A problem shown is about the list as it was; any change clears it.
@@ -122,19 +141,31 @@ function TemplateSheet({
   const strength = activity === "strength";
 
   const done = async () => {
-    await queryClient.invalidateQueries({ queryKey: ["templates"] });
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["templates"] }),
+      queryClient.invalidateQueries({ queryKey: rulesKey }),
+    ]);
     onClose();
   };
   const save = useMutation({
     mutationFn: async (list: WorkoutExerciseIn[]) => {
       const body = { name: name.trim(), activity_type: activity, exercises: list };
-      if (template)
-        await apiFetch("/api/templates/{template_id}", {
-          method: "patch",
-          params: { template_id: id },
-          body,
-        });
-      else await apiFetch("/api/templates", { method: "post", body: { id, ...body } });
+      const saved = template
+        ? await apiFetch("/api/templates/{template_id}", {
+            method: "patch",
+            params: { template_id: id },
+            body,
+          })
+        : await apiFetch("/api/templates", { method: "post", body: { id, ...body } });
+      if (!rules) return;
+      // Saving replaced the list, in the order sent, and each rule followed its
+      // exercise (T50). Read where they are now and make each row's rule read
+      // what was typed. A retry finds what an earlier try wrote, so IDs can be new.
+      const now = (await apiFetch("/api/progression-rules")).rules;
+      for (const [i, row] of saved.exercises.entries()) {
+        const scope = { workout_exercise_id: row.id };
+        await writeRule(ruleFor(now, scope), scope, drafts[i]?.rule ?? "", crypto.randomUUID());
+      }
     },
     onSuccess: done,
   });
@@ -204,7 +235,12 @@ function TemplateSheet({
         </Field>
       </div>
       {strength && (
-        <ExerciseListEditor drafts={drafts} exercises={exercises} setDrafts={setDrafts} />
+        <ExerciseListEditor
+          drafts={drafts}
+          exercises={exercises}
+          setDrafts={setDrafts}
+          withRules={rules !== null}
+        />
       )}
       {(problem || failed) && (
         <FailureNote>
@@ -222,16 +258,19 @@ function TemplateSheet({
 
 /**
  * A workout's exercises and set targets as typed, with "Add exercise": a
- * template's (TRN-3), or one planned workout's own copy (PROP-2).
+ * template's (TRN-3), or one planned workout's own copy (PROP-2). Only a
+ * template's exercises hold a progression rule (TRN-9), so `withRules` there.
  */
 export function ExerciseListEditor({
   drafts,
   exercises,
   setDrafts,
+  withRules = false,
 }: {
   drafts: TemplateExerciseDraft[];
   exercises: Exercise[];
   setDrafts: (f: (all: TemplateExerciseDraft[]) => TemplateExerciseDraft[]) => void;
+  withRules?: boolean;
 }) {
   const byId = new Map(exercises.map((x) => [x.id, x]));
   return (
@@ -243,6 +282,7 @@ export function ExerciseListEditor({
           draft={draft}
           exercises={exercises}
           exercise={byId.get(draft.exerciseId)}
+          withRule={withRules}
           onChange={(f) => setDrafts((all) => all.map((d) => (d.key === draft.key ? f(d) : d)))}
           onRemove={() => setDrafts((all) => all.filter((d) => d.key !== draft.key))}
         />
@@ -276,6 +316,7 @@ function TargetsBlock({
   draft,
   exercises,
   exercise,
+  withRule,
   onChange,
   onRemove,
 }: {
@@ -283,6 +324,7 @@ function TargetsBlock({
   draft: TemplateExerciseDraft;
   exercises: Exercise[];
   exercise: Exercise | undefined;
+  withRule: boolean;
   onChange: (f: (d: TemplateExerciseDraft) => TemplateExerciseDraft) => void;
   onRemove: () => void;
 }) {
@@ -417,6 +459,25 @@ function TargetsBlock({
           <Plus /> Warm-up
         </button>
       </div>
+      {withRule && (
+        <>
+          <label
+            htmlFor={`${draft.key}-rule`}
+            className="mt-1 block text-xs font-semibold text-muted"
+          >
+            Progression rule<span className="sr-only"> for {name}</span> (optional)
+          </label>
+          <textarea
+            id={`${draft.key}-rule`}
+            value={draft.rule ?? ""}
+            maxLength={MAX_RULE}
+            rows={1}
+            placeholder="Add 5 lb when all sets hit reps"
+            onChange={(event) => onChange((d) => ({ ...d, rule: event.target.value }))}
+            className={`${inputClass} mt-1 min-h-11 py-2.5 text-sm [field-sizing:content]`}
+          />
+        </>
+      )}
     </div>
   );
 }

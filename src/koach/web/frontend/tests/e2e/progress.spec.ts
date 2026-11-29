@@ -189,6 +189,7 @@ test("Season: each habit's progress and recent record from the log", async ({ br
       "GET /api/goal-status",
       "GET /api/profile",
       "GET /api/progress",
+      "GET /api/progression-rules",
       "GET /api/seasons",
       "GET /api/seasons/current",
     ].sort(),

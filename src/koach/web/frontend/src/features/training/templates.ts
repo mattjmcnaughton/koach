@@ -23,7 +23,13 @@ export type TargetDraft = {
   savedLoad?: { text: string; kg: string; unit: Exercise["unit"] };
 };
 
-export type TemplateExerciseDraft = { key: string; exerciseId: string; sets: TargetDraft[] };
+export type TemplateExerciseDraft = {
+  key: string;
+  exerciseId: string;
+  sets: TargetDraft[];
+  /** Its progression rule's words (TRN-9), saved after the template (T56). */
+  rule?: string;
+};
 
 /**
  * Whether a set target on `exercise` may load a percentage (TRN-7): it needs a

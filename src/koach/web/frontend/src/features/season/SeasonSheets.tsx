@@ -1,4 +1,6 @@
+import { MAX_RULE, ruleFor, rulesKey, useRules, writeRule } from "@/features/progression/rules";
 import { apiFetch } from "@/lib/api";
+import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Field, Sheet, blankToNull, inputClass, useSave } from "./ui";
 
@@ -91,13 +93,23 @@ export function SystemSheet({
   const [title, setTitle] = useState(system?.title ?? "");
   const [whenWhere, setWhenWhere] = useState(system?.when_where ?? "");
   const [removing, setRemoving] = useState(false);
-  const save = useSave(() => {
+  const queryClient = useQueryClient();
+  const rules = useRules();
+  const existing = ruleFor(rules.data?.rules, { system_id: id });
+  // Untouched until typed in, so a rule that loads after the sheet opens stays.
+  const [rule, setRule] = useState<string | null>(null);
+  const [ruleId] = useState(() => crypto.randomUUID());
+  const save = useSave(async () => {
     if (removing)
       return apiFetch("/api/systems/{system_id}", { method: "delete", params: { system_id: id } });
     const body = { title, when_where: blankToNull(whenWhere) };
-    return system
+    await (system
       ? apiFetch("/api/systems/{system_id}", { method: "patch", params: { system_id: id }, body })
-      : apiFetch("/api/systems", { method: "post", body: { id, goal_id: goalId, ...body } });
+      : apiFetch("/api/systems", { method: "post", body: { id, goal_id: goalId, ...body } }));
+    if (rule !== null) {
+      await writeRule(existing, { system_id: id }, rule, ruleId);
+      await queryClient.invalidateQueries({ queryKey: rulesKey });
+    }
   }, onClose);
   return (
     <Sheet
@@ -141,6 +153,30 @@ export function SystemSheet({
               />
             )}
           </Field>
+          {rules.isError ? (
+            <p className="text-sm text-muted">
+              Koach couldn't load this system's progression rule. Close and open this again to
+              change it.
+            </p>
+          ) : (
+            <Field
+              label="Progression rule (optional)"
+              hint="Koach follows it this season. A rule on an exercise in a workout comes first."
+            >
+              {(fid) => (
+                <textarea
+                  id={fid}
+                  value={rule ?? existing?.text ?? ""}
+                  disabled={!rules.data}
+                  maxLength={MAX_RULE}
+                  rows={3}
+                  onChange={(e) => setRule(e.target.value)}
+                  className={`${inputClass} min-h-20 py-2`}
+                  placeholder="Hold bench if a set falls short twice"
+                />
+              )}
+            </Field>
+          )}
         </>
       )}
     </Sheet>
