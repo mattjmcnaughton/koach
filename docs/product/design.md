@@ -270,7 +270,20 @@ One of each, in `prototype/src/ui.tsx`:
   progression rule or the readings it followed, and looks like any other offer.
 - **Today.** While any offer is open, one plum line, "Koach has an offer", sits
   between the plan items and the habits and opens the conversation at the newest
-  open offer, with that turn ringed. It shows no count (default (recommendation), awaiting Matt; TDD R2 Q15).
+  open offer, with that turn ringed. It shows no count (default (recommendation), awaiting Matt; TDD R2 Q15). From R3 it names the
+  agent of the newest open offer, such as "Claude has an offer" (default
+  (recommendation), awaiting Matt; TDD R3 Q4).
+- **An external agent's offer** looks like the built-in agent's, under that
+  agent's message in plain text with its name where Koach's would be. Revoking
+  the agent closes its open offers to an inset, "Closed: <name> was
+  disconnected" (default (recommendation), awaiting Matt; TDD R3 Q10).
+- **Connecting an app (R3).** The consent page at `/connect/{id}` sits outside
+  the tabs, as sign-in does: one column at most 512 wide at every width, no
+  sidebar. "Connect <name>?" in the serif, the hosts that publish and receive,
+  a stone note for apps that run on a computer, the name field, the agent mode,
+  the line "Everything <name> reads goes to its provider.", and a pine Connect
+  beside Cancel. You › External agents lists connections and keys together, each
+  with Disconnect or Revoke behind a one-line confirmation (TDD R3 9).
 - **Agent mode.** Three radio rows in You, each with one line saying what it
   means, and "Applies to Koach and to external agents. No agent can change it."
   The conversation shows the mode as a pill beside its title. In Ask first, what
