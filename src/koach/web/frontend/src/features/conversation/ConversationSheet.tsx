@@ -1,10 +1,14 @@
+import type { ConversationFocus } from "@/components/TellKoach";
 import type { Units } from "@/features/log/measurements";
 import { todayIn } from "@/features/log/measurements";
+import { apiFetch } from "@/lib/api";
+import { useQuery } from "@tanstack/react-query";
 import { Fragment, useEffect, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { AttachedPhoto, PhotoButton } from "./PhotoButton";
 import { AgentTurn, PersonBubble } from "./TurnItem";
 import {
+  AGENT_ID,
   AGENT_NAME,
   agentModeLabels,
   answers,
@@ -14,6 +18,7 @@ import {
   localParts,
 } from "./conversation";
 import "./conversation.css";
+import { draftingOffer } from "./offers/offers";
 import type { useTellKoach } from "./useTellKoach";
 import { useConversation } from "./useTellKoach";
 
@@ -51,11 +56,14 @@ export function ConversationSheet({
   tell,
   units,
   timeZone,
+  focus,
   onClose,
 }: {
   tell: TellKoach;
   units: Units;
   timeZone: string;
+  /** The Turn to open at, ringed: Today's offer line opens the newest open offer's (UI-2). */
+  focus?: ConversationFocus | null;
   onClose: () => void;
 }) {
   const {
@@ -82,21 +90,57 @@ export function ConversationSheet({
   };
   useVisualViewport(dialog, toEnd);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: on opening only.
   useLayoutEffect(() => {
     const el = dialog.current;
     const opener = document.activeElement as HTMLElement | null;
     if (el && !el.open) el.showModal();
     // Opened from the bar to type: straight into the box, with the phone's keyboard.
-    input.current?.focus();
+    // Opened at an offer, the keyboard stays down so the offer is in view.
+    if (focus) el?.focus();
+    else input.current?.focus();
     return () => {
       if (opener?.isConnected) opener.focus();
     };
   }, []);
 
+  const focusTurnId = focus?.turnId ?? null;
+  const latest = conversation.data?.turns;
+  // A focused Turn older than the latest Turns: read the few up to its offer.
+  const missing = !!focus && !!latest && !latest.some((t) => t.id === focus.turnId);
+  const earlier = useQuery({
+    queryKey: ["conversation", "at", focusTurnId],
+    enabled: missing,
+    queryFn: () =>
+      apiFetch("/api/conversation", {
+        query: {
+          // Its Turn started before the offer was drafted, so it is the newest of these.
+          before: focus?.at ?? "",
+          limit: "6",
+        },
+      }),
+  });
+
+  // Opened at a Turn: centre it once it is on screen, and stop following the end.
+  const centred = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: centre once the Turn renders.
+  useLayoutEffect(() => {
+    if (!focusTurnId || centred.current) return;
+    const turn = document.getElementById(`turn-${focusTurnId}`);
+    if (!turn) return;
+    centred.current = true;
+    follow.current = false;
+    turn.scrollIntoView({ block: "center" });
+  }, [conversation.data, earlier.data]);
+
   // biome-ignore lint/correctness/useExhaustiveDependencies: follow whenever the log changes.
   useLayoutEffect(toEnd, [conversation.data, pending]);
 
-  const turns = conversation.data?.turns ?? [];
+  const loaded = latest ?? [];
+  const before = missing
+    ? (earlier.data?.turns ?? []).filter((t) => !loaded.some((l) => l.id === t.id))
+    : [];
+  const turns = [...before, ...loaded];
   const mode = conversation.data?.agent_mode;
   const today = todayIn(timeZone);
   const shown = pending
@@ -191,12 +235,30 @@ export function ConversationSheet({
               const previous = i > 0 ? localParts(shown[i - 1].started_at, timeZone).date : null;
               return (
                 <Fragment key={turn.id}>
+                  {i === before.length && i > 0 && (
+                    <li className="border-t border-dashed border-line pt-2 text-center text-xs text-faint">
+                      Later messages
+                    </li>
+                  )}
                   {at.date !== previous && (
                     <li className="pt-2 text-center text-xs font-semibold text-muted">
                       {dayLabel(at.date, today)}
                     </li>
                   )}
-                  <li data-turn={turn.author}>
+                  <li
+                    id={`turn-${turn.id}`}
+                    data-turn={turn.author}
+                    aria-label={
+                      turn.id === focusTurnId
+                        ? `${turn.agent_name ?? AGENT_NAME}'s offer`
+                        : undefined
+                    }
+                    className={
+                      turn.id === focusTurnId
+                        ? "rounded-2xl bg-plum-soft/50 p-2 ring-2 ring-plum/30"
+                        : undefined
+                    }
+                  >
                     {turn.author === "person" ? (
                       <PersonBubble text={turn.text} photo={turn.photo_sent} />
                     ) : (
@@ -208,6 +270,8 @@ export function ConversationSheet({
                         text={turn.text}
                         status={turn.status}
                         units={units}
+                        timeZone={timeZone}
+                        offer={turn.offer}
                         answer={answered.get(turn.id)}
                         onAnswer={turn.id === open ? (option) => void send(option) : undefined}
                       />
@@ -230,6 +294,12 @@ export function ConversationSheet({
                     text={pending.reply || null}
                     status="streaming"
                     units={units}
+                    timeZone={timeZone}
+                    offer={
+                      pending.drafted && pending.agentTurnId
+                        ? draftingOffer(pending.drafted, pending.agentTurnId, AGENT_ID)
+                        : null
+                    }
                   />
                   {pending.phase === "recovering" && (
                     <output className="mt-1 block pl-9 text-xs text-muted">

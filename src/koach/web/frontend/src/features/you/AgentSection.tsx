@@ -9,12 +9,17 @@ import { skillsSummary, useSkills } from "./skills/skills";
 
 type AgentMode = ApiResult<"/api/agent-mode">["agent_mode"];
 
-// Ask first is offered here once offers show as cards to apply (T41, AGT-20).
+// Three modes (AGT-20, design.md Agent mode), narrowest first.
 const modes: { value: AgentMode; label: string; line: string }[] = [
   {
     value: "read_only",
     label: "Read only",
     line: "Agents read and answer. They record and change nothing.",
+  },
+  {
+    value: "ask_first",
+    label: "Ask first",
+    line: "Every change waits for your yes, even what you ask to record.",
   },
   {
     value: "apply_directly",

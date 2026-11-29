@@ -42,6 +42,21 @@ function recorder() {
 }
 
 describe("readEvents", () => {
+  it("hands an offer event to onOffer with its lines, between the calls and the words", async () => {
+    const seen: string[] = [];
+    const offer = frame({
+      type: "offer",
+      offer_id: "o1",
+      lines: [{ position: 1, line: "Rest day tomorrow" }],
+    });
+    await readEvents(body([started, tool, offer, frame({ type: "text", delta: "Ok." }), done]), {
+      onToolCall: (e) => seen.push(`tool ${e.tool}`),
+      onOffer: (e) => seen.push(`offer ${e.offer_id} ${e.lines.map((l) => l.line).join()}`),
+      onText: (delta) => seen.push(`text ${delta}`),
+    });
+    expect(seen).toEqual(["tool record_entry", "offer o1 Rest day tomorrow", "text Ok."]);
+  });
+
   it("hands each event over in order and returns the terminal one", async () => {
     const { seen, handlers } = recorder();
     const text = (delta: string) => frame({ type: "text", delta });

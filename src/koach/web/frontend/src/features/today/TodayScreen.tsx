@@ -24,6 +24,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { OfferLine } from "./OfferLine";
 import { QuickChips } from "./QuickChips";
 import { TodayLog } from "./TodayLog";
 import { useDayLog } from "./dayLog";
@@ -35,7 +36,7 @@ import { dayLine, ringFill, ringHabits, ringValue, seasonWeek } from "./today";
 // chips in the dock. The screen makes a
 // fixed set of reads whatever the day holds: the profile, the season tree and
 // habit progress for today, today's entries and training sessions in one range
-// read each, and the usual meals.
+// read each, the usual meals, and the newest open offer for its line.
 export function TodayScreen() {
   // Today is the profile's date, not the device's (constitution 6.1).
   const profile = useQuery({ queryKey: ["profile"], queryFn: () => apiFetch("/api/profile") });
@@ -108,6 +109,7 @@ export function TodayScreen() {
           {tree.data && !tree.data.current && <NoSeason />}
           <Rings rings={rings} progressOf={progressOf} />
           <Plans today={today} units={profile.data.units} />
+          <OfferLine />
           <HabitLines habits={rest} today={today} progressOf={progressOf} />
           <TodayLog date={today} units={profile.data.units} />
           <FoodQuickAdd date={today} units={profile.data.units} />
@@ -156,7 +158,7 @@ function NoSeason() {
 // Something else beneath (planned rest: Done and Something else). Each opens
 // the plan item's sheet: Done records as it opens and offers Add details
 // (D13), the others open with their form. With nothing planned, an open day.
-// "Koach has an offer" (R2) sits after this section, before the habits' rows.
+// "Koach has an offer" (OfferLine) sits after this section, before the habits' rows.
 function Plans({ today, units }: { today: string; units: Units }) {
   const log = useDayLog(today);
   const [open, setOpen] = useState<{ item: PlanItem; start?: OutcomeKind } | null>(null);
