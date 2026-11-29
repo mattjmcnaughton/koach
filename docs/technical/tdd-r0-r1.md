@@ -496,8 +496,10 @@ tool_calls (
 ```
 
 **What a later Turn's model sees.** A read keeps the reply it gave the model in
-`reply`, capped at 16,000 characters of JSON (a longer one is kept cut, ending
-` …[truncated]`). `history_for` replays it with the time it was read, labelled
+`reply`, capped at 16,000 characters of JSON. A longer one is kept cut, ending
+with a marker saying the call was read in full in that Turn, was shortened only
+for the replay, and that figures taken from it then still stand, so the model
+does not disown them. `history_for` replays it with the time it was read, labelled
 "may be out of date", so the model neither takes an earlier read for an empty
 one and disowns what it said from it, nor for today's data. Reads are never
 re-run to build the history. A write keeps no reply: its references are what it

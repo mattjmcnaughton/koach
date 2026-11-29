@@ -61,7 +61,14 @@ ToolStatus = Literal["done", "failed"]
 
 # The most of a read's reply a tool call keeps, in characters of its JSON.
 REPLY_CAP = 16_000
-TRUNCATED = " …[truncated]"
+# What the model sees where a replayed reply was cut. A bare "truncated" read
+# as a read that never returned the rest, so the agent disowned what it had
+# said from the full result (5.7).
+TRUNCATED = (
+    " …[cut here for this history only: this call was read in full in that "
+    "earlier Turn and shortened only when replayed. Figures you took from it "
+    "then still stand; read again only for what you need now.]"
+)
 
 
 def kept_reply(reply: dict[str, Any]) -> dict[str, Any] | str:

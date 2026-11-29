@@ -99,3 +99,8 @@ def test_a_reads_reply_is_kept_whole_up_to_the_cap_then_cut_with_a_marker():
     assert kept.endswith(TRUNCATED)
     assert len(kept) == REPLY_CAP + len(TRUNCATED)
     assert kept.startswith('{"value": "xxx')
+    # A bare "truncated" read as a read that never returned the rest, and the
+    # agent disowned figures it had taken from the full result.
+    assert "read in full" in TRUNCATED
+    assert "shortened only when replayed" in TRUNCATED
+    assert "still stand" in TRUNCATED
