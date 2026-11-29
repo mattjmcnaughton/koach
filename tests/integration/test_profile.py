@@ -159,8 +159,29 @@ async def test_delete_all_my_data_removes_everything_of_that_user_only(
                 ),
                 {"id": uuid4(), "u": user_id},
             )
+            await session.execute(
+                text(
+                    "INSERT INTO model_keys (id, user_id, source, hint)"
+                    " VALUES (:id, :u, 'own', 'ab12')"
+                ),
+                {"id": uuid4(), "u": user_id},
+            )
+        # An entry and its measurement (T11), recorded as the person would.
+        recorded = await browser.koach.post(
+            "/api/measurements",
+            json={"id": str(uuid4()), "kind": "steps", "local_date": "2026-11-29"},
+        )
+        assert recorded.status_code == 200, recorded.text
     tables = await _user_tables(owner_engine)
-    assert {"audit_log", "profiles", "sign_ins", "test_day_totals"} <= set(tables)
+    assert {
+        "audit_log",
+        "entries",
+        "measurements",
+        "model_keys",
+        "profiles",
+        "sign_ins",
+        "test_day_totals",
+    } <= set(tables)
     ada_before = await _counts(owner_engine, ada_id)
     assert all(ada_before[t] > 0 for t in ada_before), ada_before
     grace_before = await _counts(owner_engine, grace_id)

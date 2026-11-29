@@ -129,6 +129,87 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/entries": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read Entries
+     * @description The User's entries dated `from` to `to` inclusive, oldest first.
+     */
+    get: operations["read_entries_api_entries_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/entries/{entry_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read Entry */
+    get: operations["read_entry_api_entries__entry_id__get"];
+    put?: never;
+    post?: never;
+    /**
+     * Delete Entry
+     * @description Delete an entry of any kind. Deleting again changes nothing.
+     */
+    delete: operations["delete_entry_api_entries__entry_id__delete"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/measurements": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Record Measurement
+     * @description Record steps, sleep or body weight. Steps and sleep replace the day's.
+     */
+    post: operations["record_measurement_api_measurements_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/measurements/{entry_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Edit Measurement
+     * @description Change a measurement's date, time or value; `"value": null` clears it.
+     */
+    patch: operations["edit_measurement_api_measurements__entry_id__patch"];
+    trace?: never;
+  };
   "/api/model-key": {
     parameters: {
       query?: never;
@@ -249,6 +330,47 @@ export interface components {
        */
       requested: boolean;
     };
+    /** EntriesOut */
+    EntriesOut: {
+      /** Entries */
+      entries: components["schemas"]["EntryOut"][];
+    };
+    /**
+     * EntryOut
+     * @description An entry; `measurement` holds a measurement's values.
+     */
+    EntryOut: {
+      /** Agent Id */
+      agent_id: string | null;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: "training_session" | "meal" | "drink" | "measurement";
+      /**
+       * Local Date
+       * Format: date
+       */
+      local_date: string;
+      /** Local Time */
+      local_time: string | null;
+      measurement: components["schemas"]["MeasurementOut"] | null;
+      /**
+       * Source
+       * @enum {string}
+       */
+      source: "person" | "agent" | "device";
+    };
     /** ErrorBody */
     ErrorBody: {
       /** Code */
@@ -288,6 +410,68 @@ export interface components {
        * Format: uuid
        */
       user_id: string;
+    };
+    /**
+     * MeasurementEdit
+     * @description The fields to set; a field left out keeps its value, `null` clears it.
+     *
+     *     The value is checked against the entry's kind when it is saved.
+     */
+    MeasurementEdit: {
+      /** Local Date */
+      local_date?: string | null;
+      /** Local Time */
+      local_time?: string | null;
+      value?: components["schemas"]["MeasurementValueIn"] | null;
+    };
+    /**
+     * MeasurementIn
+     * @description Record a measurement. Only `id`, `kind` and `local_date` are needed.
+     */
+    MeasurementIn: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: "steps" | "sleep" | "body_weight";
+      /**
+       * Local Date
+       * Format: date
+       */
+      local_date: string;
+      /** Local Time */
+      local_time?: string | null;
+      value?: components["schemas"]["MeasurementValueIn"] | null;
+    };
+    /** MeasurementOut */
+    MeasurementOut: {
+      /** Estimated */
+      estimated: string[];
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: "steps" | "sleep" | "body_weight";
+      /** Value */
+      value: string | null;
+    };
+    /**
+     * MeasurementValueIn
+     * @description A number with its unit, such as `{"value": "185.4", "unit": "lb"}`.
+     */
+    MeasurementValueIn: {
+      /**
+       * Unit
+       * @enum {string}
+       */
+      unit: "count" | "h" | "kg" | "lb";
+      /** Value */
+      value: number | string;
     };
     /**
      * ModelKeyIn
@@ -572,6 +756,211 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["SignedOut"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  read_entries_api_entries_get: {
+    parameters: {
+      query: {
+        from: string;
+        to: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["EntriesOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  read_entry_api_entries__entry_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        entry_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["EntryOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  delete_entry_api_entries__entry_id__delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        entry_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  record_measurement_api_measurements_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["MeasurementIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["EntryOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  edit_measurement_api_measurements__entry_id__patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        entry_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["MeasurementEdit"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["EntryOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
       /** @description Error */

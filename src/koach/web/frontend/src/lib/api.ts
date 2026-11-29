@@ -45,6 +45,8 @@ export interface ApiOptions<P extends Path, M extends MethodOf<P>> {
   method?: M;
   /** Values for the path's `{name}` placeholders. */
   params?: Record<string, string>;
+  /** Query-string values, such as `{ from: "2026-11-29" }`. */
+  query?: Record<string, string>;
   body?: Body<Operation<P, M>>;
   headers?: Record<string, string>;
   signal?: AbortSignal;
@@ -70,12 +72,13 @@ export async function apiFetch<P extends Path, M extends MethodOf<P> = "get" & M
     if (value === undefined) throw new Error(`Missing path parameter: ${name}`);
     return encodeURIComponent(value);
   });
+  const search = options.query ? `?${new URLSearchParams(options.query)}` : "";
   const headers: Record<string, string> = { Accept: "application/json", ...options.headers };
   if (options.body !== undefined) headers["Content-Type"] = "application/json";
 
   let res: Response;
   try {
-    res = await fetch(`${API_BASE}${url}`, {
+    res = await fetch(`${API_BASE}${url}${search}`, {
       method: (options.method ?? "get").toUpperCase(),
       headers,
       body: options.body === undefined ? undefined : JSON.stringify(options.body),

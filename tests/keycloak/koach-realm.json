@@ -117,6 +117,36 @@
           "temporary": false
         }
       ]
+    },
+    {
+      "username": "log-phone",
+      "email": "log-phone@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Lou",
+      "lastName": "Synthetic",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "synthetic-password",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "log-desktop",
+      "email": "log-desktop@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Lena",
+      "lastName": "Synthetic",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "synthetic-password",
+          "temporary": false
+        }
+      ]
     }
   ]
 }
