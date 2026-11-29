@@ -5,11 +5,13 @@ Agents reach the same services through the tool catalog
 responses are metric.
 """
 
+from collections.abc import Mapping
 from uuid import UUID
 
 from fastapi import APIRouter, Response
 
 from koach.dependencies import CurrentUserDep, Sessions
+from koach.domain.percent_load import PercentLoad
 from koach.dtos.templates import (
     SetTargetIn,
     SetTargetOut,
@@ -20,7 +22,9 @@ from koach.dtos.templates import (
     WorkoutExerciseIn,
     WorkoutExerciseOut,
 )
+from koach.dtos.training_maxes import ResolvedLoadOut
 from koach.middleware import request_id
+from koach.models.templates import SetTargetRow
 from koach.services import templates
 from koach.services.auth import CurrentUser
 from koach.services.unit_of_work import Actor
@@ -46,6 +50,7 @@ def _target(t: SetTargetIn):
         duration_seconds=t.duration_seconds,
         distance=None if t.distance is None else (t.distance.value, t.distance.unit),
         load=None if t.load is None else (t.load.value, t.load.unit),
+        load_percent=t.load_percent,
         rest_seconds=t.rest_seconds,
     )
 
@@ -55,6 +60,16 @@ def exercises_in(given: list[WorkoutExerciseIn]) -> list[templates.ExerciseTarge
         templates.ExerciseTargets(e.exercise_id, [_target(t) for t in e.sets])
         for e in given
     ]
+
+
+def set_target_out(
+    row: SetTargetRow, loads: Mapping[UUID, PercentLoad]
+) -> SetTargetOut:
+    """A set target, with its resolved load when it is a percentage (TRN-7)."""
+    out = SetTargetOut.model_validate(row, from_attributes=True)
+    if (resolved := loads.get(row.id)) is not None:
+        out.resolved = ResolvedLoadOut.model_validate(resolved, from_attributes=True)
+    return out
 
 
 def template_out(found: templates.Template) -> TemplateOut:
@@ -67,9 +82,7 @@ def template_out(found: templates.Template) -> TemplateOut:
         exercises=[
             WorkoutExerciseOut(
                 exercise_id=e.row.exercise_id,
-                sets=[
-                    SetTargetOut.model_validate(s, from_attributes=True) for s in e.sets
-                ],
+                sets=[set_target_out(s, found.loads) for s in e.sets],
             )
             for e in found.exercises
         ],

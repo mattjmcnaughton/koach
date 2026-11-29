@@ -114,6 +114,9 @@ one through the conversation and through `/mcp`.
 | `remove_plan_item` | `DELETE /api/plan-items/{plan_item_id}` | write, destructive |
 | `record_outcome` | `PUT /api/plan-items/{plan_item_id}/outcome` | write |
 | `clear_outcome` | `DELETE /api/plan-items/{plan_item_id}/outcome` | write, destructive |
+| `read_training_maxes` | `GET /api/exercises/{exercise_id}/training-maxes` | read |
+| `set_training_max` | `PUT /api/exercises/{exercise_id}/training-maxes/{effective_from}` | write |
+| `clear_training_max` | `DELETE /api/exercises/{exercise_id}/training-maxes/{effective_from}` | write, destructive |
 
 ## After deploy (owner)
 

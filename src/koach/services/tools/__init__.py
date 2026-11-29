@@ -166,6 +166,7 @@ from koach.services.tools.progress import PROGRESS_TOOLS  # noqa: E402
 from koach.services.tools.seasons import SEASON_TOOLS  # noqa: E402
 from koach.services.tools.templates import TEMPLATE_TOOLS  # noqa: E402
 from koach.services.tools.training import TRAINING_TOOLS  # noqa: E402
+from koach.services.tools.training_maxes import TRAINING_MAX_TOOLS  # noqa: E402
 
 CATALOG: dict[str, CatalogTool] = {
     tool.name: tool
@@ -180,6 +181,7 @@ CATALOG: dict[str, CatalogTool] = {
         *TRAINING_TOOLS,
         *TEMPLATE_TOOLS,
         *PLAN_TOOLS,
+        *TRAINING_MAX_TOOLS,
     )
 }
 

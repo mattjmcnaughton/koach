@@ -5,6 +5,7 @@ import {
   emptyTarget,
   exercisesIn,
   parseReps,
+  percentLine,
   repsText,
   templateDrafts,
   templateSummary,
@@ -200,5 +201,79 @@ describe("templateDrafts", () => {
     expect(drafts[1].sets[0].amount).toBe("45");
     const [again] = exercisesIn(drafts, library) as { sets: { load?: unknown }[] }[];
     expect(again.sets[1].load).toEqual({ value: "61.23496995", unit: "kg" });
+  });
+});
+
+describe("percentage loads (TRN-7)", () => {
+  const percent = { ...target, load_kind: "percent" as const, load_kg: null, load_percent: "75" };
+  const lbSquat = { ...squat, unit: "lb" as const };
+
+  it("reads the training max and rounds the load to 5 lb for display only", () => {
+    // 75% of 215 lb is 161.25 lb, shown ≈ 160 lb (Q7 default).
+    const line = percentLine(
+      {
+        ...percent,
+        resolved: {
+          basis: "training_max",
+          basis_kg: "97.52235955",
+          load_kg: "73.1417696625",
+        },
+      },
+      "lb",
+    );
+    expect(line).toBe("75% of training max 215 lb ≈ 160 lb");
+  });
+
+  it("reads the estimated one-rep max, rounded to 2.5 kg", () => {
+    const line = percentLine(
+      {
+        ...percent,
+        load_percent: "80",
+        resolved: { basis: "estimated_one_rep_max", basis_kg: "121.00", load_kg: "96.80" },
+      },
+      "kg",
+    );
+    expect(line).toBe("80% of 1RM 121 kg ≈ 97.5 kg");
+  });
+
+  it("reads an estimate kept to 0.01 kg to a tenth of a pound", () => {
+    // 225 lb × 3 is 112.26 kg by Epley, which is 247.49 lb.
+    const line = percentLine(
+      {
+        ...percent,
+        load_percent: "80",
+        resolved: { basis: "estimated_one_rep_max", basis_kg: "112.26", load_kg: "89.808" },
+      },
+      "lb",
+    );
+    expect(line).toBe("80% of 1RM 247.5 lb ≈ 200 lb");
+  });
+
+  it("says so when nothing is known, never a guess", () => {
+    const unknown = { basis: null, basis_kg: null, load_kg: null };
+    expect(percentLine({ ...percent, resolved: unknown }, "lb")).toBe("75% of 1RM, no recent sets");
+  });
+
+  it("sends a typed percentage as load_percent and reads it back as typed", () => {
+    const lbLibrary = new Map([[lbSquat.id, lbSquat]]);
+    const draft = {
+      key: "e",
+      exerciseId: lbSquat.id,
+      sets: [{ ...emptyTarget(), amount: "5", load: "75%" }],
+    };
+    const [sent] = exercisesIn([draft], lbLibrary) as { sets: Record<string, unknown>[] }[];
+    expect(sent.sets[0].load_percent).toBe("75");
+    expect(sent.sets[0].load).toBeUndefined();
+    const back = templateDrafts(
+      { ...strengthA, exercises: [{ exercise_id: lbSquat.id, sets: [percent] }] },
+      lbLibrary,
+    );
+    expect(back[0].sets[0].load).toBe("75%");
+    expect(exercisesIn([{ ...draft, sets: [{ ...draft.sets[0], load: "120%" }] }], lbLibrary)).toBe(
+      "Back squat, set 1: a percentage is above 0 and at most 100.",
+    );
+    expect(
+      exercisesIn([{ ...draft, sets: [{ ...draft.sets[0], load: "33.33333%" }] }], lbLibrary),
+    ).toBe("Back squat, set 1: a percentage has at most 4 decimal places.");
   });
 });

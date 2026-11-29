@@ -69,6 +69,8 @@ export default defineConfig({
           "templates-desktop@example.test",
           "plans-phone@example.test",
           "plans-desktop@example.test",
+          "maxes-phone@example.test",
+          "maxes-desktop@example.test",
           "season-phone@example.test",
           "season-desktop@example.test",
           "progress-phone@example.test",

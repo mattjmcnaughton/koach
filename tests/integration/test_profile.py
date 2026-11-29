@@ -271,6 +271,13 @@ async def test_delete_all_my_data_removes_everything_of_that_user_only(
             },
         )
         assert template.status_code == 200, template.text
+        # A training max (T47) on a reps exercise.
+        reps = next(e for e in library if e["measured_by"] == "reps")
+        maxed = await browser.koach.put(
+            f"/api/exercises/{reps['id']}/training-maxes/2026-11-02",
+            json={"load": {"value": "100", "unit": "kg"}},
+        )
+        assert maxed.status_code == 200, maxed.text
         # A workout planned from it, done by that session, and planned rest
         # with an outcome (T15).
         planned = await browser.koach.post(
@@ -324,6 +331,7 @@ async def test_delete_all_my_data_removes_everything_of_that_user_only(
         "systems",
         "test_day_totals",
         "tool_calls",
+        "training_maxes",
         "training_sessions",
         "turns",
         "usual_meal_portions",

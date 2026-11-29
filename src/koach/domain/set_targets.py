@@ -7,16 +7,20 @@ rule through here, for the person's form and an agent's tool call alike
 (constitution 3.2).
 
 Reps: exact is `reps_min == reps_max`, a range is `reps_min < reps_max`, and
-as many as possible is `amrap`, with `reps_min` as an optional floor. A
-percentage load comes in R2 (TRN-7), so R1 refuses it here; the table already
-has its columns.
+as many as possible is `amrap`, with `reps_min` as an optional floor.
+
+A load is absolute, in kg, or a percentage (TRN-7, R2) that resolves on read
+against a training max or the estimated one-rep max (domain/percent_load.py).
+Only an exercise measured by reps has either, and a bodyweight-plus-added one
+has no estimated one-rep max (TRN-6), so a percentage is refused on both
+(TDD R2 5.4, Q16 default, awaiting Matt).
 """
 
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Literal
 
-from koach.domain.training import MeasuredBy, SetType
+from koach.domain.training import LoadConvention, MeasuredBy, SetType
 
 LoadKind = Literal["absolute", "percent"]
 
@@ -46,10 +50,15 @@ def _states(target: SetTarget) -> set[MeasuredBy]:
     return stated
 
 
-def problem(measured_by: MeasuredBy, target: SetTarget) -> str | None:
-    """Why `target` doesn't fit an exercise measured by `measured_by`, or None."""
+def problem(
+    measured_by: MeasuredBy, load_convention: LoadConvention, target: SetTarget
+) -> str | None:
+    """Why `target` doesn't fit an exercise measured and loaded so, or None."""
     if target.load_kind == "percent":
-        return "percentage loads come in a later release; give the load itself"
+        if measured_by != "reps":
+            return "a percentage needs a one-rep max, which only reps exercises have"
+        if load_convention == "bodyweight_plus":
+            return "a bodyweight-plus exercise takes its added load, not a percentage"
     stated = _states(target)
     if stated - {measured_by}:
         return f"it is measured by {measured_by}, so a set states only that"

@@ -7,18 +7,23 @@ log names the agent. A create takes its ID from the Turn and position, so a
 repeated call creates once (constitution 3.4).
 
 Templates hold intentions, not measurements, so they carry no estimate marks.
-Replies are metric: loads in kg, distances in metres, times in seconds. A
+A load is absolute or a percentage (TRN-7, T47); a percentage target's reply
+carries `resolved`, its load as of today for a template or the workout's date
+for a plan. Replies are metric: loads in kg, distances in metres, times in seconds. A
 template's name, which the person wrote, reaches the model as `UntrustedText`
 (constitution 4.3). A tool call's `result` keeps references only.
 """
 
+from collections.abc import Mapping
 from decimal import Decimal
 from uuid import UUID
 
 from pydantic import BaseModel, Field
 
+from koach.domain.percent_load import Basis, PercentLoad
 from koach.domain.set_targets import LoadKind
 from koach.domain.training import ActivityType, SetType
+from koach.models.templates import SetTargetRow
 from koach.services import templates
 from koach.services.tools import (
     CatalogTool,
@@ -36,7 +41,9 @@ from koach.services.tools.training import DistanceArg, LoadArg
 class SetTargetArg(ToolInput):
     """One intended set. Give reps, a time or a distance, as the exercise is
     measured: exact reps as reps_min = reps_max, a range as reps_min < reps_max,
-    or amrap for as many as possible."""
+    or amrap for as many as possible. A load is `load` with its unit, or
+    `load_percent` of the training max (or, without one, the estimated one-rep
+    max) for a reps exercise that is not bodyweight plus added; not both."""
 
     set_type: SetType = "working"
     reps_min: int | None = Field(default=None, ge=1, le=1000)
@@ -45,6 +52,9 @@ class SetTargetArg(ToolInput):
     duration_seconds: int | None = Field(default=None, ge=1, le=86_400)
     distance: DistanceArg | None = None
     load: LoadArg | None = None
+    load_percent: Decimal | None = Field(
+        default=None, gt=0, le=100, max_digits=8, decimal_places=4
+    )
     rest_seconds: int | None = Field(default=None, ge=0, le=86_400)
 
 
@@ -70,6 +80,7 @@ def exercise_targets(
                     if s.distance is None
                     else (s.distance.value, s.distance.unit),
                     load=None if s.load is None else (s.load.value, s.load.unit),
+                    load_percent=s.load_percent,
                     rest_seconds=s.rest_seconds,
                 )
                 for s in e.sets
@@ -77,6 +88,12 @@ def exercise_targets(
         )
         for e in given
     ]
+
+
+class ResolvedLoadReply(BaseModel):
+    basis: Basis | None
+    basis_kg: Decimal | None
+    load_kg: Decimal | None
 
 
 class SetTargetReply(BaseModel):
@@ -88,7 +105,19 @@ class SetTargetReply(BaseModel):
     distance_m: Decimal | None
     load_kind: LoadKind | None
     load_kg: Decimal | None
+    load_percent: Decimal | None
     rest_seconds: int | None
+    # A percentage target's load in kg and its basis; all null when unknown.
+    resolved: ResolvedLoadReply | None = None
+
+
+def set_target_reply(
+    row: SetTargetRow, loads: Mapping[UUID, PercentLoad]
+) -> SetTargetReply:
+    reply = SetTargetReply.model_validate(row, from_attributes=True)
+    if (found := loads.get(row.id)) is not None:
+        reply.resolved = ResolvedLoadReply.model_validate(found, from_attributes=True)
+    return reply
 
 
 class ExerciseTargetsReply(BaseModel):
@@ -111,10 +140,7 @@ def _template(found: templates.Template) -> TemplateReply:
         exercises=[
             ExerciseTargetsReply(
                 exercise_id=e.row.exercise_id,
-                sets=[
-                    SetTargetReply.model_validate(s, from_attributes=True)
-                    for s in e.sets
-                ],
+                sets=[set_target_reply(s, found.loads) for s in e.sets],
             )
             for e in found.exercises
         ],

@@ -5,8 +5,10 @@ the old list. Loads and distances go in as decimal strings with their unit and
 come out in metric, loads in kg and distances in metres. Reps are exact
 (`reps_min` = `reps_max`), a range (`reps_min` < `reps_max`), or as many as
 possible (`amrap`, with `reps_min` as an optional floor). A time or distance
-exercise states `duration_seconds` or `distance` instead. Percentage loads
-are R2's (TRN-7): R1 takes no `load_percent`, so sending one is refused.
+exercise states `duration_seconds` or `distance` instead. A load is `load`
+(absolute, with its unit) or `load_percent` (TRN-7, T47), above 0 and at most
+100; a percentage target reads back with `resolved`, its load for the
+workout's date (dtos/training_maxes.py).
 """
 
 from datetime import datetime
@@ -19,6 +21,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from koach.domain.set_targets import LoadKind
 from koach.domain.training import ActivityType, SetType
 from koach.dtos.training import DistanceIn, LoadIn
+from koach.dtos.training_maxes import ResolvedLoadOut
 
 _Reps = Field(default=None, ge=1, le=1000)
 
@@ -33,6 +36,9 @@ class SetTargetIn(BaseModel):
     duration_seconds: int | None = Field(default=None, ge=1, le=86_400)
     distance: DistanceIn | None = None
     load: LoadIn | None = None
+    load_percent: Decimal | None = Field(
+        default=None, gt=0, le=100, max_digits=8, decimal_places=4
+    )
     rest_seconds: int | None = Field(default=None, ge=0, le=86_400)
 
 
@@ -80,6 +86,8 @@ class SetTargetOut(BaseModel):
     load_kg: Decimal | None
     load_percent: Decimal | None
     rest_seconds: int | None
+    # A percentage target's load, resolved on read; `null` for any other.
+    resolved: ResolvedLoadOut | None = None
 
 
 class WorkoutExerciseOut(BaseModel):

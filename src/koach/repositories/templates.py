@@ -79,9 +79,12 @@ class WorkoutExerciseRepository(UserRepository[WorkoutExercise]):
         )
         return list(deleted)
 
-    async def names_exercise(self, exercise_id: UUID) -> bool:
-        """Whether a live workout exercise with set targets names this exercise."""
-        found = await self.session.scalar(
+    async def names_exercise(self, exercise_id: UUID, *, percent: bool = False) -> bool:
+        """Whether a live workout exercise with set targets names this exercise.
+
+        With `percent`, only set targets whose load is a percentage count (T47).
+        """
+        statement = (
             select(SetTargetRow.id)
             .join(
                 WorkoutExercise,
@@ -95,7 +98,9 @@ class WorkoutExerciseRepository(UserRepository[WorkoutExercise]):
             )
             .limit(1)
         )
-        return found is not None
+        if percent:
+            statement = statement.where(SetTargetRow.load_kind == "percent")
+        return await self.session.scalar(statement) is not None
 
 
 class SetTargetRepository(UserRepository[SetTargetRow]):

@@ -1,6 +1,7 @@
 """Exercises, training sessions and recorded sets, one User's (TDD 5.6)."""
 
 from collections.abc import Sequence
+from datetime import date
 from uuid import UUID, uuid4
 
 from sqlalchemy import func, select, update
@@ -154,5 +155,22 @@ class RecordedSetRepository(UserRepository[RecordedSet]):
                 Entry.deleted_at.is_(None),
             )
             .order_by(Entry.local_date, RecordedSet.position)
+        )
+        return [(row[0], row[1]) for row in rows.all()]
+
+    async def of_exercises_between(
+        self, exercise_ids: Sequence[UUID], first: date, last: date
+    ) -> Sequence[tuple[RecordedSet, Entry]]:
+        """Live sets of these exercises in live sessions dated `first` to `last`."""
+        rows = await self.session.execute(
+            select(RecordedSet, Entry)
+            .join(Entry, Entry.id == RecordedSet.session_id)
+            .where(
+                RecordedSet.user_id == self.user_id,
+                RecordedSet.exercise_id.in_(exercise_ids),
+                RecordedSet.deleted_at.is_(None),
+                Entry.deleted_at.is_(None),
+                Entry.local_date.between(first, last),
+            )
         )
         return [(row[0], row[1]) for row in rows.all()]

@@ -25,13 +25,14 @@ Agents plan, revise and remove as the person can, through the tool catalog
 (services/tools/plans.py, ADR 0008); the agent mode applies there.
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, time
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from koach.domain.percent_load import PercentLoad
 from koach.domain.plans import OutcomeKind
 from koach.domain.training import ActivityType
 from koach.errors import AppError, InvalidFieldError, NotFoundError
@@ -59,10 +60,12 @@ from koach.services.templates import (
     planned_lists,
     same_list,
     targets_of,
+    targets_on,
     template_lists,
     workout_name,
     write_list,
 )
+from koach.services.training_maxes import resolve_loads
 from koach.services.unit_of_work import Actor, unit_of_work
 
 
@@ -79,6 +82,9 @@ class Plan:
     exercises: list[SavedExercise]
     outcome: Outcome | None
     entry: Entry | None
+    # Each percentage target's load for the workout's date (TRN-7), by set
+    # target ID; resolved on every read, never stored (constitution 1.7).
+    loads: Mapping[UUID, PercentLoad]
 
 
 class NotAPlannedWorkoutError(AppError):
@@ -92,17 +98,30 @@ class NotAPlannedWorkoutError(AppError):
 async def _read(
     session: AsyncSession, user_id: UUID, items: Sequence[PlanItem]
 ) -> list[Plan]:
-    """Plan items with their workouts, lists and outcomes: four queries for any."""
+    """Plan items with their workouts, lists, outcomes and percentage loads.
+
+    Four queries for any number, and three more when a target is a percentage.
+    """
     ids = [item.id for item in items]
     workouts = await PlannedWorkoutRepository(session, user_id).for_items(ids)
     lists = await planned_lists(session, user_id, list(workouts))
     recorded = await OutcomeRepository(session, user_id).for_items(ids)
+    loads = await resolve_loads(
+        session,
+        user_id,
+        [
+            target
+            for item in items
+            for target in targets_on(lists.get(item.id, []), item.local_date)
+        ],
+    )
     return [
         Plan(
             item,
             workouts.get(item.id),
             lists.get(item.id, []),
             *recorded.get(item.id, (None, None)),
+            loads,
         )
         for item in items
     ]

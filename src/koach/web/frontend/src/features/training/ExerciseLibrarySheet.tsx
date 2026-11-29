@@ -2,6 +2,7 @@ import { FailureNote, Field, FoodDialog, inputClass } from "@/features/food/Food
 import { ApiError, apiFetch } from "@/lib/api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { TrainingMaxes } from "./TrainingMaxes";
 import {
   type Exercise,
   LOAD_CONVENTIONS,
@@ -79,7 +80,12 @@ export function ExerciseLibrarySheet({ onClose }: { onClose: () => void }) {
                   Edit
                 </button>
               </div>
-              {open === x.id && <Records exercise={x} />}
+              {open === x.id && (
+                <>
+                  <Records exercise={x} />
+                  {x.measured_by === "reps" && <TrainingMaxes exercise={x} />}
+                </>
+              )}
             </li>
           ))}
         </ul>
@@ -225,7 +231,7 @@ function ExerciseForm({ exercise, onDone }: { exercise?: Exercise; onDone: () =>
           {error instanceof ApiError && error.code === "exercise_name_taken"
             ? `Your library already has ${name.trim()}.`
             : error instanceof ApiError && error.code === "exercise_measured_by_fixed"
-              ? "This exercise has recorded sets, is in a workout, or a goal reads it, so how it is measured stays."
+              ? "This exercise has recorded sets, a training max, is in a workout, or a goal reads it, so how it is measured stays."
               : error instanceof ApiError && error.status === 422
                 ? "Name the exercise."
                 : "That didn't reach Koach. What you typed is still here."}

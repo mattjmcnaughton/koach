@@ -13,5 +13,6 @@ from koach.models import (  # noqa: F401
     sign_ins,
     templates,
     training,
+    training_maxes,
     users,
 )

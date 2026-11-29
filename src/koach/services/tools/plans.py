@@ -38,8 +38,8 @@ from koach.services.tools.entries import MAX_SPAN
 from koach.services.tools.templates import (
     ExerciseTargetsArg,
     ExerciseTargetsReply,
-    SetTargetReply,
     exercise_targets,
+    set_target_reply,
 )
 
 
@@ -85,10 +85,7 @@ def _plan(found: plans.Plan) -> PlanItemReply:
             exercises=[
                 ExerciseTargetsReply(
                     exercise_id=e.row.exercise_id,
-                    sets=[
-                        SetTargetReply.model_validate(s, from_attributes=True)
-                        for s in e.sets
-                    ],
+                    sets=[set_target_reply(s, found.loads) for s in e.sets],
                 )
                 for e in found.exercises
             ],
