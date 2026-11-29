@@ -30,6 +30,7 @@ from koach.routers import (
     plans,
     profile,
     progress,
+    reflections,
     seasons,
     templates,
     training,
@@ -96,6 +97,7 @@ def create_app() -> FastAPI:
     # OAuth for hosted apps (R3 TDD 5): protocol routes, then the consent API.
     app.include_router(oauth.router)
     app.include_router(oauth_requests.router)
+    app.include_router(reflections.router)
 
     # Mount frontend static files (only serves if dist/ exists)
     mount_frontend(app)

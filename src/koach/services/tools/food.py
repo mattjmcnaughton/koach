@@ -21,6 +21,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
+from koach.domain.food import Nutrient
 from koach.dtos.food import (
     Amount,
     Description,
@@ -46,8 +47,7 @@ from koach.services.tools import (
 )
 from koach.services.tools.entries import entry_outcome, log_reply
 
-Nutrient = Literal["calories", "protein", "carbs", "fat"]
-PortionMark = Literal["amount", "calories", "protein", "carbs", "fat"]
+PortionMark = Literal["amount", Nutrient]
 DrinkMark = Literal["volume", "calories"]
 
 
@@ -311,8 +311,9 @@ FOOD_TOOLS: tuple[CatalogTool, ...] = (
             "Record a meal the person asked you to record: its portions (each a "
             "food with what they said of its amount, nutrients and labels), or "
             "totals only, or a usual meal by `usual_meal_id`. Calories in kcal, "
-            "protein, carbs and fat in grams. Mark your estimates; leave out "
-            "what is unknown."
+            "protein, carbs and fat in grams, fibre_g, sugar_g and "
+            "saturated_fat_g in grams and sodium_mg in milligrams. Mark your "
+            "estimates; leave out what is unknown."
         ),
         operation="POST /api/meals",
         input=RecordMealIn,

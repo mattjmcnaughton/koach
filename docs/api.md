@@ -220,7 +220,11 @@ the callback, and anything else lands on Today. `/connect/…` pages are sent wi
 The same sign-in rules and sources as entries above. A meal and a drink are
 entries: `GET /api/entries` returns them with `meal` or `drink` set, and
 `DELETE /api/entries/{id}` deletes them. Calories are kcal and protein, carbs and
-fat grams, as decimal strings; `null` is unknown, never 0. A drink's `volume`
+fat grams, as decimal strings; `null` is unknown, never 0. Fibre, sugar,
+saturated fat and sodium (FOOD-2, T45) are named with their unit: `fibre_g`,
+`sugar_g` and `saturated_fat_g` in grams and `sodium_mg` in milligrams, in
+portions, a meal's totals and usual meals alike, each estimable and copied
+with its mark. A drink's `volume`
 goes in as `{value, unit}` with `ml` or `fl_oz` and comes out as `volume_ml`.
 Food labels are `vegetable`, `fruit`, `whole_grain`, `legume` and
 `ultra_processed`.
@@ -250,6 +254,24 @@ removed.
 | Save a usual meal | POST `/api/usual-meals` `{id, name, words?, portions?, from_meal_id?}` | person; agents (`save_usual_meal`) | As for a meal. A name clashing with another, in any case, is `409 conflict` |
 | Edit a usual meal | PATCH `/api/usual-meals/{id}` `{name?, words?, portions?}` | person; agents (`edit_usual_meal`) | As for a meal |
 | Remove a usual meal | DELETE `/api/usual-meals/{id}` → `204` | person; agents (`delete_usual_meal`) | Again changes nothing; meals recorded from it stay |
+## Reflections (T45)
+
+The same sign-in rules and sources as entries above. A reflection is an entry:
+`GET /api/entries` returns it with `reflection` set, and `DELETE
+/api/entries/{id}` deletes it. Only `id` and `local_date` are needed (constitution
+1.8): `energy`, `mood`, `soreness`, `stress` and `sleep_quality` are each a whole
+number from 1 to 5, and `null` is unknown, never a middling score. `note` is
+free text, up to 20,000 characters per request. A day may hold several
+reflections. `estimated` names the ratings an agent estimated from the person's
+words (D10); the person's value clears its mark. A habit with the `reflections`
+matcher counts them (a count, with no parameter).
+
+| Operation | Method and path | Who | Repeat-safe |
+| --------- | --------------- | --- | ----------- |
+| Record a reflection | POST `/api/reflections` `{id, local_date, local_time?, energy?, mood?, soreness?, stress?, sleep_quality?, note?}` | person; agents (`record_reflection`) | Client-chosen `id`: repeating returns the original, different input is `409 conflict`. A rating outside 1 to 5 is `422` |
+| Edit a reflection | PATCH `/api/reflections/{id}` `{local_date?, local_time?, energy?, mood?, soreness?, stress?, sleep_quality?, note?}` | person; agents (`edit_reflection`) | Sets what is given; `null` clears a value; again changes nothing. Another kind of entry is `409 not_a_reflection` |
+| Delete a reflection | DELETE `/api/entries/{id}` → `204` | person; agents (`delete_entry`) | Soft delete; again changes nothing |
+
 ## Seasons, goals, systems and habits (T16)
 
 The person's routes, with the sign-in rules above. Agents reach every one of them

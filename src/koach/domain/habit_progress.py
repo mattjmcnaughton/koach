@@ -116,6 +116,9 @@ class Log:
     meals: Sequence[MealFact] = ()
     drinks: Sequence[DrinkFact] = ()
     day_totals: Sequence[DayTotalFact] = ()
+    # Each reflection's date: a reflection is a point in time, so a day may
+    # hold several (TDD R2 5.3).
+    reflections: Sequence[date] = ()
     # The User's off days over those dates (PLAN-9).
     off_days: Collection[date] = frozenset()
 
@@ -163,8 +166,9 @@ def _in(day: date, first: date, last: date) -> bool:
 
 
 def _count(rule: HabitRule, log: Log, first: date, last: date) -> Reading:
-    if rule.matcher == "meals":
-        matched = [m for m in log.meals if _in(m.local_date, first, last)]
+    dated = {"meals": [m.local_date for m in log.meals], "reflections": log.reflections}
+    if (dates := dated.get(rule.matcher or "")) is not None:
+        matched = [d for d in dates if _in(d, first, last)]
         return Reading("recorded", value=Decimal(len(matched)), entries=len(matched))
     sessions = [t for t in log.training if _in(t.local_date, first, last)]
     if rule.activity_type is not None and any(

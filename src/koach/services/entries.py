@@ -43,7 +43,12 @@ from koach.models.entries import (
     MeasurementKind,
 )
 from koach.models.food import Drink, Meal, Portion
-from koach.repositories.entries import EntryRepository, MeasurementRepository
+from koach.models.reflections import Reflection
+from koach.repositories.entries import (
+    EntryRepository,
+    MeasurementRepository,
+    ReflectionRepository,
+)
 from koach.repositories.food import (
     DrinkRepository,
     MealRepository,
@@ -87,6 +92,7 @@ class RecordedEntry:
     # The agent that recorded it, by name: Koach, or an external agent's API
     # key name (LOG-2). Set where entries are read.
     agent_name: str | None = None
+    reflection: Reflection | None = None
 
 
 class NotAMeasurementError(AppError):
@@ -133,6 +139,7 @@ async def _soft_delete(session: AsyncSession, user_id: UUID, entry_id: UUID) -> 
     """
     await EntryRepository(session, user_id).soft_delete(entry_id)
     await MeasurementRepository(session, user_id).soft_delete(entry_id)
+    await ReflectionRepository(session, user_id).soft_delete(entry_id)
     await soft_delete_food(session, user_id, entry_id)
     await RecordedSetRepository(session, user_id).soft_delete_for_session(entry_id)
     await TrainingSessionRepository(session, user_id).soft_delete(entry_id)
@@ -260,6 +267,7 @@ async def get_entry(
         meal = await MealRepository(session, user_id).get(entry_id)
         portions = await PortionRepository(session, user_id).for_meals([entry_id])
         drink = await DrinkRepository(session, user_id).get(entry_id)
+        reflection = await ReflectionRepository(session, user_id).get(entry_id)
         names = await agent_names(
             session, user_id, {entry.agent_id} if entry.agent_id else set()
         )
@@ -270,6 +278,7 @@ async def get_entry(
         portions[entry_id],
         drink,
         names.get(entry.agent_id) if entry.agent_id else None,
+        reflection,
     )
 
 
@@ -287,6 +296,7 @@ async def list_entries(
         meals = await MealRepository(session, user_id).for_entries(ids)
         portions = await PortionRepository(session, user_id).for_meals(list(meals))
         drinks = await DrinkRepository(session, user_id).for_entries(ids)
+        reflections = await ReflectionRepository(session, user_id).for_entries(ids)
         names = await agent_names(
             session, user_id, {e.agent_id for e in entries if e.agent_id}
         )
@@ -298,6 +308,7 @@ async def list_entries(
             portions.get(entry.id, []),
             drinks.get(entry.id),
             names.get(entry.agent_id) if entry.agent_id else None,
+            reflections.get(entry.id),
         )
         for entry in entries
     ]

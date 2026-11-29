@@ -2,8 +2,10 @@
 
 No write DTO has a source field (constitution 1.4), and `extra="forbid"` refuses
 one sent anyway. Calories are kcal and protein, carbs and fat grams, as decimal
-strings; a drink's amount goes in with its unit (`ml` or `fl_oz`) and comes out
-in millilitres. Every value is optional; `null` means unknown, never 0 (1.1).
+strings; fibre, sugar and saturated fat are grams and sodium milligrams, named
+with their unit (`fibre_g`, `sodium_mg`, FOOD-2). A drink's amount goes in with
+its unit (`ml` or `fl_oz`) and comes out in millilitres. Every value is
+optional; `null` means unknown, never 0 (1.1).
 
 An edit sets only the fields it sends. A portion list in an edit is the whole
 list: each portion names its `id`, a new `id` adds one, an existing one sets the
@@ -47,12 +49,16 @@ class _In(BaseModel):
 
 
 class Nutrients(_In):
-    """Calories in kcal; protein, carbs and fat in grams."""
+    """Calories in kcal; sodium in mg; the others in grams."""
 
     calories: Amount | None = None
     protein: Amount | None = None
     carbs: Amount | None = None
     fat: Amount | None = None
+    fibre_g: Amount | None = None
+    sugar_g: Amount | None = None
+    saturated_fat_g: Amount | None = None
+    sodium_mg: Amount | None = None
 
     def given(self) -> dict[str, Decimal | None]:
         """The nutrients sent, `null` ones included."""
@@ -193,6 +199,10 @@ class PortionOut(BaseModel):
     protein: Decimal | None
     carbs: Decimal | None
     fat: Decimal | None
+    fibre_g: Decimal | None
+    sugar_g: Decimal | None
+    saturated_fat_g: Decimal | None
+    sodium_mg: Decimal | None
     labels: list[FoodLabel]
     estimated: list[str]
 
@@ -215,6 +225,10 @@ class TotalsOut(BaseModel):
     protein: Decimal | None
     carbs: Decimal | None
     fat: Decimal | None
+    fibre_g: Decimal | None
+    sugar_g: Decimal | None
+    saturated_fat_g: Decimal | None
+    sodium_mg: Decimal | None
     estimated: list[str]
     incomplete: list[str]
 

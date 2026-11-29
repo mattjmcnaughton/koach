@@ -20,6 +20,7 @@ from typing import Literal, Protocol
 from uuid import UUID
 
 from koach.domain.dates import week_of
+from koach.domain.food import Nutrient
 from koach.domain.units import to_metric
 
 Period = Literal["day", "week"]
@@ -32,7 +33,6 @@ Matcher = Literal[
     "training", "reflections", "meals", "nutrient", "food_label", "measurement"
 ]
 ActivityType = Literal["strength", "ride", "run", "walk", "ruck", "other"]
-Nutrient = Literal["calories", "protein", "carbs", "fat"]
 FoodLabel = Literal["vegetable", "fruit", "whole_grain", "legume", "ultra_processed"]
 HabitMeasurementKind = Literal["steps", "sleep"]
 TargetDirection = Literal["at_least", "at_most", "about"]
@@ -180,6 +180,7 @@ class GoalReading:
 # parameter is required, a count's optional.
 _MATCHERS: dict[str, tuple[Measure, str | None]] = {
     "training": ("count", "activity_type"),
+    "reflections": ("count", None),
     "meals": ("count", None),
     "nutrient": ("amount", "nutrient"),
     "food_label": ("amount", "food_label"),
@@ -208,8 +209,6 @@ class HabitMeasure:
             return [(name, "a check-in takes no parameter") for name in sorted(given)]
         if self.matcher is None:
             return [("matcher", "a count or amount needs a matcher")]
-        if self.matcher == "reflections":
-            return [("matcher", "reflections arrive in R2")]
         wanted, parameter = _MATCHERS[self.matcher]
         if self.measure != wanted:
             return [("measure", f"the {self.matcher} matcher is a {wanted}")]

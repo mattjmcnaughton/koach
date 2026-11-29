@@ -105,6 +105,10 @@ const NUTRIENT_UNIT: Record<string, string> = {
   protein: "g protein",
   carbs: "g carbs",
   fat: "g fat",
+  fibre_g: "g fibre",
+  sugar_g: "g sugar",
+  saturated_fat_g: "g saturated fat",
+  sodium_mg: "mg sodium",
 };
 
 const FOOD_LABEL: Record<string, string> = {
@@ -124,6 +128,8 @@ export function habitUnit(habit: Habit): string {
         : "training sessions";
     case "meals":
       return "meals";
+    case "reflections":
+      return "reflections";
     case "nutrient":
       return NUTRIENT_UNIT[habit.nutrient ?? ""] ?? "";
     case "food_label":

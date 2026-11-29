@@ -72,12 +72,31 @@ async def log_between(
             )
         )
     ).all()
-    # One statement, with each session's activity type (T13).
-    training = (
-        await session.scalars(_live(TrainingSession, user_id, first, last))
+    # One statement for the entries counted by date: each training session
+    # with its activity type (T13), and each reflection (T45).
+    counted = (
+        await session.execute(
+            select(Entry.kind, Entry.local_date, TrainingSession.activity_type)
+            .outerjoin(
+                TrainingSession,
+                (TrainingSession.id == Entry.id)
+                & (TrainingSession.user_id == Entry.user_id)
+                & TrainingSession.deleted_at.is_(None),
+            )
+            .where(
+                Entry.user_id == user_id,
+                Entry.deleted_at.is_(None),
+                Entry.local_date.between(first, last),
+                Entry.kind.in_(("training_session", "reflection")),
+            )
+        )
     ).all()
     return Log(
-        training=[TrainingFact(t.local_date, t.activity_type) for t in training],
+        training=[
+            TrainingFact(row.local_date, row.activity_type)
+            for row in counted
+            if row.activity_type is not None
+        ],
         meals=[
             MealFact(m.local_date, portions[m.id], _values(m), m.estimated)
             for m in meals
@@ -87,5 +106,6 @@ async def log_between(
             DayTotalFact(t.local_date, t.kind, t.value, t.estimated)  # type: ignore[arg-type]
             for t in totals
         ],
+        reflections=[row.local_date for row in counted if row.kind == "reflection"],
         off_days=await OffDayRepository(session, user_id).dates_between(first, last),
     )

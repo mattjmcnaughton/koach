@@ -93,6 +93,8 @@ one through the conversation and through `/mcp`.
 | `edit_meal` | `PATCH /api/meals/{entry_id}` | write |
 | `record_drink` | `POST /api/drinks` | write |
 | `edit_drink` | `PATCH /api/drinks/{entry_id}` | write |
+| `record_reflection` | `POST /api/reflections` | write |
+| `edit_reflection` | `PATCH /api/reflections/{entry_id}` | write |
 | `read_usual_meals` | `GET /api/usual-meals` | read |
 | `read_usual_meal` | `GET /api/usual-meals/{usual_meal_id}` | read |
 | `save_usual_meal` | `POST /api/usual-meals` | write |

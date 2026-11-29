@@ -188,5 +188,19 @@ describe("habit lines", () => {
     expect(habitLine(habit({ measure: "check_in", matcher: null, period: "week" }), null)).toBe(
       "Yes or no, each week",
     );
+    const reflect = habit({
+      measure: "count",
+      matcher: "reflections",
+      measurement_kind: null,
+      period: "week",
+    });
+    expect(habitLine(reflect, { ...target, value: "3" })).toBe("At least 3 reflections a week");
+    expect(habitLine(reflect, null)).toBe("Reflections a week, no target");
+    expect(
+      habitLine(habit({ matcher: "nutrient", measurement_kind: null, nutrient: "fibre_g" }), {
+        ...target,
+        value: "30",
+      }),
+    ).toBe("At least 30 g fibre a day");
   });
 });
