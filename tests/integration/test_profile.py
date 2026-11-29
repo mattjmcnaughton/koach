@@ -159,8 +159,22 @@ async def test_delete_all_my_data_removes_everything_of_that_user_only(
                 ),
                 {"id": uuid4(), "u": user_id},
             )
+            # An own model key (T19a), so its table is covered too.
+            await session.execute(
+                text(
+                    "INSERT INTO model_keys (id, user_id, source, hint)"
+                    " VALUES (:id, :u, 'own', 'abcd')"
+                ),
+                {"id": uuid4(), "u": user_id},
+            )
     tables = await _user_tables(owner_engine)
-    assert {"audit_log", "profiles", "sign_ins", "test_day_totals"} <= set(tables)
+    assert {
+        "audit_log",
+        "model_keys",
+        "profiles",
+        "sign_ins",
+        "test_day_totals",
+    } <= set(tables)
     ada_before = await _counts(owner_engine, ada_id)
     assert all(ada_before[t] > 0 for t in ada_before), ada_before
     grace_before = await _counts(owner_engine, grace_id)

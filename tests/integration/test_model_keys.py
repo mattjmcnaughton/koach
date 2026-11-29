@@ -26,6 +26,7 @@ from koach.config import settings
 from koach.dependencies import get_openrouter, get_sessions
 from koach.services import model_keys
 from koach.services.auth import ensure_user
+from koach.services.delete_user import release_account_resources
 from koach.services.openrouter import ModelKeyError, OpenRouterKeys
 from koach.services.unit_of_work import Actor, delete_user, unit_of_work
 from tests.integration.test_auth import ISSUER, ORIGIN, Browser
@@ -590,6 +591,18 @@ async def test_delete_all_my_data_revokes_the_provisioned_key_first(
     # Grace keeps her key.
     assert len(await _rows(owner_engine, "SELECT * FROM model_key_secrets")) == 1
     assert await model_keys.key_for(sessions, grace) is not None
+
+
+async def test_delete_all_my_data_releases_the_provisioned_key(
+    provisioning, browsers, fake, sessions, monkeypatch
+):
+    _, ada = await _signed_in(browsers)
+    monkeypatch.setattr(model_keys, "OpenRouterKeys", lambda: fake.client)
+    assert fake.created
+
+    await release_account_resources(sessions, ada)
+
+    assert fake.created == {}
 
 
 async def test_a_revoke_that_failed_after_openrouter_deleted_the_key_finishes(

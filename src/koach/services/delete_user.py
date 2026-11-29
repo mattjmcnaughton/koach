@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from koach.models.sign_ins import SignIn
 from koach.services.auth import OIDCProvider
+from koach.services.model_keys import revoke_provisioned
 from koach.services.profile import require_person_in_browser
 from koach.services.unit_of_work import Actor, delete_user, unit_of_work
 
@@ -25,12 +26,12 @@ async def release_account_resources(
 ) -> None:
     """Release what the User holds outside Koach's database, before deleting.
 
-    The call point for the model keys ticket: revoking the OpenRouter key
-    provisioned for the User goes here. It runs outside any transaction, so
-    no database lock waits on another service. An error stops the delete,
-    and the person can delete again, so it must be safe to call twice and do
-    nothing for a User who holds nothing. Nothing yet.
+    Revokes the OpenRouter key provisioned for the User (ADR 0007). It runs
+    outside any transaction, so no database lock waits on another service. An
+    error stops the delete, and the person can delete again, so it must be safe
+    to call twice and do nothing for a User who holds nothing.
     """
+    await revoke_provisioned(sessions, user_id)
 
 
 async def delete_all_my_data(
