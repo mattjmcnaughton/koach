@@ -255,6 +255,10 @@ PERSON_ONLY: dict[str, str] = {
     "GET /api/api-keys": "credential",
     "POST /api/api-keys": "credential",
     "DELETE /api/api-keys/{key_id}": "credential",
+    # Granting an app access is the person's (AGT-22, R3 TDD 5.4).
+    "GET /api/oauth/requests/{request_id}": "credential",
+    "POST /api/oauth/requests/{request_id}/approve": "credential",
+    "POST /api/oauth/requests/{request_id}/deny": "credential",
     # Instructions and skills are text later Turns follow (T30, TDD 8b).
     "PUT /api/agent/instructions": "agent instructions",
     "POST /api/agent/skills": "agent instructions",

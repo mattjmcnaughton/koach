@@ -54,6 +54,8 @@ def test_production_accepts_real_sign_in_values():
         ("oidc_client_secret", "koach-development-secret", "OIDC_CLIENT_SECRET"),
         ("oidc_client_secret", "", "OIDC_CLIENT_SECRET"),
         ("sign_up_allowlist", " , ", "SIGN_UP_ALLOWLIST"),
+        # Loopback metadata documents are for the R3 end-to-end test only.
+        ("oauth_allow_loopback_metadata", True, "OAUTH_ALLOW_LOOPBACK_METADATA"),
     ],
 )
 def test_production_refuses_development_sign_in_values(name, value, problem):

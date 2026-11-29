@@ -157,7 +157,7 @@ async def test_the_same_create_at_once_answers_as_a_repeat(browsers):
 
 
 async def test_use_is_stamped_at_most_once_an_hour(browsers, sessions, owner_engine):
-    from koach.services.api_keys import authenticate_key
+    from koach.services.api_keys import authenticate_agent
 
     ada, _ = await _signed_in(browsers)
     created = await _create(ada)
@@ -166,10 +166,10 @@ async def test_use_is_stamped_at_most_once_an_hour(browsers, sessions, owner_eng
         "SELECT count(*) FROM audit_log WHERE table_name = 'api_keys'"
         " AND after->>'id' = :i AND operation = 'UPDATE'"
     )
-    assert await authenticate_key(sessions, created["key"]) is not None
+    assert await authenticate_agent(sessions, created["key"]) is not None
     first = await _scalar(owner_engine, stamped, i=created["id"])
     assert first is not None
-    assert await authenticate_key(sessions, created["key"]) is not None
+    assert await authenticate_agent(sessions, created["key"]) is not None
     assert await _scalar(owner_engine, stamped, i=created["id"]) == first
     assert await _scalar(owner_engine, audited, i=created["id"]) == 1
     # An hour later it is stamped again.
@@ -187,5 +187,5 @@ async def test_use_is_stamped_at_most_once_an_hour(browsers, sessions, owner_eng
         await connection.execute(
             text("ALTER TABLE api_keys ENABLE TRIGGER api_keys_audit")
         )
-    assert await authenticate_key(sessions, created["key"]) is not None
+    assert await authenticate_agent(sessions, created["key"]) is not None
     assert await _scalar(owner_engine, stamped, i=created["id"]) > first

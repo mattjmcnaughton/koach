@@ -39,7 +39,7 @@ otherwise).
 
 | Operation | Method and path | Who | Repeat-safe |
 | --------- | --------------- | --- | ----------- |
-| Start signing in | POST `/api/auth/start` `{time_zone, language, switch}` → `{url}` | anyone, browser only | Each call starts a new sign-in; the page sends the browser to `url`. An unknown time zone is `400 time_zone` |
+| Start signing in | POST `/api/auth/start` `{time_zone, language, switch, return_to}` → `{url}` | anyone, browser only | Each call starts a new sign-in; the page sends the browser to `url`. An unknown time zone is `400 time_zone` |
 | Finish signing in | GET `/api/auth/callback` (the provider's redirect) | anyone, browser only | Consumed once: a repeat lands on `/sign-in?refused=expired` |
 | The signed-in User | GET `/api/auth/me` → `{user_id, email, profile}` | person, browser only | A read |
 | Sign out | POST `/api/auth/sign-out` → `{logout_url}` | person, browser only | Ends this Sign-in; then the browser goes to `logout_url`, which ends the provider's session and returns to `/sign-in` |
@@ -163,9 +163,9 @@ included (`403 browser_session_required`), and no catalog tool reaches them.
 
 | Operation | Method and path | Who | Repeat-safe |
 | --------- | --------------- | --- | ----------- |
-| List keys | GET `/api/api-keys` → `{keys}` | person, browser only | A read. Revoked keys too, newest first; never the keys themselves |
+| List keys and connections | GET `/api/api-keys` → `{keys, connections}` | person, browser only | A read. Revoked ones too, newest first; never a key or token. A connection adds `client_host` (T57) |
 | Create a key | POST `/api/api-keys` `{id, name}` → `{id, name, created_at, last_used_at, revoked_at, key}` | person, browser only | The client-chosen `id`: repeating returns the row with `key: null`, since the key is shown once; the same `id` with another name is `409 conflict` |
-| Revoke a key | DELETE `/api/api-keys/{id}` → the key's row | person, browser only | Stamps `revoked_at`; revoking again changes nothing. Another User's key is `404` |
+| Revoke a key or disconnect | DELETE `/api/api-keys/{id}` → the row | person, browser only | Stamps `revoked_at`, which for a connection ends its access and refresh tokens at once; again changes nothing. Another User's is `404` |
 
 A key is `secrets.token_urlsafe(32)`, stored only as its SHA-256, with no
 expiry. Sent to any `/api` route it is refused; at `/mcp` it is checked on every
@@ -179,6 +179,41 @@ agents with nothing else to change. Over MCP a create takes the agent's own
 `id`, so a retry returns the original. Each call is saved as a tool call on the
 key's Turn for the hour, which the conversation shows with the key's name
 (`agent_name`). See [MCP](mcp.md) for clients.
+
+## OAuth for hosted apps (T57)
+
+Koach is the OAuth authorization server for its MCP server (ADR 0011, R3 TDD 5):
+PKCE S256, public clients identified by Client ID Metadata Documents, one scope
+`mcp`, no registration endpoint. A completed flow creates a **connection**: a
+row in `api_keys` with the client's ID and host, which acts at `/mcp` exactly as
+a key does and appears in `connections` above.
+
+The protocol routes sit outside `/api`, are not API operations and have no
+tools:
+
+| Route | What it does |
+| ----- | ------------ |
+| GET `/.well-known/oauth-protected-resource` (also `…/mcp`) | `{resource, authorization_servers, scopes_supported, bearer_methods_supported}`, from the configured origin; public, cacheable an hour |
+| GET `/.well-known/oauth-authorization-server` | RFC 8414 metadata, with `client_id_metadata_document_supported` and `authorization_response_iss_parameter_supported` |
+| GET `/oauth/authorize` | Fetches the client's metadata, checks the redirect, stores a request for 10 minutes, sets the `koach_oauth` cookie and redirects to `/connect/{id}`. Any refusal goes to `/connect/error?code=client_not_found|redirect_not_listed|unsupported_request|busy`, never to the client. At most 300 requests an hour from everyone (`busy`), checked before any fetch |
+| POST `/oauth/token` | Form-encoded. `authorization_code` redeems a code once (60 s; a replay revokes its connection); `refresh_token` rotates both tokens (a replaced refresh token revokes the connection). Within 10 seconds of the first use, a second redemption or refresh is refused without revoking: it ran at once with the first. Body at most 8 KB, each parameter once. Access tokens last an hour, refresh tokens 90 days from last use. Errors are RFC 6749's with fixed descriptions; every answer is `no-store` |
+
+`/mcp` without a credential, or with an unknown, revoked or expired one, is
+`401` with `WWW-Authenticate: Bearer resource_metadata="<origin>/.well-known/oauth-protected-resource", scope="mcp"`
+(and `error="invalid_token"` when one was sent).
+
+The consent page's routes, on `PERSON_ONLY` with the sign-in rules above, each
+bound to the browser that started the request by `koach_oauth`:
+
+| Operation | Method and path | Who | Repeat-safe |
+| --------- | --------------- | --- | ----------- |
+| Read a request | GET `/api/oauth/requests/{id}` → `{id, client_name, client_host, redirect_host, loopback, agent_mode, status}` | person, browser only | A read. Another browser is `403 oauth_wrong_browser`; expired is `410 oauth_expired` |
+| Connect | POST `/api/oauth/requests/{id}/approve` `{name}` → `{redirect_to}` | person, browser only | Answered once: a second answer is `409 oauth_answered`. `name` is 1 to 60 characters and not "Koach" (`422`). The 11th approval in an hour is `429 too_many_approvals` |
+| Cancel | POST `/api/oauth/requests/{id}/deny` → `{redirect_to}` | person, browser only | Answered once, as above; `redirect_to` carries `error=access_denied` |
+
+`POST /api/auth/start` takes `return_to`: `/connect/{uuid}` lands there after
+the callback, and anything else lands on Today. `/connect/…` pages are sent with
+`Content-Security-Policy: frame-ancestors 'none'` and `X-Frame-Options: DENY`.
 
 ## Food: meals, drinks and usual meals (T12)
 

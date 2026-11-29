@@ -10,7 +10,13 @@ from uuid import UUID
 from fastapi import APIRouter, Response
 
 from koach.dependencies import CurrentUserDep, Sessions
-from koach.dtos.api_keys import ApiKeyIn, ApiKeyOut, ApiKeysOut, CreatedApiKeyOut
+from koach.dtos.api_keys import (
+    ApiKeyIn,
+    ApiKeyOut,
+    ApiKeysOut,
+    ConnectionOut,
+    CreatedApiKeyOut,
+)
 from koach.middleware import request_id
 from koach.services import api_keys
 from koach.services.auth import CurrentUser
@@ -32,11 +38,18 @@ def _person(user: CurrentUser) -> Actor:
 async def list_api_keys(
     user: CurrentUserDep, sessions: Sessions, response: Response
 ) -> ApiKeysOut:
-    """The User's keys, revoked ones too, newest first. Never the keys themselves."""
+    """The User's keys and OAuth connections, revoked ones too, newest first.
+
+    Never a key or a token.
+    """
     response.headers["Cache-Control"] = "no-store"
-    rows = await api_keys.list_keys(sessions, _person(user))
+    listed = await api_keys.list_keys(sessions, _person(user))
     return ApiKeysOut(
-        keys=[ApiKeyOut.model_validate(r, from_attributes=True) for r in rows]
+        keys=[ApiKeyOut.model_validate(r, from_attributes=True) for r in listed.keys],
+        connections=[
+            ConnectionOut.model_validate(r, from_attributes=True)
+            for r in listed.connections
+        ],
     )
 
 
@@ -59,7 +72,8 @@ async def create_api_key(
 async def revoke_api_key(
     key_id: UUID, user: CurrentUserDep, sessions: Sessions, response: Response
 ) -> ApiKeyOut:
-    """Revoke a key: refused on its next call. Revoking again changes nothing."""
+    """Revoke a key, or disconnect a connection: refused on its next call, and a
+    connection's refresh token with it. Revoking again changes nothing."""
     response.headers["Cache-Control"] = "no-store"
     row = await api_keys.revoke_key(sessions, _person(user), key_id)
     return ApiKeyOut.model_validate(row, from_attributes=True)

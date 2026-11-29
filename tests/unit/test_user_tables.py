@@ -15,11 +15,18 @@ from koach.db import Base
 
 VERSIONS = Path(__file__).resolve().parents[2] / "alembic" / "versions"
 
+# Tables with a `user_id` that are not User data, each with why.
+NOT_USER_DATA = {
+    # Sign-in state like sign_in_starts: who answered a connect request, not
+    # their data; it cascades with the User (R3 TDD 5.1).
+    "oauth_requests",
+}
+
 
 def _problems(metadata: sa.MetaData, migrations: str) -> list[str]:
     problems = []
     for table in metadata.tables.values():
-        if "user_id" not in table.c:
+        if "user_id" not in table.c or table.name in NOT_USER_DATA:
             continue
         if "deleted_at" not in table.c or not table.c.deleted_at.nullable:
             problems.append(f"{table.name}: no nullable deleted_at")

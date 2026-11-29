@@ -6,8 +6,12 @@ but not their parameters, and replaces image parts in model traces with
 `PHOTO_MARKER`, so a trace records only that a photo was sent. Exceptions keep
 their type and stack frames but not their message, and span status keeps its
 code but not its text, because database errors quote the values they reject.
-Model traces keep no conversation text (constitution 8.2): the prompt, reply,
-instructions, tool arguments and results that pydantic-ai records are dropped.
+OAuth's secrets never reach a span: request and response headers (so every
+`Location` carrying a code) are dropped, URLs lose their query strings, and the
+token route reads its form body itself, so FastAPI records no argument of it
+(R3 TDD 5.8). Model traces keep no conversation text (constitution 8.2): the
+prompt, reply, instructions, tool arguments and results that pydantic-ai
+records are dropped.
 """
 
 import json

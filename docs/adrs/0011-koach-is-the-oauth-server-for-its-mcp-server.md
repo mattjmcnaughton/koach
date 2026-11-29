@@ -1,6 +1,6 @@
 # Koach is the OAuth authorization server for its MCP server
 
-**Status:** default (recommendation), awaiting Matt: proposed by the AI 2026-11-29 and adopted as the default R3 builds to while the owner is away; the owner may veto it · **Builds on:**
+**Status:** default (recommendation), awaiting Matt: proposed by the AI 2026-11-29 and adopted as the default R3 builds to while the owner is away; the owner may veto it. Built in T57 (2026-11-29, branch `t57-oauth`, not yet merged) · **Builds on:**
 ADR 0001, ADR 0005, ADR 0008, D15
 **Applies to:** R3 onward · **Constitution:** 1.4, 3.4, 5.1, 5.2, 5.4, 8.2 · **PRD:** ACC-2, PLAT-4, PLAT-6, PRIV-5 · **TDD:** [R3](../technical/tdd-r3.md) 5, D34 to D36
 

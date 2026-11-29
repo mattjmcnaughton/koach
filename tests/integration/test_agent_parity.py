@@ -22,6 +22,7 @@ from koach.services import (
     auth,
     conversation,
     model_keys,
+    oauth,
     offers,
 )
 from koach.services.delete_user import delete_all_my_data
@@ -409,9 +410,8 @@ async def test_every_person_only_route_refuses_an_agents_credential(browsers):
     key = {"Authorization": "Bearer synthetic-agent-key"}
     for operation in sorted(PERSON_ONLY.keys() - BEFORE_SIGN_IN):
         method, path = operation.split(" ", 1)
-        path = path.replace("{key_id}", str(uuid4())).replace(
-            "{skill_id}", str(uuid4())
-        )
+        for name in ("{key_id}", "{skill_id}", "{request_id}"):
+            path = path.replace(name, str(uuid4()))
         refused = await ada.koach.request(method, path, json={}, headers=key)
         assert refused.status_code == 403, (operation, refused.text)
         assert refused.json()["error"]["code"] == "browser_session_required"
@@ -458,6 +458,15 @@ async def test_every_person_only_service_refuses_an_agent_actor(
         ),
         "DELETE /api/api-keys/{key_id}": lambda: api_keys.revoke_key(
             sessions, agent, uuid4()
+        ),
+        "GET /api/oauth/requests/{request_id}": lambda: oauth.read_request(
+            sessions, agent, uuid4(), "synthetic-binding"
+        ),
+        "POST /api/oauth/requests/{request_id}/approve": lambda: oauth.approve(
+            sessions, agent, uuid4(), "synthetic-binding", "Mine"
+        ),
+        "POST /api/oauth/requests/{request_id}/deny": lambda: oauth.deny(
+            sessions, agent, uuid4(), "synthetic-binding"
         ),
         "PUT /api/agent-mode": lambda: agent_mode.change_agent_mode(
             sessions, agent, "apply_directly"

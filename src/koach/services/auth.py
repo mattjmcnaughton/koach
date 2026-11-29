@@ -54,6 +54,9 @@ SIGN_IN_LIFETIME = timedelta(days=90)
 # last visit; the cookie itself is renewed on every response.
 RENEW_AFTER = timedelta(days=1)
 START_LIFETIME = timedelta(minutes=10)
+# Where a sign-in may land instead of Today: only an OAuth consent page, so
+# `return_to` cannot send the browser off Koach (R3 TDD 5.4).
+RETURN_TO = re.compile(r"/connect/[0-9a-f-]{36}")
 
 
 @cache
@@ -228,11 +231,13 @@ async def begin_sign_in(
     time_zone: str,
     language: str,
     prompt_login: bool = False,
+    return_to: str | None = None,
 ) -> tuple[str, str]:
     """Start a sign-in; returns the browser binding and the provider's URL.
 
     An unknown time zone is refused: the profile it would seed would misdate
-    every entry (D8).
+    every entry (D8). A `return_to` other than a consent page is dropped, so
+    the sign-in lands on Today.
     """
     if time_zone not in time_zones():
         raise SignInRefusedError("time_zone")
@@ -257,6 +262,9 @@ async def begin_sign_in(
                 time_zone=time_zone,
                 units=units_for(language),
                 expires_at=_now() + START_LIFETIME,
+                return_to=(
+                    return_to if return_to and RETURN_TO.fullmatch(return_to) else None
+                ),
             )
         )
     return binding, url
@@ -270,8 +278,9 @@ async def finish_sign_in(
     state: str | None,
     binding: str | None,
     code: str | None,
-) -> str:
-    """Finish a sign-in from the provider's callback; returns the Sign-in token.
+) -> tuple[str, str | None]:
+    """Finish a sign-in from the provider's callback; returns the Sign-in token
+    and the consent page to land on, if the sign-in started from one.
 
     The start is consumed first and stays consumed whatever happens next, so a
     callback can never be replayed.
@@ -324,7 +333,7 @@ async def finish_sign_in(
                 id_token=id_token,
             )
         )
-    return token
+    return token, start.return_to
 
 
 async def ensure_user(

@@ -138,7 +138,9 @@ export interface paths {
     };
     /**
      * List Api Keys
-     * @description The User's keys, revoked ones too, newest first. Never the keys themselves.
+     * @description The User's keys and OAuth connections, revoked ones too, newest first.
+     *
+     *     Never a key or a token.
      */
     get: operations["list_api_keys_api_api_keys_get"];
     put?: never;
@@ -168,7 +170,8 @@ export interface paths {
     post?: never;
     /**
      * Revoke Api Key
-     * @description Revoke a key: refused on its next call. Revoking again changes nothing.
+     * @description Revoke a key, or disconnect a connection: refused on its next call, and a
+     *     connection's refresh token with it. Revoking again changes nothing.
      */
     delete: operations["revoke_api_key_api_api_keys__key_id__delete"];
     options?: never;
@@ -251,6 +254,8 @@ export interface paths {
      *
      *     A POST, because it stores the sign-in state: reads never change anything
      *     (ADR 0001). `switch` asks the provider to choose the account again.
+     *     `return_to` is a consent page, `/connect/{uuid}`, to land on afterwards;
+     *     anything else lands on Today.
      */
     post: operations["start_api_auth_start_post"];
     delete?: never;
@@ -880,6 +885,72 @@ export interface paths {
      * @description Remove the User's own key. Removing it again changes nothing.
      */
     delete: operations["delete_model_key_api_model_key_delete"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/oauth/requests/{request_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read Oauth Request
+     * @description A request to connect, for the consent page.
+     *
+     *     Bound to another browser is `403 oauth_wrong_browser`; expired is `410
+     *     oauth_expired`.
+     */
+    get: operations["read_oauth_request_api_oauth_requests__request_id__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/oauth/requests/{request_id}/approve": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Approve Oauth Request
+     * @description Connect the app as `name`; the browser then goes to `redirect_to`.
+     *
+     *     Answered already is `409 oauth_answered`; the 11th approval in an hour is
+     *     `429 too_many_approvals`; "Koach" as the name is `422`.
+     */
+    post: operations["approve_oauth_request_api_oauth_requests__request_id__approve_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/oauth/requests/{request_id}/deny": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Deny Oauth Request
+     * @description Cancel: the browser goes back to the app with `error=access_denied`.
+     */
+    post: operations["deny_oauth_request_api_oauth_requests__request_id__deny_post"];
+    delete?: never;
     options?: never;
     head?: never;
     patch?: never;
@@ -1588,6 +1659,14 @@ export interface components {
       agent_mode: "read_only" | "ask_first" | "apply_directly";
     };
     /**
+     * AnsweredOut
+     * @description Where the browser goes next: the client's redirect URI.
+     */
+    AnsweredOut: {
+      /** Redirect To */
+      redirect_to: string;
+    };
+    /**
      * ApiKeyIn
      * @description Create a key named for its external agent, such as "Claude Code".
      */
@@ -1621,6 +1700,8 @@ export interface components {
     };
     /** ApiKeysOut */
     ApiKeysOut: {
+      /** Connections */
+      connections: components["schemas"]["ConnectionOut"][];
       /** Keys */
       keys: components["schemas"]["ApiKeyOut"][];
     };
@@ -1632,6 +1713,11 @@ export interface components {
       offer: components["schemas"]["OfferOut"];
       /** Replace Rest Offer */
       replace_rest_offer?: string | null;
+    };
+    /** ApproveIn */
+    ApproveIn: {
+      /** Name */
+      name: string;
     };
     /**
      * CalorieHabitOut
@@ -1744,6 +1830,33 @@ export interface components {
        * @enum {string}
        */
       source: "person" | "agent" | "device";
+    };
+    /**
+     * ConnectionOut
+     * @description An app connected through OAuth (R3, ADR 0011): a key row with a client.
+     *
+     *     `client_host` published the client's metadata; it shows beside the name,
+     *     which the person chose on the consent page. Never a token.
+     */
+    ConnectionOut: {
+      /** Client Host */
+      client_host: string;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Last Used At */
+      last_used_at: string | null;
+      /** Name */
+      name: string;
+      /** Revoked At */
+      revoked_at: string | null;
     };
     /**
      * ConversationOut
@@ -2705,6 +2818,35 @@ export interface components {
       protein?: number | string | null;
     };
     /**
+     * OAuthRequestOut
+     * @description Who is asking and where Koach sends the person back, as plain text.
+     */
+    OAuthRequestOut: {
+      /**
+       * Agent Mode
+       * @enum {string}
+       */
+      agent_mode: "read_only" | "ask_first" | "apply_directly";
+      /** Client Host */
+      client_host: string;
+      /** Client Name */
+      client_name: string;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Loopback */
+      loopback: boolean;
+      /** Redirect Host */
+      redirect_host: string;
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: "pending" | "approved" | "denied";
+    };
+    /**
      * OffDayIn
      * @description Set an off day; name the plan items its preview listed, or none.
      */
@@ -3405,6 +3547,8 @@ export interface components {
        * @default
        */
       language: string;
+      /** Return To */
+      return_to?: string | null;
       /**
        * Switch
        * @default false
@@ -6216,6 +6360,130 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["ModelKeyOut"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  read_oauth_request_api_oauth_requests__request_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        request_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OAuthRequestOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  approve_oauth_request_api_oauth_requests__request_id__approve_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        request_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ApproveIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AnsweredOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  deny_oauth_request_api_oauth_requests__request_id__deny_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        request_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AnsweredOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
       /** @description Error */
