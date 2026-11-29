@@ -47,7 +47,7 @@ class WorkoutTemplate(UserOwned, Base):
 
 
 class WorkoutExercise(UserOwned, Base):
-    """An exercise at a position in a template or, from T15, a planned workout."""
+    """An exercise at a position in a template or a planned workout."""
 
     __tablename__ = "workout_exercises"
     __table_args__ = (
@@ -61,10 +61,14 @@ class WorkoutExercise(UserOwned, Base):
             ["exercises.id", "exercises.user_id"],
             ondelete="CASCADE",
         ),
+        ForeignKeyConstraint(
+            ["planned_workout_id", "user_id"],
+            ["planned_workouts.id", "planned_workouts.user_id"],
+            ondelete="CASCADE",
+        ),
     )
 
     template_id: Mapped[UUID | None] = mapped_column()
-    # T15 adds its foreign key, with `planned_workouts`.
     planned_workout_id: Mapped[UUID | None] = mapped_column()
     position: Mapped[int] = mapped_column(Integer)
     exercise_id: Mapped[UUID] = mapped_column()

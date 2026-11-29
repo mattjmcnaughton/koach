@@ -363,7 +363,7 @@ known, none for bodyweight plus added), derived on read.
 | Read personal records | GET `/api/exercises/{id}/records` → `{exercise, records}` | person; agents (`read_exercise_records`) | A read. Records are `estimated_one_rep_max`, `reps` (heaviest load for at least 1, 3, 5, 8, 10), `sets` (heaviest load at which every working set of a session reached N reps), `longest` and `load_for` (time or distance exercises). Warm-ups and unknown values never count |
 | Read sessions | GET `/api/training-sessions?from=&to=` → `{training_sessions}` | person; agents (`list_training_sessions`) | A read. Dates inclusive, at most a year apart |
 | Read a session | GET `/api/training-sessions/{id}` | person; agents (`read_training_session`) | A read; another User's or a deleted one is `404` |
-| Record a session | POST `/api/training-sessions` `{id, local_date, activity_type, local_time?, duration_seconds?, distance?, effort?, note?, sets?}` | person; agents (`record_training_session`) | Client-chosen `id`: repeating returns the original, different input or sets is `409 conflict` |
+| Record a session | POST `/api/training-sessions` `{id, local_date, activity_type, local_time?, duration_seconds?, distance?, effort?, note?, sets?, fulfils?, fulfils_outcome?}` | person; agents (`record_training_session`) | Client-chosen `id`: repeating returns the original, different input or sets is `409 conflict`. `fulfils` records the outcome in the same write (T15) |
 | Edit a session | PATCH `/api/training-sessions/{id}` `{local_date?, local_time?, activity_type?, duration_seconds?, distance?, effort?, note?, sets?}` | person; agents (`edit_training_session`) | Sets what is given; `null` clears a value. `sets` is the whole list and replaces it; sending the same list again changes nothing. The person's value clears its estimate mark |
 | Delete a session | DELETE `/api/entries/{id}` → `204` | person; agents (`delete_entry`) | Soft delete; again changes nothing |
 
@@ -409,6 +409,48 @@ the quick-add chips. `GET /api/usual-meals` (and `read_usual_meals`) also return
 `usual_breakfast_id`: the live usual meal recorded most often in meals timed before
 11:00, the one recorded latest on a tie, or `null` with none (UI-10). Untimed
 meals don't count. It is one grouped query, however long the log.
+
+## Plan items and outcomes (T15)
+
+A plan item is an intention on a local date: a planned workout or planned rest
+(PLAN-1, PLAN-7). A planned workout has a `name`, an `activity_type`, the
+`template_id` it was planned from (or `null`) and its own `exercises`, in the
+shape of a template's. Planning from a template copies its activity type and
+targets, and its name unless one is given; later template edits leave the plan
+alone. Planned rest is the plan item alone, one per date, and is not the same as
+a date with nothing planned.
+
+An `outcome` is `done`, `partly_done`, `skipped` (with an optional `reason`) or
+`replaced`, with its `source` and `agent_id`; `null` means unrecorded, never
+skipped. `entry_id` links the training session that fulfils or replaced it,
+with that session's `entry_local_date`, which may differ from the plan's
+(PLAN-6). Planned rest is done with no entry; training on it means it was
+replaced. A skip links no entry; a replacement must. Anything else is `422
+validation_failed`. Deleting the linked entry clears the outcome (PLAN-5);
+clearing an outcome leaves its entry in the log. Recording never changes what a
+plan item intended: a plan item with an outcome can't be revised or removed
+(`409 plan_item_recorded`) until its outcome is cleared.
+
+One-tap Done on a planned workout is POST `/api/training-sessions` with
+`fulfils: <plan item id>` and only the plan's activity type (D13), so the session
+and its outcome are one write, and repeating it with the same entry `id` returns
+both. `fulfils_outcome` (`done`, `partly_done`, `replaced`) records another
+outcome; a plan item that already has one is `409 plan_item_recorded`. Every
+recorded session's response carries `replace_rest_offer`: the ID of unrecorded
+planned rest on its date, or `null`. Koach offers "Planned rest: mark as
+replaced?", and only the person's tap (PUT outcome `replaced` with the session's
+`entry_id`) records it (PLAN-11).
+
+| Operation | Method and path | Who (tool) | Repeat-safe |
+| --------- | --------------- | ---------- | ----------- |
+| Read plan items | GET `/api/plan-items?from&to` → `{plan_items}` | person; agents (`list_plan_items`) | A read, by date, at most a year; each with its targets and outcome, in a fixed number of queries |
+| Read a plan item | GET `/api/plan-items/{id}` | person; agents (`read_plan_item`) | A read; another User's or a removed one is `404` |
+| Plan a workout | POST `/api/planned-workouts` `{id, local_date, local_time?, template_id?, name?, activity_type?, exercises?}` | person; agents (`plan_workout`) | Client-chosen `id`: repeating returns the original, even after its template changed; other input is `409 conflict` |
+| Revise a planned workout | PATCH `/api/planned-workouts/{id}` `{local_date?, local_time?, name?, activity_type?, exercises?}` | person; agents (`revise_planned_workout`) | Sets what is given; `exercises` replaces the whole list, and the same list changes no row. `409 plan_item_recorded` once it has an outcome |
+| Plan rest | POST `/api/planned-rest` `{id, local_date}` | person; agents (`plan_rest`) | Client-chosen `id`; a date already resting returns that rest |
+| Remove a plan item | DELETE `/api/plan-items/{id}` → `204` | person; agents (`remove_plan_item`) | Soft delete; again changes nothing. `409 plan_item_recorded` with an outcome |
+| Record an outcome | PUT `/api/plan-items/{id}/outcome` `{outcome, reason?, entry_id?}` | person; agents (`record_outcome`) | The same outcome again changes nothing; another replaces it. Two at once leave one current outcome |
+| Clear an outcome | DELETE `/api/plan-items/{id}/outcome` | person; agents (`clear_outcome`) | Again changes nothing |
 
 ## Endpoints
 

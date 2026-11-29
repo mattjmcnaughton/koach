@@ -1,0 +1,158 @@
+"""Plan items, planned workouts and outcomes, one User's (TDD 5.5)."""
+
+from collections.abc import Sequence
+from datetime import date
+from uuid import UUID
+
+from sqlalchemy import case, exists, func, select, update
+
+from koach.domain.training import ActivityType
+from koach.models.entries import Entry
+from koach.models.plans import Outcome, PlanItem, PlannedWorkout
+from koach.repositories.base import UserRepository
+
+
+class PlanItemRepository(UserRepository[PlanItem]):
+    model = PlanItem
+
+    async def ever(self, plan_item_id: UUID) -> PlanItem | None:
+        """This User's plan item with this ID, deleted or not."""
+        return await self.session.scalar(
+            select(PlanItem).where(
+                PlanItem.id == plan_item_id, PlanItem.user_id == self.user_id
+            )
+        )
+
+    async def locked(self, plan_item_id: UUID) -> PlanItem | None:
+        """The live plan item, held FOR UPDATE until the transaction ends.
+
+        Every write to a plan item or its outcome takes this lock first, so a
+        revision and an outcome, or two outcomes, run one after the other.
+        """
+        return await self.session.scalar(
+            self.select()
+            .where(PlanItem.id == plan_item_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+
+    async def between(self, start: date, end: date) -> Sequence[PlanItem]:
+        """Live plan items dated `start` to `end`: by date, rest first, then made."""
+        return (
+            await self.session.scalars(
+                self.select()
+                .where(PlanItem.local_date.between(start, end))
+                .order_by(
+                    PlanItem.local_date,
+                    case((PlanItem.kind == "rest", 0), else_=1),
+                    PlanItem.local_time.nulls_last(),
+                    PlanItem.created_at,
+                    PlanItem.id,
+                )
+            )
+        ).all()
+
+    async def unrecorded_workouts(
+        self, day: date, activity_type: ActivityType
+    ) -> Sequence[UUID]:
+        """Live planned workouts of `activity_type` on `day` with no outcome."""
+        has_outcome = exists().where(
+            Outcome.plan_item_id == PlanItem.id, Outcome.deleted_at.is_(None)
+        )
+        return (
+            await self.session.scalars(
+                select(PlanItem.id)
+                .join(PlannedWorkout, PlannedWorkout.id == PlanItem.id)
+                .where(
+                    PlanItem.user_id == self.user_id,
+                    PlanItem.deleted_at.is_(None),
+                    PlanItem.local_date == day,
+                    PlannedWorkout.activity_type == activity_type,
+                    ~has_outcome,
+                )
+                .order_by(
+                    PlanItem.local_time.nulls_last(), PlanItem.created_at, PlanItem.id
+                )
+            )
+        ).all()
+
+    async def rest_on(self, day: date) -> PlanItem | None:
+        return await self.session.scalar(
+            self.select().where(PlanItem.kind == "rest", PlanItem.local_date == day)
+        )
+
+
+class PlannedWorkoutRepository(UserRepository[PlannedWorkout]):
+    model = PlannedWorkout
+
+    async def for_items(self, ids: Sequence[UUID]) -> dict[UUID, PlannedWorkout]:
+        if not ids:
+            return {}
+        rows = await self.session.scalars(
+            self.select().where(PlannedWorkout.id.in_(ids))
+        )
+        return {row.id: row for row in rows}
+
+
+class OutcomeRepository(UserRepository[Outcome]):
+    model = Outcome
+
+    async def current(self, plan_item_id: UUID) -> Outcome | None:
+        return await self.session.scalar(
+            self.select().where(Outcome.plan_item_id == plan_item_id)
+        )
+
+    async def for_items(
+        self, ids: Sequence[UUID]
+    ) -> dict[UUID, tuple[Outcome, Entry | None]]:
+        """Each plan item's live outcome with its live entry; one query."""
+        if not ids:
+            return {}
+        rows = await self.session.execute(
+            select(Outcome, Entry)
+            .outerjoin(
+                Entry,
+                (Entry.id == Outcome.entry_id)
+                & (Entry.user_id == Outcome.user_id)
+                & Entry.deleted_at.is_(None),
+            )
+            .where(
+                Outcome.user_id == self.user_id,
+                Outcome.deleted_at.is_(None),
+                Outcome.plan_item_id.in_(ids),
+            )
+        )
+        return {outcome.plan_item_id: (outcome, entry) for outcome, entry in rows}
+
+    async def plan_item_of(self, entry_id: UUID) -> UUID | None:
+        """The plan item whose live outcome this entry made, if any."""
+        return await self.session.scalar(
+            select(Outcome.plan_item_id).where(
+                Outcome.user_id == self.user_id,
+                Outcome.entry_id == entry_id,
+                Outcome.deleted_at.is_(None),
+            )
+        )
+
+    async def clear(self, plan_item_id: UUID) -> None:
+        await self.session.execute(
+            update(Outcome)
+            .where(
+                Outcome.user_id == self.user_id,
+                Outcome.plan_item_id == plan_item_id,
+                Outcome.deleted_at.is_(None),
+            )
+            .values(deleted_at=func.now())
+        )
+
+    async def clear_for_entry(self, entry_id: UUID) -> None:
+        """The outcomes an entry made go with it (PLAN-5)."""
+        await self.session.execute(
+            update(Outcome)
+            .where(
+                Outcome.user_id == self.user_id,
+                Outcome.entry_id == entry_id,
+                Outcome.deleted_at.is_(None),
+            )
+            .values(deleted_at=func.now())
+        )

@@ -1,0 +1,337 @@
+"""Plan items: planned workouts and planned rest (T15, PLAN-1 to PLAN-7, TDD 5.5).
+
+A plan item is an intention on a date: a planned workout, with its activity
+type, name and targets, or planned rest, which is stored explicitly and is
+not the same as a date with nothing planned (constitution 1.3). Both take an
+outcome (services/outcomes.py).
+
+Every write is one transaction through `unit_of_work`, so it and its audit rows
+commit together (ADR 0005). Repeat-safe (constitution 3.4):
+- planning takes a client-chosen ID; repeating it returns the original, and
+  the same ID with other input is a conflict. A date has one live planned
+  rest, so planning rest where it is already planned returns that rest;
+- revising sets what is given, and `exercises` replaces the whole list, as a
+  template's does (D3): the same list again changes nothing;
+- removing soft-deletes; removing again changes nothing.
+
+Planning from a template copies the template's exercises and set targets into
+rows the planned workout owns, so a later template edit leaves the plan alone
+(constitution 1.7), and keeps `template_id` for R2's "this and later weeks".
+Only an unrecorded plan item can be revised or removed: one with an outcome
+keeps what it intended (1.2). Each write locks the plan item FOR UPDATE, as an
+outcome does, so a revision can't race an outcome.
+
+Agents plan, revise and remove as the person can, through the tool catalog
+(services/tools/plans.py, ADR 0008); the agent mode applies there.
+"""
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import date, time
+from uuid import UUID
+
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from koach.domain.plans import OutcomeKind
+from koach.domain.training import ActivityType
+from koach.errors import AppError, InvalidFieldError, NotFoundError
+from koach.models.entries import Entry
+from koach.models.plans import Outcome, PlanItem, PlannedWorkout
+from koach.repositories.base import ConflictError
+from koach.repositories.plans import (
+    OutcomeRepository,
+    PlanItemRepository,
+    PlannedWorkoutRepository,
+)
+from koach.repositories.templates import (
+    SetTargetRepository,
+    TemplateRepository,
+    WorkoutExerciseRepository,
+)
+from koach.repositories.training import ExerciseRepository
+from koach.services import outcomes
+from koach.services.entries import KEEP, _Keep
+from koach.services.outcomes import PlanItemRecordedError, unrecorded
+from koach.services.templates import (
+    ExerciseTargets,
+    SavedExercise,
+    check_list,
+    planned_lists,
+    same_list,
+    targets_of,
+    template_lists,
+    workout_name,
+    write_list,
+)
+from koach.services.unit_of_work import Actor, unit_of_work
+
+
+@dataclass(frozen=True)
+class Plan:
+    """A plan item as read: its workout and list, and its current outcome.
+
+    `entry` is the outcome's live entry, so a plan item done on another date
+    shows when it was done (PLAN-6).
+    """
+
+    item: PlanItem
+    workout: PlannedWorkout | None
+    exercises: list[SavedExercise]
+    outcome: Outcome | None
+    entry: Entry | None
+
+
+class NotAPlannedWorkoutError(AppError):
+    status_code = 409
+    code = "not_a_planned_workout"
+
+    def __init__(self) -> None:
+        super().__init__("This plan item is planned rest, not a workout.")
+
+
+async def _read(
+    session: AsyncSession, user_id: UUID, items: Sequence[PlanItem]
+) -> list[Plan]:
+    """Plan items with their workouts, lists and outcomes: four queries for any."""
+    ids = [item.id for item in items]
+    workouts = await PlannedWorkoutRepository(session, user_id).for_items(ids)
+    lists = await planned_lists(session, user_id, list(workouts))
+    recorded = await OutcomeRepository(session, user_id).for_items(ids)
+    return [
+        Plan(
+            item,
+            workouts.get(item.id),
+            lists.get(item.id, []),
+            *recorded.get(item.id, (None, None)),
+        )
+        for item in items
+    ]
+
+
+async def _one(session: AsyncSession, user_id: UUID, item_id: UUID) -> Plan:
+    item = await PlanItemRepository(session, user_id).get(item_id)
+    if item is None:
+        raise NotFoundError()
+    return (await _read(session, user_id, [item]))[0]
+
+
+async def list_plan_items(
+    sessions: async_sessionmaker[AsyncSession], user_id: UUID, start: date, end: date
+) -> list[Plan]:
+    """The User's live plan items dated `start` to `end`, by date."""
+    async with sessions() as session:
+        items = await PlanItemRepository(session, user_id).between(start, end)
+        return await _read(session, user_id, items)
+
+
+async def get_plan_item(
+    sessions: async_sessionmaker[AsyncSession], user_id: UUID, item_id: UUID
+) -> Plan:
+    async with sessions() as session:
+        return await _one(session, user_id, item_id)
+
+
+async def plan_workout(
+    sessions: async_sessionmaker[AsyncSession],
+    actor: Actor,
+    *,
+    plan_item_id: UUID,
+    local_date: date,
+    local_time: time | None = None,
+    template_id: UUID | None = None,
+    name: str | None = None,
+    activity_type: ActivityType | None = None,
+    exercises: Sequence[ExerciseTargets] | None = None,
+) -> Plan:
+    """Plan a workout on a date, from a template or as given (PLAN-1).
+
+    From a template, the workout takes the template's activity type and a copy
+    of its list, and its name unless one is given. Otherwise it needs a name
+    and an activity type, and its list is optional.
+    """
+    async with unit_of_work(actor, sessions) as session:
+        if template_id is not None and (
+            activity_type is not None or exercises is not None
+        ):
+            raise InvalidFieldError(
+                "template_id",
+                "a workout planned from a template takes its activity and"
+                " targets; revise it once planned",
+            )
+        if template_id is None and (name is None or activity_type is None):
+            raise InvalidFieldError(
+                "template_id", "plan from a template, or give a name and activity"
+            )
+        items = PlanItemRepository(session, actor.user_id)
+        workouts = PlannedWorkoutRepository(session, actor.user_id)
+        if await items.ever(plan_item_id) is not None:
+            # A repeat: the original, even if its template changed since.
+            item = await items.create(
+                plan_item_id,
+                kind="workout",
+                local_date=local_date,
+                local_time=local_time,
+            )
+            workout = await workouts.get(plan_item_id)
+            if workout is None or (
+                template_id != workout.template_id
+                or (name is not None and workout_name(name) != workout.name)
+                or (activity_type not in (None, workout.activity_type))
+            ):
+                raise ConflictError(f"{plan_item_id} already exists with other input")
+            if exercises is not None:
+                found = await planned_lists(session, actor.user_id, [plan_item_id])
+                if not same_list(found[plan_item_id], exercises):
+                    raise ConflictError(f"{plan_item_id} already has other targets")
+            return await _one(session, actor.user_id, plan_item_id)
+        if template_id is not None:
+            template = await TemplateRepository(session, actor.user_id).get(template_id)
+            if template is None:
+                raise InvalidFieldError("template_id", "not a template of yours")
+            name = name or template.name
+            activity_type = template.activity_type
+            # Copied in this transaction: the template as it is now (1.7).
+            listed = await template_lists(session, actor.user_id, [template_id])
+            exercises = targets_of(listed[template_id])
+        item = await items.create(
+            plan_item_id, kind="workout", local_date=local_date, local_time=local_time
+        )
+        assert name is not None and activity_type is not None
+        given = list(exercises or ())
+        await check_list(ExerciseRepository(session, actor.user_id), given)
+        await workouts.create(
+            plan_item_id,
+            name=workout_name(name),
+            activity_type=activity_type,
+            template_id=template_id,
+        )
+        await write_list(session, actor.user_id, given, planned_workout_id=item.id)
+        return await _one(session, actor.user_id, plan_item_id)
+
+
+async def plan_rest(
+    sessions: async_sessionmaker[AsyncSession],
+    actor: Actor,
+    *,
+    plan_item_id: UUID,
+    local_date: date,
+) -> Plan:
+    """Plan rest on a date (PLAN-7); a date already resting returns that rest."""
+    async with unit_of_work(actor, sessions) as session:
+        items = PlanItemRepository(session, actor.user_id)
+        current = await items.rest_on(local_date)
+        if current is not None and current.id != plan_item_id:
+            return await _one(session, actor.user_id, current.id)
+        # Two Rest day taps at once: the unique rest index refuses the later
+        # (409), and its retry finds the first.
+        await items.create(
+            plan_item_id, kind="rest", local_date=local_date, local_time=None
+        )
+        return await _one(session, actor.user_id, plan_item_id)
+
+
+async def revise_planned_workout(
+    sessions: async_sessionmaker[AsyncSession],
+    actor: Actor,
+    item_id: UUID,
+    *,
+    local_date: date | _Keep = KEEP,
+    local_time: time | None | _Keep = KEEP,
+    name: str | None = None,
+    activity_type: ActivityType | None = None,
+    exercises: Sequence[ExerciseTargets] | None = None,
+) -> Plan:
+    """Revise an unrecorded planned workout: move it, rename it, replace its list.
+
+    `exercises` replaces the whole exercise and set list, as a template's does
+    (D3); the same list again changes nothing.
+    """
+    async with unit_of_work(actor, sessions) as session:
+        item = await unrecorded(session, actor.user_id, item_id)
+        if item.kind != "workout":
+            raise NotAPlannedWorkoutError()
+        workouts = PlannedWorkoutRepository(session, actor.user_id)
+        workout = await workouts.get(item_id)
+        assert workout is not None
+        moves = {
+            key: value
+            for key, value in (("local_date", local_date), ("local_time", local_time))
+            if value is not KEEP and getattr(item, key) != value
+        }
+        if moves:
+            await PlanItemRepository(session, actor.user_id).update(item_id, **moves)
+        changes: dict[str, object] = {}
+        if name is not None and workout_name(name) != workout.name:
+            changes["name"] = workout_name(name)
+        if activity_type is not None and activity_type != workout.activity_type:
+            changes["activity_type"] = activity_type
+        if changes:
+            await workouts.update(item_id, **changes)
+        if exercises is not None:
+            await check_list(ExerciseRepository(session, actor.user_id), exercises)
+            current = (await planned_lists(session, actor.user_id, [item_id]))[item_id]
+            if not same_list(current, exercises):
+                removed = await _remove_list(session, actor.user_id, item_id)
+                # Item is locked, so no overlapping save can have removed them.
+                assert len(removed) == len(current)
+                await write_list(
+                    session, actor.user_id, exercises, planned_workout_id=item_id
+                )
+        return await _one(session, actor.user_id, item_id)
+
+
+async def _remove_list(
+    session: AsyncSession, user_id: UUID, workout_id: UUID
+) -> list[UUID]:
+    removed = await WorkoutExerciseRepository(
+        session, user_id
+    ).soft_delete_for_planned_workout(workout_id)
+    await SetTargetRepository(session, user_id).soft_delete_for(removed)
+    return removed
+
+
+async def remove_plan_item(
+    sessions: async_sessionmaker[AsyncSession], actor: Actor, item_id: UUID
+) -> None:
+    """Remove an unrecorded plan item; removing again changes nothing.
+
+    One with an outcome stays: clear the outcome first (constitution 1.2). A
+    workout's list goes with it, so it no longer fixes how its exercises are
+    measured.
+    """
+    async with unit_of_work(actor, sessions) as session:
+        items = PlanItemRepository(session, actor.user_id)
+        item = await items.locked(item_id)
+        if item is None:
+            return
+        if await OutcomeRepository(session, actor.user_id).current(item_id):
+            raise PlanItemRecordedError()
+        if item.kind == "workout":
+            await _remove_list(session, actor.user_id, item_id)
+        await items.soft_delete(item_id)
+
+
+async def record_outcome(
+    sessions: async_sessionmaker[AsyncSession],
+    actor: Actor,
+    item_id: UUID,
+    *,
+    outcome: OutcomeKind,
+    reason: str | None = None,
+    entry_id: UUID | None = None,
+) -> Plan:
+    """Record or change a plan item's outcome (PLAN-2); see services/outcomes.py."""
+    async with unit_of_work(actor, sessions) as session:
+        await outcomes.set_outcome(
+            session, actor, item_id, outcome=outcome, reason=reason, entry_id=entry_id
+        )
+        return await _one(session, actor.user_id, item_id)
+
+
+async def clear_outcome(
+    sessions: async_sessionmaker[AsyncSession], actor: Actor, item_id: UUID
+) -> Plan:
+    """Make a plan item unrecorded again; any entry stays in the log."""
+    async with unit_of_work(actor, sessions) as session:
+        await outcomes.clear_outcome(session, actor, item_id)
+        return await _one(session, actor.user_id, item_id)

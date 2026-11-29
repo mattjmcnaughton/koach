@@ -1,8 +1,8 @@
 """Week and Earlier read in a fixed number of queries (T23, UI-5, UI-6).
 
-Week shows a week through one range read each of entries and training
-sessions, the season tree and habit progress for the week; Earlier adds the
-two range reads per week it loads.
+Week shows a week through one range read each of entries, training sessions
+and plan items (T15), the season tree and habit progress for the week; Earlier
+adds the three range reads per week it loads.
 Each statement is a round trip to Neon, so none of them may grow with the
 number of days, entries, portions, sets or habits (the Accanto lesson). Progress
 has its own proof in test_progress.py. The clock reads Wed 25 Nov 2026.
@@ -142,4 +142,72 @@ async def test_a_week_of_training_takes_the_same_queries_however_full(
         await _workout(ada, MONDAY + timedelta(days=n), library, sets=4)
     many, sets = await count()
     assert sets == 18
+    assert many == few, (few, many)
+
+
+async def _plan_a_day(browser, day, template_id: str, session_id: str) -> None:
+    """A workout planned from a template and done, one skipped, and planned rest."""
+    date = day.isoformat()
+    for done in (True, False):
+        planned = await _ok(
+            await browser.koach.post(
+                "/api/planned-workouts",
+                json={
+                    "id": str(uuid4()),
+                    "local_date": date,
+                    "template_id": template_id,
+                },
+            )
+        )
+        outcome = (
+            {"outcome": "done", "entry_id": session_id}
+            if done
+            else {"outcome": "skipped", "reason": "Busy"}
+        )
+        path = f"/api/plan-items/{planned['id']}/outcome"
+        await _ok(await browser.koach.put(path, json=outcome))
+    rest = {"id": str(uuid4()), "local_date": date}
+    await _ok(await browser.koach.post("/api/planned-rest", json=rest))
+
+
+async def test_a_week_of_plans_takes_the_same_queries_however_full(
+    browsers, app_engine
+):
+    """Week's one plan-items read per week (T15), with targets and outcomes."""
+    ada, _ = await _signed_in(browsers)
+    found = await _ok(await ada.koach.get("/api/exercises"))
+    library = {e["name"]: e["id"] for e in found["exercises"]}
+    sets = [{"reps_min": 5, "reps_max": 5}] * 3
+    template = await _ok(
+        await ada.koach.post(
+            "/api/templates",
+            json={
+                "id": str(uuid4()),
+                "name": "Strength A",
+                "activity_type": "strength",
+                "exercises": [
+                    {"exercise_id": library[name], "sets": sets}
+                    for name in ("Back squat", "Bench press")
+                ],
+            },
+        )
+    )
+    session = {"id": str(uuid4()), "local_date": MONDAY.isoformat()}
+    session |= {"activity_type": "strength"}
+    await _ok(await ada.koach.post("/api/training-sessions", json=session))
+    await _plan_a_day(ada, MONDAY, template["id"], session["id"])
+
+    async def count() -> tuple[int, int]:
+        with _statements(app_engine) as seen:
+            found = await _ok(await ada.koach.get("/api/plan-items", params=WEEK))
+        return len(seen), len(found["plan_items"])
+
+    few, shown = await count()
+    assert shown == 3
+    for n in range(1, 4):
+        await _plan_a_day(
+            ada, MONDAY + timedelta(days=n), template["id"], session["id"]
+        )
+    many, shown = await count()
+    assert shown == 12
     assert many == few, (few, many)

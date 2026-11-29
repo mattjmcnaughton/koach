@@ -2896,6 +2896,462 @@
         "title": "Nutrients",
         "type": "object"
       },
+      "OutcomeIn": {
+        "additionalProperties": false,
+        "description": "An outcome; `entry_id` names a training session already in the log.",
+        "properties": {
+          "entry_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entry Id"
+          },
+          "outcome": {
+            "enum": [
+              "done",
+              "partly_done",
+              "skipped",
+              "replaced"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "outcome"
+        ],
+        "title": "OutcomeIn",
+        "type": "object"
+      },
+      "OutcomeOut": {
+        "properties": {
+          "agent_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Id"
+          },
+          "entry_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entry Id"
+          },
+          "entry_local_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entry Local Date"
+          },
+          "outcome": {
+            "enum": [
+              "done",
+              "partly_done",
+              "skipped",
+              "replaced"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "recorded_at": {
+            "format": "date-time",
+            "title": "Recorded At",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "person",
+              "agent",
+              "device"
+            ],
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "outcome",
+          "reason",
+          "entry_id",
+          "entry_local_date",
+          "source",
+          "agent_id",
+          "recorded_at"
+        ],
+        "title": "OutcomeOut",
+        "type": "object"
+      },
+      "PlanItemOut": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "workout",
+              "rest"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "local_date": {
+            "format": "date",
+            "title": "Local Date",
+            "type": "string"
+          },
+          "local_time": {
+            "anyOf": [
+              {
+                "format": "time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Local Time"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OutcomeOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "workout": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlannedWorkoutOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "local_date",
+          "local_time",
+          "created_at",
+          "workout",
+          "outcome"
+        ],
+        "title": "PlanItemOut",
+        "type": "object"
+      },
+      "PlanItemsOut": {
+        "properties": {
+          "plan_items": {
+            "items": {
+              "$ref": "#/components/schemas/PlanItemOut"
+            },
+            "title": "Plan Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "plan_items"
+        ],
+        "title": "PlanItemsOut",
+        "type": "object"
+      },
+      "PlannedRestIn": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "local_date": {
+            "format": "date",
+            "title": "Local Date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "local_date"
+        ],
+        "title": "PlannedRestIn",
+        "type": "object"
+      },
+      "PlannedWorkoutEdit": {
+        "additionalProperties": false,
+        "description": "Revise an unrecorded planned workout; left out keeps; `exercises` replaces.",
+        "properties": {
+          "activity_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "strength",
+                  "ride",
+                  "run",
+                  "walk",
+                  "ruck",
+                  "other"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activity Type"
+          },
+          "exercises": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/WorkoutExerciseIn"
+                },
+                "maxItems": 50,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exercises"
+          },
+          "local_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Local Date"
+          },
+          "local_time": {
+            "anyOf": [
+              {
+                "format": "time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Local Time"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "title": "PlannedWorkoutEdit",
+        "type": "object"
+      },
+      "PlannedWorkoutIn": {
+        "additionalProperties": false,
+        "description": "Plan a workout: from `template_id`, or with a name and activity type.\n\nFrom a template, the workout copies its activity type and targets, and its\nname unless `name` is given.",
+        "properties": {
+          "activity_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "strength",
+                  "ride",
+                  "run",
+                  "walk",
+                  "ruck",
+                  "other"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activity Type"
+          },
+          "exercises": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/WorkoutExerciseIn"
+                },
+                "maxItems": 50,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exercises"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "local_date": {
+            "format": "date",
+            "title": "Local Date",
+            "type": "string"
+          },
+          "local_time": {
+            "anyOf": [
+              {
+                "format": "time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Local Time"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "template_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Id"
+          }
+        },
+        "required": [
+          "id",
+          "local_date"
+        ],
+        "title": "PlannedWorkoutIn",
+        "type": "object"
+      },
+      "PlannedWorkoutOut": {
+        "properties": {
+          "activity_type": {
+            "enum": [
+              "strength",
+              "ride",
+              "run",
+              "walk",
+              "ruck",
+              "other"
+            ],
+            "title": "Activity Type",
+            "type": "string"
+          },
+          "exercises": {
+            "items": {
+              "$ref": "#/components/schemas/WorkoutExerciseOut"
+            },
+            "title": "Exercises",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "template_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Id"
+          }
+        },
+        "required": [
+          "name",
+          "activity_type",
+          "template_id",
+          "exercises"
+        ],
+        "title": "PlannedWorkoutOut",
+        "type": "object"
+      },
       "PortionEdit": {
         "additionalProperties": false,
         "description": "A portion of an edited list: a new `id` adds it, a known one sets what's sent.",
@@ -5268,6 +5724,34 @@
             ],
             "title": "Effort"
           },
+          "fulfils": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fulfils"
+          },
+          "fulfils_outcome": {
+            "anyOf": [
+              {
+                "enum": [
+                  "done",
+                  "partly_done",
+                  "replaced"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fulfils Outcome"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -5422,6 +5906,18 @@
               }
             ],
             "title": "Note"
+          },
+          "replace_rest_offer": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replace Rest Offer"
           },
           "sets": {
             "items": {
@@ -8417,6 +8913,452 @@
         "summary": "Put Model Key",
         "tags": [
           "model key"
+        ]
+      }
+    },
+    "/api/plan-items": {
+      "get": {
+        "description": "The User's plan items dated `from` to `to` inclusive, each with its outcome.",
+        "operationId": "read_plan_items_api_plan_items_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "From",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "To",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanItemsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Read Plan Items",
+        "tags": [
+          "plans"
+        ]
+      }
+    },
+    "/api/plan-items/{plan_item_id}": {
+      "delete": {
+        "description": "Remove an unrecorded plan item; removing it again changes nothing.",
+        "operationId": "remove_plan_item_api_plan_items__plan_item_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_item_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Plan Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Remove Plan Item",
+        "tags": [
+          "plans"
+        ]
+      },
+      "get": {
+        "operationId": "read_plan_item_api_plan_items__plan_item_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_item_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Plan Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanItemOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Read Plan Item",
+        "tags": [
+          "plans"
+        ]
+      }
+    },
+    "/api/plan-items/{plan_item_id}/outcome": {
+      "delete": {
+        "description": "Make the plan item unrecorded again; any entry stays in the log.",
+        "operationId": "clear_outcome_api_plan_items__plan_item_id__outcome_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_item_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Plan Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanItemOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Clear Outcome",
+        "tags": [
+          "plans"
+        ]
+      },
+      "put": {
+        "description": "Record or change the outcome; the same outcome again changes nothing.",
+        "operationId": "record_outcome_api_plan_items__plan_item_id__outcome_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_item_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Plan Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OutcomeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanItemOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Record Outcome",
+        "tags": [
+          "plans"
+        ]
+      }
+    },
+    "/api/planned-rest": {
+      "post": {
+        "description": "Plan rest on a date (PLAN-7); a date already resting returns that rest.",
+        "operationId": "plan_rest_api_planned_rest_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlannedRestIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanItemOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Plan Rest",
+        "tags": [
+          "plans"
+        ]
+      }
+    },
+    "/api/planned-workouts": {
+      "post": {
+        "description": "Plan a workout on a date, from a template or as given (PLAN-1).",
+        "operationId": "plan_workout_api_planned_workouts_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlannedWorkoutIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanItemOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Plan Workout",
+        "tags": [
+          "plans"
+        ]
+      }
+    },
+    "/api/planned-workouts/{plan_item_id}": {
+      "patch": {
+        "description": "Revise an unrecorded planned workout; `exercises` replaces the whole list.",
+        "operationId": "revise_planned_workout_api_planned_workouts__plan_item_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_item_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Plan Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlannedWorkoutEdit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanItemOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Revise Planned Workout",
+        "tags": [
+          "plans"
         ]
       }
     },

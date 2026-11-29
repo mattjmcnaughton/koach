@@ -54,6 +54,18 @@ class AppError(Exception):
         self.details = details or []
 
 
+class InvalidFieldError(AppError):
+    """One field the service refused, with what is wrong with it."""
+
+    status_code = 422
+    code = "validation_failed"
+
+    def __init__(self, field: str, problem: str) -> None:
+        super().__init__(
+            "The request is not valid.", [ErrorDetail(field=field, problem=problem)]
+        )
+
+
 class NotFoundError(AppError):
     """Absent, or not the current User's: the two are never told apart."""
 

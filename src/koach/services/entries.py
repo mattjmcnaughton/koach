@@ -50,6 +50,7 @@ from koach.repositories.food import (
     PortionRepository,
     soft_delete_food,
 )
+from koach.repositories.plans import OutcomeRepository
 from koach.repositories.training import (
     RecordedSetRepository,
     TrainingSessionRepository,
@@ -125,12 +126,17 @@ def _marks(marked: Collection[str]) -> Collection[str]:
 
 
 async def _soft_delete(session: AsyncSession, user_id: UUID, entry_id: UUID) -> None:
-    """Soft-delete an entry and its kind's values together."""
+    """Soft-delete an entry, its kind's values and the outcomes it made (PLAN-5).
+
+    The entry row goes first: its lock waits for an outcome write that holds it
+    FOR SHARE (services/outcomes.py), so the clear below sees that outcome.
+    """
+    await EntryRepository(session, user_id).soft_delete(entry_id)
     await MeasurementRepository(session, user_id).soft_delete(entry_id)
     await soft_delete_food(session, user_id, entry_id)
     await RecordedSetRepository(session, user_id).soft_delete_for_session(entry_id)
     await TrainingSessionRepository(session, user_id).soft_delete(entry_id)
-    await EntryRepository(session, user_id).soft_delete(entry_id)
+    await OutcomeRepository(session, user_id).clear_for_entry(entry_id)
 
 
 async def record_measurement(

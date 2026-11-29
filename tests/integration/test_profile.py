@@ -271,6 +271,30 @@ async def test_delete_all_my_data_removes_everything_of_that_user_only(
             },
         )
         assert template.status_code == 200, template.text
+        # A workout planned from it, done by that session, and planned rest
+        # with an outcome (T15).
+        planned = await browser.koach.post(
+            "/api/planned-workouts",
+            json={
+                "id": str(uuid4()),
+                "local_date": "2026-11-28",
+                "template_id": template.json()["id"],
+            },
+        )
+        assert planned.status_code == 200, planned.text
+        done = await browser.koach.put(
+            f"/api/plan-items/{planned.json()['id']}/outcome",
+            json={"outcome": "done", "entry_id": trained.json()["id"]},
+        )
+        assert done.status_code == 200, done.text
+        rest = await browser.koach.post(
+            "/api/planned-rest", json={"id": str(uuid4()), "local_date": "2026-11-27"}
+        )
+        assert rest.status_code == 200, rest.text
+        rested = await browser.koach.put(
+            f"/api/plan-items/{rest.json()['id']}/outcome", json={"outcome": "done"}
+        )
+        assert rested.status_code == 200, rested.text
     tables = await _user_tables(owner_engine)
     assert {
         "agent_instructions",
@@ -288,6 +312,9 @@ async def test_delete_all_my_data_removes_everything_of_that_user_only(
         "exercises",
         "measurements",
         "model_keys",
+        "outcomes",
+        "plan_items",
+        "planned_workouts",
         "portions",
         "profiles",
         "recorded_sets",

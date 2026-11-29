@@ -7,7 +7,9 @@ spans; the Turn records `photo_sent`. A clarifying question ends the Turn, and
 the answer, sent with the photo again as the conversation sheet does,
 continues the request (AGT-10).
 
-`fulfils: "auto"` waits for T15's plan items, which do not exist yet.
+A training session the agent records fulfils the one unrecorded planned
+workout of its activity type on its date (`fulfils: "auto"`, D6, AGT-4); two
+matches mark none and are offered to the person.
 """
 
 import base64
@@ -259,6 +261,58 @@ async def test_record_goal_value_records_the_value_the_person_states(
     ]
     assert (value["on_date"], Decimal(value["value"])) == (DAY, Decimal("26.5"))
     assert (value["source"], value["agent_id"]) == ("agent", "koach")
+
+
+async def _planned(browser, name: str, activity_type: str) -> dict:
+    made = await browser.koach.post(
+        "/api/planned-workouts",
+        json={"id": str(uuid4()), "local_date": DAY, "name": name,
+              "activity_type": activity_type},
+    )  # fmt: skip
+    assert made.is_success, made.text
+    return made.json()
+
+
+async def _outcome(browser, plan: dict) -> dict | None:
+    return (await browser.koach.get(f"/api/plan-items/{plan['id']}")).json()["outcome"]
+
+
+async def test_a_recorded_session_marks_the_one_matching_planned_workout_done(
+    browsers, sessions, run_turn
+):
+    ada, user_id = await _signed_in(browsers)
+    strength = await _planned(ada, "Strength A", "strength")
+    rides = [await _planned(ada, name, "ride") for name in ("Ride", "Long ride")]
+    # The agent leaves `fulfils` out, so the tool sends "auto".
+    await run_turn(
+        sessions,
+        user_id,
+        ToolCallPart(
+            "record_training_session",
+            {"local_date": DAY, "activity_type": "strength", "duration_seconds": 3000},
+        ),
+        "Recorded, and marked today's Strength A done.",
+        said="did my strength workout, 50 minutes",
+    )
+    done = await _outcome(ada, strength)
+    assert done is not None
+    assert (done["outcome"], done["source"], done["agent_id"]) == (
+        "done", "agent", "koach",
+    )  # fmt: skip
+    session = (await ada.koach.get(f"/api/training-sessions/{done['entry_id']}")).json()
+    assert session["duration_seconds"] == 3000
+    # Two planned rides match a ride: neither is marked.
+    await run_turn(
+        sessions,
+        user_id,
+        ToolCallPart(
+            "record_training_session",
+            {"local_date": DAY, "activity_type": "ride", "fulfils": "auto"},
+        ),
+        "Recorded your ride. Which planned ride was it? Tap it on Week.",
+        said="went for a ride",
+    )
+    assert [await _outcome(ada, ride) for ride in rides] == [None, None]
 
 
 # --- meal photos --------------------------------------------------------------
