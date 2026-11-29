@@ -53,12 +53,11 @@ async def update_profile(
 ) -> Profile:
     """Set the time zone, the units or both; None keeps a value.
 
-    The person's own change only: an agent's change to the profile is an
-    offer, never a direct write (constitution 4.1), so an agent credential is
-    refused. A value equal to the stored one writes nothing, so repeating a
-    change adds no audit row; of two different changes, the later one wins.
+    An agent may change them too, as the agent mode allows (ADR 0008); Delete
+    all my data stays the person's alone. A value equal to the stored one
+    writes nothing, so repeating a change adds no audit row; of two different
+    changes, the later one wins.
     """
-    require_person_in_browser(actor)
     async with unit_of_work(actor, sessions) as session:
         profile = _found(await ProfileRepository(session, actor.user_id).current())
         if time_zone is not None:

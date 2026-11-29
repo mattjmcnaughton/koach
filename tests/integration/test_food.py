@@ -15,8 +15,7 @@ from sqlalchemy.exc import DBAPIError
 
 from koach.dtos.food import DrinkEdit, DrinkIn, MealEdit, MealIn, UsualMealIn
 from koach.services import food
-from koach.services.entries import NotYourEntryError
-from koach.services.food import PortionChange, UsualMealRemovalError
+from koach.services.food import PortionChange
 from koach.services.unit_of_work import Actor
 from tests.integration import test_auth
 
@@ -444,41 +443,6 @@ async def test_estimate_marks_on_meals_and_drinks_follow_who_wrote(browsers, ses
         f"/api/meals/{meal_id}", json={"totals": {"protein": "35"}}
     )
     assert person.json()["meal"]["totals"]["estimated"] == ["calories"]
-
-
-async def test_agents_change_only_meals_they_recorded_and_never_remove_usual_meals(
-    browsers, sessions
-):
-    ada, user_id = await _signed_in(browsers)
-    mine = str(uuid4())
-    await ada.koach.post(
-        "/api/meals", json={"id": mine, "local_date": "2026-11-29", "portions": [OATS]}
-    )
-    drink = str(uuid4())
-    await ada.koach.post("/api/drinks", json={"id": drink, "local_date": "2026-11-29"})
-    agent = _agent(user_id)
-    with pytest.raises(NotYourEntryError):
-        await food.edit_meal(sessions, agent, UUID(mine), description="Changed")
-    with pytest.raises(NotYourEntryError):
-        await food.edit_drink(sessions, agent, UUID(drink), what="Changed")
-    by_koach = await _estimated_bowl(sessions, user_id)
-    with pytest.raises(NotYourEntryError):
-        await food.edit_meal(
-            sessions, _agent(user_id, "claude"), by_koach, description="x"
-        )
-    edited = await food.edit_meal(sessions, agent, by_koach, description="Bowl")
-    assert edited.meal is not None and edited.meal.description == "Bowl"
-    assert edited.entry.source == "agent" and edited.entry.agent_id == "koach"
-
-    # An agent saves and updates usual meals, but only the person removes one.
-    usual_id = uuid4()
-    await food.save_usual_meal(
-        sessions, agent, usual_meal_id=usual_id, name="Bowl", from_meal_id=by_koach
-    )
-    await food.edit_usual_meal(sessions, agent, usual_id, words=["bowl"])
-    with pytest.raises(UsualMealRemovalError):
-        await food.delete_usual_meal(sessions, agent, usual_id)
-    assert len((await ada.koach.get("/api/usual-meals")).json()["usual_meals"]) == 1
 
 
 async def test_deleting_a_meal_removes_it_and_its_portions_from_reads(

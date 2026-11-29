@@ -12,7 +12,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from koach.services.delete_user import delete_all_my_data
-from koach.services.profile import BrowserOnlyError, update_profile
+from koach.services.profile import BrowserOnlyError
 from koach.services.unit_of_work import Actor, unit_of_work
 from tests.integration import test_auth
 
@@ -99,13 +99,9 @@ async def test_changing_the_zone_moves_no_entrys_date(browsers, sessions, owner_
     assert day == date(2026, 11, 29)
 
 
-async def test_an_agent_cannot_change_the_profile_or_delete_the_user(
-    browsers, sessions, owner_engine
-):
+async def test_an_agent_cannot_delete_the_user(browsers, sessions, owner_engine):
     _, user_id = await _signed_in(browsers, "ada")
     agent = Actor(user_id=user_id, source="agent", interface="agent", agent_id="koach")
-    with pytest.raises(BrowserOnlyError):
-        await update_profile(sessions, agent, units="metric")
     with pytest.raises(BrowserOnlyError):
         await delete_all_my_data(sessions, None, agent, uuid4())  # ty: ignore[invalid-argument-type]
     assert await _scalar(owner_engine, "SELECT count(*) FROM users") == 1

@@ -39,7 +39,7 @@ NOT_OVER_MCP = frozenset({"ask_clarifying_question"})
 
 INSTRUCTIONS = """\
 Koach is the person's health companion: their log of meals, drinks, training \
-sessions and measurements, and their profile. These tools read and record it \
+sessions and measurements, and their profile. These tools read and change it \
 for the person who created your API key.
 
 - Make only the writes the person asked for; say anything else in your reply \
@@ -64,9 +64,6 @@ _MESSAGES = {
     "agent_mode_read_only": (
         "The person's agent mode is Read only, so agents can read but not record."
         " They can change it in You in Koach."
-    ),
-    "entry_recorded_by_someone_else": (
-        "The person recorded this entry, so only they can change it, in Koach."
     ),
     "not_found": "Nothing with that ID exists.",
     "conflict": (

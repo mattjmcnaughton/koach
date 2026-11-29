@@ -1,4 +1,8 @@
-"""Every catalog tool is one documented API operation (constitution 3.3, TDD 8a)."""
+"""The catalog is the API (constitution 3.3, TDD 8a, ADR 0008).
+
+Every catalog tool names one documented operation, and every /api operation in
+`docs/openapi.json` has a tool or a line on `PERSON_ONLY`, never both.
+"""
 
 import json
 from pathlib import Path
@@ -7,6 +11,7 @@ import pytest
 
 from koach.services.tools import (
     CATALOG,
+    PERSON_ONLY,
     REPLY_CAP,
     TRUNCATED,
     UNTRUSTED_KEY,
@@ -37,9 +42,34 @@ def test_each_tool_names_one_documented_operation(name):
     assert tool.operation.startswith("GET ") != tool.writes
 
 
-def test_the_catalog_has_its_first_tools():
-    assert {"read_profile", "record_entry"} <= set(CATALOG)
-    assert CATALOG["record_entry"].writes
+def _gaps(catalog, person_only) -> tuple[set[str], set[str], set[str]]:
+    """Operations with neither, with both, and list lines naming no operation."""
+    api = {op for op in _operations() if op.split(" ", 1)[1].startswith("/api/")}
+    tools = {tool.operation for tool in catalog.values()}
+    return (
+        api - tools - person_only.keys(),
+        tools & person_only.keys(),
+        (person_only.keys() - api),
+    )
+
+
+def test_every_api_operation_has_a_tool_or_is_person_only():
+    neither, both, unknown = _gaps(CATALOG, PERSON_ONLY)
+    assert neither == set(), "add a catalog tool, or a PERSON_ONLY line with why"
+    assert both == set()
+    assert unknown == set()
+
+
+def test_the_check_fails_for_a_missing_tool_or_one_on_both():
+    without = {n: t for n, t in CATALOG.items() if n != "edit_measurement"}
+    assert _gaps(without, PERSON_ONLY)[0] == {"PATCH /api/measurements/{entry_id}"}
+    on_both = {**PERSON_ONLY, "PATCH /api/measurements/{entry_id}": "synthetic"}
+    assert _gaps(CATALOG, on_both)[1] == {"PATCH /api/measurements/{entry_id}"}
+
+
+def test_one_tool_per_operation():
+    operations = [tool.operation for tool in CATALOG.values()]
+    assert len(operations) == len(set(operations))
 
 
 def test_tool_inputs_refuse_unknown_fields():

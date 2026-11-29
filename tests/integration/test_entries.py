@@ -17,7 +17,7 @@ from sqlalchemy.exc import DBAPIError
 from koach.dtos.entries import MeasurementEdit, MeasurementIn
 from koach.repositories.base import ConflictError
 from koach.services import entries
-from koach.services.entries import NotYourEntryError, Quantity
+from koach.services.entries import Quantity
 from koach.services.unit_of_work import Actor
 from tests.integration import test_auth
 
@@ -275,40 +275,6 @@ async def test_the_same_write_by_an_agent_and_the_person_stores_different_source
         },
     )
     assert refused.status_code == 422
-
-
-async def test_an_agent_changes_only_entries_it_recorded(browsers, sessions):
-    ada, user_id = await _signed_in(browsers)
-    entry_id = uuid4()
-    await entries.record_measurement(
-        sessions,
-        _person(user_id),
-        entry_id=entry_id,
-        kind="body_weight",
-        local_date=SUNDAY,
-        quantity=Quantity(Decimal("84"), "kg"),
-    )
-    for other in (_agent(user_id), _agent(user_id, "claude")):
-        with pytest.raises(NotYourEntryError):
-            await entries.edit_measurement(sessions, other, entry_id, quantity=None)
-        with pytest.raises(NotYourEntryError):
-            await entries.delete_entry(sessions, other, entry_id)
-    assert (await ada.koach.get(f"/api/entries/{entry_id}")).json()["measurement"][
-        "value"
-    ] == "84"
-    # Nor one another agent recorded; the agent that recorded it may.
-    by_koach = uuid4()
-    await entries.record_measurement(
-        sessions,
-        _agent(user_id, "koach"),
-        entry_id=by_koach,
-        kind="body_weight",
-        local_date=SUNDAY,
-    )
-    with pytest.raises(NotYourEntryError):
-        await entries.delete_entry(sessions, _agent(user_id, "claude"), by_koach)
-    await entries.delete_entry(sessions, _agent(user_id, "koach"), by_koach)
-    assert (await ada.koach.get(f"/api/entries/{by_koach}")).status_code == 404
 
 
 async def test_a_deleted_entry_is_absent_from_reads(browsers, owner_engine):

@@ -30,8 +30,6 @@ import json
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from datetime import date, time
-from decimal import Decimal
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
@@ -40,14 +38,10 @@ from pydantic import BaseModel, ConfigDict, PlainSerializer, ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from koach.domain.measurements import MeasurementKind, MeasurementUnit
 from koach.errors import AppError
 from koach.models.conversation import ToolCall
-from koach.models.profiles import AgentMode, Units
 from koach.repositories.base import ConflictError
 from koach.services.agent_mode import AgentModeReadOnlyError, mode_for_write
-from koach.services.entries import Quantity, record_measurement
-from koach.services.profile import get_profile
 from koach.services.unit_of_work import Actor, unit_of_work
 
 log = structlog.get_logger(__name__)
@@ -159,124 +153,14 @@ class UnknownToolError(AppError):
         super().__init__(f"There is no tool called {name}.")
 
 
-# --- read_profile -------------------------------------------------------------
-
-
-class ReadProfileIn(ToolInput):
-    pass
-
-
-class ProfileReply(BaseModel):
-    time_zone: str
-    units: Units
-    agent_mode: AgentMode
-
-
-async def _read_profile(context: ToolCallContext, _: ReadProfileIn) -> ToolOutcome:
-    profile = await get_profile(context.sessions, context.actor.user_id)
-    return ToolOutcome(
-        reply=ProfileReply(
-            time_zone=profile.time_zone,
-            units=profile.units,
-            agent_mode=profile.agent_mode,
-        ),
-        result={"read": "profile"},
-    )
-
-
-READ_PROFILE = CatalogTool(
-    name="read_profile",
-    description=(
-        "The person's profile: their time zone, the units they see, and the "
-        "agent mode, which says whether you may record."
-    ),
-    operation="GET /api/profile",
-    input=ReadProfileIn,
-    run=_read_profile,
-    writes=False,
-)
-
-
-# --- record_entry -------------------------------------------------------------
-
-
-class RecordEntryIn(ToolInput):
-    """A measurement the person asked to record; T20 adds the other kinds."""
-
-    kind: MeasurementKind
-    local_date: date
-    local_time: time | None = None
-    # Leave both out when the person gave no number: unknown, never 0.
-    value: Decimal | None = None
-    unit: MeasurementUnit | None = None
-    # True when the value is your estimate rather than the person's number.
-    estimated: bool = False
-
-
-class RecordedReply(BaseModel):
-    entry_id: UUID
-    kind: MeasurementKind
-    local_date: date
-    # Metric: steps as a count, sleep in hours, body weight in kg.
-    value: Decimal | None
-
-
-async def _record_entry(context: ToolCallContext, body: RecordEntryIn) -> ToolOutcome:
-    if (body.value is None) != (body.unit is None):
-        raise ToolInputError("Give a value with its unit, or neither.")
-    quantity = (
-        Quantity(body.value, body.unit)
-        if body.value is not None and body.unit is not None
-        else None
-    )
-    recorded = await record_measurement(
-        context.sessions,
-        context.actor,
-        # The same Turn and position always record the same entry (5.7).
-        entry_id=context.derived_id(),
-        kind=body.kind,
-        local_date=body.local_date,
-        local_time=body.local_time,
-        quantity=quantity,
-        estimated=("value",) if body.estimated and quantity else (),
-    )
-    entry_id = recorded.entry.id
-    return ToolOutcome(
-        reply=RecordedReply(
-            entry_id=entry_id,
-            kind=body.kind,
-            local_date=body.local_date,
-            value=recorded.measurement.value if recorded.measurement else None,
-        ),
-        result={
-            "entry_id": str(entry_id),
-            "kind": body.kind,
-            "local_date": body.local_date.isoformat(),
-        },
-        entry_id=entry_id,
-    )
-
-
-RECORD_ENTRY = CatalogTool(
-    name="record_entry",
-    description=(
-        "Record a measurement the person explicitly asked you to record: steps, "
-        "sleep (hours, on the day they woke) or body weight. Steps and sleep are "
-        "a day's total, so recording one replaces that day's. Leave the value out "
-        "if they gave none."
-    ),
-    operation="POST /api/measurements",
-    input=RecordEntryIn,
-    run=_record_entry,
-    writes=True,
-    creates=True,
-)
-
 # Tool modules build on the types above, so they are imported after them.
 from koach.services.tools.agent_instructions import (  # noqa: E402
     INSTRUCTION_TOOLS,
 )
+from koach.services.tools.entries import ENTRY_TOOLS  # noqa: E402
+from koach.services.tools.food import FOOD_TOOLS  # noqa: E402
 from koach.services.tools.goals import GOAL_TOOLS  # noqa: E402
+from koach.services.tools.profile import PROFILE_TOOLS  # noqa: E402
 from koach.services.tools.progress import PROGRESS_TOOLS  # noqa: E402
 from koach.services.tools.seasons import SEASON_TOOLS  # noqa: E402
 from koach.services.tools.training import TRAINING_TOOLS  # noqa: E402
@@ -284,8 +168,9 @@ from koach.services.tools.training import TRAINING_TOOLS  # noqa: E402
 CATALOG: dict[str, CatalogTool] = {
     tool.name: tool
     for tool in (
-        READ_PROFILE,
-        RECORD_ENTRY,
+        *PROFILE_TOOLS,
+        *ENTRY_TOOLS,
+        *FOOD_TOOLS,
         *SEASON_TOOLS,
         *PROGRESS_TOOLS,
         *INSTRUCTION_TOOLS,
@@ -295,6 +180,26 @@ CATALOG: dict[str, CatalogTool] = {
 }
 
 PERSON_ONLY: dict[str, str] = {
+    # Sign-in and the session: they need the person's browser (T04).
+    "POST /api/auth/start": "sign-in",
+    "GET /api/auth/me": "sign-in",
+    "POST /api/auth/sign-out": "sign-in",
+    "POST /api/auth/sign-out-everywhere": "sign-in",
+    # Asking for access comes before there is an account to act for (T04).
+    "POST /api/access-requests": "access request",
+    # The one hard delete: the User and everything theirs (T10).
+    "POST /api/delete-all-my-data": "delete all my data",
+    # The model key is a credential that pays for every Turn (T19a, ADR 0007).
+    "GET /api/model-key": "credential",
+    "PUT /api/model-key": "credential",
+    "DELETE /api/model-key": "credential",
+    # The agent mode is the limit on every agent write (T19, D20).
+    "GET /api/agent-mode": "agent mode",
+    "PUT /api/agent-mode": "agent mode",
+    # The conversation's own routes: agents leave out its history, as accanto
+    # does, and a Turn is the person's message (T19).
+    "GET /api/conversation": "conversation",
+    "POST /api/conversation/turns": "conversation",
     # API keys are credentials: no agent creates, lists or revokes one (T21).
     "GET /api/api-keys": "credential",
     "POST /api/api-keys": "credential",
@@ -307,9 +212,11 @@ PERSON_ONLY: dict[str, str] = {
 }
 """Operations no agent reaches, in any mode, and why (ADR 0008, TDD 8).
 
-They have no catalog tool, and the MCP server refuses any that does. T28 owns
-the rest of this list and its two-way check in `tests/unit/test_catalog.py`;
-each ticket adds one line per operation it puts here.
+They have no catalog tool, and the MCP server refuses any that does.
+`tests/unit/test_catalog.py` fails when an operation in `docs/openapi.json` has
+neither a tool nor a line here, or has both; each ticket that adds an operation
+adds its tool, or one line here with the reason. The agent mode reads as part
+of `read_profile`, which every agent may call.
 """
 
 
