@@ -163,6 +163,7 @@ from koach.services.tools.goals import GOAL_TOOLS  # noqa: E402
 from koach.services.tools.profile import PROFILE_TOOLS  # noqa: E402
 from koach.services.tools.progress import PROGRESS_TOOLS  # noqa: E402
 from koach.services.tools.seasons import SEASON_TOOLS  # noqa: E402
+from koach.services.tools.templates import TEMPLATE_TOOLS  # noqa: E402
 from koach.services.tools.training import TRAINING_TOOLS  # noqa: E402
 
 CATALOG: dict[str, CatalogTool] = {
@@ -176,6 +177,7 @@ CATALOG: dict[str, CatalogTool] = {
         *INSTRUCTION_TOOLS,
         *GOAL_TOOLS,
         *TRAINING_TOOLS,
+        *TEMPLATE_TOOLS,
     )
 }
 

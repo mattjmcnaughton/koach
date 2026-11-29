@@ -25,6 +25,7 @@ from koach.routers import (
     profile,
     progress,
     seasons,
+    templates,
     training,
 )
 from koach.services.conversation import shutdown_replies
@@ -78,6 +79,7 @@ def create_app() -> FastAPI:
     app.include_router(agent_skills.router)
     app.include_router(goals.router)
     app.include_router(training.router)
+    app.include_router(templates.router)
 
     # Mount frontend static files (only serves if dist/ exists)
     mount_frontend(app)

@@ -359,13 +359,46 @@ known, none for bodyweight plus added), derived on read.
 | --------- | --------------- | ---------- | ----------- |
 | Read the library | GET `/api/exercises` → `{exercises}` | person; agents (`list_exercises`) | A read, by name |
 | Add an exercise | POST `/api/exercises` `{id, name, load_convention, unit, measured_by?}` | person; agents (`add_exercise`) | Client-chosen `id`: repeating returns the original, different input is `409 conflict`. A name already in the library, in any case, is `409 exercise_name_taken` |
-| Edit an exercise | PATCH `/api/exercises/{id}` `{name?, load_convention?, unit?, measured_by?}` | person; agents (`edit_exercise`) | Sets what is given. Renaming keeps history. A clashing name is `409 exercise_name_taken`; changing `measured_by` once the exercise has a recorded set or a goal reads it is `409 exercise_measured_by_fixed` |
+| Edit an exercise | PATCH `/api/exercises/{id}` `{name?, load_convention?, unit?, measured_by?}` | person; agents (`edit_exercise`) | Sets what is given. Renaming keeps history. A clashing name is `409 exercise_name_taken`; changing `measured_by` once the exercise has a recorded set or a set target, or a goal reads it, is `409 exercise_measured_by_fixed` |
 | Read personal records | GET `/api/exercises/{id}/records` → `{exercise, records}` | person; agents (`read_exercise_records`) | A read. Records are `estimated_one_rep_max`, `reps` (heaviest load for at least 1, 3, 5, 8, 10), `sets` (heaviest load at which every working set of a session reached N reps), `longest` and `load_for` (time or distance exercises). Warm-ups and unknown values never count |
 | Read sessions | GET `/api/training-sessions?from=&to=` → `{training_sessions}` | person; agents (`list_training_sessions`) | A read. Dates inclusive, at most a year apart |
 | Read a session | GET `/api/training-sessions/{id}` | person; agents (`read_training_session`) | A read; another User's or a deleted one is `404` |
 | Record a session | POST `/api/training-sessions` `{id, local_date, activity_type, local_time?, duration_seconds?, distance?, effort?, note?, sets?}` | person; agents (`record_training_session`) | Client-chosen `id`: repeating returns the original, different input or sets is `409 conflict` |
 | Edit a session | PATCH `/api/training-sessions/{id}` `{local_date?, local_time?, activity_type?, duration_seconds?, distance?, effort?, note?, sets?}` | person; agents (`edit_training_session`) | Sets what is given; `null` clears a value. `sets` is the whole list and replaces it; sending the same list again changes nothing. The person's value clears its estimate mark |
 | Delete a session | DELETE `/api/entries/{id}` → `204` | person; agents (`delete_entry`) | Soft delete; again changes nothing |
+
+## Workout templates and set targets (T14)
+
+The same sign-in rules as above. Every operation is a catalog tool (ADR 0008),
+named in the table; in Read only each write tool is refused with `403
+agent_mode_read_only`. An agent may change or remove a template the person made,
+and the audit log names it. Templates hold intentions, not records, so they have
+no source and no estimate marks.
+
+A template has a `name`, an `activity_type` and, in order, `exercises`, each an
+`exercise_id` from the library with its `sets`, the set targets in order. A set
+target has a `set_type` (`warm_up`, `working`), its amount by how the exercise is
+measured, an optional `load` and optional `rest_seconds`:
+- reps: exact as `reps_min` = `reps_max`, a range as `reps_min` < `reps_max`, or
+  `amrap: true` (as many as possible) with `reps_min` as an optional floor;
+- a time exercise states `duration_seconds`, a distance exercise `distance`
+  (`{value, unit}`, out as `distance_m`).
+A load goes in as `{value, unit}` and comes out as `load_kind: "absolute"` with
+`load_kg`; no load is `load_kind: null`. `load_percent` is R2's (TRN-7) and is
+refused in R1. A target that doesn't fit its exercise is `422 validation_failed`
+naming `exercises.<i>.sets.<j>`; an exercise not in the library names
+`exercises.<i>.exercise_id`.
+
+Planning a workout copies a template's targets (T15), so editing or removing a
+template never changes a workout already planned from it (TRN-4).
+
+| Operation | Method and path | Who (tool) | Repeat-safe |
+| --------- | --------------- | ---------- | ----------- |
+| Read templates | GET `/api/templates` → `{templates}` | person; agents (`list_templates`) | A read, by name, each with its whole list |
+| Read a template | GET `/api/templates/{id}` | person; agents (`read_template`) | A read; another User's or a removed one is `404` |
+| Create a template | POST `/api/templates` `{id, name, activity_type, exercises?}` | person; agents (`create_template`) | Client-chosen `id`: repeating returns the original, different input or targets is `409 conflict` |
+| Edit a template | PATCH `/api/templates/{id}` `{name?, activity_type?, exercises?}` | person; agents (`edit_template`) | Sets what is given. `exercises` is the whole list and replaces it; the same list again changes no row. Of two overlapping saves the later is `409 conflict`, and its retry replaces the list again |
+| Remove a template | DELETE `/api/templates/{id}` → `204` | person; agents (`remove_template`) | Soft delete; again changes nothing |
 
 ## Endpoints
 

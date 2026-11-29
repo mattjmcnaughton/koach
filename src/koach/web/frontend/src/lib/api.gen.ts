@@ -970,6 +970,57 @@ export interface paths {
     patch: operations["edit_system_api_systems__system_id__patch"];
     trace?: never;
   };
+  "/api/templates": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read Templates
+     * @description The User's workout templates by name, each with its set targets.
+     */
+    get: operations["read_templates_api_templates_get"];
+    put?: never;
+    /**
+     * Create Template
+     * @description Create a template with its whole exercise and set list (TRN-3).
+     */
+    post: operations["create_template_api_templates_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/templates/{template_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read Template */
+    get: operations["read_template_api_templates__template_id__get"];
+    put?: never;
+    post?: never;
+    /**
+     * Remove Template
+     * @description Remove a template; removing it again changes nothing.
+     */
+    delete: operations["remove_template_api_templates__template_id__delete"];
+    options?: never;
+    head?: never;
+    /**
+     * Edit Template
+     * @description Set what is given; `exercises` replaces the whole list (D3).
+     *
+     *     Workouts already planned from it keep their own copy (TRN-4).
+     */
+    patch: operations["edit_template_api_templates__template_id__patch"];
+    trace?: never;
+  };
   "/api/training-sessions": {
     parameters: {
       query?: never;
@@ -2415,6 +2466,56 @@ export interface components {
       /** Seasons */
       seasons: components["schemas"]["SeasonOut"][];
     };
+    /** SetTargetIn */
+    SetTargetIn: {
+      /**
+       * Amrap
+       * @default false
+       */
+      amrap: boolean;
+      distance?: components["schemas"]["DistanceIn"] | null;
+      /** Duration Seconds */
+      duration_seconds?: number | null;
+      load?: components["schemas"]["LoadIn"] | null;
+      /** Reps Max */
+      reps_max?: number | null;
+      /** Reps Min */
+      reps_min?: number | null;
+      /** Rest Seconds */
+      rest_seconds?: number | null;
+      /**
+       * Set Type
+       * @default working
+       * @enum {string}
+       */
+      set_type: "warm_up" | "working";
+    };
+    /** SetTargetOut */
+    SetTargetOut: {
+      /** Amrap */
+      amrap: boolean;
+      /** Distance M */
+      distance_m: string | null;
+      /** Duration Seconds */
+      duration_seconds: number | null;
+      /** Load Kg */
+      load_kg: string | null;
+      /** Load Kind */
+      load_kind: ("absolute" | "percent") | null;
+      /** Load Percent */
+      load_percent: string | null;
+      /** Reps Max */
+      reps_max: number | null;
+      /** Reps Min */
+      reps_min: number | null;
+      /** Rest Seconds */
+      rest_seconds: number | null;
+      /**
+       * Set Type
+       * @enum {string}
+       */
+      set_type: "warm_up" | "working";
+    };
     /**
      * SignInStartIn
      * @description What the sign-in page knows about the browser, to seed the profile (D8).
@@ -2665,6 +2766,62 @@ export interface components {
       tolerance: string | null;
       /** Value */
       value: string | null;
+    };
+    /**
+     * TemplateEdit
+     * @description The fields to set; left out keeps; `exercises` replaces the whole list.
+     */
+    TemplateEdit: {
+      /** Activity Type */
+      activity_type?: ("strength" | "ride" | "run" | "walk" | "ruck" | "other") | null;
+      /** Exercises */
+      exercises?: components["schemas"]["WorkoutExerciseIn"][] | null;
+      /** Name */
+      name?: string | null;
+    };
+    /** TemplateIn */
+    TemplateIn: {
+      /**
+       * Activity Type
+       * @enum {string}
+       */
+      activity_type: "strength" | "ride" | "run" | "walk" | "ruck" | "other";
+      /** Exercises */
+      exercises?: components["schemas"]["WorkoutExerciseIn"][];
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Name */
+      name: string;
+    };
+    /** TemplateOut */
+    TemplateOut: {
+      /**
+       * Activity Type
+       * @enum {string}
+       */
+      activity_type: "strength" | "ride" | "run" | "walk" | "ruck" | "other";
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Exercises */
+      exercises: components["schemas"]["WorkoutExerciseOut"][];
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Name */
+      name: string;
+    };
+    /** TemplatesOut */
+    TemplatesOut: {
+      /** Templates */
+      templates: components["schemas"]["TemplateOut"][];
     };
     /**
      * TextEvent
@@ -2972,6 +3129,26 @@ export interface components {
        */
       state: "held" | "slipped" | "not_recorded";
       value: components["schemas"]["DayValueOut"] | null;
+    };
+    /** WorkoutExerciseIn */
+    WorkoutExerciseIn: {
+      /**
+       * Exercise Id
+       * Format: uuid
+       */
+      exercise_id: string;
+      /** Sets */
+      sets: components["schemas"]["SetTargetIn"][];
+    };
+    /** WorkoutExerciseOut */
+    WorkoutExerciseOut: {
+      /**
+       * Exercise Id
+       * Format: uuid
+       */
+      exercise_id: string;
+      /** Sets */
+      sets: components["schemas"]["SetTargetOut"][];
     };
   };
   responses: never;
@@ -5372,6 +5549,199 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["SystemOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  read_templates_api_templates_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TemplatesOut"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  create_template_api_templates_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["TemplateIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TemplateOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  read_template_api_templates__template_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        template_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TemplateOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  remove_template_api_templates__template_id__delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        template_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  edit_template_api_templates__template_id__patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        template_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["TemplateEdit"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TemplateOut"];
         };
       };
       /** @description Validation Error */

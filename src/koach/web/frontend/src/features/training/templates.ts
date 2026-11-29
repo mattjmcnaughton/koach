@@ -1,0 +1,178 @@
+import type { components } from "@/lib/api.gen";
+import { type Exercise, displayLoad, formatSeconds, typed } from "./training";
+
+export type Template = components["schemas"]["TemplateOut"];
+export type SetTargetIn = components["schemas"]["SetTargetIn"];
+export type SetTargetOut = components["schemas"]["SetTargetOut"];
+export type WorkoutExerciseIn = components["schemas"]["WorkoutExerciseIn"];
+
+/** A set target being typed; every field is its input's text, blank is unstated. */
+export type TargetDraft = {
+  key: string;
+  type: "warm_up" | "working";
+  /** Reps as "5", "8-12", "5+" or "AMRAP"; or seconds or metres. */
+  amount: string;
+  load: string;
+  rest: string;
+  /**
+   * The stored load, the text and unit it was shown in, so an untouched load is
+   * resent exactly; a load shown in another unit is sent as typed.
+   */
+  savedLoad?: { text: string; kg: string; unit: Exercise["unit"] };
+};
+
+export type TemplateExerciseDraft = { key: string; exerciseId: string; sets: TargetDraft[] };
+
+export function emptyTarget(type: TargetDraft["type"] = "working"): TargetDraft {
+  return { key: crypto.randomUUID(), type, amount: "", load: "", rest: "" };
+}
+
+/** A copy of `target` as a new row: "Add set" repeats the last one, as in 3 × 5. */
+export function repeatTarget(target: TargetDraft | undefined): TargetDraft {
+  return target ? { ...target, key: crypto.randomUUID() } : emptyTarget();
+}
+
+type Reps = Pick<SetTargetIn, "reps_min" | "reps_max" | "amrap">;
+
+/** "5" exact, "8-12" or "8–12" a range, "5+" or "AMRAP" as many as possible. */
+export function parseReps(text: string): Reps | null {
+  const value = text.trim().toLowerCase();
+  if (/^(amrap|max)$/.test(value)) return { amrap: true };
+  let match = value.match(/^(\d+)\s*\+$/);
+  if (match) return { amrap: true, reps_min: Number(match[1]) };
+  match = value.match(/^(\d+)$/);
+  if (match) return { amrap: false, reps_min: Number(match[1]), reps_max: Number(match[1]) };
+  match = value.match(/^(\d+)\s*[-–]\s*(\d+)$/);
+  if (match) return { amrap: false, reps_min: Number(match[1]), reps_max: Number(match[2]) };
+  return null;
+}
+
+/** The reps of a stored target as the person types them. */
+export function repsText(target: Pick<SetTargetOut, "reps_min" | "reps_max" | "amrap">): string {
+  if (target.amrap) return target.reps_min == null ? "AMRAP" : `${target.reps_min}+`;
+  if (target.reps_min == null) return "";
+  return target.reps_min === target.reps_max
+    ? String(target.reps_min)
+    : `${target.reps_min}–${target.reps_max}`;
+}
+
+/**
+ * The exercises to send for what was typed, or the first problem, named for the
+ * person. Every target states its amount, as its exercise is measured; a load
+ * left blank is unstated, and a load left as shown is resent in kg as stored.
+ */
+export function exercisesIn(
+  drafts: TemplateExerciseDraft[],
+  library: Map<string, Exercise>,
+): WorkoutExerciseIn[] | string {
+  const out: WorkoutExerciseIn[] = [];
+  for (const draft of drafts) {
+    const exercise = library.get(draft.exerciseId);
+    if (!exercise) return "Choose an exercise from your library.";
+    if (draft.sets.length === 0) return `Give ${exercise.name} at least one set.`;
+    const sets: SetTargetIn[] = [];
+    for (const [i, set] of draft.sets.entries()) {
+      const where = `${exercise.name}, set ${i + 1}`;
+      const row: SetTargetIn = { set_type: set.type, amrap: false };
+      const amount = typed(set.amount);
+      if (exercise.measured_by === "reps") {
+        const reps = amount === null ? null : parseReps(amount);
+        if (!reps || (reps.reps_min ?? 1) < 1 || (reps.reps_max ?? 1) < 1)
+          return `${where}: give reps such as 5, 8–12 or AMRAP.`;
+        if (reps.reps_min != null && reps.reps_max != null && reps.reps_min > reps.reps_max)
+          return `${where}: the fewest reps come first, as in 8–12.`;
+        Object.assign(row, reps);
+      } else {
+        const n = amount === null ? Number.NaN : Number(amount);
+        const what = exercise.measured_by === "time" ? "seconds" : "metres";
+        if (!(n > 0)) return `${where}: give the ${what}, more than 0.`;
+        if (exercise.measured_by === "time") row.duration_seconds = Math.round(n);
+        else row.distance = { value: amount as string, unit: "m" };
+      }
+      const load = typed(set.load);
+      if (load !== null) {
+        if (!(Number(load) >= 0)) return `${where}: the load is 0 or more.`;
+        row.load =
+          set.savedLoad?.text === set.load && set.savedLoad.unit === exercise.unit
+            ? { value: set.savedLoad.kg, unit: "kg" }
+            : { value: load, unit: exercise.unit };
+      }
+      const rest = typed(set.rest);
+      if (rest !== null) {
+        if (!(Number(rest) >= 0)) return `${where}: rest is 0 seconds or more.`;
+        row.rest_seconds = Math.round(Number(rest));
+      }
+      sets.push(row);
+    }
+    out.push({ exercise_id: exercise.id, sets });
+  }
+  return out;
+}
+
+/** A saved template's list back as drafts. */
+export function templateDrafts(
+  template: Template,
+  library: Map<string, Exercise>,
+): TemplateExerciseDraft[] {
+  return template.exercises.map((e) => {
+    const exercise = library.get(e.exercise_id);
+    return {
+      key: crypto.randomUUID(),
+      exerciseId: e.exercise_id,
+      sets: e.sets.map((s) => {
+        const amount =
+          s.duration_seconds != null
+            ? String(s.duration_seconds)
+            : s.distance_m != null
+              ? String(Number(s.distance_m))
+              : repsText(s);
+        const load = s.load_kg == null ? "" : displayLoad(s.load_kg, exercise?.unit ?? "kg");
+        return {
+          key: crypto.randomUUID(),
+          type: s.set_type,
+          amount,
+          load,
+          rest: s.rest_seconds == null ? "" : String(s.rest_seconds),
+          savedLoad:
+            s.load_kg == null
+              ? undefined
+              : { text: load, kg: s.load_kg, unit: exercise?.unit ?? "kg" },
+        };
+      }),
+    };
+  });
+}
+
+/** One target's amount as read: "5", "8–12", "AMRAP", "45 s", "40 m". */
+function amountLine(target: SetTargetOut): string {
+  if (target.duration_seconds != null) return formatSeconds(target.duration_seconds);
+  if (target.distance_m != null) return `${Math.round(Number(target.distance_m) * 10) / 10} m`;
+  return repsText(target);
+}
+
+/**
+ * The line under a template (UI-3): "3 exercises · Back squat 3×5 @ 135 lb".
+ * It names the first exercise's working sets, and their load when they share one.
+ */
+export function templateSummary(template: Template, library: Map<string, Exercise>): string {
+  const count = template.exercises.length;
+  if (count === 0) return "No exercises yet";
+  const parts = [`${count} exercise${count === 1 ? "" : "s"}`];
+  const first = template.exercises[0];
+  const exercise = library.get(first.exercise_id);
+  const working = first.sets.filter((s) => s.set_type === "working");
+  if (exercise && working.length) {
+    const amounts = new Set(working.map(amountLine));
+    const loads = new Set(working.map((s) => s.load_kg));
+    let line = `${exercise.name} ${working.length}×${amounts.size === 1 ? [...amounts][0] : "…"}`;
+    const [load] = loads;
+    if (loads.size === 1 && load != null) {
+      line +=
+        exercise.load_convention === "bodyweight_plus" && !Number(load)
+          ? " @ bodyweight"
+          : ` @ ${displayLoad(load, exercise.unit)} ${exercise.unit}`;
+    }
+    parts.push(line);
+  }
+  return parts.join(" · ");
+}

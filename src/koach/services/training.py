@@ -16,9 +16,10 @@ Repeat-safe (constitution 3.4):
 
 Rules the database can't check, because they read another row (TDD 5.6):
 - a recorded set refuses a field its exercise is not measured by;
-- `measured_by` cannot change once the exercise has a recorded set or a goal
-  reads it. A write that relies on it share-locks the exercise and a change
-  update-locks it, so the rule holds under concurrent writes.
+- `measured_by` cannot change once the exercise has a recorded set or a set
+  target (T14), or a goal reads it. A write that relies on it share-locks
+  the exercise and a change update-locks it, so the rule holds under
+  concurrent writes.
 
 Agents may record, edit and delete any of the person's sessions and edit the
 library, as the person can, through the tool catalog (services/tools/training.py,
@@ -65,6 +66,7 @@ from koach.models.training import (
 )
 from koach.repositories.base import ConflictError
 from koach.repositories.entries import EntryRepository
+from koach.repositories.templates import WorkoutExerciseRepository
 from koach.repositories.training import (
     ExerciseRepository,
     RecordedSetRepository,
@@ -118,8 +120,8 @@ class MeasuredByFixedError(AppError):
 
     def __init__(self) -> None:
         super().__init__(
-            "This exercise has recorded sets or a goal reads it, so how it is"
-            " measured can't change."
+            "This exercise has recorded sets, is in a workout, or a goal reads it,"
+            " so how it is measured can't change."
         )
 
 
@@ -220,9 +222,13 @@ async def edit_exercise(
                 raise ExerciseNameTakenError()
             changes["name"] = name.strip()
         if measured_by is not None and measured_by != exercise.measured_by:
-            if await exercises.has_recorded_sets(
-                exercise_id
-            ) or await exercises.has_goals(exercise_id):
+            if (
+                await exercises.has_recorded_sets(exercise_id)
+                or await exercises.has_goals(exercise_id)
+                or await WorkoutExerciseRepository(
+                    session, actor.user_id
+                ).names_exercise(exercise_id)
+            ):
                 raise MeasuredByFixedError()
             changes["measured_by"] = measured_by
         if load_convention is not None:

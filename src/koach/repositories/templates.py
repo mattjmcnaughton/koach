@@ -1,0 +1,109 @@
+"""Workout templates, workout exercises and set targets, one User's (TDD 5.6)."""
+
+from collections.abc import Sequence
+from uuid import UUID
+
+from sqlalchemy import func, select, update
+
+from koach.models.templates import SetTargetRow, WorkoutExercise, WorkoutTemplate
+from koach.repositories.base import UserRepository
+
+
+class TemplateRepository(UserRepository[WorkoutTemplate]):
+    model = WorkoutTemplate
+
+    async def all(self) -> Sequence[WorkoutTemplate]:
+        """The User's live templates, by name."""
+        return (
+            await self.session.scalars(
+                self.select().order_by(
+                    func.lower(WorkoutTemplate.name), WorkoutTemplate.id
+                )
+            )
+        ).all()
+
+
+class WorkoutExerciseRepository(UserRepository[WorkoutExercise]):
+    model = WorkoutExercise
+
+    async def for_templates(
+        self, ids: Sequence[UUID]
+    ) -> dict[UUID, list[WorkoutExercise]]:
+        """Each template's live exercises, in order; one query for any number."""
+        found: dict[UUID, list[WorkoutExercise]] = {i: [] for i in ids}
+        if not ids:
+            return found
+        rows = await self.session.scalars(
+            self.select()
+            .where(WorkoutExercise.template_id.in_(ids))
+            .order_by(WorkoutExercise.position)
+        )
+        for row in rows:
+            assert row.template_id is not None
+            found[row.template_id].append(row)
+        return found
+
+    async def soft_delete_for_template(self, template_id: UUID) -> list[UUID]:
+        """Mark a template's live exercises deleted; returns their IDs."""
+        deleted = await self.session.scalars(
+            update(WorkoutExercise)
+            .where(
+                WorkoutExercise.user_id == self.user_id,
+                WorkoutExercise.template_id == template_id,
+                WorkoutExercise.deleted_at.is_(None),
+            )
+            .values(deleted_at=func.now())
+            .returning(WorkoutExercise.id)
+        )
+        return list(deleted)
+
+    async def names_exercise(self, exercise_id: UUID) -> bool:
+        """Whether a live workout exercise with set targets names this exercise."""
+        found = await self.session.scalar(
+            select(SetTargetRow.id)
+            .join(
+                WorkoutExercise,
+                WorkoutExercise.id == SetTargetRow.workout_exercise_id,
+            )
+            .where(
+                WorkoutExercise.user_id == self.user_id,
+                WorkoutExercise.exercise_id == exercise_id,
+                WorkoutExercise.deleted_at.is_(None),
+                SetTargetRow.deleted_at.is_(None),
+            )
+            .limit(1)
+        )
+        return found is not None
+
+
+class SetTargetRepository(UserRepository[SetTargetRow]):
+    model = SetTargetRow
+
+    async def for_workout_exercises(
+        self, ids: Sequence[UUID]
+    ) -> dict[UUID, list[SetTargetRow]]:
+        """Each workout exercise's live set targets, in order; one query."""
+        found: dict[UUID, list[SetTargetRow]] = {i: [] for i in ids}
+        if not ids:
+            return found
+        rows = await self.session.scalars(
+            self.select()
+            .where(SetTargetRow.workout_exercise_id.in_(ids))
+            .order_by(SetTargetRow.position)
+        )
+        for row in rows:
+            found[row.workout_exercise_id].append(row)
+        return found
+
+    async def soft_delete_for(self, workout_exercise_ids: Sequence[UUID]) -> None:
+        if not workout_exercise_ids:
+            return
+        await self.session.execute(
+            update(SetTargetRow)
+            .where(
+                SetTargetRow.user_id == self.user_id,
+                SetTargetRow.workout_exercise_id.in_(workout_exercise_ids),
+                SetTargetRow.deleted_at.is_(None),
+            )
+            .values(deleted_at=func.now())
+        )

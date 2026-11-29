@@ -225,7 +225,7 @@ function ExerciseForm({ exercise, onDone }: { exercise?: Exercise; onDone: () =>
           {error instanceof ApiError && error.code === "exercise_name_taken"
             ? `Your library already has ${name.trim()}.`
             : error instanceof ApiError && error.code === "exercise_measured_by_fixed"
-              ? "This exercise has recorded sets or a goal reads it, so how it is measured stays."
+              ? "This exercise has recorded sets, is in a workout, or a goal reads it, so how it is measured stays."
               : error instanceof ApiError && error.status === 422
                 ? "Name the exercise."
                 : "That didn't reach Koach. What you typed is still here."}
