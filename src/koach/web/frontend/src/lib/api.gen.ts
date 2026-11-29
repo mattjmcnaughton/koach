@@ -1394,6 +1394,50 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/progression-rules": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read Progression Rules
+     * @description Every progression rule, oldest first, each with its scope.
+     */
+    get: operations["read_progression_rules_api_progression_rules_get"];
+    /**
+     * Set Progression Rule
+     * @description Set the rule for a scope, replacing its text; again sets the same text.
+     */
+    put: operations["set_progression_rule_api_progression_rules_put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/progression-rules/{rule_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * Remove Progression Rule
+     * @description Remove a rule; again changes nothing.
+     */
+    delete: operations["remove_progression_rule_api_progression_rules__rule_id__delete"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/reflections": {
     parameters: {
       query?: never;
@@ -1663,6 +1707,26 @@ export interface paths {
      * @description Set what is given; `null` clears a value; `sets` replaces the whole list.
      */
     patch: operations["edit_training_session_api_training_sessions__entry_id__patch"];
+    trace?: never;
+  };
+  "/api/training-sessions/{entry_id}/progression-rules": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read Rules For Session
+     * @description For each exercise of the session, the most specific rule that fits.
+     */
+    get: operations["read_rules_for_session_api_training_sessions__entry_id__progression_rules_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
     trace?: never;
   };
   "/api/usual-meals": {
@@ -2305,6 +2369,15 @@ export interface components {
       exercise: components["schemas"]["ExerciseOut"];
       /** Records */
       records: components["schemas"]["RecordOut"][];
+    };
+    /** ExerciseRuleOut */
+    ExerciseRuleOut: {
+      /**
+       * Exercise Id
+       * Format: uuid
+       */
+      exercise_id: string;
+      rule: components["schemas"]["ProgressionRuleOut"] | null;
     };
     /** ExercisesOut */
     ExercisesOut: {
@@ -3659,6 +3732,38 @@ export interface components {
       /** Season Id */
       season_id: string | null;
     };
+    /** ProgressionRuleIn */
+    ProgressionRuleIn: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      scope: components["schemas"]["ScopeIn"];
+      /** Text */
+      text: string;
+    };
+    /** ProgressionRuleOut */
+    ProgressionRuleOut: {
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      scope: components["schemas"]["ScopeOut"];
+      /** Text */
+      text: string;
+    };
+    /** ProgressionRulesOut */
+    ProgressionRulesOut: {
+      /** Rules */
+      rules: components["schemas"]["ProgressionRuleOut"][];
+    };
     /** ReadingOut */
     ReadingOut: {
       /** Answer */
@@ -3858,6 +3963,33 @@ export interface components {
       /** Load Kg */
       load_kg: string | null;
     };
+    /** ScopeIn */
+    ScopeIn: {
+      /** Activity Type */
+      activity_type?: ("strength" | "ride" | "run" | "walk" | "ruck" | "other") | null;
+      /** System Id */
+      system_id?: string | null;
+      /** Workout Exercise Id */
+      workout_exercise_id?: string | null;
+    };
+    /** ScopeOut */
+    ScopeOut: {
+      /** Activity Type */
+      activity_type: ("strength" | "ride" | "run" | "walk" | "ruck" | "other") | null;
+      /** Exercise Id */
+      exercise_id: string | null;
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: "template_exercise" | "system" | "activity_type";
+      /** System Id */
+      system_id: string | null;
+      /** Template Id */
+      template_id: string | null;
+      /** Workout Exercise Id */
+      workout_exercise_id: string | null;
+    };
     /**
      * SeasonEdit
      * @description The fields to set; a field left out keeps its value.
@@ -3934,6 +4066,23 @@ export interface components {
     SeasonsOut: {
       /** Seasons */
       seasons: components["schemas"]["ListedSeasonOut"][];
+    };
+    /** SessionRulesOut */
+    SessionRulesOut: {
+      /**
+       * Activity Type
+       * @enum {string}
+       */
+      activity_type: "strength" | "ride" | "run" | "walk" | "ruck" | "other";
+      /** Exercises */
+      exercises: components["schemas"]["ExerciseRuleOut"][];
+      /** Planned Workout Id */
+      planned_workout_id: string | null;
+      /**
+       * Session Id
+       * Format: uuid
+       */
+      session_id: string;
     };
     /** SetTargetIn */
     SetTargetIn: {
@@ -4316,6 +4465,21 @@ export interface components {
       /** Name */
       name?: string | null;
     };
+    /** TemplateExerciseOut */
+    TemplateExerciseOut: {
+      /**
+       * Exercise Id
+       * Format: uuid
+       */
+      exercise_id: string;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Sets */
+      sets: components["schemas"]["SetTargetOut"][];
+    };
     /** TemplateIn */
     TemplateIn: {
       /**
@@ -4346,7 +4510,7 @@ export interface components {
        */
       created_at: string;
       /** Exercises */
-      exercises: components["schemas"]["WorkoutExerciseOut"][];
+      exercises: components["schemas"]["TemplateExerciseOut"][];
       /**
        * Id
        * Format: uuid
@@ -8188,6 +8352,115 @@ export interface operations {
       };
     };
   };
+  read_progression_rules_api_progression_rules_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProgressionRulesOut"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  set_progression_rule_api_progression_rules_put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ProgressionRuleIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProgressionRuleOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  remove_progression_rule_api_progression_rules__rule_id__delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        rule_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
   record_reflection_api_reflections_post: {
     parameters: {
       query?: never;
@@ -8977,6 +9250,46 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["TrainingSessionOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  read_rules_for_session_api_training_sessions__entry_id__progression_rules_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        entry_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SessionRulesOut"];
         };
       };
       /** @description Validation Error */

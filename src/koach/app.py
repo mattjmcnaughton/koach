@@ -31,6 +31,7 @@ from koach.routers import (
     profile,
     programs,
     progress,
+    progression_rules,
     reflections,
     seasons,
     templates,
@@ -100,6 +101,7 @@ def create_app() -> FastAPI:
     app.include_router(oauth_requests.router)
     app.include_router(reflections.router)
     app.include_router(programs.router)
+    app.include_router(progression_rules.router)
 
     # Mount frontend static files (only serves if dist/ exists)
     mount_frontend(app)
