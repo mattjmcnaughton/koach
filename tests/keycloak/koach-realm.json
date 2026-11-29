@@ -357,6 +357,36 @@
           "temporary": false
         }
       ]
+    },
+    {
+      "username": "agent-phone",
+      "email": "agent-phone@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Ari",
+      "lastName": "Synthetic",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "synthetic-password",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "agent-desktop",
+      "email": "agent-desktop@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Avi",
+      "lastName": "Synthetic",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "synthetic-password",
+          "temporary": false
+        }
+      ]
     }
   ]
 }
