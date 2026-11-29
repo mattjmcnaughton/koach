@@ -6,7 +6,6 @@ catalog (T19) will. All data is synthetic.
 """
 
 import asyncio
-from datetime import date
 from uuid import UUID, uuid4
 
 import pytest
@@ -15,8 +14,7 @@ from sqlalchemy.exc import DBAPIError
 
 from koach.domain.training import SetValues
 from koach.repositories.training import ExerciseRepository
-from koach.services import training
-from koach.services.entries import NotYourEntryError
+from koach.services.tools import CATALOG, call_tool
 from koach.services.unit_of_work import Actor, unit_of_work
 from tests.integration import test_auth
 
@@ -373,37 +371,151 @@ async def test_two_set_replacements_at_once_leave_one_list(browsers):
     assert len({s["reps"] for s in session["sets"]}) == 1
 
 
-async def test_an_agent_changes_only_sessions_it_recorded(browsers, sessions):
+async def _turn(sessions, user_id: UUID) -> UUID:
+    turn = uuid4()
+    async with unit_of_work(
+        Actor(user_id=user_id, source="person", interface="web"), sessions
+    ) as session:
+        await session.execute(
+            text(
+                "INSERT INTO turns (id, user_id, author, agent_id, status)"
+                " VALUES (:t, :u, 'agent', 'koach', 'done')"
+            ),
+            {"t": turn, "u": user_id},
+        )
+    return turn
+
+
+async def test_every_training_action_is_an_agent_tool():
+    names = {tool.name: tool for tool in CATALOG.values()}
+    operations = {tool.operation for tool in names.values()}
+    # One tool for each exercise and training operation in the API.
+    assert {
+        "GET /api/exercises",
+        "POST /api/exercises",
+        "PATCH /api/exercises/{exercise_id}",
+        "GET /api/exercises/{exercise_id}/records",
+        "GET /api/training-sessions",
+        "GET /api/training-sessions/{entry_id}",
+        "POST /api/training-sessions",
+        "PATCH /api/training-sessions/{entry_id}",
+        "DELETE /api/entries/{entry_id}",
+    } <= operations
+
+
+async def test_an_agent_records_edits_and_deletes_any_session_as_itself(
+    browsers, sessions, owner_engine
+):
     ada, ada_id = await _signed_in(browsers)
+    agent = _agent(ada_id)
+    turn = await _turn(sessions, ada_id)
+    library = await call_tool(sessions, agent, turn, 0, "list_exercises", {})
+    squat = next(
+        e["id"]
+        for e in library.reply["exercises"]
+        if e["name"] == {"untrusted_text": "Back squat"}
+    )
+    arguments = {
+        "local_date": SUNDAY,
+        "activity_type": "strength",
+        "duration_seconds": 2700,
+        "estimated": ["duration_seconds"],
+        "sets": [
+            {"exercise_id": squat, "reps": 5, "load": {"value": "225", "unit": "lb"}}
+        ],
+    }
+    recorded = await call_tool(
+        sessions, agent, turn, 1, "record_training_session", arguments
+    )
+    assert recorded.status == "done", recorded.result
+    entry_id = recorded.entry_id
+    # The same Turn and position again records nothing new.
+    again = await call_tool(
+        sessions, agent, turn, 1, "record_training_session", arguments
+    )
+    assert again.entry_id == entry_id
+    out = (await ada.koach.get(f"/api/training-sessions/{entry_id}")).json()
+    assert out["source"] == "agent" and out["agent_id"] == "koach"
+    assert out["estimated"] == ["duration_seconds"]
+    assert out["sets"][0]["load_kg"] == "102.05828325"
+
+    # The person's own session: the agent may change and delete it too.
     mine = (await _record(ada, activity_type="run")).json()["id"]
-    with pytest.raises(NotYourEntryError):
-        await training.edit_training_session(
-            sessions, _agent(ada_id), UUID(mine), changes={"effort": 3}
-        )
-    own = await training.record_training_session(
+    edited = await call_tool(
         sessions,
-        _agent(ada_id),
-        entry_id=uuid4(),
-        local_date=date(2026, 11, 29),
-        activity_type="run",
-        duration_seconds=1800,
-        estimated=["duration_seconds"],
+        agent,
+        turn,
+        2,
+        "edit_training_session",
+        {"entry_id": mine, "effort": 7},
     )
-    assert own.entry.source == "agent" and own.session.estimated == ["duration_seconds"]
-    # Another agent can't change it; the agent that recorded it can.
-    with pytest.raises(NotYourEntryError):
-        await training.edit_training_session(
-            sessions, _agent(ada_id, "claude-code"), own.entry.id, changes={"effort": 3}
+    assert edited.status == "done", edited.result
+    read = (await ada.koach.get(f"/api/training-sessions/{mine}")).json()
+    assert read["effort"] == 7 and read["source"] == "person"
+    # The write is credited to the agent in the audit log.
+    assert (
+        await _scalar(
+            owner_engine,
+            "SELECT source || ' ' || agent_id FROM audit_log"
+            " WHERE table_name = 'training_sessions' AND operation = 'UPDATE'"
+            " ORDER BY id DESC LIMIT 1",
         )
-    edited = await training.edit_training_session(
-        sessions, _agent(ada_id), own.entry.id, changes={"duration_seconds": 1900}
+        == "agent koach"
     )
-    assert edited.session.estimated == ["duration_seconds"]
-    # The person's value clears the mark (D10).
-    fixed = await ada.koach.patch(
-        f"/api/training-sessions/{own.entry.id}", json={"duration_seconds": 1850}
+    deleted = await call_tool(
+        sessions, agent, turn, 3, "delete_training_session", {"entry_id": mine}
     )
-    assert fixed.json()["estimated"] == []
+    assert deleted.status == "done", deleted.result
+    gone = await ada.koach.get(f"/api/training-sessions/{mine}")
+    assert gone.status_code == 404
+
+    renamed = await call_tool(
+        sessions,
+        agent,
+        turn,
+        4,
+        "edit_exercise",
+        {"exercise_id": squat, "name": "High-bar squat"},
+    )
+    assert renamed.status == "done", renamed.result
+    records = await call_tool(
+        sessions, agent, turn, 5, "read_exercise_records", {"exercise_id": squat}
+    )
+    assert records.reply["records"]["reps"][0]["load_kg"] == "102.05828325"
+
+
+async def test_read_only_refuses_every_training_write_and_stores_nothing(
+    browsers, sessions, owner_engine
+):
+    ada, ada_id = await _signed_in(browsers)
+    agent = _agent(ada_id)
+    squat = (await _library(ada))["Back squat"]["id"]
+    mine = (await _record(ada, activity_type="run")).json()["id"]
+    await ada.koach.put("/api/agent-mode", json={"agent_mode": "read_only"})
+    turn = await _turn(sessions, ada_id)
+    writes = [
+        ("record_training_session", {"local_date": SUNDAY, "activity_type": "walk"}),
+        ("edit_training_session", {"entry_id": mine, "effort": 2}),
+        ("delete_training_session", {"entry_id": mine}),
+        (
+            "add_exercise",
+            {"name": "Sled push", "load_convention": "total", "unit": "kg"},
+        ),
+        ("edit_exercise", {"exercise_id": squat, "name": "Squat"}),
+    ]
+    written = "SELECT count(*) FROM audit_log WHERE table_name <> 'tool_calls'"
+    before = await _scalar(owner_engine, written)
+    for position, (name, arguments) in enumerate(writes):
+        refused = await call_tool(sessions, agent, turn, position, name, arguments)
+        assert refused.status == "failed"
+        assert refused.result == {"error": "agent_mode_read_only"}, name
+    # Only the failed tool calls themselves are written.
+    assert await _scalar(owner_engine, written) == before
+    read = (await ada.koach.get(f"/api/training-sessions/{mine}")).json()
+    assert read["effort"] is None
+    # Reads still work in Read only.
+    listed = await call_tool(sessions, agent, turn, 9, "list_exercises", {})
+    assert listed.status == "done" and len(listed.reply["exercises"]) == 34
 
 
 async def test_a_deleted_session_and_its_sets_are_absent_from_reads(

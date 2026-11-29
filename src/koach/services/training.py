@@ -18,7 +18,10 @@ Rules the database can't check, because they read another row (TDD 5.6):
 - a recorded set refuses a field its exercise is not measured by;
 - `measured_by` cannot change once the exercise has a recorded set.
 
-Agents may change only the sessions they recorded (constitution 4.1, AGT-8).
+Agents may record, edit and delete any of the person's sessions and edit the
+library, as the person can, through the tool catalog (services/tools/training.py,
+the owner's parity decision of 2026-11-29). The agent mode still applies, in the
+catalog, and every write keeps the agent as its source.
 Estimated one-rep max and personal records are derived on read (1.6).
 """
 
@@ -39,10 +42,13 @@ from koach.domain.personal_records import (
 )
 from koach.domain.training import (
     ActivityType,
+    DistanceUnit,
     LoadConvention,
     LoadUnit,
     MeasuredBy,
+    SetType,
     SetValues,
+    metres,
     refused_fields,
 )
 from koach.domain.units import to_metric
@@ -62,7 +68,6 @@ from koach.repositories.training import (
     TrainingSessionRepository,
 )
 from koach.seeds.exercises import seed_unit
-from koach.services.entries import NotYourEntryError
 from koach.services.unit_of_work import Actor, unit_of_work
 
 # Distances with a heaviest-load record for US units: 25, 50, 75 and 100 yd.
@@ -125,6 +130,30 @@ class NotATrainingSessionError(AppError):
 def kilograms(value: Decimal, unit: LoadUnit) -> Decimal:
     """A load in kg, exactly; 0 in any unit is plain 0, "Bodyweight" (TRN-5a)."""
     return Decimal(0) if value == 0 else to_metric(value, unit)
+
+
+def set_in(
+    exercise_id: UUID,
+    *,
+    set_type: SetType = "working",
+    reps: int | None = None,
+    duration_seconds: int | None = None,
+    distance: tuple[Decimal, DistanceUnit] | None = None,
+    load: tuple[Decimal, LoadUnit] | None = None,
+    effort: int | None = None,
+) -> SetIn:
+    """A set as typed, with its units, in metric (D9); the API and the tools."""
+    return SetIn(
+        exercise_id=exercise_id,
+        values=SetValues(
+            set_type=set_type,
+            reps=reps,
+            duration_seconds=duration_seconds,
+            distance_m=None if distance is None else metres(*distance),
+            load_kg=None if load is None else kilograms(*load),
+            effort=effort,
+        ),
+    )
 
 
 # ---- Exercises ----
@@ -392,10 +421,6 @@ async def edit_training_session(
         entry = await entries.get(entry_id)
         if entry is None:
             raise NotFoundError()
-        if actor.source != "person" and (
-            entry.source != actor.source or entry.agent_id != actor.agent_id
-        ):
-            raise NotYourEntryError()
         training = await trainings.get(entry_id)
         if training is None:
             raise NotATrainingSessionError()
