@@ -47,6 +47,25 @@ describe("viewCalls", () => {
   });
 });
 
+describe("an agent's edits and deletes", () => {
+  it("reads an edit as Changed, a record as Recorded, and a delete as Deleted", () => {
+    const { rows } = viewCalls([
+      call(0, "record_entry", { entry_id: "e1" }),
+      call(1, "edit_measurement", { entry_id: "e2" }),
+      call(2, "edit_meal", { entry_id: "e3" }),
+      call(3, "delete_entry"),
+      call(4, "delete_usual_meal"),
+    ]);
+    expect(rows.map((row) => (row.kind === "entry" ? row.verb : row.sentence))).toEqual([
+      "Recorded",
+      "Changed",
+      "Changed",
+      "Deleted an entry",
+      "Removed a usual meal",
+    ]);
+  });
+});
+
 describe("loaded skills", () => {
   it("gives each loaded skill its own line by ID, once, and drops a refused load", () => {
     const { reads, skills } = viewCalls([

@@ -51,8 +51,19 @@ const CHANGES: Record<string, string> = {
   clear_check_in: "Cleared a check-in",
   edit_profile: "Changed your profile",
   save_usual_meal: "Saved a usual meal",
+  edit_usual_meal: "Changed a usual meal",
   delete_usual_meal: "Removed a usual meal",
+  delete_entry: "Deleted an entry",
+  // T13's tool, before delete_entry replaced it: its saved calls still show.
+  delete_training_session: "Deleted a training session",
 };
+
+/** How an entry row begins: an agent's edit changed an entry it may not have recorded. */
+export type EntryVerb = "Recorded" | "Changed";
+
+export function entryVerb(tool: string): EntryVerb {
+  return tool.startsWith("edit_") ? "Changed" : "Recorded";
+}
 
 /** Where to see what a change touched. */
 export function changePlace(tool: string): "/season" | "/you" | null {
@@ -72,7 +83,7 @@ export function isExternal(turn: Turn): boolean {
 }
 
 export type CallView =
-  | { kind: "entry"; call: ToolCall & { entry_id: string } }
+  | { kind: "entry"; call: ToolCall & { entry_id: string }; verb: EntryVerb }
   | { kind: "change"; call: ToolCall; sentence: string }
   | { kind: "refused"; call: ToolCall; sentence: string };
 
@@ -103,7 +114,11 @@ export function viewCalls(calls: ToolCall[]): {
       const sentence = CHANGES[call.tool] ?? humanize(call.tool);
       rows.push({ kind: "refused", call, sentence });
     } else if (call.entry_id) {
-      rows.push({ kind: "entry", call: { ...call, entry_id: call.entry_id } });
+      rows.push({
+        kind: "entry",
+        call: { ...call, entry_id: call.entry_id },
+        verb: entryVerb(call.tool),
+      });
     } else {
       rows.push({ kind: "change", call, sentence: CHANGES[call.tool] ?? humanize(call.tool) });
     }

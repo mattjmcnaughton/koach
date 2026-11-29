@@ -46,7 +46,14 @@ export function ToolCalls({ calls, units }: { calls: (ToolCall | ToolCallEvent)[
       ))}
       {rows.map((row) => {
         if (row.kind === "entry")
-          return <EntryRow key={row.call.position} entryId={row.call.entry_id} units={units} />;
+          return (
+            <EntryRow
+              key={row.call.position}
+              entryId={row.call.entry_id}
+              verb={row.verb}
+              units={units}
+            />
+          );
         if (row.kind === "refused")
           return (
             <p key={row.call.position} className="text-xs text-muted">
