@@ -25,6 +25,7 @@ import koach
 from koach.config import MODEL_ALLOWLIST, Settings
 from koach.services.models_stub import (
     FORCE_FAILURE,
+    STUB_CALLS,
     StubModelError,
     scripted_model,
     stub_model,
@@ -388,3 +389,19 @@ async def test_the_stub_fails_on_the_sentinel_in_this_turn_only():
         ModelResponse(parts=[TextPart("Hello.")]),
     ]
     assert (await agent.run("lunch", message_history=history)).output
+
+
+@pytest.mark.anyio
+async def test_the_stub_makes_the_calls_a_prompt_names_then_replies():
+    agent = Agent(stub_model())
+    seen: list[str] = []
+
+    @agent.tool_plain
+    def plan_rest(local_date: str) -> str:
+        seen.append(local_date)
+        return "ok"
+
+    calls = '[{"tool": "plan_rest", "args": {"local_date": "2026-12-01"}}]'
+    result = await agent.run(f"rest tomorrow {STUB_CALLS} {calls}")
+    assert seen == ["2026-12-01"]
+    assert result.output.startswith("Stub reply ")
