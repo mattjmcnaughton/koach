@@ -284,6 +284,17 @@ One of each, in `prototype/src/ui.tsx`:
   the line "Everything <name> reads goes to its provider.", and a pine Connect
   beside Cancel. You › External agents lists connections and keys together, each
   with Disconnect or Revoke behind a one-line confirmation (TDD R3 9).
+- **The daily review (R4).** Each of its suggestions is a turn of its own,
+  labelled "Daily review · Mon 30 Nov" where the agent's name would be, over its
+  card. You › Daily review holds the switch, the time, the most suggestions and
+  the monthly budget, the month's spend in ink ("Spent $2.14 of $10.00 in
+  December"), turning honey once used up ("The daily review stops until 1
+  January.", never red), and one line about the last review. Today shows no
+  weather (default (recommendation), awaiting Matt; TDD R4 Q12, Q15).
+- **Home city (R4).** A row in You › Profile opening a sheet with a search field
+  and up to 5 places, and the line "Koach sends only this city to Open-Meteo, for
+  forecasts." A forecast the agent read is a quiet "Looked at the forecast for
+  <city>" line whose detail carries "Weather data by Open-Meteo.com" (TDD R4 9).
 - **Agent mode.** Three radio rows in You, each with one line saying what it
   means, and "Applies to Koach and to external agents. No agent can change it."
   The conversation shows the mode as a pill beside its title. In Ask first, what
