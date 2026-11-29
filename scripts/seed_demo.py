@@ -1060,6 +1060,64 @@ async def seed_off_days(s: Session, today: date) -> list[date]:
     return [today - timedelta(days=2)]
 
 
+async def seed_program(s: Session, today: date) -> int:
+    """A 4-week "Strength block", Upper A on Monday and Lower A on Thursday,
+    started next Monday as the person does: its preview, then its basis (T48)."""
+    library = await s.call("GET", "/api/exercises")
+    by_name = {e["name"]: e["id"] for e in library["exercises"]}
+
+    def fives(name: str, percent: str) -> dict:
+        sets = [{"reps_min": 5, "reps_max": 5, "load_percent": percent}] * 3
+        return {"exercise_id": by_name[name], "sets": sets}
+
+    made = {}
+    for name, lifts in (
+        ("Upper A", [fives("Bench press", "75"), fives("Barbell row", "70")]),
+        ("Lower A", [fives("Back squat", "75"), fives("Deadlift", "70")]),
+    ):
+        template = await s.call(
+            "POST",
+            "/api/templates",
+            {
+                "id": new_id(),
+                "name": name,
+                "activity_type": "strength",
+                "exercises": lifts,
+            },
+        )
+        made[name] = template["id"]
+    program = await s.call(
+        "POST",
+        "/api/programs",
+        {
+            "id": new_id(),
+            "name": "Strength block",
+            "weeks": 4,
+            "slots": [
+                {"week": week, "weekday": weekday, "template_id": made[name]}
+                for week in range(1, 5)
+                for weekday, name in ((1, "Upper A"), (4, "Lower A"))
+            ],
+        },
+    )
+    monday = today + timedelta(days=7 - today.weekday())
+    preview = await s.call(
+        "GET",
+        f"/api/programs/{program['id']}/start-preview?starts_on={monday.isoformat()}",
+    )
+    await s.call(
+        "POST",
+        "/api/program-runs",
+        {
+            "id": new_id(),
+            "program_id": program["id"],
+            "starts_on": monday.isoformat(),
+            "slots": preview["basis"],
+        },
+    )
+    return preview["count"]
+
+
 async def seed_conversation(database_url: str, user_id: str, now: datetime) -> None:
     """Weeks of Turns, written as the person and Koach's agent, at past times."""
     engine = create_async_engine(database_url)
@@ -1331,6 +1389,7 @@ async def main() -> None:
         sessions = await seed_training(s, start, today)
         skills = await seed_instructions(s)
         off = await seed_off_days(s, today)
+        program = await seed_program(s, today)
         await seed_conversation(args.database_url, me["user_id"], now)
         await seed_offer(args.database_url, me["user_id"], now)
         await s.call("PUT", "/api/agent-mode", {"agent_mode": "ask_first"})
@@ -1338,7 +1397,8 @@ async def main() -> None:
             f"Seeded {email}: 2 seasons, 5 goals, {len(habits)} habits, "
             f"{entries} entries, {values} goal values, {sessions} training "
             f"sessions, {skills} skills, "
-            f"{len(off)} off day, {len(CONVERSATION) * 2 + 4} Turns, 1 open offer"
+            f"{len(off)} off day, a program of {program} workouts, "
+            f"{len(CONVERSATION) * 2 + 4} Turns, 1 open offer"
             " and 1 not now, in Ask first."
         )
     finally:

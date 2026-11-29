@@ -23,6 +23,7 @@ from koach.dtos.plans import (
     PlannedWorkoutEdit,
     PlannedWorkoutIn,
     PlannedWorkoutOut,
+    ProgramMarkOut,
 )
 from koach.dtos.templates import WorkoutExerciseOut
 from koach.middleware import request_id
@@ -60,6 +61,14 @@ def plan_item_out(found: plans.Plan) -> PlanItemOut:
             name=workout.name,
             activity_type=workout.activity_type,
             template_id=workout.template_id,
+            program=None
+            if found.program is None
+            else ProgramMarkOut(
+                program_run_id=found.program.run_id,
+                program_id=found.program.program_id,
+                name=found.program.name,
+                week=found.program.week,
+            ),
             exercises=[
                 WorkoutExerciseOut(
                     exercise_id=e.row.exercise_id,

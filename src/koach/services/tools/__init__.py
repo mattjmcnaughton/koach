@@ -105,6 +105,9 @@ class ToolCallContext:
     position: int
     # The ID an external agent chose for what this call creates (TDD 8a).
     client_id: UUID | None = None
+    # A drafting dry run (TDD R2 6.3): a write may leave a choice to it, such
+    # as a program start's `slots: "listed"`, which the offer then fixes.
+    drafting: bool = False
 
     def derived_id(self) -> UUID:
         """The ID of what this call creates.
@@ -184,6 +187,7 @@ from koach.services.tools.off_days import OFF_DAY_TOOLS  # noqa: E402
 from koach.services.tools.offers import OFFER_CHANGES, OFFER_TOOLS  # noqa: E402
 from koach.services.tools.plans import PLAN_TOOLS  # noqa: E402
 from koach.services.tools.profile import PROFILE_TOOLS  # noqa: E402
+from koach.services.tools.programs import PROGRAM_TOOLS  # noqa: E402
 from koach.services.tools.progress import PROGRESS_TOOLS  # noqa: E402
 from koach.services.tools.reflections import REFLECTION_TOOLS  # noqa: E402
 from koach.services.tools.seasons import SEASON_TOOLS  # noqa: E402
@@ -208,6 +212,7 @@ CATALOG: dict[str, CatalogTool] = {
         *CALORIE_TARGET_TOOLS,
         *OFF_DAY_TOOLS,
         *TRAINING_MAX_TOOLS,
+        *PROGRAM_TOOLS,
         *OFFER_TOOLS,
     )
 }

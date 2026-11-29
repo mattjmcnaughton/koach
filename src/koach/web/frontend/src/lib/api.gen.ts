@@ -1234,6 +1234,30 @@ export interface paths {
     patch: operations["revise_planned_workout_api_planned_workouts__plan_item_id__patch"];
     trace?: never;
   };
+  "/api/planned-workouts/{plan_item_id}/later-weeks": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Preview Later Weeks
+     * @description The run's unrecorded workouts of this template from this week on (PROP-2).
+     */
+    get: operations["preview_later_weeks_api_planned_workouts__plan_item_id__later_weeks_get"];
+    /**
+     * Edit Later Weeks
+     * @description Replace each listed workout's whole list, all or none (D3, 1.2).
+     */
+    put: operations["edit_later_weeks_api_planned_workouts__plan_item_id__later_weeks_put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/profile": {
     parameters: {
       query?: never;
@@ -1259,6 +1283,95 @@ export interface paths {
      *     given in cm or in inches (5 ft 11 in is 71 in) and kept in cm exactly.
      */
     patch: operations["change_profile_api_profile_patch"];
+    trace?: never;
+  };
+  "/api/program-runs": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Start Program
+     * @description Start a program, planning each slot its preview listed; a repeat plans none.
+     */
+    post: operations["start_program_api_program_runs_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/programs": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read Programs
+     * @description The User's programs by name, each with its slots.
+     */
+    get: operations["read_programs_api_programs_get"];
+    put?: never;
+    /**
+     * Create Program
+     * @description Create a program with its whole slot list (PROP-1).
+     */
+    post: operations["create_program_api_programs_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/programs/{program_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read Program */
+    get: operations["read_program_api_programs__program_id__get"];
+    put?: never;
+    post?: never;
+    /**
+     * Remove Program
+     * @description Take the program out of the list; the workouts it planned stay (Q17).
+     */
+    delete: operations["remove_program_api_programs__program_id__delete"];
+    options?: never;
+    head?: never;
+    /**
+     * Edit Program
+     * @description Set what is given; `slots` replaces the list. Planned workouts stay (1.7).
+     */
+    patch: operations["edit_program_api_programs__program_id__patch"];
+    trace?: never;
+  };
+  "/api/programs/{program_id}/start-preview": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Preview Program Start
+     * @description What starting the program on `starts_on` would plan, and what it leaves out.
+     */
+    get: operations["preview_program_start_api_programs__program_id__start_preview_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
     trace?: never;
   };
   "/api/progress": {
@@ -2658,6 +2771,58 @@ export interface components {
       /** Updated At */
       updated_at: string | null;
     };
+    /** LaterWeeksEditedOut */
+    LaterWeeksEditedOut: {
+      /** Plan Items */
+      plan_items: components["schemas"]["PlanItemOut"][];
+    };
+    /**
+     * LaterWeeksIn
+     * @description Replace each listed workout's whole list; name what the preview listed.
+     */
+    LaterWeeksIn: {
+      /** Exercises */
+      exercises: components["schemas"]["WorkoutExerciseIn"][];
+      /** Planned Workout Ids */
+      planned_workout_ids: string[];
+    };
+    /**
+     * LaterWeeksOut
+     * @description The run's unrecorded workouts of one template from this week on, it first.
+     */
+    LaterWeeksOut: {
+      /** Basis */
+      basis: string[];
+      /** Count */
+      count: number;
+      /** Lines */
+      lines: string[];
+      /**
+       * Plan Item Id
+       * Format: uuid
+       */
+      plan_item_id: string;
+    };
+    /**
+     * LeftOutOut
+     * @description A slot the start leaves out, and why: before the start, or an off day.
+     */
+    LeftOutOut: {
+      /**
+       * On Date
+       * Format: date
+       */
+      on_date: string;
+      /**
+       * Reason
+       * @enum {string}
+       */
+      reason: "before_start" | "off_day" | "template_removed";
+      /** Template Name */
+      template_name: string;
+      /** Week */
+      week: number;
+    };
     /** ListedSeasonOut */
     ListedSeasonOut: {
       /**
@@ -3214,6 +3379,7 @@ export interface components {
       exercises: components["schemas"]["WorkoutExerciseOut"][];
       /** Name */
       name: string;
+      program?: components["schemas"]["ProgramMarkOut"] | null;
       /** Template Id */
       template_id: string | null;
     };
@@ -3357,6 +3523,124 @@ export interface components {
        * @enum {string}
        */
       units: "metric" | "us";
+    };
+    /**
+     * ProgramEdit
+     * @description The fields to set; left out keeps; `slots` replaces the whole list.
+     */
+    ProgramEdit: {
+      /** Name */
+      name?: string | null;
+      /** Slots */
+      slots?: components["schemas"]["SlotIn"][] | null;
+      /** System Id */
+      system_id?: string | null;
+      /** Weeks */
+      weeks?: number | null;
+    };
+    /** ProgramIn */
+    ProgramIn: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Name */
+      name: string;
+      /** Slots */
+      slots: components["schemas"]["SlotIn"][];
+      /** System Id */
+      system_id?: string | null;
+      /** Weeks */
+      weeks: number;
+    };
+    /**
+     * ProgramMarkOut
+     * @description The program run that planned a workout, shown "Strength block · week 4".
+     *
+     *     It stays when the program is removed (Q17 default, awaiting Matt).
+     */
+    ProgramMarkOut: {
+      /** Name */
+      name: string;
+      /**
+       * Program Id
+       * Format: uuid
+       */
+      program_id: string;
+      /**
+       * Program Run Id
+       * Format: uuid
+       */
+      program_run_id: string;
+      /** Week */
+      week: number;
+    };
+    /** ProgramOut */
+    ProgramOut: {
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Name */
+      name: string;
+      /** Slots */
+      slots: components["schemas"]["SlotOut"][];
+      /** System Id */
+      system_id: string | null;
+      /** Weeks */
+      weeks: number;
+    };
+    /** ProgramRunIn */
+    ProgramRunIn: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Program Id
+       * Format: uuid
+       */
+      program_id: string;
+      /** Slots */
+      slots: string[];
+      /**
+       * Starts On
+       * Format: date
+       */
+      starts_on: string;
+    };
+    /** ProgramRunOut */
+    ProgramRunOut: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Planned */
+      planned: components["schemas"]["PlanItemOut"][];
+      /**
+       * Program Id
+       * Format: uuid
+       */
+      program_id: string;
+      /**
+       * Starts On
+       * Format: date
+       */
+      starts_on: string;
+    };
+    /** ProgramsOut */
+    ProgramsOut: {
+      /** Programs */
+      programs: components["schemas"]["ProgramOut"][];
     };
     /**
      * ProgressOut
@@ -3836,6 +4120,68 @@ export interface components {
     SkillsOut: {
       /** Skills */
       skills: components["schemas"]["SkillSummaryOut"][];
+    };
+    /** SlotIn */
+    SlotIn: {
+      /**
+       * Template Id
+       * Format: uuid
+       */
+      template_id: string;
+      /** Week */
+      week: number;
+      /** Weekday */
+      weekday: number;
+    };
+    /** SlotOut */
+    SlotOut: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Position */
+      position: number;
+      /**
+       * Template Id
+       * Format: uuid
+       */
+      template_id: string;
+      /** Template Name */
+      template_name: string;
+      /** Template Removed */
+      template_removed: boolean;
+      /** Week */
+      week: number;
+      /** Weekday */
+      weekday: number;
+    };
+    /**
+     * StartPreviewOut
+     * @description What starting the program on `starts_on` would plan (5.7).
+     *
+     *     One line per workout; `basis` holds their slot IDs, to send back as
+     *     `slots`. `left_out` lists the slots it would not plan.
+     */
+    StartPreviewOut: {
+      /** Basis */
+      basis: string[];
+      /** Count */
+      count: number;
+      /** Left Out */
+      left_out: components["schemas"]["LeftOutOut"][];
+      /** Lines */
+      lines: string[];
+      /**
+       * Program Id
+       * Format: uuid
+       */
+      program_id: string;
+      /**
+       * Starts On
+       * Format: date
+       */
+      starts_on: string;
     };
     /**
      * StartedEvent
@@ -7369,6 +7715,90 @@ export interface operations {
       };
     };
   };
+  preview_later_weeks_api_planned_workouts__plan_item_id__later_weeks_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        plan_item_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["LaterWeeksOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  edit_later_weeks_api_planned_workouts__plan_item_id__later_weeks_put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        plan_item_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["LaterWeeksIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["LaterWeeksEditedOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
   read_profile_api_profile_get: {
     parameters: {
       query?: never;
@@ -7418,6 +7848,283 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["ProfileOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  start_program_api_program_runs_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ProgramRunIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProgramRunOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  read_programs_api_programs_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProgramsOut"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  create_program_api_programs_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ProgramIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProgramOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  read_program_api_programs__program_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        program_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProgramOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  remove_program_api_programs__program_id__delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        program_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  edit_program_api_programs__program_id__patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        program_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ProgramEdit"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProgramOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  preview_program_start_api_programs__program_id__start_preview_get: {
+    parameters: {
+      query: {
+        starts_on: string;
+      };
+      header?: never;
+      path: {
+        program_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StartPreviewOut"];
         };
       };
       /** @description Validation Error */

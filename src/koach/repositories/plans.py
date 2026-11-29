@@ -96,6 +96,32 @@ class PlanItemRepository(UserRepository[PlanItem]):
             )
         ).all()
 
+    async def listed(self, ids: Sequence[UUID]) -> list[PlanItem]:
+        """These live plan items, in the order given; no lock."""
+        if not ids:
+            return []
+        rows = await self.session.scalars(self.select().where(PlanItem.id.in_(ids)))
+        found = {row.id: row for row in rows}
+        return [found[i] for i in ids if i in found]
+
+    async def locked_many(self, ids: Sequence[UUID]) -> Sequence[PlanItem]:
+        """Live plan items, each held FOR UPDATE, locked in `_ORDER`.
+
+        The order `on_locked` locks a date's items in, so two writes over
+        overlapping items wait for each other instead of deadlocking.
+        """
+        if not ids:
+            return []
+        return (
+            await self.session.scalars(
+                self.select()
+                .where(PlanItem.id.in_(ids))
+                .order_by(*_ORDER)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+        ).all()
+
     async def rest_on(self, day: date) -> PlanItem | None:
         return await self.session.scalar(
             self.select().where(PlanItem.kind == "rest", PlanItem.local_date == day)
@@ -112,6 +138,39 @@ class PlannedWorkoutRepository(UserRepository[PlannedWorkout]):
             self.select().where(PlannedWorkout.id.in_(ids))
         )
         return {row.id: row for row in rows}
+
+    async def of_run(self, run_id: UUID) -> Sequence[UUID]:
+        """The live planned workouts a program run made, by date (T48)."""
+        return (
+            await self.session.scalars(
+                select(PlannedWorkout.id)
+                .join(PlanItem, PlanItem.id == PlannedWorkout.id)
+                .where(
+                    PlannedWorkout.user_id == self.user_id,
+                    PlannedWorkout.program_run_id == run_id,
+                    PlanItem.deleted_at.is_(None),
+                )
+                .order_by(*_ORDER)
+            )
+        ).all()
+
+    async def later_weeks(
+        self, run_id: UUID, template_id: UUID, week: int
+    ) -> Sequence[tuple[PlanItem, PlannedWorkout]]:
+        """A run's live workouts of one template from `week` on, by week and date."""
+        rows = await self.session.execute(
+            select(PlanItem, PlannedWorkout)
+            .join(PlannedWorkout, PlannedWorkout.id == PlanItem.id)
+            .where(
+                PlanItem.user_id == self.user_id,
+                PlanItem.deleted_at.is_(None),
+                PlannedWorkout.program_run_id == run_id,
+                PlannedWorkout.template_id == template_id,
+                PlannedWorkout.program_week >= week,
+            )
+            .order_by(PlannedWorkout.program_week, *_ORDER)
+        )
+        return [(item, workout) for item, workout in rows.tuples()]
 
 
 class OutcomeRepository(UserRepository[Outcome]):

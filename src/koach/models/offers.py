@@ -60,6 +60,8 @@ class OfferWrite(UserOwned, Base):
     created_id: Mapped[UUID | None] = mapped_column()
     line: Mapped[str] = mapped_column(Text)
     noun: Mapped[str] = mapped_column(Text)
+    # How many of `noun` it makes: a program start's workouts (T48), else 1.
+    count: Mapped[int] = mapped_column(Integer, server_default="1")
     plan_item_ids: Mapped[list[UUID]] = mapped_column(
         ARRAY(Uuid()),
         server_default="{}",

@@ -43,11 +43,21 @@ from koach.services.tools.templates import (
 )
 
 
+class ProgramMarkReply(BaseModel):
+    """The program run that planned the workout, and the program's week (T48)."""
+
+    program_run_id: UUID
+    program_id: UUID
+    name: UntrustedText
+    week: int
+
+
 class PlannedWorkoutReply(BaseModel):
     name: UntrustedText
     activity_type: ActivityType
     template_id: UUID | None
     exercises: list[ExerciseTargetsReply]
+    program: ProgramMarkReply | None = None
 
 
 class OutcomeReply(BaseModel):
@@ -82,6 +92,14 @@ def _plan(found: plans.Plan) -> PlanItemReply:
             name=workout.name,
             activity_type=workout.activity_type,
             template_id=workout.template_id,
+            program=None
+            if found.program is None
+            else ProgramMarkReply(
+                program_run_id=found.program.run_id,
+                program_id=found.program.program_id,
+                name=found.program.name,
+                week=found.program.week,
+            ),
             exercises=[
                 ExerciseTargetsReply(
                     exercise_id=e.row.exercise_id,

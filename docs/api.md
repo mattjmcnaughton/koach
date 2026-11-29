@@ -578,6 +578,44 @@ once never both succeed (an advisory lock per User and date, D26).
 | Set an off day | PUT `/api/off-days/{date}` `{remove_plan_item_ids}` | person; agents (`set_off_day`) | A date already off returns that off day and removes nothing; two at once leave one |
 | Clear an off day | DELETE `/api/off-days/{date}` → `204` | person; agents (`clear_off_day`) | Again changes nothing; nothing removed comes back |
 
+## Programs and "this and later weeks" (T48)
+
+A program is a sequence of workout templates by week and weekday (1 = Monday),
+1 to 52 weeks, optionally in a system (TDD R2 5.5, PROP-1). There is no
+program editor by hand: programs arrive as offers, and the person reads and
+starts them. A save sends the whole slot list, and a day's slots keep the
+order given. Editing or removing a program never changes workouts already
+planned from it; removed, it leaves the list, and its workouts stay, still
+marked with it (Q17 default). Plan items a run planned read
+`workout.program: {program_run_id, program_id, name, week}`.
+
+Starting a program is a run, so a program can start again, and a
+confirmation (TDD R2 5.7). The preview lists each workout it would plan, its
+slot IDs as `basis`, and `left_out`: week 1 is the start date's
+Monday-to-Sunday week, so its slots before the start date are left out (Q10
+default), and so is a slot on an off day (Q11 default) or one whose template
+was removed. The start sends `basis` back as `slots`; a different list is
+`409 changed_since_listed` and nothing is planned. Each workout copies its
+template's targets, and its ID is derived from the run and its slot.
+
+"This and later weeks" (PROP-2) starts from an unrecorded workout a run
+planned: the preview lists the same run's unrecorded workouts of the same
+template from its week on, it first. The edit replaces each one's whole list;
+one that gained an outcome since is `409 changed_since_listed`, and nothing
+changes (constitution 1.2). A workout no run planned is `409 not_in_program`.
+
+| Operation | Method and path | Who | Repeat-safety |
+|---|---|---|---|
+| Read programs | GET `/api/programs` → `{programs}` | person; agents (`read_programs`) | A read, by name |
+| Read a program | GET `/api/programs/{id}` | person; agents (`read_program`) | A read |
+| Create a program | POST `/api/programs` `{id, name, weeks, system_id, slots}` | person; agents (`create_program`) | Same ID and input returns the original; other input is `409 conflict` |
+| Edit a program | PATCH `/api/programs/{id}` `{name, system_id, weeks, slots}` | person; agents (`edit_program`) | `slots` replaces the list; the same list again changes nothing |
+| Remove a program | DELETE `/api/programs/{id}` → `204` | person; agents (`remove_program`) | Again changes nothing; its workouts stay |
+| Preview a start | GET `/api/programs/{id}/start-preview?starts_on` → `{program_id, starts_on, lines, count, basis, left_out}` | person; agents (`preview_program_start`) | A read |
+| Start a program | POST `/api/program-runs` `{id, program_id, starts_on, slots}` → `{id, program_id, starts_on, planned}` | person; agents (`start_program`; in an offer, `slots: "listed"`) | The same run ID returns the run and plans nothing new |
+| Preview later weeks | GET `/api/planned-workouts/{id}/later-weeks` → `{plan_item_id, lines, count, basis}` | person; agents (`preview_later_weeks`) | A read |
+| Change later weeks | PUT `/api/planned-workouts/{id}/later-weeks` `{exercises, planned_workout_ids}` → `{plan_items}` | person; agents (`edit_later_weeks`) | The same list again changes nothing |
+
 ## Offers (T40)
 
 An offer is an agent Turn's writes waiting for the person (TDD R2 6, ADR 0009).

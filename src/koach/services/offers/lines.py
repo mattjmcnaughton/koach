@@ -34,6 +34,7 @@ from koach.models.food import Drink, Meal, UsualMeal
 from koach.models.goal_values import GoalValue
 from koach.models.plans import PlanItem, PlannedWorkout
 from koach.models.profiles import Units
+from koach.models.programs import Program
 from koach.models.reflections import RATINGS
 from koach.models.seasons import Goal, Habit, HabitTarget, Season, System
 from koach.models.templates import WorkoutTemplate
@@ -49,6 +50,8 @@ class OfferedLine:
     noun: str
     plan_item_ids: tuple[UUID, ...] = ()
     dates: tuple[date, ...] = ()
+    # How many of `noun` it makes: a program start's workouts, else 1.
+    count: int = 1
 
 
 @dataclass(frozen=True)
@@ -906,6 +909,65 @@ async def _clear_off_day(context: LineContext, body: Any) -> OfferedLine:
     )
 
 
+# --- programs -----------------------------------------------------------------
+
+
+def _plural(count: int, noun: str) -> str:
+    return f"{count} {noun}{'s' if count != 1 else ''}"
+
+
+async def _program_named(context: LineContext, program_id: UUID) -> str:
+    program = await context.row(Program, program_id)
+    return _named(program.name if program else None, "a program")
+
+
+async def _create_program(context: LineContext, body: Any) -> OfferedLine:
+    return OfferedLine(
+        f"Program {quoted(body.name)}: {_plural(body.weeks, 'week')},"
+        f" {_plural(len(body.slots), 'workout')} a run",
+        "program",
+    )
+
+
+async def _edit_program(context: LineContext, body: Any) -> OfferedLine:
+    named = await _program_named(context, body.program_id)
+    changes = _changes(context, body, exclude=("program_id",))
+    return OfferedLine(f"Change program {named}: {changes}", "program")
+
+
+async def _remove_program(context: LineContext, body: Any) -> OfferedLine:
+    named = await _program_named(context, body.program_id)
+    return OfferedLine(
+        f"Remove program {named}; the workouts it planned stay", "program"
+    )
+
+
+async def _start_program(context: LineContext, body: Any) -> OfferedLine:
+    # Drafting fixes slots: "listed" to the preview's basis before this line
+    # is written again, so the count is the workouts Apply will plan.
+    named = await _program_named(context, body.program_id)
+    count = 0 if body.slots == "listed" else len(body.slots)
+    return OfferedLine(
+        f"Start {named} {context.day(body.starts_on)}: {_plural(count, 'workout')}",
+        "workout",
+        dates=(body.starts_on,),
+        count=count,
+    )
+
+
+async def _edit_later_weeks(context: LineContext, body: Any) -> OfferedLine:
+    named, on = await _plan_item_named(context, body.plan_item_id)
+    ids = tuple(body.planned_workout_ids)
+    return OfferedLine(
+        f"Change {named} and later weeks: {_plural(len(ids), 'workout')},"
+        f" {_plural(len(body.exercises), 'exercise')}",
+        "workout",
+        ids,
+        (on,) if on else (),
+        count=len(ids),
+    )
+
+
 LineFunction = Callable[[LineContext, Any], Awaitable[OfferedLine]]
 
 LINES: dict[str, LineFunction] = {
@@ -958,5 +1020,10 @@ LINES: dict[str, LineFunction] = {
     "clear_training_max": _clear_training_max,
     "set_off_day": _set_off_day,
     "clear_off_day": _clear_off_day,
+    "create_program": _create_program,
+    "edit_program": _edit_program,
+    "remove_program": _remove_program,
+    "start_program": _start_program,
+    "edit_later_weeks": _edit_later_weeks,
 }
 """Every catalog write tool's line function, by tool name."""

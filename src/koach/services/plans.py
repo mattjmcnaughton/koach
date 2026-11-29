@@ -43,6 +43,7 @@ from koach.domain.training import ActivityType
 from koach.errors import AppError, InvalidFieldError, NotFoundError
 from koach.models.entries import Entry
 from koach.models.plans import Outcome, PlanItem, PlannedWorkout
+from koach.models.templates import WorkoutTemplate
 from koach.repositories.base import ConflictError
 from koach.repositories.off_days import OffDayRepository
 from koach.repositories.plans import (
@@ -50,6 +51,7 @@ from koach.repositories.plans import (
     PlanItemRepository,
     PlannedWorkoutRepository,
 )
+from koach.repositories.programs import ProgramRepository, ProgramRunRepository
 from koach.repositories.templates import (
     SetTargetRepository,
     TemplateRepository,
@@ -91,6 +93,17 @@ class Plan:
     # Each percentage target's load for the workout's date (TRN-7), by set
     # target ID; resolved on every read, never stored (constitution 1.7).
     loads: Mapping[UUID, PercentLoad]
+    # The program run that planned it and its week (T48), shown "Strength
+    # block · week 4"; it stays when the program is removed (Q17 default).
+    program: "ProgramMark | None" = None
+
+
+@dataclass(frozen=True)
+class ProgramMark:
+    run_id: UUID
+    program_id: UUID
+    name: str
+    week: int
 
 
 class NotAPlannedWorkoutError(AppError):
@@ -120,7 +133,7 @@ async def not_off_day(session: AsyncSession, user_id: UUID, day: date) -> None:
         raise OffDayError()
 
 
-async def _read(
+async def read_plans(
     session: AsyncSession, user_id: UUID, items: Sequence[PlanItem]
 ) -> list[Plan]:
     """Plan items with their workouts, lists, outcomes and percentage loads.
@@ -140,6 +153,7 @@ async def _read(
             for target in targets_on(lists.get(item.id, []), item.local_date)
         ],
     )
+    marks = await _program_marks(session, user_id, list(workouts.values()))
     return [
         Plan(
             item,
@@ -147,16 +161,39 @@ async def _read(
             lists.get(item.id, []),
             *recorded.get(item.id, (None, None)),
             loads,
+            marks.get(item.id),
         )
         for item in items
     ]
+
+
+async def _program_marks(
+    session: AsyncSession, user_id: UUID, workouts: Sequence[PlannedWorkout]
+) -> dict[UUID, ProgramMark]:
+    """Each run's workout with its program's name and week; two queries."""
+    runs = [w.program_run_id for w in workouts if w.program_run_id is not None]
+    if not runs:
+        return {}
+    programs = await ProgramRunRepository(session, user_id).program_of(runs)
+    names = await ProgramRepository(session, user_id).names(
+        list(set(programs.values()))
+    )
+    marks = {}
+    for w in workouts:
+        if w.program_run_id is None or w.program_week is None:
+            continue
+        program_id = programs[w.program_run_id]
+        marks[w.id] = ProgramMark(
+            w.program_run_id, program_id, names[program_id], w.program_week
+        )
+    return marks
 
 
 async def _one(session: AsyncSession, user_id: UUID, item_id: UUID) -> Plan:
     item = await PlanItemRepository(session, user_id).get(item_id)
     if item is None:
         raise NotFoundError()
-    return (await _read(session, user_id, [item]))[0]
+    return (await read_plans(session, user_id, [item]))[0]
 
 
 async def list_plan_items(
@@ -165,7 +202,7 @@ async def list_plan_items(
     """The User's live plan items dated `start` to `end`, by date."""
     async with sessions() as session:
         items = await PlanItemRepository(session, user_id).between(start, end)
-        return await _read(session, user_id, items)
+        return await read_plans(session, user_id, items)
 
 
 async def get_plan_item(
@@ -233,11 +270,16 @@ async def plan_workout(
             template = await TemplateRepository(session, actor.user_id).get(template_id)
             if template is None:
                 raise InvalidFieldError("template_id", "not a template of yours")
-            name = name or template.name
-            activity_type = template.activity_type
-            # Copied in this transaction: the template as it is now (1.7).
-            listed = await template_lists(session, actor.user_id, [template_id])
-            exercises = targets_of(listed[template_id])
+            await plan_from_template(
+                session,
+                actor.user_id,
+                plan_item_id=plan_item_id,
+                local_date=local_date,
+                local_time=local_time,
+                template=template,
+                name=name,
+            )
+            return await _one(session, actor.user_id, plan_item_id)
         item = await items.create(
             plan_item_id, kind="workout", local_date=local_date, local_time=local_time
         )
@@ -252,6 +294,41 @@ async def plan_workout(
         )
         await write_list(session, actor.user_id, given, planned_workout_id=item.id)
         return await _one(session, actor.user_id, plan_item_id)
+
+
+async def plan_from_template(
+    session: AsyncSession,
+    user_id: UUID,
+    *,
+    plan_item_id: UUID,
+    local_date: date,
+    template: WorkoutTemplate,
+    local_time: time | None = None,
+    name: str | None = None,
+    program_run_id: UUID | None = None,
+    program_week: int | None = None,
+) -> None:
+    """Plan a workout from a live template, copying its list now (1.7).
+
+    The caller has checked the date is not an off day, under its lock. A
+    program run passes its run and week (T48, TDD R2 5.5).
+    """
+    # Copied in this transaction: the template as it is now (1.7).
+    listed = await template_lists(session, user_id, [template.id])
+    exercises = targets_of(listed[template.id])
+    await PlanItemRepository(session, user_id).create(
+        plan_item_id, kind="workout", local_date=local_date, local_time=local_time
+    )
+    await check_list(ExerciseRepository(session, user_id), exercises)
+    await PlannedWorkoutRepository(session, user_id).create(
+        plan_item_id,
+        name=workout_name(name or template.name),
+        activity_type=template.activity_type,
+        template_id=template.id,
+        program_run_id=program_run_id,
+        program_week=program_week,
+    )
+    await write_list(session, user_id, exercises, planned_workout_id=plan_item_id)
 
 
 async def plan_rest(
@@ -319,15 +396,26 @@ async def revise_planned_workout(
             await workouts.update(item_id, **changes)
         if exercises is not None:
             await check_list(ExerciseRepository(session, actor.user_id), exercises)
-            current = (await planned_lists(session, actor.user_id, [item_id]))[item_id]
-            if not same_list(current, exercises):
-                removed = await _remove_list(session, actor.user_id, item_id)
-                # Item is locked, so no overlapping save can have removed them.
-                assert len(removed) == len(current)
-                await write_list(
-                    session, actor.user_id, exercises, planned_workout_id=item_id
-                )
+            await replace_list(session, actor.user_id, item_id, exercises)
         return await _one(session, actor.user_id, item_id)
+
+
+async def replace_list(
+    session: AsyncSession,
+    user_id: UUID,
+    item_id: UUID,
+    exercises: Sequence[ExerciseTargets],
+) -> None:
+    """Replace a locked, unrecorded planned workout's whole list (D3).
+
+    The same list again changes nothing. The caller has checked the list.
+    """
+    current = (await planned_lists(session, user_id, [item_id]))[item_id]
+    if not same_list(current, exercises):
+        removed = await _remove_list(session, user_id, item_id)
+        # Item is locked, so no overlapping save can have removed them.
+        assert len(removed) == len(current)
+        await write_list(session, user_id, exercises, planned_workout_id=item_id)
 
 
 async def _remove_list(

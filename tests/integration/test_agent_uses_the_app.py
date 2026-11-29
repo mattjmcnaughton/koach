@@ -55,6 +55,8 @@ LAST_WEDNESDAY = "2026-11-25"
 MONDAY, TUESDAY = "2026-12-07", "2026-12-08"
 # Nothing is planned on it, so setting it off removes nothing.
 OFF_DAY = "2026-12-09"
+# A 2-week program started then plans Mon 14 and Mon 21 Dec (T48).
+PROGRAM_START = "2026-12-14"
 SUNDAY = "2026-11-29"
 # What an external agent is offered over MCP.
 OFFERED = {tool.name for tool in offered(CATALOG)}
@@ -325,6 +327,18 @@ def _stages() -> list[Callable[[Ids], list[Step]]]:
             ),
             ("list_plan_items", {"start": MONDAY, "end": TUESDAY}),
             ("preview_off_day", {"on_date": OFF_DAY}),
+            (
+                "create_program",
+                {
+                    "name": "Synthetic block",
+                    "weeks": 2,
+                    "slots": [
+                        {"week": week, "weekday": 1, "template_id": ids["template"]}
+                        for week in (1, 2)
+                    ],
+                },
+                ("program", ("id",)),
+            ),
         ]
 
     def change(ids: Ids) -> list[Step]:
@@ -363,10 +377,30 @@ def _stages() -> list[Callable[[Ids], list[Step]]]:
             # The person takes Wed 9 Dec off; its preview listed nothing.
             ("set_off_day", {"on_date": OFF_DAY, "remove_plan_item_ids": []}),
             ("read_off_days", {"start": MONDAY, "end": OFF_DAY}),
+            ("read_programs", {}),
+            ("read_program", {"program_id": ids["program"]}),
+            ("edit_program", {"program_id": ids["program"], "name": "Winter block"}),
+            (
+                "preview_program_start",
+                {"program_id": ids["program"], "starts_on": PROGRAM_START},
+                ("slot_1", ("basis", 0)),
+                ("slot_2", ("basis", 1)),
+            ),
         ]
 
     def tidy(ids: Ids) -> list[Step]:
         return [
+            # Before the template goes: the program copies it as it is now.
+            (
+                "start_program",
+                {
+                    "program_id": ids["program"],
+                    "starts_on": PROGRAM_START,
+                    "slots": [ids["slot_1"], ids["slot_2"]],
+                },
+                ("run_week_1", ("planned", 0, "id")),
+                ("run_week_2", ("planned", 1, "id")),
+            ),
             ("clear_check_in", {"habit_id": ids["check_in_habit"], "day": WEDNESDAY}),
             ("clear_outcome", {"plan_item_id": ids["rest"]}),
             ("remove_plan_item", {"plan_item_id": ids["rest"]}),
@@ -382,6 +416,26 @@ def _stages() -> list[Callable[[Ids], list[Step]]]:
             ("delete_entry", {"entry_id": ids["meal"]}),
             ("delete_usual_meal", {"usual_meal_id": ids["usual"]}),
             ("clear_off_day", {"on_date": OFF_DAY}),
+        ]
+
+    def later_weeks(ids: Ids) -> list[Step]:
+        return [
+            ("preview_later_weeks", {"plan_item_id": ids["run_week_1"]}),
+            (
+                "edit_later_weeks",
+                {
+                    "plan_item_id": ids["run_week_1"],
+                    "exercises": [
+                        {
+                            "exercise_id": ids["exercise"],
+                            "sets": [{"reps_min": 3, "reps_max": 3}] * 5,
+                        }
+                    ],
+                    "planned_workout_ids": [ids["run_week_1"], ids["run_week_2"]],
+                },
+            ),
+            # The workouts it planned stay (Q17 default).
+            ("remove_program", {"program_id": ids["program"]}),
         ]
 
     def offer(ids: Ids) -> list[Step]:
@@ -404,7 +458,7 @@ def _stages() -> list[Callable[[Ids], list[Step]]]:
             ("read_offer", {"offer_id": ids["offer"]}),
         ]
 
-    return [setup, season, build, change, tidy, offer, offers]
+    return [setup, season, build, change, tidy, later_weeks, offer, offers]
 
 
 def _at(reply: Any, path: tuple[str, ...]) -> str:
