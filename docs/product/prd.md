@@ -149,7 +149,7 @@ them (PLAT-10).
 | Offers | The agent's changes beyond what the person asked it to record wait in the conversation: one change as a card with Yes and Not now, several as a summary card with one Apply, applied whole or not at all, checked again when applied; no change history, no previews in Week (R2) |
 | Agent mode | Read only, Ask first or Apply directly (the default), set in You and enforced by the server for every agent; Read only and Apply directly in R1, Ask first with offers in R2 (AGT-20) |
 | Day totals through the agent | The agent replaces a day's total with the value the person states, whoever recorded it; the audit log keeps the old value |
-| Agent changes to the person's entries | An offer, from R2; before then the agent cannot change or delete them |
+| Agent changes to the person's entries | From R1, at the person's request the agent corrects or deletes any entry, whoever recorded it; Read only blocks it, and the audit log names the agent (AGT-8, ADR 0008) |
 | Suggestions the agent starts | Progression suggestions (R2); the daily review and the weather (R4). Inferred entries are cut |
 | Daily review | 05:30 in the profile's time zone, claimed once by the hourly scheduled job; at most 3 suggestions; its own $10 monthly budget counted from OpenRouter's reported cost on the person's own model key; adjustable in You (R4) |
 | Meal photos | Attached in Tell Koach, used for the estimate, never stored or traced |
