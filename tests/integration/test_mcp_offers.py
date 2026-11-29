@@ -175,12 +175,13 @@ async def test_a_write_that_needs_another_open_offer_is_refused_with_the_hint(
     season = _made(
         await agent.call(
             "create_season",
-            {"name": "Winter cut", "starts_on": "2026-11-23"},
+            {"id": str(uuid4()), "name": "Winter cut", "starts_on": "2026-11-23"},
         )
     )["season"]["id"]
     goal = await agent.call(
         "add_goal",
         {
+            "id": str(uuid4()),
             "season_id": season,
             "title": "Waist at most 86 cm",
             "kind": "reach",
@@ -194,22 +195,24 @@ async def test_a_write_that_needs_another_open_offer_is_refused_with_the_hint(
     )
     assert goal["isError"] is False, goal
     await _mode(ada, "ask_first")
-    # Not a create over MCP: the reply names the ID applying would create.
+    # The reply names the ID applying would create: the one the agent chose.
+    system = str(uuid4())
     offered_system = _made(
         await agent.call(
             "add_system",
             {
+                "id": system,
                 "goal_id": goal["structuredContent"]["goal"]["id"],
                 "title": "Walk after meals",
             },
         )
     )
     assert offered_system["offered"] is True
-    system = offered_system["created_id"]
-    assert system is not None
+    assert offered_system["created_id"] == system
     habit = await agent.call(
         "add_habit",
         {
+            "id": str(uuid4()),
             "system_id": system,
             "title": "Walked",
             "started_on": "2026-11-23",
