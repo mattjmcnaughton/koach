@@ -303,8 +303,9 @@ keep goal. `value` is the value that decided it (kg for body weight and loads,
 the goal's unit for goal values), or `null` when there is none, never 0.
 `estimated` marks a deciding weigh-in that is an estimate. A keep goal adds
 `weeks`, its window's last 8 weeks oldest first (`held`, `slipped` or
-`not_recorded`), and `weeks_recorded` of `weeks_total`. Personal-record goals
-read sets once T13 lands. The read takes the same queries for any number of goals.
+`not_recorded`), and `weeks_recorded` of `weeks_total`. A personal-record goal
+reads the heaviest known load per day in a working set of its exercise with at
+least its reps (T13). The read takes the same queries for any number of goals.
 
 | Operation | Method and path | Tool | Repeat-safe |
 | --------- | --------------- | ---- | ----------- |

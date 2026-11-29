@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from koach.domain.goal_status import DayValue, SetFact
 from koach.models.entries import Entry, Measurement
 from koach.models.goal_values import GoalValue
+from koach.models.training import RecordedSet, TrainingSession
 from koach.repositories.base import UserRepository
 
 
@@ -106,9 +107,40 @@ async def working_sets(
 ) -> list[SetFact]:
     """The live sets of these exercises dated `first` to `last` (TRN-8).
 
-    The seam for T13: training sessions and their sets arrive with the
-    exercise library, which reads them here in one statement. Until then no
-    personal-record goal can be added (`personal_record_unavailable`), so
-    there are no sets to read.
+    One statement: each set with its session's date, from live sessions of
+    live entries. Warm-ups come back marked, and the domain skips them.
     """
-    return []
+    if not exercises:
+        return []
+    rows = await session.execute(
+        select(
+            Entry.local_date,
+            RecordedSet.exercise_id,
+            RecordedSet.load_kg,
+            RecordedSet.reps,
+            RecordedSet.set_type,
+        )
+        .join(
+            TrainingSession,
+            (TrainingSession.id == RecordedSet.session_id)
+            & (TrainingSession.user_id == RecordedSet.user_id),
+        )
+        .join(
+            Entry,
+            (Entry.id == TrainingSession.id)
+            & (Entry.user_id == TrainingSession.user_id),
+        )
+        .where(
+            RecordedSet.user_id == user_id,
+            RecordedSet.deleted_at.is_(None),
+            TrainingSession.deleted_at.is_(None),
+            Entry.deleted_at.is_(None),
+            RecordedSet.exercise_id.in_(exercises),
+            Entry.local_date.between(first, last),
+        )
+        .order_by(Entry.local_date, RecordedSet.position)
+    )
+    return [
+        SetFact(day, exercise_id, load, reps, warm_up=set_type == "warm_up")
+        for day, exercise_id, load, reps, set_type in rows
+    ]

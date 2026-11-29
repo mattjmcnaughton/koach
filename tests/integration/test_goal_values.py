@@ -5,9 +5,8 @@ agents through the tool catalog with an agent actor. The clock reads 12:00 in
 New York on Wed 25 Nov 2026; goals start Mon 2 Nov. Weeks: 2-8, 9-15, 16-22
 and 23-29 Nov.
 
-Personal-record goals read sets, which arrive with T13; until then deleting
-the reaching set is proved here for a goal value and a weigh-in, the other
-two readings, and T13 adds the set.
+Deleting what reached a goal returns it to not yet for each reading: a goal
+value, a weigh-in and, from T13, a recorded set.
 """
 
 import asyncio
@@ -297,6 +296,105 @@ async def test_deleting_the_weigh_in_that_reached_a_goal_returns_it_to_not_yet(
     assert _reads(status) == ("not_yet", (MONDAY.isoformat(), "81.2"), False)
 
 
+async def _deadlift(browser) -> str:
+    found = await _ok(await browser.koach.get("/api/exercises"))
+    return next(e["id"] for e in found["exercises"] if e["name"] == "Deadlift")
+
+
+def _record_goal(exercise_id: str, **overrides) -> dict:
+    return {
+        "title": "Deadlift 140 kg for 1",
+        "kind": "reach",
+        "reads": "personal_record",
+        "direction": "at_least",
+        "threshold": "140",
+        "threshold_high": None,
+        "load_unit": "kg",
+        "exercise_id": exercise_id,
+        "reps": 1,
+        **overrides,
+    }
+
+
+async def _session(browser, day, sets: list[dict]) -> str:
+    body = {
+        "id": str(uuid4()),
+        "local_date": day.isoformat(),
+        "activity_type": "strength",
+        "sets": sets,
+    }
+    await _ok(await browser.koach.post("/api/training-sessions", json=body))
+    return body["id"]
+
+
+def _lift(exercise_id: str, kg: str, reps: int, **extra) -> dict:
+    return {
+        "exercise_id": exercise_id,
+        "reps": reps,
+        "load": {"value": kg, "unit": "kg"},
+        **extra,
+    }
+
+
+async def test_deleting_the_set_that_reached_a_goal_returns_it_to_not_yet(
+    browsers,
+):
+    """The first proof case of T18, with sets from T13."""
+    ada, _ = await _signed_in(browsers)
+    season = await _season(ada)
+    deadlift = await _deadlift(ada)
+    goal = await _add_goal(ada, season["id"], **_record_goal(deadlift))
+    # Monday's best working single is 135 kg; a heavier warm-up never counts.
+    await _session(
+        ada,
+        MONDAY,
+        [
+            _lift(deadlift, "150", 1, set_type="warm_up"),
+            _lift(deadlift, "135", 1),
+            {"exercise_id": deadlift, "reps": 1},  # load unknown
+        ],
+    )
+    tuesday = await _session(
+        ada, TUESDAY, [_lift(deadlift, "100", 5), _lift(deadlift, "142.5", 1)]
+    )
+    reached = (await _status(ada))[goal["id"]]
+    assert _reads(reached) == ("reached", (TUESDAY.isoformat(), "142.5"), False)
+
+    # Delete the reaching set: the session's sets are sent without it.
+    edited = await ada.koach.patch(
+        f"/api/training-sessions/{tuesday}", json={"sets": [_lift(deadlift, "100", 5)]}
+    )
+    await _ok(edited)
+    status = (await _status(ada))[goal["id"]]
+    # Not yet, with the best so far: Monday's 135 kg, above Tuesday's 100 × 5.
+    assert _reads(status) == ("not_yet", (MONDAY.isoformat(), "135"), False)
+    # Recording it again reaches it again, and deleting the session undoes that.
+    await ada.koach.patch(
+        f"/api/training-sessions/{tuesday}", json={"sets": [_lift(deadlift, "141", 1)]}
+    )
+    assert (await _status(ada))[goal["id"]]["state"] == "reached"
+    await _ok(await ada.koach.delete(f"/api/entries/{tuesday}"), 204)
+    status = (await _status(ada))[goal["id"]]
+    assert _reads(status) == ("not_yet", (MONDAY.isoformat(), "135"), False)
+
+
+async def test_a_personal_record_needs_the_goals_reps_and_its_own_exercise(browsers):
+    ada, _ = await _signed_in(browsers)
+    season = await _season(ada)
+    deadlift = await _deadlift(ada)
+    goal = await _add_goal(
+        ada, season["id"], **_record_goal(deadlift, title="140 kg for 3", reps=3)
+    )
+    found = await _ok(await ada.koach.get("/api/exercises"))
+    squat = next(e["id"] for e in found["exercises"] if e["name"] == "Back squat")
+    # A heavy single, and a heavy squat triple: neither is a deadlift triple.
+    await _session(ada, MONDAY, [_lift(deadlift, "150", 1), _lift(squat, "160", 3)])
+    assert _reads((await _status(ada))[goal["id"]]) == ("not_yet", None, False)
+    await _session(ada, TUESDAY, [_lift(deadlift, "140", 3)])
+    status = (await _status(ada))[goal["id"]]
+    assert _reads(status) == ("reached", (TUESDAY.isoformat(), "140"), False)
+
+
 async def test_body_weight_status_reads_the_days_latest_weigh_in(browsers, sessions):
     ada, ada_id = await _signed_in(browsers)
     season = await _season(ada)
@@ -462,21 +560,27 @@ async def test_reading_goal_status_takes_the_same_queries_for_any_number_of_goal
         return len(seen)
 
     # One goal of each reading the status reads from the database.
+    deadlift = await _deadlift(ada)
+    await _session(ada, MONDAY, [_lift(deadlift, "120", 1)])
     await _add_goal(ada, season["id"])
     first = await _add_goal(ada, season["id"], **FIVE_K)
     await _ok(await _value(ada, first["id"], MONDAY, "26"))
+    await _add_goal(ada, season["id"], **_record_goal(deadlift))
     few = await count()
     for n in range(6):
         more = await _add_goal(ada, season["id"], **{**WAIST, "title": f"Waist {n}"})
         await _ok(await _value(ada, more["id"], MONDAY, "85"))
         await _add_goal(ada, season["id"], title=f"Body weight {n}", end_date=None)
+        await _add_goal(
+            ada, season["id"], **_record_goal(deadlift, title=f"Deadlift {n}")
+        )
     many = await count()
     assert many == few, (few, many)
-    # The read itself: profile, season, goals, goal values and weigh-ins.
+    # The read itself: profile, season, goals, goal values, weigh-ins and sets.
     with _statements(app_engine) as seen:
         view = await goals.read_goal_status(sessions, ada_id)
-    assert len(view.goals) == 14
-    assert len(seen) <= 5, seen
+    assert len(view.goals) == 21
+    assert len(seen) <= 6, seen
 
 
 async def test_koach_app_cannot_delete_or_move_a_goal_value(browsers, sessions):
