@@ -19,7 +19,7 @@ from koach.services.agent_mode import change_agent_mode
 from koach.services.models_stub import scripted_model
 from koach.services.tools import CATALOG, call_tool
 from koach.services.unit_of_work import Actor, unit_of_work
-from tests.integration import test_agent_instructions, test_auth, test_mcp
+from tests.integration import test_agent_instructions, test_auth
 from tests.integration.test_agent_instructions import agent_turn, person
 
 _scalar = test_auth._scalar
@@ -27,8 +27,6 @@ _sign_in_settings = test_auth._sign_in_settings
 app = test_auth.app
 browsers = test_auth.browsers
 sessions = test_auth.sessions
-served = test_mcp.served
-agents = test_mcp.agents
 run_turn = test_agent_instructions.run_turn
 _no_reply_left_running = test_agent_instructions._no_reply_left_running
 
@@ -514,27 +512,6 @@ async def test_an_offer_whose_turn_fails_is_dropped_and_never_shown(
     assert await _offers(ada) == []
     turns = (await ada.koach.get("/api/conversation")).json()["turns"]
     assert [t["offer"] for t in turns] == [None, None]
-
-
-async def test_in_ask_first_an_external_agents_write_is_refused(
-    browsers, agents, owner_engine
-):
-    ada, _, today = await _signed_in(browsers, "ask_first")
-    created = await ada.koach.post(
-        "/api/api-keys", json={"id": str(uuid4()), "name": "Claude Code"}
-    )
-    agent = agents(created.json()["key"])
-    assert "offer_changes" not in {t["name"] for t in await agent.tools()}
-    before = await _scalar(owner_engine, WRITTEN)
-    refused = await agent.call(
-        "plan_rest", {"id": str(uuid4()), "local_date": today.isoformat()}
-    )
-    assert refused["isError"] is True
-    assert refused["content"][0]["text"].startswith("agent_mode_ask_first_mcp")
-    assert await _scalar(owner_engine, WRITTEN) == before
-    assert await _scalar(owner_engine, "SELECT count(*) FROM offers") == 0
-    # Reading still works.
-    assert (await agent.call("read_offers", {}))["isError"] is False
 
 
 # --- created IDs, "auto" and prompts at Apply ---------------------------------

@@ -58,7 +58,7 @@ from koach.models.api_keys import ApiKey
 from koach.models.oauth_requests import OAuthRequest, RequestStatus
 from koach.models.profiles import AgentMode, Profile
 from koach.models.users import User
-from koach.services.api_keys import digest, key_actor
+from koach.services.api_keys import close_for_agent, digest, key_actor
 from koach.services.oauth_metadata import ClientMetadata
 from koach.services.profile import require_person_in_browser
 from koach.services.unit_of_work import Actor, set_actor
@@ -371,6 +371,7 @@ async def _revoke(session: AsyncSession, user_id: UUID, key_id: UUID) -> None:
         .where(ApiKey.id == key_id, ApiKey.revoked_at.is_(None))
         .values(revoked_at=func.now())
     )
+    await close_for_agent(session, user_id, str(key_id))
 
 
 async def redeem_code(

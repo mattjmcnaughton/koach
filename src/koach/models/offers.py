@@ -46,6 +46,8 @@ class Offer(UserOwned, Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=sql("clock_timestamp()")
     )
+    # An external agent's call, hashed: a retry returns this offer (R3 TDD 6.4).
+    input_digest: Mapped[str | None] = mapped_column(Text)
 
 
 class OfferWrite(UserOwned, Base):

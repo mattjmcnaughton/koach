@@ -1,6 +1,6 @@
 # External agents offer in one call, on a Turn of its own
 
-**Status:** default (recommendation), awaiting Matt: proposed by the AI 2026-11-29 and adopted as the default R3 builds to while the owner is away; the owner may veto it · **Builds on:**
+**Status:** default (recommendation), awaiting Matt: proposed by the AI 2026-11-29 and adopted as the default R3 builds to while the owner is away; the owner may veto it; built in T59 (2026-11-29), except the `ALWAYS_OFFERS` tools, which wait on R2 T52 · **Builds on:**
 ADR 0008, ADR 0009, D15
 **Applies to:** R3 onward · **Constitution:** 2.1, 2.2, 3.4, 4.1 to 4.3, 8.2 · **PRD:** AGT-1, AGT-2, AGT-20, PLAT-5, PROP-3, PROP-5 · **TDD:** [R3](../technical/tdd-r3.md) 6 and 7, D37 to D39
 
@@ -45,3 +45,6 @@ first. R3 brings Ask first and season setup as one offer to external agents.
 - A confirm write inside an offer takes its basis from the preview when drafted,
   so an agent can offer a program the same offer creates (TDD R3 7.2).
 - Season setup needs no tool or table of its own: it is an `offer_changes` call.
+- An external agent's writes take turns: each MCP write locks its key or
+  connection row before reading the mode, so its offers count and find each
+  other in order, and a revoke waits for a write in flight.

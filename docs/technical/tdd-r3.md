@@ -139,6 +139,18 @@ The flow, end to end:
   before R3. Since R2 keeps offers off MCP, T52 should refuse those tools over MCP
   in every mode with `403 agent_mode_ask_first_mcp`'s message until T59 replaces
   it. T59's proof covers whichever of them have merged.
+- **How T52 plugs in** (T59 landed before T52). The wrapper already decides
+  `ALWAYS_OFFERS` over MCP: a tool on it is a one-write offer on its own Turn in
+  Ask first and Apply directly, and Read only refuses it, so T52 adds no MCP
+  code and no interim refusal. T52 (a) adds its tool names to `ALWAYS_OFFERS` in
+  `services/tools/__init__.py`; (b) moves the Instructions and skill write
+  operations off `PERSON_ONLY`, or `mcp.offered` never lists them; (c) gives
+  each a line in `services/offers/lines.py` (`test_catalog.py` checks it);
+  (d) lets its services accept the agent actor when `offer_id` is set, since
+  Apply runs the write as the offering agent; and (e) replaces
+  `test_mcp_offers.py`'s stand-in (`plan_rest` patched onto `ALWAYS_OFFERS`)
+  with `edit_instructions`. If T52 is rebased with R2's interim refusal in
+  `_write`, drop it: `AgentModeAskFirstMCPError` no longer exists.
 
 ## 5. OAuth for hosted apps (D34 to D36, ADR 0011)
 

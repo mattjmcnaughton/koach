@@ -5,9 +5,10 @@ built-in agent, through `POST /api/conversation/turns` on the scripted stub
 model (one Turn per stage, since a stage's calls need the IDs the stage before
 returned), and as an external agent, through `/mcp` with an API key. Each path
 then switches to Read only and repeats every write, and each is refused with
-nothing changed. No path offers a `PERSON_ONLY` operation. `offer_changes` is
-not offered over MCP until R3 (TDD R2 8), so on both paths the built-in agent
-makes the offer the tour then reads.
+nothing changed. No path offers a `PERSON_ONLY` operation. Over MCP the tour's
+`offer_changes` is an offer on a Turn of its own (R3 TDD 6.1), and the Ask first
+pass walks the tour over `/mcp`: each write drafts one offer and writes nothing
+else (6.4).
 
 The clock reads 12:00 in New York on Wed 2 Dec 2026, so the week of 30 Nov runs
 Mon 30 Nov to Sun 6 Dec. A ticket that adds a tool adds its step to the tour
@@ -411,20 +412,14 @@ def _at(reply: Any, path: tuple[str, ...]) -> str:
 Run = Callable[[list[Call]], Awaitable[list[tuple[str, dict[str, Any]]]]]
 
 
-async def _tour(
-    run: Run, ids: Ids, offering: Run | None = None
-) -> tuple[list[list[Call]], list[dict[str, Any]]]:
-    """Run every stage; returns each stage's calls, and every reply in order.
-
-    A stage that offers runs on `offering`, the built-in agent, when given.
-    """
+async def _tour(run: Run, ids: Ids) -> tuple[list[list[Call]], list[dict[str, Any]]]:
+    """Run every stage; returns each stage's calls, and every reply in order."""
     stages: list[list[Call]] = []
     replies: list[dict[str, Any]] = []
     for stage in _stages():
         steps = stage(ids)
         made: list[Call] = [(name, args) for name, args, *_ in steps]
-        offers = offering is not None and any(n not in OFFERED for n, _ in made)
-        done = await (offering if offers and offering else run)(made)
+        done = await run(made)
         for (name, _, *keeps), (status, reply) in zip(steps, done, strict=True):
             assert status == "done", (name, reply)
             for kept, path in keeps:
@@ -468,20 +463,34 @@ def _conversation(browser, monkeypatch) -> Run:
     return run
 
 
+def _with_ids(name: str, args: dict[str, Any]) -> dict[str, Any]:
+    """A call as an external agent makes it: each create, offered ones too,
+    with an ID it chose (R3 TDD 6.3)."""
+    if name == "offer_changes":
+        args = {
+            **args,
+            "writes": [
+                {"tool": w["tool"], "arguments": _with_ids(w["tool"], w["arguments"])}
+                for w in args["writes"]
+            ],
+        }
+    if CATALOG[name].creates:
+        args = {"id": str(uuid4()), **args}
+    return args
+
+
+async def _mcp_call(agent, name: str, args: dict[str, Any]) -> tuple[str, dict]:
+    result = await agent.call(name, _with_ids(name, args))
+    if result["isError"]:
+        return "failed", {"error": result["content"][0]["text"]}
+    return "done", result["structuredContent"]
+
+
 def _mcp(agent) -> Run:
     """An external agent: each call over /mcp, a create with its own ID."""
 
     async def run(calls: list[Call]) -> list[tuple[str, dict[str, Any]]]:
-        done = []
-        for name, args in calls:
-            if CATALOG[name].creates:
-                args = {"id": str(uuid4()), **args}
-            result = await agent.call(name, args)
-            if result["isError"]:
-                done.append(("failed", {"error": result["content"][0]["text"]}))
-            else:
-                done.append(("done", result["structuredContent"]))
-        return done
+        return [await _mcp_call(agent, name, args) for name, args in calls]
 
     return run
 
@@ -517,8 +526,8 @@ async def test_the_tour_calls_every_catalog_tool():
     ids: Ids = defaultdict(lambda: str(uuid4()))
     toured = {step[0] for stage in _stages() for step in stage(ids)}
     assert toured == set(CATALOG)
-    # Over MCP the external agent has all of them but offering, until R3.
-    assert set(CATALOG) - OFFERED == {"offer_changes"}
+    # Over MCP the external agent has all of them, offering included (R3).
+    assert set(CATALOG) == OFFERED
 
 
 @pytest.mark.parametrize("path", ["conversation", "mcp"])
@@ -527,9 +536,8 @@ async def test_the_agent_uses_the_app_then_read_only_refuses_every_write(
 ):
     browser, ids = await _signed_in(browsers)
     key = None
-    offering = _conversation(browser, monkeypatch)
     if path == "conversation":
-        run = offering
+        run = _conversation(browser, monkeypatch)
     else:
         created = await browser.koach.post(
             "/api/api-keys", json={"id": str(uuid4()), "name": "Claude Code"}
@@ -537,7 +545,7 @@ async def test_the_agent_uses_the_app_then_read_only_refuses_every_write(
         key = created.json()
         run = _mcp(agents(key["key"]))
 
-    stages, replies = await _tour(run, ids, offering)
+    stages, replies = await _tour(run, ids)
     calls = [call for stage in stages for call in stage]
 
     # The person's app shows what the agent did.
@@ -614,22 +622,25 @@ async def test_the_agent_uses_the_app_then_read_only_refuses_every_write(
     else:
         agent_turns = [t for t in turns if t["agent_id"] == key["id"]]
         assert {t["agent_name"] for t in agent_turns} == {"Claude Code"}
-        # One Turn per hour of use, so a tour can span two.
-        shown = [c for t in agent_turns for c in t["tool_calls"]]
+        # The offer is a Turn of its own, with its one call at position 0.
+        [offering] = [t for t in agent_turns if t["offer"]]
+        assert offering["offer"]["id"] == ids["offer"]
+        assert [(c["tool"], c["position"]) for c in offering["tool_calls"]] == [
+            ("offer_changes", 0)
+        ]
+        # Everything else is on the hour's Turn: one per hour, so a tour can
+        # span two.
+        shown = [c for t in agent_turns if not t["offer"] for c in t["tool_calls"]]
         shown.sort(key=lambda c: c["position"])
         assert [(c["tool"], c["status"]) for c in shown] == [
-            (name, "done") for name, _ in calls if name in OFFERED
+            (name, "done") for name, _ in calls if name != "offer_changes"
         ]
 
     # In Read only, each write is refused and nothing changes.
     mode = await browser.koach.put("/api/agent-mode", json={"agent_mode": "read_only"})
     assert mode.status_code == 200
     before = await _scalar(owner_engine, WRITTEN)
-    writes = [
-        (name, args)
-        for name, args in calls
-        if CATALOG[name].writes and (key is None or name in OFFERED)
-    ]
+    writes = [(name, args) for name, args in calls if CATALOG[name].writes]
     refused = []
     for start in range(0, len(writes), MAX_TOOL_CALLS):  # one Turn's worth
         refused += await run(writes[start : start + MAX_TOOL_CALLS])
@@ -732,3 +743,64 @@ async def test_docs_mcp_lists_every_tool_an_external_agent_has():
         )
         for tool in offered(CATALOG)
     }
+
+
+# --- Ask first over MCP -------------------------------------------------------
+
+# What changes when an agent offers: nothing outside its Turns, calls and
+# offers, and a key's `last_used_at`.
+OFFERING = (
+    "SELECT count(*) FROM audit_log WHERE table_name NOT IN"
+    " ('tool_calls', 'turns', 'offers', 'offer_writes', 'api_keys')"
+)
+# Writes no offer may hold, with the reason Ask first gives.
+NOT_OFFERED = {"clear_outcome": "offer_touches_recorded_outcome"}
+
+
+async def test_in_ask_first_each_write_over_mcp_drafts_one_offer_and_nothing_else(
+    browsers, agents, owner_engine
+):
+    """R3 TDD 6.4: the tour over /mcp, each write first offered in Ask first."""
+    browser, ids = await _signed_in(browsers)
+    created = await browser.koach.post(
+        "/api/api-keys", json={"id": str(uuid4()), "name": "Claude Code"}
+    )
+    agent = agents(created.json()["key"])
+
+    async def mode(value: str) -> None:
+        changed = await browser.koach.put("/api/agent-mode", json={"agent_mode": value})
+        assert changed.status_code == 200, changed.text
+
+    drafted: set[str] = set()
+    for stage in _stages():
+        for name, arguments, *keeps in stage(ids):
+            if CATALOG[name].writes:
+                await mode("ask_first")
+                before = await _scalar(owner_engine, OFFERING)
+                status, reply = await _mcp_call(agent, name, arguments)
+                assert await _scalar(owner_engine, OFFERING) == before, name
+                if name in NOT_OFFERED:
+                    assert status == "failed", name
+                    assert reply["error"].startswith(NOT_OFFERED[name]), reply
+                else:
+                    assert status == "done", (name, reply)
+                    offer = (
+                        await browser.koach.get(f"/api/offers/{reply['offer_id']}")
+                    ).json()
+                    assert offer["status"] == "open", name
+                    assert offer["lines"] and all(
+                        line["line"] for line in offer["lines"]
+                    ), name
+                    if name != "offer_changes":
+                        assert reply["offered"] is True, name
+                        assert len(offer["lines"]) == 1, name
+                    # Not now, so the tour stays under the 20 open offers.
+                    await browser.koach.post(f"/api/offers/{offer['id']}/decline")
+                    drafted.add(name)
+                await mode("apply_directly")
+            status, reply = await _mcp_call(agent, name, arguments)
+            assert status == "done", (name, reply)
+            for kept, path in keeps:
+                ids[kept] = _at(reply, path)
+    writes = {n for n, t in CATALOG.items() if t.writes}
+    assert drafted == writes - NOT_OFFERED.keys()

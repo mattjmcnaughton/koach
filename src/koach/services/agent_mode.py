@@ -37,16 +37,6 @@ class AgentModeReadOnlyError(AppError):
         )
 
 
-class AgentModeAskFirstMCPError(AppError):
-    """An external agent's write while the agent mode is Ask first (Q1 default)."""
-
-    status_code = 403
-    code = "agent_mode_ask_first_mcp"
-
-    def __init__(self) -> None:
-        super().__init__("Ask first: make this change in Koach.")
-
-
 def _live_profile(user_id: UUID):
     return select(Profile).where(
         Profile.user_id == user_id, Profile.deleted_at.is_(None)

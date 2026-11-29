@@ -9,7 +9,8 @@ router = APIRouter(tags=["health"])
 # needs a newer migration. Migrations are hand-numbered and forward-only, and each
 # one works with the release still running, so a newer schema is fine: the check is
 # "at or past", which also keeps /readyz green between a migration and its deploy.
-SCHEMA_REVISION = "0023"
+# 0024 is provisional: the merge queue renumbers it with its migration.
+SCHEMA_REVISION = "0024"
 
 
 def _at_least(revision: str | None, required: str) -> bool:

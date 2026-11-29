@@ -572,9 +572,11 @@ when the Turn is done, and `dropped`, never shown, when the Turn fails.
 
 Each tool call that drafted carries `offer_id`, its reply is `{offered: true,
 offer_id, position, line, created_id}`, and the conversation shows the offer at
-its Turn (`turns[].offer`). In Ask first an external agent's write is `403
-agent_mode_ask_first_mcp` until offers come to MCP in R3, and `offer_changes`
-is not offered over MCP.
+its Turn (`turns[].offer`). Over MCP (R3, ADR 0012) an external agent's offer is drafted whole in one
+call on a Turn of its own: `offer_changes` with an `id`, `title` and `message`,
+and in Ask first each plain write as an offer of one write. Offers carry an
+`input_digest` so a retry returns the offer it made; an agent leaves at most 20
+open (`409 too_many_open_offers`), and revoking it closes them (docs/mcp.md).
 
 | Operation | Method and path | Who (tool) | Repeat-safe |
 | --------- | --------------- | ---------- | ----------- |

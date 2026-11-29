@@ -35,8 +35,9 @@ from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from koach.config import Settings, settings
-from koach.errors import NotFoundError
+from koach.errors import AppError, NotFoundError
 from koach.models.api_keys import ApiKey
+from koach.models.offers import Offer
 from koach.models.users import User
 from koach.repositories.api_keys import ApiKeyRepository
 from koach.repositories.base import ConflictError
@@ -147,10 +148,65 @@ async def revoke_key(sessions: Sessions, actor: Actor, key_id: UUID) -> ApiKey:
             )
             .values(revoked_at=func.now())
         )
+        # Its open offers close with it, so none is applied by mistake (Q10).
+        await close_for_agent(session, actor.user_id, str(key_id))
         row = await keys.get(key_id)
         assert row is not None
         await session.refresh(row)
         return row
+
+
+class AgentDisconnectedError(AppError):
+    """The key or connection was revoked after this call was authenticated."""
+
+    status_code = 401
+    code = "invalid_key"
+
+    def __init__(self) -> None:
+        super().__init__("This key or connection was revoked.")
+
+
+async def hold_agent(session: AsyncSession, actor: Actor) -> None:
+    """Lock an external agent's key or connection row until the transaction ends.
+
+    The catalog's wrapper takes it for every MCP write, before the mode's
+    `FOR SHARE`, so one agent's writes take turns: its offers count and find
+    each other in order, and a revoke waits for a write in flight. Two
+    different agents can still both edit the profile at once, as before.
+    """
+    assert actor.agent_id is not None
+    row = (
+        await session.execute(
+            select(ApiKey.revoked_at)
+            .where(
+                ApiKey.id == UUID(actor.agent_id),
+                ApiKey.user_id == actor.user_id,
+                ApiKey.deleted_at.is_(None),
+            )
+            .with_for_update()
+        )
+    ).one_or_none()
+    if row is None or row.revoked_at is not None:
+        raise AgentDisconnectedError()
+
+
+async def close_for_agent(session: AsyncSession, user_id: UUID, agent_id: str) -> None:
+    """Revoking an agent closes its open offers as declined, in the revoking
+    transaction, so nothing it left can be applied by mistake (R3 Q10 default).
+
+    Here rather than in `services.offers`, which imports the tool catalog, whose
+    tools import this module.
+    """
+    await session.execute(
+        update(Offer)
+        .where(
+            Offer.user_id == user_id,
+            Offer.agent_id == agent_id,
+            Offer.status == "open",
+            Offer.deleted_at.is_(None),
+        )
+        .values(status="declined", decided_at=func.now())
+    )
 
 
 def key_actor(user_id: UUID, key_id: UUID, request_id: str | None = None) -> Actor:
