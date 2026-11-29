@@ -50,6 +50,53 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/api-keys": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Api Keys
+     * @description The User's keys, revoked ones too, newest first. Never the keys themselves.
+     */
+    get: operations["list_api_keys_api_api_keys_get"];
+    put?: never;
+    /**
+     * Create Api Key
+     * @description Create a key, shown in this response only.
+     *
+     *     Repeating the create returns the key's row with `key: null`; the same ID
+     *     with another name is 409 `conflict`.
+     */
+    post: operations["create_api_key_api_api_keys_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/api-keys/{key_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * Revoke Api Key
+     * @description Revoke a key: refused on its next call. Revoking again changes nothing.
+     */
+    delete: operations["revoke_api_key_api_api_keys__key_id__delete"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/auth/me": {
     parameters: {
       query?: never;
@@ -543,6 +590,43 @@ export interface components {
       agent_mode: "read_only" | "apply_directly";
     };
     /**
+     * ApiKeyIn
+     * @description Create a key named for its external agent, such as "Claude Code".
+     */
+    ApiKeyIn: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Name */
+      name: string;
+    };
+    /** ApiKeyOut */
+    ApiKeyOut: {
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Last Used At */
+      last_used_at: string | null;
+      /** Name */
+      name: string;
+      /** Revoked At */
+      revoked_at: string | null;
+    };
+    /** ApiKeysOut */
+    ApiKeysOut: {
+      /** Keys */
+      keys: components["schemas"]["ApiKeyOut"][];
+    };
+    /**
      * ConversationOut
      * @description Turns oldest first, and the agent mode shown beside the conversation.
      */
@@ -554,6 +638,30 @@ export interface components {
       agent_mode: "read_only" | "apply_directly";
       /** Turns */
       turns: components["schemas"]["TurnOut"][];
+    };
+    /**
+     * CreatedApiKeyOut
+     * @description The created key; `key` is null when the create was a repeat.
+     */
+    CreatedApiKeyOut: {
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Key */
+      key: string | null;
+      /** Last Used At */
+      last_used_at: string | null;
+      /** Name */
+      name: string;
+      /** Revoked At */
+      revoked_at: string | null;
     };
     /**
      * DoneEvent
@@ -1121,6 +1229,8 @@ export interface components {
     TurnOut: {
       /** Agent Id */
       agent_id: string | null;
+      /** Agent Name */
+      agent_name: string | null;
       /**
        * Author
        * @enum {string}
@@ -1311,6 +1421,117 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["AgentModeOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  list_api_keys_api_api_keys_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiKeysOut"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  create_api_key_api_api_keys_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ApiKeyIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CreatedApiKeyOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  revoke_api_key_api_api_keys__key_id__delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        key_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiKeyOut"];
         };
       };
       /** @description Validation Error */

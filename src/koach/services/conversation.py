@@ -40,6 +40,8 @@ from uuid import UUID
 
 import structlog
 from pydantic import SecretStr
+from sqlalchemy import or_
+from sqlalchemy import text as sql
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from koach.domain.dates import local_date
@@ -51,6 +53,7 @@ from koach.repositories.conversation import (
     TurnRepository,
     recent,
 )
+from koach.services.api_keys import agent_names
 from koach.services.model_keys import key_for
 from koach.services.profile import get_profile
 from koach.services.tools import CATALOG, CatalogTool, ToolCallResult, call_tool
@@ -168,6 +171,8 @@ class TurnView:
     turn: Turn
     status: TurnStatus
     tool_calls: Sequence[ToolCall]
+    # Koach, or an external agent's API key name (LOG-2); None for the person.
+    agent_name: str | None
 
 
 def _status(turn: Turn, now: datetime) -> TurnStatus:
@@ -186,7 +191,21 @@ async def _views(
     by_turn: dict[UUID, list[ToolCall]] = {}
     for call in calls:
         by_turn.setdefault(call.turn_id, []).append(call)
-    return [TurnView(t, _status(t, now), by_turn.get(t.id, [])) for t in turns]
+    names = await agent_names(
+        session,
+        user_id,
+        {t.agent_id for t in turns if t.agent_id and t.agent_id != AGENT_ID},
+    )
+    names[AGENT_ID] = "Koach"
+    return [
+        TurnView(
+            t,
+            _status(t, now),
+            by_turn.get(t.id, []),
+            names.get(t.agent_id) if t.agent_id else None,
+        )
+        for t in turns
+    ]
 
 
 async def read_conversation(
@@ -497,6 +516,50 @@ def _toolset(
     return FunctionToolset([wrap(tool) for tool in CATALOG.values()])
 
 
+# --- external agents ----------------------------------------------------------
+
+
+def external_turn_id(agent_id: str, at: datetime) -> UUID:
+    """An external agent's Turn for the hour `at` falls in (TDD 8a, AGT-2)."""
+    hour = at.astimezone(UTC).strftime("%Y-%m-%dT%H")
+    return uuid.uuid5(UUID(agent_id), f"external-turn/{hour}")
+
+
+async def call_external_tool(
+    sessions: async_sessionmaker[AsyncSession],
+    actor: Actor,
+    name: str,
+    arguments: dict[str, Any],
+    client_id: UUID | None = None,
+) -> ToolCallResult:
+    """Run a catalog tool for an external agent, saved on its Turn for this hour.
+
+    One Turn per key per hour of activity, so the conversation shows what the
+    external agent read and recorded. Calls arrive at once, so each takes its
+    position from a sequence, never from counting the Turn's calls
+    (constitution 3.4). A retried create is told apart by `client_id`, not
+    by its position.
+    """
+    assert actor.interface == "mcp" and actor.agent_id
+    turn_id = external_turn_id(actor.agent_id, datetime.now(UTC))
+    async with unit_of_work(actor, sessions) as session:
+        await TurnRepository(session, actor.user_id).create(
+            turn_id,
+            author="agent",
+            agent_id=actor.agent_id,
+            reply_to=None,
+            text=None,
+            status="done",
+        )
+        position = await session.scalar(
+            sql("SELECT nextval('external_tool_call_positions')")
+        )
+    assert position is not None
+    return await call_tool(
+        sessions, actor, turn_id, position, name, arguments, CATALOG, client_id
+    )
+
+
 # --- what the model sees ------------------------------------------------------
 
 
@@ -526,7 +589,14 @@ async def history_for(
     window = (
         await session.scalars(
             recent(user_id)
-            .where(Turn.started_at >= now - HISTORY_WINDOW, Turn.id != agent_turn_id)
+            .where(
+                Turn.started_at >= now - HISTORY_WINDOW,
+                Turn.id != agent_turn_id,
+                # External agents' Turns are their own work, not this
+                # conversation's: they never crowd out the person's Turns,
+                # and the model reads what they recorded through tools.
+                or_(Turn.agent_id.is_(None), Turn.agent_id == AGENT_ID),
+            )
             .limit(HISTORY_TURNS + 1)
         )
     ).all()

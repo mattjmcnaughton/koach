@@ -55,6 +55,7 @@ def _turn(view: TurnView) -> TurnOut:
         id=turn.id,
         author=turn.author,
         agent_id=turn.agent_id,
+        agent_name=view.agent_name,
         reply_to=turn.reply_to,
         text=turn.text,
         photo_sent=turn.photo_sent,

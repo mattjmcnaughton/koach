@@ -4,12 +4,15 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from koach.dependencies import get_sessions
 from koach.errors import install_error_handlers
 from koach.logging import configure_logging
+from koach.mcp import LazyMCP, MountMCP
 from koach.middleware import RequestIDMiddleware
 from koach.routers import (
     access_requests,
     agent_mode,
+    api_keys,
     auth,
     conversation,
     entries,
@@ -27,9 +30,10 @@ from koach.web.serve import mount_frontend
 async def lifespan(app: FastAPI):
     """Application lifespan handler."""
     configure_logging()
-    yield
-    # Replies still running are saved as failed before the process goes (5.7).
-    await shutdown_replies()
+    async with app.state.mcp.serving():
+        yield
+        # Replies still running are saved as failed before the process goes (5.7).
+        await shutdown_replies()
 
 
 def create_app() -> FastAPI:
@@ -42,6 +46,13 @@ def create_app() -> FastAPI:
     )
 
     install_error_handlers(app)
+    # MCP at /mcp, dispatched before routing so the SPA never answers it (8a).
+    # Added before RequestIDMiddleware, so that one wraps it: MCP writes carry
+    # a request ID in the audit log. Sessions follow the routes' dependency.
+    app.state.mcp = LazyMCP(
+        lambda: app.dependency_overrides.get(get_sessions, get_sessions)()
+    )
+    app.add_middleware(MountMCP, mcp=app.state.mcp)
     app.add_middleware(RequestIDMiddleware)
     configure_telemetry(app)
 
@@ -54,6 +65,7 @@ def create_app() -> FastAPI:
     app.include_router(agent_mode.router)
     app.include_router(conversation.router)
     app.include_router(food.router)
+    app.include_router(api_keys.router)
 
     # Mount frontend static files (only serves if dist/ exists)
     mount_frontend(app)

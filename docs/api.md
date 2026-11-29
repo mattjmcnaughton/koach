@@ -146,6 +146,32 @@ catalog's tools are `read_profile` (GET `/api/profile`) and `record_entry`
 gets an ID derived from its Turn and the call's position, so running the call
 again returns it.
 
+## API keys and MCP (T21)
+
+API keys let an external agent reach Koach's MCP server at `/mcp`, and nowhere
+else (D15, ACC-2). The key routes are credential routes: browser only, with the
+sign-in rules above, so they refuse any `Authorization` header, an API key
+included (`403 browser_session_required`), and no catalog tool reaches them.
+
+| Operation | Method and path | Who | Repeat-safe |
+| --------- | --------------- | --- | ----------- |
+| List keys | GET `/api/api-keys` → `{keys}` | person, browser only | A read. Revoked keys too, newest first; never the keys themselves |
+| Create a key | POST `/api/api-keys` `{id, name}` → `{id, name, created_at, last_used_at, revoked_at, key}` | person, browser only | The client-chosen `id`: repeating returns the row with `key: null`, since the key is shown once; the same `id` with another name is `409 conflict` |
+| Revoke a key | DELETE `/api/api-keys/{id}` → the key's row | person, browser only | Stamps `revoked_at`; revoking again changes nothing. Another User's key is `404` |
+
+A key is `secrets.token_urlsafe(32)`, stored only as its SHA-256, with no
+expiry. Sent to any `/api` route it is refused; at `/mcp` it is checked on every
+call with its User and the sign-up allowlist. `last_used_at` is written at most
+once an hour.
+
+The three key routes are on `PERSON_ONLY` (ADR 0008). The MCP server registers
+every catalog tool except `ask_clarifying_question` (AGT-2a) and any tool whose
+operation is on `PERSON_ONLY`, so a tool added to the catalog reaches external
+agents with nothing else to change. Over MCP a create takes the agent's own
+`id`, so a retry returns the original. Each call is saved as a tool call on the
+key's Turn for the hour, which the conversation shows with the key's name
+(`agent_name`). See [MCP](mcp.md) for clients.
+
 ## Food: meals, drinks and usual meals (T12)
 
 The same sign-in rules and sources as entries above. A meal and a drink are
