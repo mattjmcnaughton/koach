@@ -3,42 +3,78 @@ import { MealSheet } from "@/features/food/MealSheet";
 import { foodRow } from "@/features/food/food";
 import { MeasurementSheet } from "@/features/log/MeasurementSheet";
 import { type Entry, type Units, formatValue, kindLabels } from "@/features/log/measurements";
+import { TrainingSheet } from "@/features/training/TrainingSheet";
+import { type Session, activityLabel, sessionDetail } from "@/features/training/training";
+import { apiFetch } from "@/lib/api";
+import { addDays } from "./dates";
 
-// What Week and Earlier open: an entry to edit, or a new one of a kind on a date.
+// What Week and Earlier open: an entry to edit (a training session with its
+// sets), or a new one of a kind on a date.
 export type Open =
-  | { entry: Entry }
-  | { kind: "meal" | "drink" | "measurement"; date: string }
+  | { entry: Entry; session?: Session }
+  | { kind: "meal" | "drink" | "measurement" | "workout"; date: string }
   | null;
 
-// Training sessions read by kind alone until their own row lands (T13).
-function rowText(entry: Entry, units: Units): { title: string; detail: string } {
+export type Sessions = Map<string, Session>;
+
+/**
+ * A week's log: its entries, and its training sessions' sets joined by entry
+ * ID, one range read each. Week and each Earlier page read a week this way,
+ * under the "entries" key, so a save or an agent's write refreshes both together
+ * and one failure fails the week.
+ */
+export async function readWeek(start: string) {
+  const query = { from: start, to: addDays(start, 6) };
+  const [found, training] = await Promise.all([
+    apiFetch("/api/entries", { query }),
+    apiFetch("/api/training-sessions", { query }),
+  ]);
+  const sessions: Sessions = new Map(training.training_sessions.map((t) => [t.id, t]));
+  return { start, entries: found.entries, sessions };
+}
+
+// As on Today's log: "Strength workout", "3 exercises · 9 working sets · 45 min".
+function rowText(
+  entry: Entry,
+  session: Session | undefined,
+  units: Units,
+): { title: string; detail: string } {
   const food = foodRow(entry, units);
   if (food) return food;
   if (entry.measurement) {
     return { title: kindLabels[entry.measurement.kind], detail: formatValue(entry, units) };
   }
-  return { title: "Training session", detail: "" };
+  if (session) {
+    return {
+      title: `${activityLabel(session.activity_type)} workout`,
+      detail: sessionDetail(session, units),
+    };
+  }
+  return { title: "Workout", detail: "" };
 }
 
 /** A day's entries, oldest first: tap one to edit it. */
 export function EntryRows({
   entries,
+  sessions,
   units,
   onOpen,
 }: {
   entries: Entry[];
+  sessions: Sessions;
   units: Units;
   onOpen: (open: Open) => void;
 }) {
   return (
     <ul>
       {entries.map((entry) => {
-        const { title, detail } = rowText(entry, units);
+        const session = sessions.get(entry.id);
+        const { title, detail } = rowText(entry, session, units);
         return (
           <li key={entry.id}>
             <button
               type="button"
-              onClick={() => onOpen({ entry })}
+              onClick={() => onOpen({ entry, session })}
               className="flex min-h-11 w-full items-center gap-3 rounded-2xl px-2 py-1.5 text-left transition-colors [@media(hover:hover)]:hover:bg-cream"
             >
               <span className="min-w-0 flex-1">
@@ -75,7 +111,7 @@ export function EntryRows({
   );
 }
 
-/** The sheet for what is open: the food and measurement sheets Today uses. */
+/** The sheet for what is open: the food, measurement and training sheets Today uses. */
 export function EntrySheet({
   open,
   units,
@@ -87,8 +123,11 @@ export function EntrySheet({
 }) {
   if (!open) return null;
   if ("entry" in open) {
-    const { entry } = open;
+    const { entry, session } = open;
     const date = entry.local_date;
+    if (session) {
+      return <TrainingSheet date={date} units={units} session={session} onClose={onClose} />;
+    }
     if (entry.meal)
       return <MealSheet date={date} entry={{ ...entry, meal: entry.meal }} onClose={onClose} />;
     if (entry.drink) {
@@ -116,5 +155,7 @@ export function EntrySheet({
   }
   if (open.kind === "meal") return <MealSheet date={open.date} onClose={onClose} />;
   if (open.kind === "drink") return <DrinkSheet date={open.date} units={units} onClose={onClose} />;
+  if (open.kind === "workout")
+    return <TrainingSheet date={open.date} units={units} onClose={onClose} />;
   return <MeasurementSheet date={open.date} units={units} onClose={onClose} />;
 }

@@ -1,18 +1,17 @@
 import type { Units } from "@/features/log/measurements";
-import { apiFetch } from "@/lib/api";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { EntryRows, type Open } from "./EntryRows";
+import { EntryRows, type Open, readWeek } from "./EntryRows";
 import { addDays, longDate, weekLabel } from "./dates";
 import { FILTERS, type Filter, shownDates } from "./log";
 
 // Earlier (UI-6): the log before the week shown, a week at a time. Each week is
-// one range read, loaded as the person scrolls to the foot of the list; the
-// filters only choose what to show from what is loaded. Scrolling stops
-// loading by itself after a week with nothing the filter shows, so a sparse log
-// or filter never reads back in time without end; "Look further back" goes on.
-// Loaded weeks are not re-read on refocus or a return to Week, only when a save
-// refreshes the log.
+// two range reads, its entries and its training sessions, loaded as the person
+// scrolls to the foot of the list; the filters only choose what to show from
+// what is loaded. Scrolling stops loading by itself after a week with nothing
+// the filter shows, so a sparse log or filter never reads back in time without
+// end; "Look further back" goes on. Loaded weeks are not re-read on refocus or
+// a return to Week, only when a save refreshes the log.
 export function Earlier({
   before,
   units,
@@ -27,12 +26,7 @@ export function Earlier({
     // Under "entries", so a save from any sheet refreshes what is loaded.
     queryKey: ["entries", "earlier", before],
     initialPageParam: addDays(before, -7),
-    queryFn: async ({ pageParam: start }) => {
-      const found = await apiFetch("/api/entries", {
-        query: { from: start, to: addDays(start, 6) },
-      });
-      return { start, entries: found.entries };
-    },
+    queryFn: ({ pageParam: start }) => readWeek(start),
     getNextPageParam: (last) => addDays(last.start, -7),
     staleTime: Number.POSITIVE_INFINITY,
     refetchOnWindowFocus: false,
@@ -89,7 +83,12 @@ export function Earlier({
             <div key={date}>
               <h3 className="mb-1 text-sm font-semibold text-muted">{longDate(date)}</h3>
               <div className="rounded-3xl bg-card p-2 shadow-soft">
-                <EntryRows entries={entries} units={units} onOpen={onOpen} />
+                <EntryRows
+                  entries={entries}
+                  sessions={page.sessions}
+                  units={units}
+                  onOpen={onOpen}
+                />
               </div>
             </div>
           ))}

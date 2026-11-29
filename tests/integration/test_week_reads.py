@@ -1,9 +1,10 @@
 """Week and Earlier read in a fixed number of queries (T23, UI-5, UI-6).
 
-Week shows a week through one range read of entries, the season tree and
-habit progress for the week; Earlier adds one range read per week it loads.
+Week shows a week through one range read each of entries and training
+sessions, the season tree and habit progress for the week; Earlier adds the
+two range reads per week it loads.
 Each statement is a round trip to Neon, so none of them may grow with the
-number of days, entries, portions or habits (the Accanto lesson). Progress
+number of days, entries, portions, sets or habits (the Accanto lesson). Progress
 has its own proof in test_progress.py. The clock reads Wed 25 Nov 2026.
 """
 
@@ -98,4 +99,47 @@ async def test_the_week_s_season_tree_takes_the_same_queries_for_any_number_of_h
             ada, system, title=f"Check-in {n}", measurement_kind=None, **check_in
         )
     many = await count()
+    assert many == few, (few, many)
+
+
+async def _workout(browser, day, library: dict[str, str], sets: int) -> None:
+    """A strength session with sets across two exercises, and a run."""
+    work = [
+        {
+            "exercise_id": library[name],
+            "reps": 5,
+            "load": {"value": "100", "unit": "kg"},
+        }
+        for name in ("Back squat", "Bench press")
+        for _ in range(sets)
+    ]
+    for body in (
+        {"activity_type": "strength", "sets": work},
+        {"activity_type": "run", "distance": {"value": "5", "unit": "km"}},
+    ):
+        session = {"id": str(uuid4()), "local_date": day.isoformat(), **body}
+        await _ok(await browser.koach.post("/api/training-sessions", json=session))
+
+
+async def test_a_week_of_training_takes_the_same_queries_however_full(
+    browsers, app_engine
+):
+    ada, _ = await _signed_in(browsers)
+    found = await _ok(await ada.koach.get("/api/exercises"))
+    library = {e["name"]: e["id"] for e in found["exercises"]}
+    await _workout(ada, MONDAY, library, sets=1)
+
+    async def count() -> tuple[int, int]:
+        with _statements(app_engine) as seen:
+            found = await _ok(
+                await ada.koach.get("/api/training-sessions", params=WEEK)
+            )
+        return len(seen), sum(len(s["sets"]) for s in found["training_sessions"])
+
+    few, sets = await count()
+    assert sets == 2
+    for n in range(1, 3):
+        await _workout(ada, MONDAY + timedelta(days=n), library, sets=4)
+    many, sets = await count()
+    assert sets == 18
     assert many == few, (few, many)

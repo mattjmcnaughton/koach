@@ -13,7 +13,7 @@ import { apiFetch } from "@/lib/api";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Earlier } from "./Earlier";
-import { EntryRows, EntrySheet, type Open } from "./EntryRows";
+import { EntryRows, EntrySheet, type Open, type Sessions, readWeek } from "./EntryRows";
 import { addDays, longDate, weekDays, weekLabel, weekStart, weekdayShort } from "./dates";
 import { byDate } from "./log";
 import { type DayPlans, isOpen, usePlans } from "./plans";
@@ -21,7 +21,8 @@ import { type DayPlans, isOpen, usePlans } from "./plans";
 // Week (UI-5): the week's habits, then one card of seven day rows with a
 // single "+" each, then Earlier (UI-6). The screen makes a fixed set of reads
 // for the week shown, whatever it holds: the profile, the season tree and
-// habit progress for the week, and its entries in one range read.
+// habit progress for the week, and its entries and training sessions in one
+// range read each.
 export function WeekScreen() {
   const profile = useQuery({ queryKey: ["profile"], queryFn: () => apiFetch("/api/profile") });
   const today = profile.data ? todayIn(profile.data.time_zone) : null;
@@ -94,11 +95,8 @@ export function WeekScreen() {
 
 function WeekBody({ start, today, units }: { start: string; today: string; units: Units }) {
   const end = addDays(start, 6);
-  // Under "entries", so a save from any sheet refreshes the week.
-  const log = useQuery({
-    queryKey: ["entries", start, end],
-    queryFn: () => apiFetch("/api/entries", { query: { from: start, to: end } }),
-  });
+  const log = useQuery({ queryKey: ["entries", start, end], queryFn: () => readWeek(start) });
+  const sessions: Sessions = log.data?.sessions ?? new Map();
   const plans = usePlans(start, end);
   const [open, setOpen] = useState<Open>(null);
   const days = byDate(log.data?.entries ?? []);
@@ -130,6 +128,7 @@ function WeekBody({ start, today, units }: { start: string; today: string; units
                 today={today}
                 plans={plans(date)}
                 entries={log.data ? (days.get(date) ?? []) : null}
+                sessions={sessions}
                 units={units}
                 onOpen={setOpen}
               />
@@ -143,14 +142,15 @@ function WeekBody({ start, today, units }: { start: string; today: string; units
   );
 }
 
-// One day: its date, whether it is open, how much is in its log (tap to see
-// it), and one "+" for what can be added. Plan items join from T15 (plans.ts);
+// One day: its date, whether it is open, its training sessions, how much else
+// is in its log (tap to see it), and one "+" for what can be added. Plan items join from T15 (plans.ts);
 // until then a day still to come has nothing to add, so it has no "+".
 function DayRow({
   date,
   today,
   plans,
   entries,
+  sessions,
   units,
   onOpen,
 }: {
@@ -158,13 +158,18 @@ function DayRow({
   today: string;
   plans: DayPlans;
   entries: Entry[] | null;
+  sessions: Sessions;
   units: Units;
   onOpen: (open: Open) => void;
 }) {
   const [showLog, setShowLog] = useState(false);
   const [adding, setAdding] = useState(false);
   const isToday = date === today;
-  const count = entries?.length ?? 0;
+  // Training shows on the day itself, as in the prototype; the rest of the
+  // log opens from "N in log".
+  const workouts = entries?.filter((e) => e.kind === "training_session") ?? [];
+  const rest = entries?.filter((e) => e.kind !== "training_session") ?? [];
+  const count = rest.length;
   return (
     <li className={`px-4 py-1.5 ${isToday ? "bg-pine-soft/45" : ""}`}>
       <div className="flex min-h-11 items-center gap-2">
@@ -220,15 +225,21 @@ function DayRow({
           </button>
         )}
       </div>
-      {showLog && entries && entries.length > 0 && (
+      {workouts.length > 0 && (
         <div className="-mx-2 pb-1.5">
-          <EntryRows entries={entries} units={units} onOpen={onOpen} />
+          <EntryRows entries={workouts} sessions={sessions} units={units} onOpen={onOpen} />
+        </div>
+      )}
+      {showLog && rest.length > 0 && (
+        <div className="-mx-2 pb-1.5">
+          <EntryRows entries={rest} sessions={sessions} units={units} onOpen={onOpen} />
         </div>
       )}
       {adding && (
         <div className="mb-2 flex flex-wrap gap-2 border-t border-line pt-2">
           {(
             [
+              ["workout", "Workout"],
               ["meal", "Meal"],
               ["drink", "Drink"],
               ["measurement", "Measurement"],

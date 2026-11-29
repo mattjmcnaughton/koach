@@ -2,12 +2,12 @@ import type { Entry } from "@/features/log/measurements";
 
 export type Filter = "all" | "training" | "meals" | "drinks" | "measurements" | "plans";
 
-// Earlier's filters (UI-6), in the PRD's order. Training waits for training
-// sessions (T13) and Plans for plan items (T15): each turns on by setting its
-// `ready` once its ticket lands. Reflections join in R2.
+// Earlier's filters (UI-6), in the PRD's order. Plans waits for plan items
+// (T15) and turns on by setting its `ready` once that lands. Reflections join
+// in R2.
 export const FILTERS: { id: Filter; label: string; ready: boolean }[] = [
   { id: "all", label: "Everything", ready: true },
-  { id: "training", label: "Training", ready: false },
+  { id: "training", label: "Training", ready: true },
   { id: "meals", label: "Meals", ready: true },
   { id: "drinks", label: "Drinks", ready: true },
   { id: "measurements", label: "Measurements", ready: true },
