@@ -18,10 +18,9 @@ from koach.dtos.entries import (
     EntryOut,
     MeasurementEdit,
     MeasurementIn,
-    MeasurementOut,
     MeasurementValueIn,
+    entry_out,
 )
-from koach.dtos.food import DrinkOut, MealOut
 from koach.middleware import request_id
 from koach.services import entries
 from koach.services.auth import CurrentUser
@@ -39,31 +38,6 @@ def _person(user: CurrentUser) -> Actor:
         source="person",
         interface="web",
         request_id=request_id.get(),
-    )
-
-
-def _out(recorded: entries.RecordedEntry) -> EntryOut:
-    entry, measurement = recorded.entry, recorded.measurement
-    return EntryOut(
-        id=entry.id,
-        kind=entry.kind,
-        local_date=entry.local_date,
-        local_time=entry.local_time,
-        source=entry.source,
-        agent_id=entry.agent_id,
-        agent_name=recorded.agent_name,
-        created_at=entry.created_at,
-        measurement=None
-        if measurement is None
-        else MeasurementOut(
-            kind=measurement.kind,
-            value=measurement.value,
-            estimated=list(measurement.estimated),
-        ),
-        meal=None
-        if recorded.meal is None
-        else MealOut.of(recorded.meal, recorded.portions),
-        drink=None if recorded.drink is None else DrinkOut.of(recorded.drink),
     )
 
 
@@ -86,7 +60,7 @@ async def read_entries(
         )
     response.headers["Cache-Control"] = "no-store"
     found = await entries.list_entries(sessions, user.user_id, start, end)
-    return EntriesOut(entries=[_out(recorded) for recorded in found])
+    return EntriesOut(entries=[entry_out(recorded) for recorded in found])
 
 
 @router.get("/entries/{entry_id}")
@@ -94,7 +68,7 @@ async def read_entry(
     entry_id: UUID, user: CurrentUserDep, sessions: Sessions, response: Response
 ) -> EntryOut:
     response.headers["Cache-Control"] = "no-store"
-    return _out(await entries.get_entry(sessions, user.user_id, entry_id))
+    return entry_out(await entries.get_entry(sessions, user.user_id, entry_id))
 
 
 @router.delete("/entries/{entry_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -119,7 +93,7 @@ async def record_measurement(
         local_time=body.local_time,
         quantity=_quantity(body.value),
     )
-    return _out(recorded)
+    return entry_out(recorded)
 
 
 @router.patch("/measurements/{entry_id}")
@@ -136,4 +110,4 @@ async def edit_measurement(
         local_time=body.local_time if "local_time" in given else entries.KEEP,
         quantity=_quantity(body.value) if "value" in given else entries.KEEP,
     )
-    return _out(recorded)
+    return entry_out(recorded)

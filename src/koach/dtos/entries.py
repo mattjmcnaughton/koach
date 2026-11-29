@@ -8,7 +8,7 @@ steps as a count, sleep in hours, body weight in kilograms.
 
 from datetime import date, datetime, time
 from decimal import Decimal
-from typing import Self
+from typing import TYPE_CHECKING, Self
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -16,6 +16,9 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from koach.domain.measurements import MeasurementKind, MeasurementUnit, metric_value
 from koach.dtos.food import DrinkOut, MealOut
 from koach.models.entries import EntryKind, Source
+
+if TYPE_CHECKING:
+    from koach.services.entries import RecordedEntry
 
 
 class MeasurementValueIn(BaseModel):
@@ -90,3 +93,29 @@ class EntryOut(BaseModel):
 
 class EntriesOut(BaseModel):
     entries: list[EntryOut]
+
+
+def entry_out(recorded: "RecordedEntry") -> EntryOut:
+    """The API's entry: the person's routes return it, and the agent's tools."""
+    entry, measurement = recorded.entry, recorded.measurement
+    return EntryOut(
+        id=entry.id,
+        kind=entry.kind,
+        local_date=entry.local_date,
+        local_time=entry.local_time,
+        source=entry.source,
+        agent_id=entry.agent_id,
+        agent_name=recorded.agent_name,
+        created_at=entry.created_at,
+        measurement=None
+        if measurement is None
+        else MeasurementOut(
+            kind=measurement.kind,
+            value=measurement.value,
+            estimated=list(measurement.estimated),
+        ),
+        meal=None
+        if recorded.meal is None
+        else MealOut.of(recorded.meal, recorded.portions),
+        drink=None if recorded.drink is None else DrinkOut.of(recorded.drink),
+    )
