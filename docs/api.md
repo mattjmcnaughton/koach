@@ -283,6 +283,35 @@ was read and its ID or revision.
 | Edit a skill | PATCH `/api/agent/skills/{id}` `{expected_revision, name?, when_to_use?, instructions?, enabled?}` | person only, browser only | As for Instructions: another revision is `409 stale_revision`; an edit that changes nothing writes nothing. `enabled: false` turns it off |
 | Delete a skill | DELETE `/api/agent/skills/{id}` → `204` | person only, browser only | Soft; again changes nothing. Its name is free again |
 
+## Goal values and goal status (T18)
+
+A goal value is a dated number in the goal's own `unit`, never converted, and
+never an estimate (SEA-2e). A date holds one value per goal: recording on a date
+that has one replaces it, and the audit log keeps the old one. A value is refused
+for a goal that reads something else (409 `goal_reads_something_else`), for a
+removed goal (409 `ended`), and for a date before the goal started or after today
+(422 on `on_date`), on recording and editing alike. Each value keeps the `source`
+of whoever recorded it; an agent may edit or delete any value as the agent mode
+allows (ADR 0008).
+
+Status is worked out on every read as of today, or the day before a removed
+goal's `ended_on` (TDD 7.2). `state` is `reached`, `not_yet` or `not_reached_by`
+for a reach goal; `holding`, `slipped`, `kept`, `not_kept` or `not_known` for a
+keep goal. `value` is the value that decided it (kg for body weight and loads,
+the goal's unit for goal values), or `null` when there is none, never 0.
+`estimated` marks a deciding weigh-in that is an estimate. A keep goal adds
+`weeks`, its window's last 8 weeks oldest first (`held`, `slipped` or
+`not_recorded`), and `weeks_recorded` of `weeks_total`. Personal-record goals
+read sets once T13 lands. The read takes the same queries for any number of goals.
+
+| Operation | Method and path | Tool | Repeat-safe |
+| --------- | --------------- | ---- | ----------- |
+| Read goal status | GET `/api/goal-status` → `{season_id, today, goals}` | `read_goal_status` | A read; with no current season, `season_id` is `null` and `goals` empty |
+| List a goal's values | GET `/api/goals/{goal_id}/values` → `{values}`, newest first | `read_goal_values` | A read |
+| Record a goal value | POST `/api/goal-values` `{id, goal_id, on_date, value}` | `record_goal_value` | Client-chosen `id`: a repeat returns the original; different input is 409 `conflict` |
+| Edit a goal value | PATCH `/api/goal-values/{value_id}` `{on_date?, value?}` | `edit_goal_value` | Sets the given fields; moving onto a date that has a value is 409 `conflict` |
+| Delete a goal value | DELETE `/api/goal-values/{value_id}` → 204 | `delete_goal_value` | Deleting again, or another User's ID, does nothing |
+
 ## Endpoints
 
 Add API endpoint documentation here as you build out the service.

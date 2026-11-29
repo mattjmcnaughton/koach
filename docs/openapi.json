@@ -342,6 +342,31 @@
         "title": "CurrentSeasonOut",
         "type": "object"
       },
+      "DayValueOut": {
+        "properties": {
+          "estimated": {
+            "title": "Estimated",
+            "type": "boolean"
+          },
+          "on_date": {
+            "format": "date",
+            "title": "On Date",
+            "type": "string"
+          },
+          "value": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,14}|(?=[\\d.]{1,21}0*$)\\d{0,14}\\.\\d{0,6}0*$)",
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "on_date",
+          "value",
+          "estimated"
+        ],
+        "title": "DayValueOut",
+        "type": "object"
+      },
       "DoneEvent": {
         "description": "Terminal: the reply is saved as `done`.",
         "properties": {
@@ -1207,6 +1232,277 @@
           "threshold_high"
         ],
         "title": "GoalOut",
+        "type": "object"
+      },
+      "GoalStatusOut": {
+        "properties": {
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "estimated": {
+            "title": "Estimated",
+            "type": "boolean"
+          },
+          "goal_id": {
+            "format": "uuid",
+            "title": "Goal Id",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "reached",
+              "not_yet",
+              "not_reached_by",
+              "holding",
+              "slipped",
+              "kept",
+              "not_kept",
+              "not_known"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DayValueOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "weeks": {
+            "items": {
+              "$ref": "#/components/schemas/WeekOut"
+            },
+            "title": "Weeks",
+            "type": "array"
+          },
+          "weeks_recorded": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weeks Recorded"
+          },
+          "weeks_total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weeks Total"
+          }
+        },
+        "required": [
+          "goal_id",
+          "state",
+          "as_of",
+          "value",
+          "estimated",
+          "weeks",
+          "weeks_recorded",
+          "weeks_total"
+        ],
+        "title": "GoalStatusOut",
+        "type": "object"
+      },
+      "GoalStatusesOut": {
+        "description": "Each current-season goal's status; `season_id` is null without one.",
+        "properties": {
+          "goals": {
+            "items": {
+              "$ref": "#/components/schemas/GoalStatusOut"
+            },
+            "title": "Goals",
+            "type": "array"
+          },
+          "season_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Season Id"
+          },
+          "today": {
+            "format": "date",
+            "title": "Today",
+            "type": "string"
+          }
+        },
+        "required": [
+          "season_id",
+          "today",
+          "goals"
+        ],
+        "title": "GoalStatusesOut",
+        "type": "object"
+      },
+      "GoalValueEdit": {
+        "additionalProperties": false,
+        "description": "The fields to set; a field left out keeps its value.",
+        "properties": {
+          "on_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "On Date"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,14}|(?=[\\d.]{1,21}0*$)\\d{0,14}\\.\\d{0,6}0*$)",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "title": "GoalValueEdit",
+        "type": "object"
+      },
+      "GoalValueIn": {
+        "additionalProperties": false,
+        "properties": {
+          "goal_id": {
+            "format": "uuid",
+            "title": "Goal Id",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "on_date": {
+            "format": "date",
+            "title": "On Date",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,14}|(?=[\\d.]{1,21}0*$)\\d{0,14}\\.\\d{0,6}0*$)",
+                "type": "string"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "goal_id",
+          "on_date",
+          "value",
+          "id"
+        ],
+        "title": "GoalValueIn",
+        "type": "object"
+      },
+      "GoalValueOut": {
+        "properties": {
+          "agent_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Id"
+          },
+          "goal_id": {
+            "format": "uuid",
+            "title": "Goal Id",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "on_date": {
+            "format": "date",
+            "title": "On Date",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "person",
+              "agent",
+              "device"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "value": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,14}|(?=[\\d.]{1,21}0*$)\\d{0,14}\\.\\d{0,6}0*$)",
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "goal_id",
+          "on_date",
+          "value",
+          "source",
+          "agent_id",
+          "updated_at"
+        ],
+        "title": "GoalValueOut",
+        "type": "object"
+      },
+      "GoalValuesOut": {
+        "description": "A goal's live values, newest first.",
+        "properties": {
+          "values": {
+            "items": {
+              "$ref": "#/components/schemas/GoalValueOut"
+            },
+            "title": "Values",
+            "type": "array"
+          }
+        },
+        "required": [
+          "values"
+        ],
+        "title": "GoalValuesOut",
         "type": "object"
       },
       "HabitAddedOut": {
@@ -4140,6 +4436,48 @@
         ],
         "title": "VolumeIn",
         "type": "object"
+      },
+      "WeekOut": {
+        "description": "A week of a keep goal's window, Monday to Sunday clipped to the window.",
+        "properties": {
+          "first": {
+            "format": "date",
+            "title": "First",
+            "type": "string"
+          },
+          "last": {
+            "format": "date",
+            "title": "Last",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "held",
+              "slipped",
+              "not_recorded"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DayValueOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "first",
+          "last",
+          "state",
+          "value"
+        ],
+        "title": "WeekOut",
+        "type": "object"
       }
     }
   },
@@ -5328,6 +5666,199 @@
         ]
       }
     },
+    "/api/goal-status": {
+      "get": {
+        "description": "Each current-season goal's status as of today, with a keep goal's weeks.",
+        "operationId": "read_goal_status_api_goal_status_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoalStatusesOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Read Goal Status",
+        "tags": [
+          "goals"
+        ]
+      }
+    },
+    "/api/goal-values": {
+      "post": {
+        "description": "Record a goal's value for a date; a date that has one is replaced.",
+        "operationId": "record_goal_value_api_goal_values_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoalValueIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoalValueOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Record Goal Value",
+        "tags": [
+          "goals"
+        ]
+      }
+    },
+    "/api/goal-values/{value_id}": {
+      "delete": {
+        "description": "Delete a goal value; deleting again changes nothing.",
+        "operationId": "delete_goal_value_api_goal_values__value_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "value_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Value Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Delete Goal Value",
+        "tags": [
+          "goals"
+        ]
+      },
+      "patch": {
+        "description": "Set a goal value's date or number.",
+        "operationId": "edit_goal_value_api_goal_values__value_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "value_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Value Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoalValueEdit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoalValueOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Edit Goal Value",
+        "tags": [
+          "goals"
+        ]
+      }
+    },
     "/api/goals": {
       "post": {
         "description": "Add a goal and its first system together.",
@@ -5493,6 +6024,60 @@
         "summary": "Edit Goal",
         "tags": [
           "seasons"
+        ]
+      }
+    },
+    "/api/goals/{goal_id}/values": {
+      "get": {
+        "description": "A goal's values, newest first.",
+        "operationId": "list_goal_values_api_goals__goal_id__values_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "goal_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Goal Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoalValuesOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List Goal Values",
+        "tags": [
+          "goals"
         ]
       }
     },

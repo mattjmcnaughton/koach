@@ -263,6 +263,7 @@ RECORD_ENTRY = CatalogTool(
 from koach.services.tools.agent_instructions import (  # noqa: E402
     INSTRUCTION_TOOLS,
 )
+from koach.services.tools.goals import GOAL_TOOLS  # noqa: E402
 from koach.services.tools.progress import PROGRESS_TOOLS  # noqa: E402
 from koach.services.tools.seasons import SEASON_TOOLS  # noqa: E402
 
@@ -274,6 +275,7 @@ CATALOG: dict[str, CatalogTool] = {
         *SEASON_TOOLS,
         *PROGRESS_TOOLS,
         *INSTRUCTION_TOOLS,
+        *GOAL_TOOLS,
     )
 }
 

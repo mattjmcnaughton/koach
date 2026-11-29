@@ -3,6 +3,7 @@ import { apiFetch } from "@/lib/api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { AddGoalSheet, EditGoalSheet } from "./GoalSheets";
+import { GoalValueSheet } from "./GoalValueSheet";
 import { AddHabitSheet, EditHabitSheet } from "./HabitSheets";
 import { RecordKey, RecordMarks } from "./RecordMarks";
 import { SeasonSheet, SystemSheet } from "./SeasonSheets";
@@ -20,6 +21,14 @@ import {
   shortDate,
 } from "./format";
 import {
+  type GoalStatus,
+  goalStatusLine,
+  goalStatusTone,
+  weekMarks,
+  weeksCaption,
+  weeksLabel,
+} from "./goalStatus";
+import {
   type HabitProgress,
   compactProgress,
   progressSentence,
@@ -29,19 +38,21 @@ import {
 import { ghostButton, primaryButton, secondaryButton } from "./ui";
 
 type ProgressOf = (habitId: string) => HabitProgress | undefined;
+type StatusOf = (goalId: string) => GoalStatus | undefined;
 
 type Open =
   | { kind: "season"; edit: boolean }
   | { kind: "add-goal" }
   | { kind: "goal"; goal: Goal }
+  | { kind: "goal-value"; goal: Goal }
   | { kind: "system"; goalId: string; system?: SystemNode["system"] }
   | { kind: "add-habit"; systemId: string }
   | { kind: "habit"; habit: Habit; target: Target | null };
 
 // Season (UI-7, SEA-1 to SEA-5): the current season's goals, each goal's
-// systems and each system's habits, with what Koach knows today. Goal status
-// (T18) joins this screen with its ticket. Each habit shows its progress and
-// recent record (T17, SEA-11), worked out by the server from the log.
+// systems and each system's habits, with what Koach knows today. Each goal
+// shows its status (T18, SEA-2c, SEA-2g) and each habit its progress and
+// recent record (T17, SEA-11), all worked out by the server from the log.
 export function SeasonScreen() {
   const profile = useQuery({ queryKey: ["profile"], queryFn: () => apiFetch("/api/profile") });
   const today = profile.data ? todayIn(profile.data.time_zone) : null;
@@ -56,6 +67,12 @@ export function SeasonScreen() {
     queryKey: ["season", "progress", today],
     enabled: today !== null,
     queryFn: () => apiFetch("/api/progress", { query: { on: today ?? "" } }),
+  });
+  // Under "season", so recording a value or a weigh-in refreshes it too.
+  const status = useQuery({
+    queryKey: ["season", "goal-status", today],
+    enabled: today !== null,
+    queryFn: () => apiFetch("/api/goal-status"),
   });
   const [open, setOpen] = useState<Open | null>(null);
   const close = () => setOpen(null);
@@ -87,7 +104,9 @@ export function SeasonScreen() {
   // Progress fills in the habit rows; the rest of Season never waits for it.
   const byHabit = new Map(progress.data?.habits.map((h) => [h.habit_id, h]));
   const progressOf: ProgressOf = (id) => byHabit.get(id);
-  const anyHabit = byHabit.size > 0;
+  const byGoal = new Map(status.data?.goals.map((g) => [g.goal_id, g]));
+  const statusOf: StatusOf = (id) => byGoal.get(id);
+  const anyMarks = byHabit.size > 0 || [...byGoal.values()].some((g) => g.weeks.length > 0);
 
   return (
     <div className="space-y-4">
@@ -109,12 +128,15 @@ export function SeasonScreen() {
               Edit
             </button>
           </section>
-          {progress.isError && (
+          {(progress.isError || status.isError) && (
             <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">
               Koach couldn't load your progress.{" "}
               <button
                 type="button"
-                onClick={() => progress.refetch()}
+                onClick={() => {
+                  progress.refetch();
+                  status.refetch();
+                }}
                 className="inline-flex min-h-11 items-center font-semibold underline underline-offset-2"
               >
                 Load again
@@ -135,6 +157,7 @@ export function SeasonScreen() {
               units={units}
               today={today}
               progressOf={progressOf}
+              status={statusOf(node.goal.id)}
               open={setOpen}
             />
           ))}
@@ -162,7 +185,7 @@ export function SeasonScreen() {
         </section>
       )}
 
-      {anyHabit && <RecordKey />}
+      {anyMarks && <RecordKey />}
       {others.length > 0 && <OtherSeasons seasons={others} />}
       {tree && (
         <button
@@ -185,6 +208,9 @@ export function SeasonScreen() {
         <AddGoalSheet seasonId={tree.season.id} units={units} onClose={close} />
       )}
       {open?.kind === "goal" && <EditGoalSheet goal={open.goal} units={units} onClose={close} />}
+      {open?.kind === "goal-value" && (
+        <GoalValueSheet goal={open.goal} units={units} today={today} onClose={close} />
+      )}
       {open?.kind === "system" && (
         <SystemSheet goalId={open.goalId} system={open.system} onClose={close} />
       )}
@@ -201,15 +227,19 @@ function GoalCard({
   units,
   today,
   progressOf,
+  status,
   open,
 }: {
   node: GoalNode;
   units: Units;
   today: string;
   progressOf: ProgressOf;
+  status: GoalStatus | undefined;
   open: (o: Open) => void;
 }) {
   const { goal } = node;
+  // A removed goal still shows in earlier periods, but takes no new value.
+  const takesValues = goal.reads === "goal_values" && goal.ended_on === null;
   return (
     <article aria-label={goal.title} className="space-y-3 rounded-3xl bg-card p-4 shadow-soft">
       <button
@@ -220,8 +250,27 @@ function GoalCard({
         <p className="text-xs text-muted">{goalKindLine(goal)}</p>
         <h3 className="font-display text-xl font-semibold">{goal.title}</h3>
         {goal.identity && <p className="font-display italic text-muted">{goal.identity}</p>}
-        <p className="mt-1 text-sm tabular-nums">{goalThreshold(goal, units)}</p>
+        <p className="mt-1 text-sm text-muted tabular-nums">{goalThreshold(goal, units)}</p>
       </button>
+      {(status || takesValues) && (
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          {status && (
+            <p className={`text-sm font-semibold tabular-nums ${goalStatusTone(status)}`}>
+              {goalStatusLine(goal, status, units)}
+            </p>
+          )}
+          {takesValues && (
+            <button
+              type="button"
+              onClick={() => open({ kind: "goal-value", goal })}
+              className={`${ghostButton} -mr-3 ml-auto`}
+            >
+              Add value
+            </button>
+          )}
+        </div>
+      )}
+      {status && status.weeks.length > 0 && <GoalWeeks goal={goal} status={status} />}
       {node.systems.map((system) => (
         <SystemInset
           key={system.system.id}
@@ -240,6 +289,17 @@ function GoalCard({
         Add system
       </button>
     </article>
+  );
+}
+
+// A keep goal's weeks (design.md, Weekly marks): the habit record's shapes, so
+// a slipped week is a hollow ring, never a colour, and there is no count.
+function GoalWeeks({ goal, status }: { goal: Goal; status: GoalStatus }) {
+  return (
+    <p className="flex items-center gap-2 text-xs text-muted">
+      <RecordMarks record={weekMarks(status)} label={weeksLabel(goal, status)} />
+      <span aria-hidden="true">{weeksCaption(goal, status)}</span>
+    </p>
   );
 }
 

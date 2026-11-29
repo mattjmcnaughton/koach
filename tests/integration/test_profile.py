@@ -256,6 +256,7 @@ async def test_delete_all_my_data_removes_everything_of_that_user_only(
         "check_ins",
         "drinks",
         "entries",
+        "goal_values",
         "goals",
         "habit_targets",
         "habits",
@@ -327,6 +328,16 @@ async def _season_with_a_check_in(browser) -> None:
             "direction": "at_most",
             "threshold": "86",
             "first_system": {"id": str(uuid4()), "title": "Weekday eating"},
+        },
+    )
+    # A goal value (T18), so its table is covered too.
+    await post(
+        "/api/goal-values",
+        {
+            "id": str(uuid4()),
+            "goal_id": goal["goal"]["id"],
+            "on_date": "2026-11-03",
+            "value": "85",
         },
     )
     for habit in (

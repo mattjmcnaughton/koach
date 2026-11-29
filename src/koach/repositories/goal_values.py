@@ -1,0 +1,114 @@
+"""Goal values, and the series each goal's status reads, of one User (TDD 7.2).
+
+Each series read covers every goal at once in one statement, so the Season
+screen's goal status costs the same few queries however many goals the season
+has; on Neon each query is a round trip.
+"""
+
+from collections import defaultdict
+from collections.abc import Sequence
+from datetime import date
+from uuid import UUID
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from koach.domain.goal_status import DayValue, SetFact
+from koach.models.entries import Entry, Measurement
+from koach.models.goal_values import GoalValue
+from koach.repositories.base import UserRepository
+
+
+class GoalValueRepository(UserRepository[GoalValue]):
+    model = GoalValue
+
+    async def recorded(self, value_id: UUID) -> bool:
+        """Whether this User ever recorded this ID, deleted or not."""
+        found = await self.session.scalar(
+            select(GoalValue.id).where(
+                GoalValue.id == value_id, GoalValue.user_id == self.user_id
+            )
+        )
+        return found is not None
+
+    async def on(self, goal_id: UUID, day: date) -> GoalValue | None:
+        return await self.session.scalar(
+            self.select().where(GoalValue.goal_id == goal_id, GoalValue.on_date == day)
+        )
+
+    async def newest_first(self, goal_id: UUID) -> Sequence[GoalValue]:
+        return (
+            await self.session.scalars(
+                self.select()
+                .where(GoalValue.goal_id == goal_id)
+                .order_by(GoalValue.on_date.desc())
+            )
+        ).all()
+
+    async def for_goals(self, goals: Sequence[UUID]) -> dict[UUID, list[DayValue]]:
+        """Each goal's live values, oldest first; never estimates."""
+        found: dict[UUID, list[DayValue]] = defaultdict(list)
+        if goals:
+            rows = await self.session.execute(
+                select(GoalValue.goal_id, GoalValue.on_date, GoalValue.value)
+                .where(
+                    GoalValue.user_id == self.user_id,
+                    GoalValue.deleted_at.is_(None),
+                    GoalValue.goal_id.in_(goals),
+                )
+                .order_by(GoalValue.on_date)
+            )
+            for goal_id, day, value in rows:
+                found[goal_id].append(DayValue(day, value))
+        return found
+
+
+async def body_weights(
+    session: AsyncSession, user_id: UUID, first: date, last: date
+) -> list[DayValue]:
+    """Known weigh-ins dated `first` to `last`, kg, in the log's order (LOG-1).
+
+    The log's order is by date, then time of day with untimed entries last,
+    then when recorded, so the last of a day is that day's latest (LOG-5).
+    """
+    rows = await session.execute(
+        select(Entry.local_date, Measurement.value, Measurement.estimated)
+        .join(
+            Measurement,
+            (Measurement.id == Entry.id) & (Measurement.user_id == Entry.user_id),
+        )
+        .where(
+            Entry.user_id == user_id,
+            Entry.deleted_at.is_(None),
+            Measurement.deleted_at.is_(None),
+            Measurement.kind == "body_weight",
+            Measurement.value.is_not(None),
+            Entry.local_date.between(first, last),
+        )
+        .order_by(
+            Entry.local_date,
+            Entry.local_time.nulls_last(),
+            Entry.created_at,
+            Entry.id,
+        )
+    )
+    return [
+        DayValue(day, value, "value" in estimated) for day, value, estimated in rows
+    ]
+
+
+async def working_sets(
+    session: AsyncSession,
+    user_id: UUID,
+    exercises: Sequence[UUID],
+    first: date,
+    last: date,
+) -> list[SetFact]:
+    """The live sets of these exercises dated `first` to `last` (TRN-8).
+
+    The seam for T13: training sessions and their sets arrive with the
+    exercise library, which reads them here in one statement. Until then no
+    personal-record goal can be added (`personal_record_unavailable`), so
+    there are no sets to read.
+    """
+    return []

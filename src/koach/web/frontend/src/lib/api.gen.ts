@@ -403,6 +403,70 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/goal-status": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read Goal Status
+     * @description Each current-season goal's status as of today, with a keep goal's weeks.
+     */
+    get: operations["read_goal_status_api_goal_status_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/goal-values": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Record Goal Value
+     * @description Record a goal's value for a date; a date that has one is replaced.
+     */
+    post: operations["record_goal_value_api_goal_values_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/goal-values/{value_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * Delete Goal Value
+     * @description Delete a goal value; deleting again changes nothing.
+     */
+    delete: operations["delete_goal_value_api_goal_values__value_id__delete"];
+    options?: never;
+    head?: never;
+    /**
+     * Edit Goal Value
+     * @description Set a goal value's date or number.
+     */
+    patch: operations["edit_goal_value_api_goal_values__value_id__patch"];
+    trace?: never;
+  };
   "/api/goals": {
     parameters: {
       query?: never;
@@ -445,6 +509,26 @@ export interface paths {
      * @description Set a goal's title or identity line.
      */
     patch: operations["edit_goal_api_goals__goal_id__patch"];
+    trace?: never;
+  };
+  "/api/goals/{goal_id}/values": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Goal Values
+     * @description A goal's values, newest first.
+     */
+    get: operations["list_goal_values_api_goals__goal_id__values_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
     trace?: never;
   };
   "/api/habits": {
@@ -1070,6 +1154,18 @@ export interface components {
     CurrentSeasonOut: {
       current: components["schemas"]["SeasonTreeOut"] | null;
     };
+    /** DayValueOut */
+    DayValueOut: {
+      /** Estimated */
+      estimated: boolean;
+      /**
+       * On Date
+       * Format: date
+       */
+      on_date: string;
+      /** Value */
+      value: string;
+    };
     /**
      * DoneEvent
      * @description Terminal: the reply is saved as `done`.
@@ -1355,6 +1451,126 @@ export interface components {
       title: string;
       /** Unit */
       unit: string | null;
+    };
+    /** GoalStatusOut */
+    GoalStatusOut: {
+      /**
+       * As Of
+       * Format: date
+       */
+      as_of: string;
+      /** Estimated */
+      estimated: boolean;
+      /**
+       * Goal Id
+       * Format: uuid
+       */
+      goal_id: string;
+      /**
+       * State
+       * @enum {string}
+       */
+      state:
+        | "reached"
+        | "not_yet"
+        | "not_reached_by"
+        | "holding"
+        | "slipped"
+        | "kept"
+        | "not_kept"
+        | "not_known";
+      value: components["schemas"]["DayValueOut"] | null;
+      /** Weeks */
+      weeks: components["schemas"]["WeekOut"][];
+      /** Weeks Recorded */
+      weeks_recorded: number | null;
+      /** Weeks Total */
+      weeks_total: number | null;
+    };
+    /**
+     * GoalStatusesOut
+     * @description Each current-season goal's status; `season_id` is null without one.
+     */
+    GoalStatusesOut: {
+      /** Goals */
+      goals: components["schemas"]["GoalStatusOut"][];
+      /** Season Id */
+      season_id: string | null;
+      /**
+       * Today
+       * Format: date
+       */
+      today: string;
+    };
+    /**
+     * GoalValueEdit
+     * @description The fields to set; a field left out keeps its value.
+     */
+    GoalValueEdit: {
+      /** On Date */
+      on_date?: string | null;
+      /** Value */
+      value?: number | string | null;
+    };
+    /** GoalValueIn */
+    GoalValueIn: {
+      /**
+       * Goal Id
+       * Format: uuid
+       */
+      goal_id: string;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * On Date
+       * Format: date
+       */
+      on_date: string;
+      /** Value */
+      value: number | string;
+    };
+    /** GoalValueOut */
+    GoalValueOut: {
+      /** Agent Id */
+      agent_id: string | null;
+      /**
+       * Goal Id
+       * Format: uuid
+       */
+      goal_id: string;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * On Date
+       * Format: date
+       */
+      on_date: string;
+      /**
+       * Source
+       * @enum {string}
+       */
+      source: "person" | "agent" | "device";
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string;
+      /** Value */
+      value: string;
+    };
+    /**
+     * GoalValuesOut
+     * @description A goal's live values, newest first.
+     */
+    GoalValuesOut: {
+      /** Values */
+      values: components["schemas"]["GoalValueOut"][];
     };
     /** HabitAddedOut */
     HabitAddedOut: {
@@ -2342,6 +2558,28 @@ export interface components {
       /** Value */
       value: number | string;
     };
+    /**
+     * WeekOut
+     * @description A week of a keep goal's window, Monday to Sunday clipped to the window.
+     */
+    WeekOut: {
+      /**
+       * First
+       * Format: date
+       */
+      first: string;
+      /**
+       * Last
+       * Format: date
+       */
+      last: string;
+      /**
+       * State
+       * @enum {string}
+       */
+      state: "held" | "slipped" | "not_recorded";
+      value: components["schemas"]["DayValueOut"] | null;
+    };
   };
   responses: never;
   parameters: never;
@@ -3285,6 +3523,159 @@ export interface operations {
       };
     };
   };
+  read_goal_status_api_goal_status_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["GoalStatusesOut"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  record_goal_value_api_goal_values_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["GoalValueIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["GoalValueOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  delete_goal_value_api_goal_values__value_id__delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        value_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  edit_goal_value_api_goal_values__value_id__patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        value_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["GoalValueEdit"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["GoalValueOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
   add_goal_api_goals_post: {
     parameters: {
       query?: never;
@@ -3389,6 +3780,46 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["GoalOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  list_goal_values_api_goals__goal_id__values_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        goal_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["GoalValuesOut"];
         };
       };
       /** @description Validation Error */

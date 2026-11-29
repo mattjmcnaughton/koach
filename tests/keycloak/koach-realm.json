@@ -237,6 +237,36 @@
           "temporary": false
         }
       ]
+    },
+    {
+      "username": "goals-phone",
+      "email": "goals-phone@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Gia",
+      "lastName": "Synthetic",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "synthetic-password",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "goals-desktop",
+      "email": "goals-desktop@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Gia",
+      "lastName": "Synthetic",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "synthetic-password",
+          "temporary": false
+        }
+      ]
     }
   ]
 }

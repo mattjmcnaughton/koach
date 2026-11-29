@@ -5,6 +5,7 @@ from koach.models import (  # noqa: F401
     conversation,
     entries,
     food,
+    goal_values,
     model_keys,
     profiles,
     seasons,

@@ -20,6 +20,12 @@ function inUnits(kg: string, units: Units): number {
   return displayNumber(kg, units === "us" ? "lb" : "kg");
 }
 
+/** A goal's number as shown: kg in the person's units, goal values in the goal's unit. */
+export function goalValueText(goal: Goal, value: string, units: Units): string {
+  if (goal.reads === "goal_values") return `${number(Number(value))} ${goal.unit ?? ""}`.trim();
+  return `${number(inUnits(value, units))} ${units === "us" ? "lb" : "kg"}`;
+}
+
 export function shortDate(iso: string): string {
   return new Date(`${iso}T12:00:00`).toLocaleDateString("en-US", {
     month: "short",
