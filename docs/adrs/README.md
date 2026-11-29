@@ -15,3 +15,5 @@ edited to change its meaning.
 | [0006](0006-store-kinds-as-class-tables.md) | Store entry kinds and plan item kinds as class tables | Accepted 2026-10-23 |
 | [0007](0007-per-user-model-keys.md) | Bill each User's model calls to their own OpenRouter key, provisioned with a limit or pasted | Accepted 2026-11-28 |
 | [0008](0008-agents-can-do-what-the-api-does.md) | Agents can do what the API does, as the agent mode allows; only `PERSON_ONLY` operations, including Instructions and skills, need the person | Accepted 2026-11-29; two parts await the owner |
+| [0009](0009-offers-wait-in-the-conversation-and-apply-whole.md) | Offers wait in the conversation as tool calls not yet run, with server-written lines, and apply whole, once, only by the person | Proposed 2026-11-29 |
+| [0010](0010-suggestion-runs-start-agent-turns-that-only-offer.md) | Suggestion runs start agent Turns, claimed once, that can only offer | Proposed 2026-11-29 |
