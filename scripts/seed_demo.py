@@ -31,7 +31,9 @@ from zoneinfo import ZoneInfo
 
 import httpx
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy.ext.asyncio import AsyncConnection, create_async_engine
+
+from koach.services.offers.lines import day_phrase
 
 PASSWORD = "synthetic-password"
 ZONE = "America/New_York"
@@ -1017,101 +1019,169 @@ async def seed_conversation(database_url: str, user_id: str, now: datetime) -> N
 
 
 async def seed_offer(database_url: str, user_id: str, now: datetime) -> None:
-    """A recent exchange in Ask first: Koach's reply drafted one open offer (T40).
+    """Two recent exchanges in Ask first (T40, T41): an earlier summary offer of
+    next week's runs the person said Not now to, then one open offer.
 
-    Written as the server would draft it: the write's tool and input, the line
-    `services/offers/lines.py` writes for it, and the tool call that drafted it.
+    Written as the server would draft them: each write's tool and input, the
+    line `services/offers/lines.py` writes for it, and the tool call that
+    drafted it.
     """
-    tomorrow = now.astimezone(ZoneInfo(ZONE)).date() + timedelta(days=1)
+    today = now.astimezone(ZoneInfo(ZONE)).date()
+    tomorrow = today + timedelta(days=1)
+    runs = [today + timedelta(days=d) for d in (2, 4, 6)]
+    engine = create_async_engine(database_url)
+    try:
+        async with engine.begin() as conn:
+            await _offer_exchange(
+                conn,
+                user_id,
+                at=now - timedelta(hours=3),
+                said="Plan three easy runs next week?",
+                reply="Here's what I'd plan: three easy runs. Apply them if they"
+                " suit you.",
+                title="Three easy runs",
+                status="declined",
+                writes=[
+                    (
+                        "plan_workout",
+                        {
+                            "local_date": day.isoformat(),
+                            "name": "Easy run",
+                            "activity_type": "run",
+                        },
+                        f"\u201cEasy run\u201d {day_phrase(day, today)}",
+                        "workout",
+                        day,
+                    )
+                    for day in runs
+                ],
+            )
+            await _offer_exchange(
+                conn,
+                user_id,
+                at=now - timedelta(minutes=20),
+                said="I'm wiped. Rest tomorrow?",
+                reply="Here's what I'd record: a rest day tomorrow. Apply it if"
+                " it suits you.",
+                title=None,
+                status="open",
+                writes=[
+                    (
+                        "plan_rest",
+                        {"local_date": tomorrow.isoformat()},
+                        "Rest day tomorrow",
+                        "rest day",
+                        tomorrow,
+                    )
+                ],
+            )
+    finally:
+        await engine.dispose()
+
+
+async def _offer_exchange(
+    conn: AsyncConnection,
+    user_id: str,
+    *,
+    at: datetime,
+    said: str,
+    reply: str,
+    title: str | None,
+    status: str,
+    writes: list[tuple[str, dict[str, str], str, str, date]],
+) -> None:
+    """The person's Turn, Koach's reply, its offer, the writes and their calls."""
     person_id, reply_id = uuid.uuid4(), uuid.uuid4()
     offer_id = uuid.uuid5(reply_id, "offer")
-    at = now - timedelta(minutes=20)
-    engine = create_async_engine(database_url)
     actor = (
         "SELECT set_config('koach.user_id', :u, true),"
         " set_config('koach.source', :s, true),"
         " set_config('koach.interface', :s2, true),"
         " set_config('koach.agent_id', :a, true)"
     )
-    try:
-        async with engine.begin() as conn:
-            await conn.execute(
-                text(actor), {"u": user_id, "s": "person", "s2": "web", "a": ""}
-            )
-            await conn.execute(
-                text(
-                    "INSERT INTO turns (id, user_id, author, text, status,"
-                    " started_at) VALUES (:id, :u, 'person', :t, 'done', :at)"
+    await conn.execute(text(actor), {"u": user_id, "s": "person", "s2": "web", "a": ""})
+    await conn.execute(
+        text(
+            "INSERT INTO turns (id, user_id, author, text, status,"
+            " started_at) VALUES (:id, :u, 'person', :t, 'done', :at)"
+        ),
+        {"id": person_id, "u": user_id, "t": said, "at": at},
+    )
+    await conn.execute(
+        text(actor), {"u": user_id, "s": "agent", "s2": "agent", "a": "koach"}
+    )
+    await conn.execute(
+        text(
+            "INSERT INTO turns (id, user_id, author, agent_id, reply_to, text,"
+            " status, started_at) VALUES (:id, :u, 'agent', 'koach', :p, :t,"
+            " 'done', :at)"
+        ),
+        {
+            "id": reply_id,
+            "u": user_id,
+            "p": person_id,
+            "t": reply,
+            "at": at + timedelta(seconds=6),
+        },
+    )
+    await conn.execute(
+        text(
+            "INSERT INTO offers (id, user_id, turn_id, agent_id, interface,"
+            " kind, title, status, decided_at) VALUES (:o, :u, :r, 'koach',"
+            " 'agent', 'requested', :title, :status, :decided)"
+        ),
+        {
+            "o": offer_id,
+            "u": user_id,
+            "r": reply_id,
+            "title": title,
+            "status": status,
+            "decided": None if status == "open" else at + timedelta(minutes=2),
+        },
+    )
+    for index, (tool, args, line, noun, day) in enumerate(writes):
+        position = index + 1
+        created = uuid.uuid5(reply_id, str(index))
+        await conn.execute(
+            text(
+                "INSERT INTO offer_writes (id, user_id, offer_id, position, tool,"
+                " input, created_id, line, noun, dates) VALUES (:id, :u, :o, :pos,"
+                " :tool, CAST(:input AS jsonb), :created, :line, :noun,"
+                " ARRAY[CAST(:day AS date)])"
+            ),
+            {
+                "id": uuid.uuid5(offer_id, str(position)),
+                "u": user_id,
+                "o": offer_id,
+                "pos": position,
+                "tool": tool,
+                "input": json.dumps(args),
+                "created": created,
+                "line": line,
+                "noun": noun,
+                "day": day,
+            },
+        )
+        await conn.execute(
+            text(
+                "INSERT INTO tool_calls (id, user_id, turn_id, position, tool,"
+                " arguments, result, status, offer_id) VALUES (:id, :u, :r, :pos,"
+                " :tool, CAST(:args AS jsonb), CAST(:result AS jsonb),"
+                " 'done', :o)"
+            ),
+            {
+                "id": uuid.uuid5(reply_id, f"tool-call/{index}"),
+                "u": user_id,
+                "r": reply_id,
+                "pos": index,
+                "tool": tool,
+                "args": json.dumps(args),
+                "result": json.dumps(
+                    {"offered": True, "offer_id": str(offer_id), "position": position}
                 ),
-                {
-                    "id": person_id,
-                    "u": user_id,
-                    "t": "I'm wiped. Rest tomorrow?",
-                    "at": at,
-                },
-            )
-            await conn.execute(
-                text(actor), {"u": user_id, "s": "agent", "s2": "agent", "a": "koach"}
-            )
-            await conn.execute(
-                text(
-                    "INSERT INTO turns (id, user_id, author, agent_id, reply_to, text,"
-                    " status, started_at) VALUES (:id, :u, 'agent', 'koach', :p, :t,"
-                    " 'done', :at)"
-                ),
-                {
-                    "id": reply_id,
-                    "u": user_id,
-                    "p": person_id,
-                    "t": "Here's what I'd record: a rest day tomorrow. Apply it if"
-                    " it suits you.",
-                    "at": at + timedelta(seconds=6),
-                },
-            )
-            await conn.execute(
-                text(
-                    "INSERT INTO offers (id, user_id, turn_id, agent_id, interface,"
-                    " kind, status) VALUES (:o, :u, :r, 'koach', 'agent', 'requested',"
-                    " 'open')"
-                ),
-                {"o": offer_id, "u": user_id, "r": reply_id},
-            )
-            await conn.execute(
-                text(
-                    "INSERT INTO offer_writes (id, user_id, offer_id, position, tool,"
-                    " input, created_id, line, noun, dates) VALUES (:id, :u, :o, 1,"
-                    " 'plan_rest', CAST(:input AS jsonb), :created, 'Rest day"
-                    " tomorrow', 'rest day', ARRAY[CAST(:day AS date)])"
-                ),
-                {
-                    "id": uuid.uuid5(offer_id, "1"),
-                    "u": user_id,
-                    "o": offer_id,
-                    "input": f'{{"local_date": "{tomorrow.isoformat()}"}}',
-                    "created": uuid.uuid5(reply_id, "0"),
-                    "day": tomorrow,
-                },
-            )
-            await conn.execute(
-                text(
-                    "INSERT INTO tool_calls (id, user_id, turn_id, position, tool,"
-                    " arguments, result, status, offer_id) VALUES (:id, :u, :r, 0,"
-                    " 'plan_rest', CAST(:args AS jsonb), CAST(:result AS jsonb),"
-                    " 'done', :o)"
-                ),
-                {
-                    "id": uuid.uuid5(reply_id, "tool-call/0"),
-                    "u": user_id,
-                    "r": reply_id,
-                    "args": f'{{"local_date": "{tomorrow.isoformat()}"}}',
-                    "result": json.dumps(
-                        {"offered": True, "offer_id": str(offer_id), "position": 1}
-                    ),
-                    "o": offer_id,
-                },
-            )
-    finally:
-        await engine.dispose()
+                "o": offer_id,
+            },
+        )
 
 
 async def main() -> None:
@@ -1170,8 +1240,8 @@ async def main() -> None:
             f"Seeded {email}: 2 seasons, 5 goals, {len(habits)} habits, "
             f"{entries} entries, {values} goal values, {sessions} training "
             f"sessions, {skills} skills, "
-            f"{len(off)} off day, {len(CONVERSATION) * 2 + 2} Turns, 1 open offer,"
-            " in Ask first."
+            f"{len(off)} off day, {len(CONVERSATION) * 2 + 4} Turns, 1 open offer"
+            " and 1 not now, in Ask first."
         )
     finally:
         await s.close()
