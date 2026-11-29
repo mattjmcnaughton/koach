@@ -21,6 +21,11 @@ Only an unrecorded plan item can be revised or removed: one with an outcome
 keeps what it intended (1.2). Each write locks the plan item FOR UPDATE, as an
 outcome does, so a revision can't race an outcome.
 
+A date that is an off day takes no plan items (PLAN-1, TDD R2 5.2): planning
+a workout or rest on it, or moving a workout to it, is `409 off_day`. Each
+takes the User's advisory lock on that date before it checks, as setting an
+off day does (services/off_days.py), so the two never both succeed (D26).
+
 Agents plan, revise and remove as the person can, through the tool catalog
 (services/tools/plans.py, ADR 0008); the agent mode applies there.
 """
@@ -38,6 +43,7 @@ from koach.errors import AppError, InvalidFieldError, NotFoundError
 from koach.models.entries import Entry
 from koach.models.plans import Outcome, PlanItem, PlannedWorkout
 from koach.repositories.base import ConflictError
+from koach.repositories.off_days import OffDayRepository
 from koach.repositories.plans import (
     OutcomeRepository,
     PlanItemRepository,
@@ -87,6 +93,25 @@ class NotAPlannedWorkoutError(AppError):
 
     def __init__(self) -> None:
         super().__init__("This plan item is planned rest, not a workout.")
+
+
+class OffDayError(AppError):
+    status_code = 409
+    code = "off_day"
+
+    def __init__(self) -> None:
+        super().__init__(
+            "This date is an off day, so nothing can be planned on it. Clear the"
+            " off day first."
+        )
+
+
+async def not_off_day(session: AsyncSession, user_id: UUID, day: date) -> None:
+    """Take the User's lock on `day`, then refuse it if it is an off day."""
+    off_days = OffDayRepository(session, user_id)
+    await off_days.lock_date(day)
+    if await off_days.on(day) is not None:
+        raise OffDayError()
 
 
 async def _read(
@@ -184,6 +209,7 @@ async def plan_workout(
                 if not same_list(found[plan_item_id], exercises):
                     raise ConflictError(f"{plan_item_id} already has other targets")
             return await _one(session, actor.user_id, plan_item_id)
+        await not_off_day(session, actor.user_id, local_date)
         if template_id is not None:
             template = await TemplateRepository(session, actor.user_id).get(template_id)
             if template is None:
@@ -219,6 +245,8 @@ async def plan_rest(
     """Plan rest on a date (PLAN-7); a date already resting returns that rest."""
     async with unit_of_work(actor, sessions) as session:
         items = PlanItemRepository(session, actor.user_id)
+        if await items.get(plan_item_id) is None:  # not a repeat
+            await not_off_day(session, actor.user_id, local_date)
         current = await items.rest_on(local_date)
         if current is not None and current.id != plan_item_id:
             return await _one(session, actor.user_id, current.id)
@@ -247,6 +275,9 @@ async def revise_planned_workout(
     (D3); the same list again changes nothing.
     """
     async with unit_of_work(actor, sessions) as session:
+        if isinstance(local_date, date):
+            # The date's lock before the plan item's, as setting an off day.
+            await not_off_day(session, actor.user_id, local_date)
         item = await unrecorded(session, actor.user_id, item_id)
         if item.kind != "workout":
             raise NotAPlannedWorkoutError()
@@ -306,9 +337,14 @@ async def remove_plan_item(
             return
         if await OutcomeRepository(session, actor.user_id).current(item_id):
             raise PlanItemRecordedError()
-        if item.kind == "workout":
-            await _remove_list(session, actor.user_id, item_id)
-        await items.soft_delete(item_id)
+        await remove_item(session, actor.user_id, item)
+
+
+async def remove_item(session: AsyncSession, user_id: UUID, item: PlanItem) -> None:
+    """Soft-delete a locked, unrecorded plan item and a workout's list with it."""
+    if item.kind == "workout":
+        await _remove_list(session, user_id, item.id)
+    await PlanItemRepository(session, user_id).soft_delete(item.id)
 
 
 async def record_outcome(

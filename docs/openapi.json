@@ -2896,6 +2896,107 @@
         "title": "Nutrients",
         "type": "object"
       },
+      "OffDayIn": {
+        "additionalProperties": false,
+        "description": "Set an off day; name the plan items its preview listed, or none.",
+        "properties": {
+          "remove_plan_item_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 200,
+            "title": "Remove Plan Item Ids",
+            "type": "array"
+          }
+        },
+        "title": "OffDayIn",
+        "type": "object"
+      },
+      "OffDayOut": {
+        "properties": {
+          "on_date": {
+            "format": "date",
+            "title": "On Date",
+            "type": "string"
+          },
+          "set_at": {
+            "format": "date-time",
+            "title": "Set At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "on_date",
+          "set_at"
+        ],
+        "title": "OffDayOut",
+        "type": "object"
+      },
+      "OffDayPreviewOut": {
+        "description": "What making `on_date` an off day would remove (5.7).\n\nOne line per unrecorded plan item, planned rest included; `basis` holds\ntheir IDs, to send back as `remove_plan_item_ids`. Plan items with outcomes\nstay, so they are not listed. `off_day` is set when the date already is one.",
+        "properties": {
+          "basis": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Basis",
+            "type": "array"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "lines": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "off_day": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OffDayOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "on_date": {
+            "format": "date",
+            "title": "On Date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "on_date",
+          "off_day",
+          "lines",
+          "count",
+          "basis"
+        ],
+        "title": "OffDayPreviewOut",
+        "type": "object"
+      },
+      "OffDaysOut": {
+        "properties": {
+          "off_days": {
+            "items": {
+              "$ref": "#/components/schemas/OffDayOut"
+            },
+            "title": "Off Days",
+            "type": "array"
+          }
+        },
+        "required": [
+          "off_days"
+        ],
+        "title": "OffDaysOut",
+        "type": "object"
+      },
       "OutcomeIn": {
         "additionalProperties": false,
         "description": "An outcome; `entry_id` names a training session already in the log.",
@@ -3837,7 +3938,8 @@
               "not_reached",
               "reached",
               "on_target",
-              "over"
+              "over",
+              "off"
             ],
             "title": "State",
             "type": "string"
@@ -3874,7 +3976,8 @@
                 "enum": [
                   "reached",
                   "recorded",
-                  "not_recorded"
+                  "not_recorded",
+                  "off"
                 ],
                 "type": "string"
               },
@@ -8913,6 +9016,233 @@
         "summary": "Put Model Key",
         "tags": [
           "model key"
+        ]
+      }
+    },
+    "/api/off-days": {
+      "get": {
+        "description": "The User's off days dated `from` to `to` inclusive.",
+        "operationId": "read_off_days_api_off_days_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "From",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "To",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OffDaysOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Read Off Days",
+        "tags": [
+          "off days"
+        ]
+      }
+    },
+    "/api/off-days/{on_date}": {
+      "delete": {
+        "description": "Clear the off day; clearing again changes nothing, and nothing comes back.",
+        "operationId": "clear_off_day_api_off_days__on_date__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "on_date",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "On Date",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Clear Off Day",
+        "tags": [
+          "off days"
+        ]
+      },
+      "put": {
+        "description": "Make the date an off day, removing the plan items its preview listed.",
+        "operationId": "set_off_day_api_off_days__on_date__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "on_date",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "On Date",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OffDayIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OffDayOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Set Off Day",
+        "tags": [
+          "off days"
+        ]
+      }
+    },
+    "/api/off-days/{on_date}/preview": {
+      "get": {
+        "description": "What making the date an off day would remove: its unrecorded plan items.",
+        "operationId": "preview_off_day_api_off_days__on_date__preview_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "on_date",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "On Date",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OffDayPreviewOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Preview Off Day",
+        "tags": [
+          "off days"
         ]
       }
     },

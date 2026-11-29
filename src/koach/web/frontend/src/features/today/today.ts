@@ -31,8 +31,9 @@ export function ringHabits<H extends { habit: Habit }>(
   return { rings, rest: habits.filter((h) => !ringed.has(h.habit.id)) };
 }
 
-/** The number inside a ring: "4,100", "≈650+", "1.2k+" when too long, "—" unknown. */
+/** The number inside a ring: "4,100", "≈650+", "1.2k+" when too long, "—" unknown, "Off". */
 export function ringValue(reading: Reading): string {
+  if (reading.state === "off") return "Off";
   if (reading.value == null) return "—";
   const value = Number(reading.value);
   const approx = reading.estimated ? "≈" : "";

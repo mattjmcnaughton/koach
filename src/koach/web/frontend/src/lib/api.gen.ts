@@ -794,6 +794,70 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/off-days": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read Off Days
+     * @description The User's off days dated `from` to `to` inclusive.
+     */
+    get: operations["read_off_days_api_off_days_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/off-days/{on_date}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Set Off Day
+     * @description Make the date an off day, removing the plan items its preview listed.
+     */
+    put: operations["set_off_day_api_off_days__on_date__put"];
+    post?: never;
+    /**
+     * Clear Off Day
+     * @description Clear the off day; clearing again changes nothing, and nothing comes back.
+     */
+    delete: operations["clear_off_day_api_off_days__on_date__delete"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/off-days/{on_date}/preview": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Preview Off Day
+     * @description What making the date an off day would remove: its unrecorded plan items.
+     */
+    get: operations["preview_off_day_api_off_days__on_date__preview_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/plan-items": {
     parameters: {
       query?: never;
@@ -2301,6 +2365,54 @@ export interface components {
       protein?: number | string | null;
     };
     /**
+     * OffDayIn
+     * @description Set an off day; name the plan items its preview listed, or none.
+     */
+    OffDayIn: {
+      /** Remove Plan Item Ids */
+      remove_plan_item_ids?: string[];
+    };
+    /** OffDayOut */
+    OffDayOut: {
+      /**
+       * On Date
+       * Format: date
+       */
+      on_date: string;
+      /**
+       * Set At
+       * Format: date-time
+       */
+      set_at: string;
+    };
+    /**
+     * OffDayPreviewOut
+     * @description What making `on_date` an off day would remove (5.7).
+     *
+     *     One line per unrecorded plan item, planned rest included; `basis` holds
+     *     their IDs, to send back as `remove_plan_item_ids`. Plan items with outcomes
+     *     stay, so they are not listed. `off_day` is set when the date already is one.
+     */
+    OffDayPreviewOut: {
+      /** Basis */
+      basis: string[];
+      /** Count */
+      count: number;
+      /** Lines */
+      lines: string[];
+      off_day: components["schemas"]["OffDayOut"] | null;
+      /**
+       * On Date
+       * Format: date
+       */
+      on_date: string;
+    };
+    /** OffDaysOut */
+    OffDaysOut: {
+      /** Off Days */
+      off_days: components["schemas"]["OffDayOut"][];
+    };
+    /**
      * OutcomeIn
      * @description An outcome; `entry_id` names a training session already in the log.
      */
@@ -2576,14 +2688,15 @@ export interface components {
         | "not_reached"
         | "reached"
         | "on_target"
-        | "over";
+        | "over"
+        | "off";
       /** Value */
       value: string | null;
     };
     /** RecordMarkOut */
     RecordMarkOut: {
       /** Mark */
-      mark: ("reached" | "recorded" | "not_recorded") | null;
+      mark: ("reached" | "recorded" | "not_recorded" | "off") | null;
       /**
        * Period End
        * Format: date
@@ -5372,6 +5485,169 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["ModelKeyOut"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  read_off_days_api_off_days_get: {
+    parameters: {
+      query: {
+        from: string;
+        to: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OffDaysOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  set_off_day_api_off_days__on_date__put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        on_date: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["OffDayIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OffDayOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  clear_off_day_api_off_days__on_date__delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        on_date: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  preview_off_day_api_off_days__on_date__preview_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        on_date: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OffDayPreviewOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
       /** @description Error */

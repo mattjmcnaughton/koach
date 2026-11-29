@@ -8,10 +8,9 @@ run of misses (SEA-12):
 - a check-in answered No is recorded but not reached;
 - a count with an at-most target and no entries is reached once its period is
   over, and not recorded until then;
+- a day habit's off day is marked off (PLAN-9);
 - a period the habit does not show in, such as one before it started, has no
   mark (None).
-
-Off, from R2, joins with off days (PLAN-9).
 """
 
 from collections.abc import Callable, Sequence
@@ -22,7 +21,7 @@ from typing import Literal
 from koach.domain.habit_progress import HabitRule, Log, Reading, habit_progress
 from koach.domain.seasons import Target, period_of, shows_in
 
-Mark = Literal["reached", "recorded", "not_recorded"]
+Mark = Literal["reached", "recorded", "not_recorded", "off"]
 
 PERIODS = {"day": 7, "week": 4}
 
@@ -36,7 +35,9 @@ class RecordedPeriod:
 
 
 def mark_of(reading: Reading) -> Mark:
-    """Reached, recorded but not reached, or not recorded (SEA-11)."""
+    """Reached, recorded but not reached, not recorded, or off (SEA-11)."""
+    if reading.state == "off":
+        return "off"
     if reading.state in ("reached", "on_target"):
         return "reached"
     if reading.state == "not_recorded" or (

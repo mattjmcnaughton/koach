@@ -61,6 +61,9 @@ describe("ringHabits (UI-2)", () => {
 
   it("shows a value too long for the ring in thousands, keeping ≈ and +", () => {
     const reading = { state: "in_progress", answer: null, gaps: {} } as const;
+    expect(
+      ringValue({ ...reading, state: "off", value: null, estimated: false, incomplete: false }),
+    ).toBe("Off");
     expect(ringValue({ ...reading, value: "4100", estimated: false, incomplete: false })).toBe(
       "4,100",
     );

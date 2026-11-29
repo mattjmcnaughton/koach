@@ -295,6 +295,11 @@ async def test_delete_all_my_data_removes_everything_of_that_user_only(
             f"/api/plan-items/{rest.json()['id']}/outcome", json={"outcome": "done"}
         )
         assert rested.status_code == 200, rested.text
+        # And an off day, on a date with nothing planned (T42).
+        off = await browser.koach.put(
+            "/api/off-days/2026-11-28", json={"remove_plan_item_ids": []}
+        )
+        assert off.status_code == 200, off.text
     tables = await _user_tables(owner_engine)
     assert {
         "agent_instructions",
@@ -312,6 +317,7 @@ async def test_delete_all_my_data_removes_everything_of_that_user_only(
         "exercises",
         "measurements",
         "model_keys",
+        "off_days",
         "outcomes",
         "plan_items",
         "planned_workouts",

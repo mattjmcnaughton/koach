@@ -33,6 +33,7 @@ function withUnit(text: string, unit: string): string {
  * "1+ / ≤1 portion", "2+ portions", "Yes", and "—" when nothing is known.
  */
 export function compactProgress(habit: Habit, reading: Reading, target: Target | null): string {
+  if (reading.state === "off") return "Off";
   if (habit.measure === "check_in") {
     return reading.answer == null ? "—" : reading.answer ? "Yes" : "No";
   }
@@ -52,6 +53,7 @@ export function compactProgress(habit: Habit, reading: Reading, target: Target |
 export function progressTone(reading: Reading): string {
   switch (reading.state) {
     case "not_recorded":
+    case "off":
       return "text-faint";
     case "reached":
     case "on_target":
@@ -108,6 +110,7 @@ function stateWord(reading: Reading, target: Target | null): string {
  * "2 vegetable portions so far, 1 meal without portions".
  */
 export function progressSentence(habit: Habit, reading: Reading, target: Target | null): string {
+  if (reading.state === "off") return "Off day, not judged";
   if (habit.measure === "check_in") {
     return reading.answer == null ? "Not answered" : reading.answer ? "Yes" : "No";
   }
@@ -133,6 +136,7 @@ const MARK_WORD = {
   reached: "reached",
   recorded: "recorded, not reached",
   not_recorded: "not recorded",
+  off: "off",
 } as const;
 
 /** The recent record in words: "Last 7 days: Thu not recorded, …, Wed reached". */

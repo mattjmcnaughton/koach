@@ -4,7 +4,8 @@ Creates `demo@example.test` in the development Keycloak realm, signs in through
 Keycloak's real form, erases the User's data with Delete all my data, then
 records an earlier season and a current one with reach and keep goals (one a
 personal record), systems, habits, a target change, check-ins, goal values,
-strength sessions with sets, Instructions and skills, and several weeks of steps,
+strength sessions with sets, Instructions and skills, an off day two days ago,
+and several weeks of steps,
 sleep, body weight, meals, drinks and usual meals through Koach's own API. The
 conversation history is written to the database with past times, so it reads as
 weeks of real use. Every value is made up (constitution 5.6).
@@ -789,6 +790,16 @@ CONVERSATION = [
 ]
 
 
+async def seed_off_days(s: Session, today: date) -> list[date]:
+    """Two days ago off, set as the person does: its preview, then its basis."""
+    day = (today - timedelta(days=2)).isoformat()
+    preview = await s.call("GET", f"/api/off-days/{day}/preview")
+    await s.call(
+        "PUT", f"/api/off-days/{day}", {"remove_plan_item_ids": preview["basis"]}
+    )
+    return [today - timedelta(days=2)]
+
+
 async def seed_conversation(database_url: str, user_id: str, now: datetime) -> None:
     """Weeks of Turns, written as the person and Koach's agent, at past times."""
     engine = create_async_engine(database_url)
@@ -879,12 +890,13 @@ async def main() -> None:
         values = await seed_goal_values(s, rng, start, today, goals)
         sessions = await seed_training(s, start, today)
         skills = await seed_instructions(s)
+        off = await seed_off_days(s, today)
         await seed_conversation(args.database_url, me["user_id"], now)
         print(
             f"Seeded {email}: 2 seasons, 4 goals, {len(habits)} habits, "
             f"{entries} entries, {values} goal values, {sessions} training "
             f"sessions, {skills} skills, "
-            f"{len(CONVERSATION) * 2} Turns."
+            f"{len(off)} off day, {len(CONVERSATION) * 2} Turns."
         )
     finally:
         await s.close()

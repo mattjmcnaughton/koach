@@ -1,5 +1,7 @@
 """The log habit progress reads, one User's, without deleted rows (TDD 7.1).
 
+With the log come the User's off days over the same dates (TDD R2 5.2).
+
 Each read covers a whole date span in one statement, so working out every
 habit's progress and recent record costs the same few queries however many
 habits and periods there are; on Neon each query is a round trip.
@@ -24,6 +26,7 @@ from koach.domain.habit_progress import (
 from koach.models.entries import DAY_TOTALS, Entry, Measurement
 from koach.models.food import Drink, Meal, Portion
 from koach.models.training import TrainingSession
+from koach.repositories.off_days import OffDayRepository
 
 
 def _live(model, user_id: UUID, first: date, last: date):
@@ -84,4 +87,5 @@ async def log_between(
             DayTotalFact(t.local_date, t.kind, t.value, t.estimated)  # type: ignore[arg-type]
             for t in totals
         ],
+        off_days=await OffDayRepository(session, user_id).dates_between(first, last),
     )
