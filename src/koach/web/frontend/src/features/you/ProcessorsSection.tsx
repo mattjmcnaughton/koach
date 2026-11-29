@@ -1,4 +1,4 @@
-// Where personal health data goes (PRIV-3): the named processors, and nowhere else.
+// Where personal data goes (PRIV-3): the named processors, and nowhere else.
 const processors: { name: string; what: string }[] = [
   { name: "Amp", what: "Hosts Koach on its Box." },
   { name: "Neon", what: "Holds the database." },
@@ -7,6 +7,8 @@ const processors: { name: string; what: string }[] = [
     what: "Passes what the agent needs for your request to the model provider it routes to.",
   },
   { name: "Logfire", what: "Keeps model traces, without your messages or photos." },
+  // Not health data, but personal: listed anyway (R4 TDD 6.3, ADR 0013).
+  { name: "Open-Meteo", what: "Your home city only, for forecasts." },
   {
     name: "External agents you connect",
     what: "Everything an agent reads goes to that agent's provider.",

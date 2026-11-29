@@ -42,8 +42,9 @@ export default defineConfig({
       },
     },
   ],
+  // Koach with T63's fake Open-Meteo, so no browser test reaches the real one.
   webServer: {
-    command: `pnpm run build && cd ../../../.. && uv run uvicorn koach.app:app --port ${port}`,
+    command: `pnpm run build && cd ../../../.. && uv run uvicorn tests.e2e.fake_open_meteo:app --port ${port}`,
     url: `http://127.0.0.1:${port}/healthz`,
     reuseExistingServer: !process.env.CI,
     timeout: 180_000,
@@ -103,6 +104,8 @@ export default defineConfig({
           "reflect-desktop@example.test",
           "programs-phone@example.test",
           "programs-desktop@example.test",
+          "home-phone@example.test",
+          "home-desktop@example.test",
         ].join(","),
       // The fake OAuth client's metadata is served from loopback (R3 TDD 5.3);
       // test-only, and production refuses to start with it.
