@@ -21,7 +21,7 @@ entries it recorded itself. Estimate marks follow `domain.estimates`.
 """
 
 from collections.abc import Collection
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, time
 from decimal import Decimal
 from enum import Enum
@@ -40,7 +40,14 @@ from koach.models.entries import (
     Measurement,
     MeasurementKind,
 )
+from koach.models.food import Drink, Meal, Portion
 from koach.repositories.entries import EntryRepository, MeasurementRepository
+from koach.repositories.food import (
+    DrinkRepository,
+    MealRepository,
+    PortionRepository,
+    soft_delete_food,
+)
 from koach.services.unit_of_work import Actor, unit_of_work
 
 
@@ -62,10 +69,13 @@ class Quantity:
 
 @dataclass(frozen=True)
 class RecordedEntry:
-    """An entry with its kind's values; `measurement` is set for measurements."""
+    """An entry with its kind's values, set for its kind only."""
 
     entry: Entry
     measurement: Measurement | None
+    meal: Meal | None = None
+    portions: list[Portion] = field(default_factory=list)
+    drink: Drink | None = None
 
 
 class NotYourEntryError(AppError):
@@ -124,6 +134,7 @@ def _may_change(actor: Actor, entry: Entry) -> None:
 async def _soft_delete(session: AsyncSession, user_id: UUID, entry_id: UUID) -> None:
     """Soft-delete an entry and its kind's values together."""
     await MeasurementRepository(session, user_id).soft_delete(entry_id)
+    await soft_delete_food(session, user_id, entry_id)
     await EntryRepository(session, user_id).soft_delete(entry_id)
 
 
@@ -247,7 +258,10 @@ async def get_entry(
         if entry is None:
             raise NotFoundError()
         measurement = await MeasurementRepository(session, user_id).get(entry_id)
-    return RecordedEntry(entry, measurement)
+        meal = await MealRepository(session, user_id).get(entry_id)
+        portions = await PortionRepository(session, user_id).for_meals([entry_id])
+        drink = await DrinkRepository(session, user_id).get(entry_id)
+    return RecordedEntry(entry, measurement, meal, portions[entry_id], drink)
 
 
 async def list_entries(
@@ -259,7 +273,18 @@ async def list_entries(
     """The User's live entries dated `start` to `end`, oldest first (LOG-1)."""
     async with sessions() as session:
         entries = await EntryRepository(session, user_id).between(start, end)
-        measurements = await MeasurementRepository(session, user_id).for_entries(
-            [entry.id for entry in entries]
+        ids = [entry.id for entry in entries]
+        measurements = await MeasurementRepository(session, user_id).for_entries(ids)
+        meals = await MealRepository(session, user_id).for_entries(ids)
+        portions = await PortionRepository(session, user_id).for_meals(list(meals))
+        drinks = await DrinkRepository(session, user_id).for_entries(ids)
+    return [
+        RecordedEntry(
+            entry,
+            measurements.get(entry.id),
+            meals.get(entry.id),
+            portions.get(entry.id, []),
+            drinks.get(entry.id),
         )
-    return [RecordedEntry(entry, measurements.get(entry.id)) for entry in entries]
+        for entry in entries
+    ]

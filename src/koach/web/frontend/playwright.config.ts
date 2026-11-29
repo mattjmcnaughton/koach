@@ -61,6 +61,8 @@ export default defineConfig({
           "erase-desktop@example.test",
           "log-phone@example.test",
           "log-desktop@example.test",
+          "food-phone@example.test",
+          "food-desktop@example.test",
         ].join(","),
       // Never mint a real OpenRouter key from a test run (ADR 0007).
       OPENROUTER_MANAGEMENT_KEY: "",

@@ -147,6 +147,36 @@
           "temporary": false
         }
       ]
+    },
+    {
+      "username": "food-phone",
+      "email": "food-phone@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Fern",
+      "lastName": "Synthetic",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "synthetic-password",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "food-desktop",
+      "email": "food-desktop@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Flo",
+      "lastName": "Synthetic",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "synthetic-password",
+          "temporary": false
+        }
+      ]
     }
   ]
 }

@@ -1,3 +1,6 @@
+import { DrinkSheet } from "@/features/food/DrinkSheet";
+import { MealSheet } from "@/features/food/MealSheet";
+import { foodRow } from "@/features/food/food";
 import { apiFetch } from "@/lib/api";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -62,44 +65,48 @@ export function TodayLog({ date, units }: { date: string; units: Units }) {
       ) : (
         <>
           <ul className="-mx-2 mt-1">
-            {shown.map((entry) => (
-              <li key={entry.id}>
-                <button
-                  type="button"
-                  onClick={() => setSheet({ entry })}
-                  className="flex min-h-11 w-full items-center gap-3 rounded-2xl p-2 text-left transition-colors [@media(hover:hover)]:hover:bg-cream"
-                >
-                  <span className="min-w-0 flex-1">
-                    <span className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-sm font-semibold">
-                        {entry.measurement ? kindLabels[entry.measurement.kind] : entry.kind}
-                      </span>
-                      {entry.source !== "person" && (
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-2xs font-semibold ${
-                            entry.source === "device"
-                              ? "bg-sky-soft text-sky"
-                              : "bg-plum-soft text-plum"
-                          }`}
-                        >
-                          {entry.agent_id === "koach" ? "Koach" : (entry.agent_id ?? "Device")}
+            {shown.map((entry) => {
+              const food = foodRow(entry, units);
+              return (
+                <li key={entry.id}>
+                  <button
+                    type="button"
+                    onClick={() => setSheet({ entry })}
+                    className="flex min-h-11 w-full items-center gap-3 rounded-2xl p-2 text-left transition-colors [@media(hover:hover)]:hover:bg-cream"
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-sm font-semibold">
+                          {food?.title ??
+                            (entry.measurement ? kindLabels[entry.measurement.kind] : entry.kind)}
                         </span>
-                      )}
+                        {entry.source !== "person" && (
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-2xs font-semibold ${
+                              entry.source === "device"
+                                ? "bg-sky-soft text-sky"
+                                : "bg-plum-soft text-plum"
+                            }`}
+                          >
+                            {entry.agent_id === "koach" ? "Koach" : (entry.agent_id ?? "Device")}
+                          </span>
+                        )}
+                      </span>
+                      <span
+                        className={`block text-xs tabular-nums ${
+                          food || entry.measurement?.value != null ? "text-muted" : "text-faint"
+                        }`}
+                      >
+                        {food?.detail ?? formatValue(entry, units)}
+                      </span>
                     </span>
-                    <span
-                      className={`block text-xs tabular-nums ${
-                        entry.measurement?.value == null ? "text-faint" : "text-muted"
-                      }`}
-                    >
-                      {formatValue(entry, units)}
+                    <span className="shrink-0 text-xs text-faint tabular-nums">
+                      {entry.local_time?.slice(0, 5) ?? ""}
                     </span>
-                  </span>
-                  <span className="shrink-0 text-xs text-faint tabular-nums">
-                    {entry.local_time?.slice(0, 5) ?? ""}
-                  </span>
-                </button>
-              </li>
-            ))}
+                  </button>
+                </li>
+              );
+            })}
           </ul>
           {entries.length > NEWEST && (
             <button
@@ -114,14 +121,29 @@ export function TodayLog({ date, units }: { date: string; units: Units }) {
         </>
       )}
 
-      {sheet && (
-        <MeasurementSheet
-          key={sheet.entry?.id ?? "new"}
+      {sheet?.entry?.meal ? (
+        <MealSheet
           date={date}
-          units={units}
-          entry={sheet.entry}
+          entry={{ ...sheet.entry, meal: sheet.entry.meal }}
           onClose={() => setSheet(null)}
         />
+      ) : sheet?.entry?.drink ? (
+        <DrinkSheet
+          date={date}
+          units={units}
+          entry={{ ...sheet.entry, drink: sheet.entry.drink }}
+          onClose={() => setSheet(null)}
+        />
+      ) : (
+        sheet && (
+          <MeasurementSheet
+            key={sheet.entry?.id ?? "new"}
+            date={date}
+            units={units}
+            entry={sheet.entry}
+            onClose={() => setSheet(null)}
+          />
+        )
       )}
     </section>
   );

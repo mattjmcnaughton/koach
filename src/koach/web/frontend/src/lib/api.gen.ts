@@ -199,6 +199,43 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/drinks": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Record Drink
+     * @description Record a drink: what it was, and optionally how much and its calories.
+     */
+    post: operations["record_drink_api_drinks_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/drinks/{entry_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Edit Drink */
+    patch: operations["edit_drink_api_drinks__entry_id__patch"];
+    trace?: never;
+  };
   "/api/entries": {
     parameters: {
       query?: never;
@@ -238,6 +275,46 @@ export interface paths {
     options?: never;
     head?: never;
     patch?: never;
+    trace?: never;
+  };
+  "/api/meals": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Record Meal
+     * @description Record a meal with portions, with totals only, or from a usual meal.
+     */
+    post: operations["record_meal_api_meals_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/meals/{entry_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Edit Meal
+     * @description Change a meal; `portions`, when sent, is the whole list.
+     */
+    patch: operations["edit_meal_api_meals__entry_id__patch"];
     trace?: never;
   };
   "/api/measurements": {
@@ -333,6 +410,55 @@ export interface paths {
      * @description Change the time zone, the units or both. No entry's date moves.
      */
     patch: operations["change_profile_api_profile_patch"];
+    trace?: never;
+  };
+  "/api/usual-meals": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read Usual Meals
+     * @description The User's usual meals, by name, with their portions and words.
+     */
+    get: operations["read_usual_meals_api_usual_meals_get"];
+    put?: never;
+    /**
+     * Save Usual Meal
+     * @description Save a usual meal from portions, or from a recorded meal with its marks.
+     */
+    post: operations["save_usual_meal_api_usual_meals_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/usual-meals/{usual_meal_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read Usual Meal */
+    get: operations["read_usual_meal_api_usual_meals__usual_meal_id__get"];
+    put?: never;
+    post?: never;
+    /**
+     * Delete Usual Meal
+     * @description Remove a usual meal; meals recorded from it stay. Again changes nothing.
+     */
+    delete: operations["delete_usual_meal_api_usual_meals__usual_meal_id__delete"];
+    options?: never;
+    head?: never;
+    /**
+     * Edit Usual Meal
+     * @description Change a usual meal. Meals already recorded from it never change.
+     */
+    patch: operations["edit_usual_meal_api_usual_meals__usual_meal_id__patch"];
     trace?: never;
   };
   "/healthz": {
@@ -447,6 +573,52 @@ export interface components {
        */
       type: "done";
     };
+    /** DrinkEdit */
+    DrinkEdit: {
+      /** Calories */
+      calories?: number | string | null;
+      /** Local Date */
+      local_date?: string | null;
+      /** Local Time */
+      local_time?: string | null;
+      volume?: components["schemas"]["VolumeIn"] | null;
+      /** What */
+      what?: string | null;
+    };
+    /**
+     * DrinkIn
+     * @description Record a drink. Only `id` and `local_date` are needed.
+     */
+    DrinkIn: {
+      /** Calories */
+      calories?: number | string | null;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Local Date
+       * Format: date
+       */
+      local_date: string;
+      /** Local Time */
+      local_time?: string | null;
+      volume?: components["schemas"]["VolumeIn"] | null;
+      /** What */
+      what?: string | null;
+    };
+    /** DrinkOut */
+    DrinkOut: {
+      /** Calories */
+      calories: string | null;
+      /** Estimated */
+      estimated: string[];
+      /** Volume Ml */
+      volume_ml: string | null;
+      /** What */
+      what: string | null;
+    };
     /** EntriesOut */
     EntriesOut: {
       /** Entries */
@@ -454,7 +626,7 @@ export interface components {
     };
     /**
      * EntryOut
-     * @description An entry; `measurement` holds a measurement's values.
+     * @description An entry; the field for its kind holds its values, such as `measurement`.
      */
     EntryOut: {
       /** Agent Id */
@@ -464,6 +636,7 @@ export interface components {
        * Format: date-time
        */
       created_at: string;
+      drink?: components["schemas"]["DrinkOut"] | null;
       /**
        * Id
        * Format: uuid
@@ -481,6 +654,7 @@ export interface components {
       local_date: string;
       /** Local Time */
       local_time: string | null;
+      meal?: components["schemas"]["MealOut"] | null;
       measurement: components["schemas"]["MeasurementOut"] | null;
       /**
        * Source
@@ -542,6 +716,58 @@ export interface components {
        * Format: uuid
        */
       user_id: string;
+    };
+    /** MealEdit */
+    MealEdit: {
+      /** Description */
+      description?: string | null;
+      /** Local Date */
+      local_date?: string | null;
+      /** Local Time */
+      local_time?: string | null;
+      /** Portions */
+      portions?: components["schemas"]["PortionEdit"][] | null;
+      totals?: components["schemas"]["Nutrients"] | null;
+    };
+    /**
+     * MealIn
+     * @description Record a meal: portions, totals only, or a usual meal's portions.
+     *
+     *     Only `id` and `local_date` are needed.
+     */
+    MealIn: {
+      /** Description */
+      description?: string | null;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Local Date
+       * Format: date
+       */
+      local_date: string;
+      /** Local Time */
+      local_time?: string | null;
+      /** Portions */
+      portions?: components["schemas"]["PortionIn"][];
+      totals?: components["schemas"]["Nutrients"] | null;
+      /** Usual Meal Id */
+      usual_meal_id?: string | null;
+    };
+    /**
+     * MealOut
+     * @description A meal's values. `totals` add up its portions, or are its own without any.
+     */
+    MealOut: {
+      /** Description */
+      description: string | null;
+      /** Portions */
+      portions: components["schemas"]["PortionOut"][];
+      totals: components["schemas"]["TotalsOut"];
+      /** Usual Meal Id */
+      usual_meal_id: string | null;
     };
     /**
      * MeasurementEdit
@@ -632,6 +858,86 @@ export interface components {
       limit_usd: string | null;
       /** Source */
       source: ("own" | "provisioned") | null;
+    };
+    /**
+     * Nutrients
+     * @description Calories in kcal; protein, carbs and fat in grams.
+     */
+    Nutrients: {
+      /** Calories */
+      calories?: number | string | null;
+      /** Carbs */
+      carbs?: number | string | null;
+      /** Fat */
+      fat?: number | string | null;
+      /** Protein */
+      protein?: number | string | null;
+    };
+    /**
+     * PortionEdit
+     * @description A portion of an edited list: a new `id` adds it, a known one sets what's sent.
+     */
+    PortionEdit: {
+      /** Amount */
+      amount?: string | null;
+      /** Calories */
+      calories?: number | string | null;
+      /** Carbs */
+      carbs?: number | string | null;
+      /** Fat */
+      fat?: number | string | null;
+      /** Food */
+      food?: string | null;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Labels */
+      labels?: ("vegetable" | "fruit" | "whole_grain" | "legume" | "ultra_processed")[] | null;
+      /** Protein */
+      protein?: number | string | null;
+    };
+    /** PortionIn */
+    PortionIn: {
+      /** Amount */
+      amount?: string | null;
+      /** Calories */
+      calories?: number | string | null;
+      /** Carbs */
+      carbs?: number | string | null;
+      /** Fat */
+      fat?: number | string | null;
+      /** Food */
+      food: string;
+      /** Labels */
+      labels?: ("vegetable" | "fruit" | "whole_grain" | "legume" | "ultra_processed")[];
+      /** Protein */
+      protein?: number | string | null;
+    };
+    /** PortionOut */
+    PortionOut: {
+      /** Amount */
+      amount: string | null;
+      /** Calories */
+      calories: string | null;
+      /** Carbs */
+      carbs: string | null;
+      /** Estimated */
+      estimated: string[];
+      /** Fat */
+      fat: string | null;
+      /** Food */
+      food: string;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Labels */
+      labels: ("vegetable" | "fruit" | "whole_grain" | "legume" | "ultra_processed")[];
+      /** Protein */
+      protein: string | null;
     };
     /**
      * ProfileIn
@@ -781,6 +1087,24 @@ export interface components {
       tool: string;
     };
     /**
+     * TotalsOut
+     * @description Totals in kcal and grams; `incomplete` names sums with an unknown part.
+     */
+    TotalsOut: {
+      /** Calories */
+      calories: string | null;
+      /** Carbs */
+      carbs: string | null;
+      /** Estimated */
+      estimated: string[];
+      /** Fat */
+      fat: string | null;
+      /** Incomplete */
+      incomplete: string[];
+      /** Protein */
+      protein: string | null;
+    };
+    /**
      * TurnIn
      * @description The person's Turn, with a client-chosen ID so a resend runs nothing twice.
      */
@@ -825,6 +1149,67 @@ export interface components {
       text: string | null;
       /** Tool Calls */
       tool_calls: components["schemas"]["ToolCallOut"][];
+    };
+    /** UsualMealEdit */
+    UsualMealEdit: {
+      /** Name */
+      name?: string | null;
+      /** Portions */
+      portions?: components["schemas"]["PortionEdit"][] | null;
+      /** Words */
+      words?: string[] | null;
+    };
+    /**
+     * UsualMealIn
+     * @description Save a usual meal from portions, or from a recorded meal (`from_meal_id`).
+     */
+    UsualMealIn: {
+      /** From Meal Id */
+      from_meal_id?: string | null;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Name */
+      name: string;
+      /** Portions */
+      portions?: components["schemas"]["PortionIn"][];
+      /** Words */
+      words?: string[];
+    };
+    /** UsualMealOut */
+    UsualMealOut: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Name */
+      name: string;
+      /** Portions */
+      portions: components["schemas"]["PortionOut"][];
+      totals: components["schemas"]["TotalsOut"];
+      /** Words */
+      words: string[];
+    };
+    /** UsualMealsOut */
+    UsualMealsOut: {
+      /** Usual Meals */
+      usual_meals: components["schemas"]["UsualMealOut"][];
+    };
+    /**
+     * VolumeIn
+     * @description An amount with its unit, such as `{"value": "12", "unit": "fl_oz"}`.
+     */
+    VolumeIn: {
+      /**
+       * Unit
+       * @enum {string}
+       */
+      unit: "ml" | "fl_oz";
+      /** Value */
+      value: number | string;
     };
   };
   responses: never;
@@ -1189,6 +1574,92 @@ export interface operations {
       };
     };
   };
+  record_drink_api_drinks_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["DrinkIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["EntryOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  edit_drink_api_drinks__entry_id__patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        entry_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["DrinkEdit"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["EntryOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
   read_entries_api_entries_get: {
     parameters: {
       query: {
@@ -1287,6 +1758,92 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  record_meal_api_meals_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["MealIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["EntryOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  edit_meal_api_meals__entry_id__patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        entry_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["MealEdit"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["EntryOut"];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -1543,6 +2100,199 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["ProfileOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  read_usual_meals_api_usual_meals_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["UsualMealsOut"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  save_usual_meal_api_usual_meals_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UsualMealIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["UsualMealOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  read_usual_meal_api_usual_meals__usual_meal_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        usual_meal_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["UsualMealOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  delete_usual_meal_api_usual_meals__usual_meal_id__delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        usual_meal_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  edit_usual_meal_api_usual_meals__usual_meal_id__patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        usual_meal_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UsualMealEdit"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["UsualMealOut"];
         };
       };
       /** @description Validation Error */

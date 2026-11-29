@@ -14,6 +14,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from koach.domain.measurements import MeasurementKind, MeasurementUnit, metric_value
+from koach.dtos.food import DrinkOut, MealOut
 from koach.models.entries import EntryKind, Source
 
 
@@ -70,7 +71,7 @@ class MeasurementOut(BaseModel):
 
 
 class EntryOut(BaseModel):
-    """An entry; `measurement` holds a measurement's values."""
+    """An entry; the field for its kind holds its values, such as `measurement`."""
 
     id: UUID
     kind: EntryKind
@@ -80,6 +81,8 @@ class EntryOut(BaseModel):
     agent_id: str | None
     created_at: datetime
     measurement: MeasurementOut | None
+    meal: MealOut | None = None
+    drink: DrinkOut | None = None
 
 
 class EntriesOut(BaseModel):

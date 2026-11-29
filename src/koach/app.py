@@ -13,6 +13,7 @@ from koach.routers import (
     auth,
     conversation,
     entries,
+    food,
     health,
     model_keys,
     profile,
@@ -52,6 +53,7 @@ def create_app() -> FastAPI:
     app.include_router(entries.router)
     app.include_router(agent_mode.router)
     app.include_router(conversation.router)
+    app.include_router(food.router)
 
     # Mount frontend static files (only serves if dist/ exists)
     mount_frontend(app)

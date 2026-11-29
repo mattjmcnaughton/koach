@@ -1,3 +1,4 @@
+import { UsualMealsSection } from "@/features/food/UsualMealsSection";
 import { DeleteDataSection } from "@/features/you/DeleteDataSection";
 import { ModelKeyRow } from "@/features/you/ModelKeyRow";
 import { ProfileSection } from "@/features/you/ProfileSection";
@@ -21,6 +22,7 @@ function You() {
       </header>
       <ProfileSection />
       <ModelKeyRow />
+      <UsualMealsSection />
       <section
         aria-labelledby="sign-in-title"
         className="space-y-3 rounded-3xl bg-card p-4 shadow-soft"

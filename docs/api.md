@@ -144,6 +144,36 @@ catalog's tools are `read_profile` (GET `/api/profile`) and `record_entry`
 gets an ID derived from its Turn and the call's position, so running the call
 again returns it.
 
+## Food: meals, drinks and usual meals (T12)
+
+The same sign-in rules and sources as entries above. A meal and a drink are
+entries: `GET /api/entries` returns them with `meal` or `drink` set, and
+`DELETE /api/entries/{id}` deletes them. Calories are kcal and protein, carbs and
+fat grams, as decimal strings; `null` is unknown, never 0. A drink's `volume`
+goes in as `{value, unit}` with `ml` or `fl_oz` and comes out as `volume_ml`.
+Food labels are `vegetable`, `fruit`, `whole_grain`, `legume` and
+`ultra_processed`.
+
+A meal holds portions or totals, never both (FOOD-1). With portions, `totals`
+adds them up: `incomplete` names a nutrient only some portions know (shown as
+"650+"), and `estimated` one whose sum includes an estimate. A meal recorded
+from a usual meal copies its portions and their estimate marks (D5); a usual
+meal saved from a meal copies the meal's. Editing either never changes the
+other. In an edit, `portions` is the whole list: each names its `id`, a new
+`id` adds a portion, a known one sets the fields sent, and one left out is
+removed.
+
+| Operation | Method and path | Who | Repeat-safe |
+| --------- | --------------- | --- | ----------- |
+| Record a meal | POST `/api/meals` `{id, local_date, local_time?, description?, totals?, portions?, usual_meal_id?}` | person, browser only; agents through the tool catalog | Client-chosen `id`: repeating returns the original, different input is `409 conflict`. Totals with portions, or either with `usual_meal_id`, is `422` |
+| Edit a meal | PATCH `/api/meals/{id}` `{local_date?, local_time?, description?, totals?, portions?}` | person; agents only their own meals | Sets what is given; again changes nothing. The person's value clears its estimate mark |
+| Record a drink | POST `/api/drinks` `{id, local_date, local_time?, what?, volume?, calories?}` | person; agents through the tool catalog | As for a meal |
+| Edit a drink | PATCH `/api/drinks/{id}` | person; agents only their own drinks | As for a meal |
+| Read usual meals | GET `/api/usual-meals`, GET `/api/usual-meals/{id}` | person | A read |
+| Save a usual meal | POST `/api/usual-meals` `{id, name, words?, portions?, from_meal_id?}` | person; agents at the person's word | As for a meal. A name clashing with another, in any case, is `409 conflict` |
+| Edit a usual meal | PATCH `/api/usual-meals/{id}` `{name?, words?, portions?}` | person; agents at the person's word | As for a meal |
+| Remove a usual meal | DELETE `/api/usual-meals/{id}` → `204` | person only (`403 usual_meal_removed_by_hand` for an agent) | Again changes nothing; meals recorded from it stay |
+
 ## Endpoints
 
 Add API endpoint documentation here as you build out the service.

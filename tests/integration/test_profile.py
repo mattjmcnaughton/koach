@@ -205,17 +205,42 @@ async def test_delete_all_my_data_removes_everything_of_that_user_only(
             json={"id": str(uuid4()), "kind": "steps", "local_date": "2026-11-29"},
         )
         assert recorded.status_code == 200, recorded.text
+        # A meal with a portion, a drink, and a usual meal with a portion (T12).
+        portion = {"food": "Rolled oats", "calories": "150"}
+        usual = await browser.koach.post(
+            "/api/usual-meals",
+            json={"id": str(uuid4()), "name": "Oats", "portions": [portion]},
+        )
+        assert usual.status_code == 200, usual.text
+        meal = await browser.koach.post(
+            "/api/meals",
+            json={
+                "id": str(uuid4()),
+                "local_date": "2026-11-29",
+                "usual_meal_id": usual.json()["id"],
+            },
+        )
+        assert meal.status_code == 200, meal.text
+        drink = await browser.koach.post(
+            "/api/drinks", json={"id": str(uuid4()), "local_date": "2026-11-29"}
+        )
+        assert drink.status_code == 200, drink.text
     tables = await _user_tables(owner_engine)
     assert {
         "audit_log",
+        "drinks",
         "entries",
+        "meals",
         "measurements",
         "model_keys",
+        "portions",
         "profiles",
         "sign_ins",
         "test_day_totals",
         "tool_calls",
         "turns",
+        "usual_meal_portions",
+        "usual_meals",
     } <= set(tables)
     ada_before = await _counts(owner_engine, ada_id)
     assert all(ada_before[t] > 0 for t in ada_before), ada_before
