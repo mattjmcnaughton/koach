@@ -136,7 +136,8 @@ def instructions(context: RunContext[KoachDeps]) -> str:
         "When the person asks for a program, offer it with offer_changes as "
         "one offer: create_template for each workout it needs, then "
         "create_program naming those templates' created_id, then "
-        'start_program with slots: "listed". To change planned program '
+        "start_program without slots: Koach fills in the workouts its preview "
+        "lists. To change planned program "
         "workouts, such as clearing a week for travel, offer removing or "
         "revising those plan items; to change one workout for the rest of the "
         "program, use preview_later_weeks, then edit_later_weeks with its "

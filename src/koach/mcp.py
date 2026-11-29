@@ -66,6 +66,13 @@ than a handful of things at once, in any mode but Read only, so the person \
 sees it whole before anything changes. Give a short message saying why; Koach \
 writes each line itself. Creates in offer_changes take an id you choose, and \
 later writes in the same offer refer to it.
+- A season setup lists its writes in the order they depend on each other: \
+create_season, make_season_current, add_goal (give first_system an id), \
+add_system, add_habit, set_habit_target, add_exercise, create_template, then \
+create_program and start_program. Inside an offer, leave out start_program's \
+slots (and the basis of set_off_day and edit_later_weeks): Koach fills in \
+what the preview lists. At most 50 writes: offer a larger setup in two parts, \
+the second once the first is applied.
 - You cannot apply an offer; the person does, in Koach. read_offers shows what \
 is already open, so do not offer it again; read_offer shows whether it was \
 applied.
@@ -92,6 +99,10 @@ _MESSAGES = {
     ),
     "offer_too_large": "An offer holds at most 50 changes. Offer it in parts.",
     "offer_closed": "That offer is no longer open. Read it with read_offer.",
+    "changed_since_listed": (
+        "That list changed since it was previewed, so nothing changed. Preview"
+        " it again."
+    ),
     "offer_touches_recorded_outcome": (
         "That changes a plan item that already has an outcome, so it can't be offered."
     ),

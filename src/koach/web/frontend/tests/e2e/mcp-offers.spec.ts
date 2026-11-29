@@ -211,7 +211,7 @@ test("Claude's summary sits under its plain-text message, and Revoke closes it",
   const card = turn.getByRole("article", { name: /^Offer: An easier week/ });
   await expect(card.getByText("An easier week, as https://example.test/plan says")).toBeVisible();
   await expect(card.getByRole("listitem")).toHaveCount(3);
-  await expect(card.getByText("2 rest days · 1 workout")).toBeVisible();
+  await expect(card.getByText("1 workout · 2 rest days")).toBeVisible();
   await expect(card.getByRole("button", { name: "Apply" })).toBeVisible();
   // Under the message, as the built-in agent's card sits under its reply.
   const [said, carded] = await Promise.all([

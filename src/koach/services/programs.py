@@ -348,7 +348,7 @@ def _day(on: date) -> str:
     return f"{on:%a} {on.day} {on:%b}"
 
 
-async def _start_preview(
+async def start_preview(
     session: AsyncSession, user_id: UUID, program: Program, starts_on: date
 ) -> StartPreview:
     rows = (await ProgramSlotRepository(session, user_id).for_programs([program.id]))[
@@ -397,7 +397,7 @@ async def preview_start(
         program = await ProgramRepository(session, user_id).get(program_id)
         if program is None:
             raise NotFoundError()
-        return await _start_preview(session, user_id, program, starts_on)
+        return await start_preview(session, user_id, program, starts_on)
 
 
 @dataclass(frozen=True)
@@ -469,7 +469,7 @@ async def start_program(
         # The same run committed while this waited on its locks: a repeat.
         if (found := await repeated()) is not None:
             return found
-        current = await _start_preview(session, actor.user_id, program, starts_on)
+        current = await start_preview(session, actor.user_id, program, starts_on)
         confirm(slots, current.plans)
         run = await runs.create(run_id, program_id=program_id, starts_on=starts_on)
         for p in current.placed:

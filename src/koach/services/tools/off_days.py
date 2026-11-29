@@ -4,7 +4,10 @@ One tool per API operation, each calling the service that operation calls, so
 an agent reads, previews, sets and clears off days as the person can. To set
 one on a date with plans, it first calls `preview_off_day` and passes the
 `basis` it read as `remove_plan_item_ids`, so it cannot remove a plan item it
-did not name: a different list is `409 changed_since_listed`.
+did not name: a different list is `409 changed_since_listed`. In an offer it
+may leave the list out: drafting fills in what the preview lists then, on top
+of the offer's earlier writes, and Apply checks it again (D39). Left out
+anywhere else, it removes nothing.
 
 Writes go through `call_tool`, so the agent mode applies (Read only refuses
 them) and the audit log names the agent. A preview's lines are workout names
@@ -19,6 +22,7 @@ from pydantic import BaseModel, Field
 
 from koach.models.off_days import OffDay
 from koach.services import off_days
+from koach.services.confirmations import Preview, basis_for
 from koach.services.tools import (
     CatalogTool,
     ToolCallContext,
@@ -98,15 +102,23 @@ class SetOffDayIn(ToolInput):
     """`remove_plan_item_ids` is the `basis` preview_off_day returned."""
 
     on_date: date
-    remove_plan_item_ids: list[UUID] = Field(default_factory=list, max_length=200)
+    remove_plan_item_ids: list[UUID] | None = Field(default=None, max_length=200)
 
 
 async def _set_off_day(context: ToolCallContext, body: SetOffDayIn) -> ToolOutcome:
+    async def preview() -> Preview:
+        found = await off_days.preview_off_day(
+            context.sessions, context.actor.user_id, body.on_date
+        )
+        return found.removes
+
+    listed = await basis_for(
+        body.remove_plan_item_ids, preview, drafting=context.drafting
+    )
+    if listed is None:
+        listed = []
     row, removed = await off_days.set_off_day(
-        context.sessions,
-        context.actor,
-        body.on_date,
-        remove_plan_item_ids=body.remove_plan_item_ids,
+        context.sessions, context.actor, body.on_date, remove_plan_item_ids=listed
     )
     return ToolOutcome(
         reply=_off_day(row),
@@ -114,6 +126,11 @@ async def _set_off_day(context: ToolCallContext, body: SetOffDayIn) -> ToolOutco
             "off_day": row.on_date.isoformat(),
             "removed": [str(i) for i in removed],
         },
+        resolved=(
+            None
+            if body.remove_plan_item_ids is not None
+            else {"remove_plan_item_ids": list(listed)}
+        ),
     )
 
 
@@ -161,7 +178,8 @@ OFF_DAY_TOOLS: tuple[CatalogTool, ...] = (
         description=(
             "Make a date an off day when the person asks, passing the `basis` "
             "preview_off_day returned as remove_plan_item_ids; those plan items "
-            "are removed. If the date's plans changed since, it is refused with "
+            "are removed. In an offer, leave it out to remove what the preview "
+            "lists then. If the date's plans changed since, it is refused with "
             "changed_since_listed: preview again and tell the person. Setting a "
             "date already off changes nothing."
         ),

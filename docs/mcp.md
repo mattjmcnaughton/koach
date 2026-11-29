@@ -107,7 +107,35 @@ season and what it holds, in order: `create_season`, `make_season_current`,
 `add_goal`, `add_system`, `add_habit`, and so on. The server instructions ask
 agents to offer a setup, or anything that changes more than a handful of things,
 this way in any mode but Read only, so you see it whole before anything
-changes.
+changes (Q11 default, awaiting Matt). Nothing enforces it: in Apply directly an
+agent that writes a setup directly is within the mode.
+
+### Season setup (T61)
+
+- **Order.** `create_season`, `make_season_current`, `add_goal`, `add_system`,
+  `add_habit`, `set_habit_target`, `add_exercise`, `create_template`,
+  `create_program`, `start_program`, then training maxes. Give `add_goal`'s
+  `first_system` an `id` so habits in the same offer can be added to it.
+- **Leaving out the basis** (D39). Inside an offer, `start_program`,
+  `set_off_day` and `edit_later_weeks` may leave out `slots`,
+  `remove_plan_item_ids` and `planned_workout_ids`: there is no preview yet
+  for a program the same offer creates. Drafting fills in what the preview
+  lists on top of the offer's earlier writes, and the line says what it covers
+  ("Start “Strength block” on Mon 7 Dec: 7 workouts. Not planned: Thu 10 Dec,
+  off day"). Outside an offer, `start_program` and `edit_later_weeks` still
+  need the basis, and `set_off_day` without one removes nothing.
+- **Apply checks it again.** If the preview differs by then, such as an off day
+  set on one of the dates since, Apply is refused at that line with
+  `changed_since_listed` and nothing in the offer is applied. Offer it again.
+- **The count** lists nouns in a fixed order: season, goal, system, habit,
+  habit target, exercise, template, program, workout, progression rule,
+  training max, then the rest ("1 season · 1 goal · 1 system · 2 habits · 2
+  habit targets · 2 templates · 1 program · 8 workouts"). A goal counts its
+  first system; making current the season the offer creates is not a second
+  season. `make_season_current`'s line names the season it replaces, which
+  then shows under Other seasons.
+- **Size.** At most 50 writes; offer a larger setup in two parts, the second
+  once the first is applied.
 
 Browsers are refused (any `Origin` header is `403`), and every response is
 `Cache-Control: no-store`.

@@ -190,7 +190,7 @@ class ToolCallContext:
     # The ID an external agent chose for what this call creates (TDD 8a).
     client_id: UUID | None = None
     # A drafting dry run (TDD R2 6.3): a write may leave a choice to it, such
-    # as a program start's `slots: "listed"`, which the offer then fixes.
+    # as a confirm's left out basis (R3 TDD 7.2), which the offer then fixes.
     drafting: bool = False
 
     def derived_id(self) -> UUID:
@@ -214,6 +214,9 @@ class ToolOutcome:
     usual_meal_id: UUID | None = None
     # The offer the call drafted into, when it drafted (TDD R2 6.1).
     offer_id: UUID | None = None
+    # While drafting, the input fields it left out and the dry run filled in,
+    # such as a confirm's basis (R3 TDD 7.2), so the offer stores them.
+    resolved: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)

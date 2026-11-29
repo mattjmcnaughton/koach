@@ -351,14 +351,15 @@ async def test_an_agent_starts_a_program_from_its_preview_and_not_without_one(
     assert previewed.reply["lines"][0] == {
         "untrusted_text": "Mon 7 Dec · Upper A · week 1"
     }
-    # "listed" is only for an offer: outside one, the agent previews first.
+    # Leaving out slots is only for an offer: outside one, the agent previews
+    # first.
     listed = await call_tool(
         sessions,
         agent,
         turn,
         1,
         "start_program",
-        {"program_id": program["id"], "starts_on": START, "slots": "listed"},
+        {"program_id": program["id"], "starts_on": START},
     )
     assert listed.result == {"error": "validation_failed"}
     started = await call_tool(

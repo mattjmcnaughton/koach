@@ -27,6 +27,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from koach.domain.programs import LeftOut
 from koach.domain.progression_rules import RuleScope
 from koach.domain.units import from_metric
 from koach.models.agent_instructions import AgentSkill
@@ -44,7 +45,9 @@ from koach.models.templates import WorkoutExercise, WorkoutTemplate
 from koach.models.training import Exercise, TrainingSession
 from koach.models.training_maxes import TrainingMax
 from koach.repositories.progression_rules import scope_filter
+from koach.repositories.seasons import SeasonRepository
 from koach.services.calorie_target import DEFAULT_TOLERANCE, calorie_target_view
+from koach.services.programs import start_preview
 
 
 @dataclass(frozen=True)
@@ -425,11 +428,24 @@ async def _edit_reflection(context: LineContext, body: Any) -> OfferedLine:
 # --- seasons, goals, systems, habits ------------------------------------------
 
 
+async def _instead_of_current(context: LineContext, season_id: UUID | None) -> str:
+    """The current season a write would replace, as the line's end: ", instead
+    of “Autumn cut”"; nothing when there is none or it is this one."""
+    current = await SeasonRepository(context.session, context.user_id).current()
+    if current is None or current.id == season_id:
+        return ""
+    return f", instead of {quoted(current.name)}"
+
+
 async def _create_season(context: LineContext, body: Any) -> OfferedLine:
     span = f"from {_value(context, body.starts_on)}"
     if body.ends_on is not None:
         span += f" to {_value(context, body.ends_on)}"
-    current = ", as the current season" if body.current else ""
+    current = (
+        ", as the current season" + await _instead_of_current(context, None)
+        if body.current
+        else ""
+    )
     return OfferedLine(f"Season {quoted(body.name)}, {span}{current}", "season")
 
 
@@ -445,8 +461,10 @@ async def _edit_season(context: LineContext, body: Any) -> OfferedLine:
 
 
 async def _make_season_current(context: LineContext, body: Any) -> OfferedLine:
+    # The season it replaces then shows under Other seasons (R3 TDD 7.1).
     named = await _season_named(context, body.season_id)
-    return OfferedLine(f"Make {named} the current season", "season")
+    instead = await _instead_of_current(context, body.season_id)
+    return OfferedLine(f"Make {named} current{instead}", "season")
 
 
 async def _goal_named(context: LineContext, goal_id: UUID) -> str:
@@ -897,7 +915,8 @@ async def _clear_outcome(context: LineContext, body: Any) -> OfferedLine:
 
 async def _set_off_day(context: LineContext, body: Any) -> OfferedLine:
     # It removes the plan items it names, so Apply checks them for outcomes.
-    removes = tuple(body.remove_plan_item_ids)
+    # Left out in an offer, drafting fills them in and writes this again (D39).
+    removes = tuple(body.remove_plan_item_ids or ())
     line = f"Off day {context.day(body.on_date)}"
     if removes:
         count = len(removes)
@@ -946,22 +965,43 @@ async def _remove_program(context: LineContext, body: Any) -> OfferedLine:
     )
 
 
+# Why a slot is not planned, as the start's confirmation sheet says it
+# (features/programs/programs.ts).
+_LEFT_OUT: dict[LeftOut, str] = {
+    "before_start": "before the start",
+    "off_day": "off day",
+    "template_removed": "workout removed",
+}
+
+
 async def _start_program(context: LineContext, body: Any) -> OfferedLine:
-    # Drafting fixes slots: "listed" to the preview's basis before this line
-    # is written again, so the count is the workouts Apply will plan.
-    named = await _program_named(context, body.program_id)
-    count = 0 if body.slots == "listed" else len(body.slots)
-    return OfferedLine(
-        f"Start {named} {context.day(body.starts_on)}: {_plural(count, 'workout')}",
-        "workout",
-        dates=(body.starts_on,),
-        count=count,
+    # Drafting fills a left out `slots` with the preview's basis before this
+    # line is written again, so the count is the workouts Apply will plan.
+    program = await context.row(Program, body.program_id)
+    named = _named(program.name if program else None, "a program")
+    slots = set(body.slots or ())
+    line = (
+        f"Start {named} {context.day(body.starts_on)}: {_plural(len(slots), 'workout')}"
     )
+    dates: tuple[date, ...] = (body.starts_on,)
+    if program is not None and program.deleted_at is None:
+        found = await start_preview(
+            context.session, context.user_id, program, body.starts_on
+        )
+        # The dates of the workouts it plans.
+        dates = tuple(p.on for p in found.placed if p.slot.id in slots) or dates
+        skipped = [
+            f"{_value(context, p.on)}, {_LEFT_OUT[reason]}"
+            for p, reason in found.left_out
+        ]
+        if skipped:
+            line += ". Not planned: " + "; ".join(skipped)
+    return OfferedLine(line, "workout", dates=dates, count=len(slots))
 
 
 async def _edit_later_weeks(context: LineContext, body: Any) -> OfferedLine:
     named, on = await _plan_item_named(context, body.plan_item_id)
-    ids = tuple(body.planned_workout_ids)
+    ids = tuple(body.planned_workout_ids or ())
     return OfferedLine(
         f"Change {named} and later weeks: {_plural(len(ids), 'workout')},"
         f" {_plural(len(body.exercises), 'exercise')}",
@@ -1075,6 +1115,26 @@ async def _edit_skill(context: LineContext, body: Any) -> OfferedLine:
 async def _delete_skill(context: LineContext, body: Any) -> OfferedLine:
     named = await _skill_named(context, body.skill_id)
     return OfferedLine(f"Delete skill {named}", "skill")
+
+
+# --- the card's count -----------------------------------------------------------
+
+# Nouns in the order the card's count lists them (`OfferView.counts`), so a
+# season setup reads the same each time (R3 TDD 7.1); any other noun follows,
+# in the order first drafted.
+NOUN_ORDER = (
+    "season",
+    "goal",
+    "system",
+    "habit",
+    "habit target",
+    "exercise",
+    "template",
+    "program",
+    "workout",
+    "progression rule",
+    "training max",
+)
 
 
 LineFunction = Callable[[LineContext, Any], Awaitable[OfferedLine]]

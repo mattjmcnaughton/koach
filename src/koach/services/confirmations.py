@@ -11,9 +11,15 @@ ordinary operations, the same for the person and for agents (constitution 3.1):
    naming the current one, and nothing changes. Otherwise it applies whole.
 
 So neither the person nor an agent can remove something they were not shown.
+
+**Inside an offer** (R3 TDD 7.2, D39) an agent cannot preview what the same
+offer creates, such as a program its earlier writes make, so the confirm may
+leave out its basis: drafting fills it from the preview during the dry run, on
+top of the offer's earlier writes (`basis_for`), stores it in the write's
+input, and Apply checks it with `confirm` like any other.
 """
 
-from collections.abc import Collection, Sequence
+from collections.abc import Awaitable, Callable, Collection, Sequence
 from dataclasses import dataclass
 from uuid import UUID
 
@@ -48,6 +54,19 @@ class ChangedSinceListedError(AppError):
             " new list.",
             [ErrorDetail(field="basis", problem=str(i)) for i in current.basis],
         )
+
+
+async def basis_for(
+    sent: Collection[UUID] | None,
+    preview: Callable[[], Awaitable[Preview]],
+    *,
+    drafting: bool,
+) -> Collection[UUID] | None:
+    """The basis a confirm sends: as given, or left out while drafting an offer,
+    the preview's now (D39). None when left out anywhere else."""
+    if sent is not None or not drafting:
+        return sent
+    return (await preview()).basis
 
 
 def confirm(sent: Collection[UUID], current: Preview) -> None:
