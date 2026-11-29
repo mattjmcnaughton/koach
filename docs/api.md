@@ -400,6 +400,16 @@ template never changes a workout already planned from it (TRN-4).
 | Edit a template | PATCH `/api/templates/{id}` `{name?, activity_type?, exercises?}` | person; agents (`edit_template`) | Sets what is given. `exercises` is the whole list and replaces it; the same list again changes no row. Of two overlapping saves the later is `409 conflict`, and its retry replaces the list again |
 | Remove a template | DELETE `/api/templates/{id}` → `204` | person; agents (`remove_template`) | Soft delete; again changes nothing |
 
+## Today (T22)
+
+Today adds no operation. It reads the profile, `/api/seasons/current` and
+`/api/progress` for today, and today's `/api/entries` and
+`/api/training-sessions`, each once, plus `/api/usual-meals` for the Food card and
+the quick-add chips. `GET /api/usual-meals` (and `read_usual_meals`) also returns
+`usual_breakfast_id`: the live usual meal recorded most often in meals timed before
+11:00, the one recorded latest on a tie, or `null` with none (UI-10). Untimed
+meals don't count. It is one grouped query, however long the log.
+
 ## Endpoints
 
 Add API endpoint documentation here as you build out the service.

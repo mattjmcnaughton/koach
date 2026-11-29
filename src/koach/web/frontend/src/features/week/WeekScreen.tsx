@@ -1,3 +1,4 @@
+import { EntryRows, EntrySheet, type Open, type Sessions } from "@/features/log/EntryRows";
 import { type Entry, type Units, todayIn } from "@/features/log/measurements";
 import { RecordMarks } from "@/features/season/RecordMarks";
 import type { HabitNode } from "@/features/season/format";
@@ -13,9 +14,8 @@ import { apiFetch } from "@/lib/api";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Earlier } from "./Earlier";
-import { EntryRows, EntrySheet, type Open, type Sessions, readWeek } from "./EntryRows";
 import { addDays, longDate, weekDays, weekLabel, weekStart, weekdayShort } from "./dates";
-import { byDate } from "./log";
+import { byDate, readWeek } from "./log";
 import { type DayPlans, isOpen, usePlans } from "./plans";
 
 // Week (UI-5): the week's habits, then one card of seven day rows with a

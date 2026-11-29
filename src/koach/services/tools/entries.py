@@ -55,7 +55,7 @@ def _wrap(value: Any, free: bool = False) -> Any:
     return value
 
 
-def log_reply(**parts: BaseModel | list[BaseModel] | None) -> LogReply:
+def log_reply(**parts: BaseModel | list[BaseModel] | UUID | None) -> LogReply:
     return LogReply(_wrap(to_jsonable_python(parts)))
 
 

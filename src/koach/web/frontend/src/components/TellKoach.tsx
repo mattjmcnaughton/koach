@@ -13,6 +13,12 @@ import { useState } from "react";
 // above the sheet, so closing the sheet loses neither (NFR-3).
 // Its camera attaches a meal photo and opens the sheet, ready to add words.
 // Closing the sheet drops the photo, which Koach never keeps (AGT-6).
+// Above the bar, a screen may mount its quick-add chips into QUICK_ADD_SLOT:
+// Today does (UI-10).
+
+/** Where a screen mounts its quick-add chips, above the bar (UI-10): Today's. */
+export const QUICK_ADD_SLOT = "quick-add";
+
 export function TellKoach() {
   const profile = useQuery({ queryKey: ["profile"], queryFn: () => apiFetch("/api/profile") });
   const tell = useTellKoach();
@@ -20,6 +26,7 @@ export function TellKoach() {
   const label = tell.draft.trim() || `Tell ${AGENT_NAME}…`;
   return (
     <div className="tell-koach-dock">
+      <div id={QUICK_ADD_SLOT} className="mx-auto max-w-lg md:max-w-none" />
       <div className="mx-auto flex max-w-lg items-center gap-2 md:max-w-none">
         <button
           type="button"

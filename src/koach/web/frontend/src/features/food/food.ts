@@ -1,3 +1,4 @@
+import { apiFetch } from "@/lib/api";
 import type { ApiResult } from "@/lib/api";
 import type { components } from "@/lib/api.gen";
 
@@ -85,3 +86,14 @@ export function foodRow(entry: Entry, units: Units): { title: string; detail: st
     return { title: entry.drink.what || "Drink", detail: drinkDetail(entry.drink, units) };
   return null;
 }
+
+/**
+ * The usual meals read, shared by the Food card and Today's chips. A short
+ * staleTime lets the second to mount reuse the first's read (one request per
+ * screen); a save invalidates it at once.
+ */
+export const usualMealsQuery = {
+  queryKey: ["usual-meals"],
+  queryFn: () => apiFetch("/api/usual-meals"),
+  staleTime: 30_000,
+} as const;

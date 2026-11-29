@@ -19,6 +19,8 @@ type Props = {
   entry?: Entry;
   /** Record only this kind, without the choice of kind, such as You's Weigh in. */
   kind?: MeasurementKind;
+  /** A grey guide in the empty value, such as the last weight; never saved. */
+  guide?: string;
   onClose: () => void;
 };
 
@@ -26,7 +28,7 @@ type Props = {
 // centred dialog from md up (design.md, Sheet). Only the kind and date are needed
 // (constitution 1.8). The entry's ID is chosen when the sheet opens, so saving
 // again after a lost answer returns the same entry (constitution 3.4).
-export function MeasurementSheet({ date, units, entry, kind: only, onClose }: Props) {
+export function MeasurementSheet({ date, units, entry, kind: only, guide, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const queryClient = useQueryClient();
   const [id] = useState(() => entry?.id ?? crypto.randomUUID());
@@ -108,7 +110,13 @@ export function MeasurementSheet({ date, units, entry, kind: only, onClose }: Pr
         }}
       >
         <h2 id="measurement-title" className="font-display text-xl font-semibold">
-          {entry ? kindLabels[kind] : only === "body_weight" ? "Weigh in" : "Add a measurement"}
+          {entry
+            ? kindLabels[kind]
+            : only === "body_weight"
+              ? "Weigh in"
+              : only
+                ? `Add ${kindLabels[only].toLowerCase()}`
+                : "Add a measurement"}
         </h2>
 
         {!entry && !only && (
@@ -150,8 +158,9 @@ export function MeasurementSheet({ date, units, entry, kind: only, onClose }: Pr
                 inputMode="decimal"
                 autoComplete="off"
                 value={value}
+                placeholder={guide}
                 onChange={(event) => setValue(event.target.value)}
-                className="block min-h-11 w-full rounded-xl border border-edge bg-card px-3 text-base text-ink tabular-nums"
+                className="block min-h-11 w-full rounded-xl border border-edge bg-card px-3 text-base text-ink tabular-nums placeholder:text-faint"
               />
               <span className="shrink-0 text-sm text-muted">{unitText[unit]}</span>
             </div>

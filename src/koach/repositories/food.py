@@ -1,11 +1,13 @@
 """Meals, portions, drinks and usual meals, one User's, without deleted ones."""
 
 from collections.abc import Sequence
+from datetime import time
 from uuid import UUID
 
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from koach.models.entries import Entry
 from koach.models.food import Drink, Meal, Portion, UsualMeal, UsualMealPortion
 from koach.repositories.base import UserRepository
 
@@ -68,6 +70,36 @@ class UsualMealRepository(UserRepository[UsualMeal]):
                 self.select().order_by(func.lower(UsualMeal.name), UsualMeal.id)
             )
         ).all()
+
+    async def most_recorded_before(self, before: time) -> UUID | None:
+        """The live usual meal recorded most often in meals timed before
+        `before`; on a tie, the one whose latest such meal is latest by date
+        and time. None when there is none.
+
+        One grouped query, however long the log (UI-10).
+        """
+        return await self.session.scalar(
+            select(Meal.usual_meal_id)
+            .join(Entry, Entry.id == Meal.id)
+            .join(UsualMeal, UsualMeal.id == Meal.usual_meal_id)
+            .where(
+                Meal.user_id == self.user_id,
+                Meal.deleted_at.is_(None),
+                Entry.user_id == self.user_id,
+                Entry.deleted_at.is_(None),
+                Entry.local_time < before,
+                UsualMeal.user_id == self.user_id,
+                UsualMeal.deleted_at.is_(None),
+            )
+            .group_by(Meal.usual_meal_id)
+            .order_by(
+                func.count().desc(),
+                # A date plus a time is a timestamp in Postgres.
+                func.max(Entry.local_date + Entry.local_time).desc(),
+                Meal.usual_meal_id,
+            )
+            .limit(1)
+        )
 
 
 class UsualMealPortionRepository(UserRepository[UsualMealPortion]):

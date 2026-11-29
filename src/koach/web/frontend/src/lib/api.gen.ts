@@ -3105,6 +3105,8 @@ export interface components {
     };
     /** UsualMealsOut */
     UsualMealsOut: {
+      /** Usual Breakfast Id */
+      usual_breakfast_id: string | null;
       /** Usual Meals */
       usual_meals: components["schemas"]["UsualMealOut"][];
     };

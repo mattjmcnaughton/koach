@@ -1,9 +1,9 @@
+import { EntryRows, type Open } from "@/features/log/EntryRows";
 import type { Units } from "@/features/log/measurements";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { EntryRows, type Open, readWeek } from "./EntryRows";
 import { addDays, longDate, weekLabel } from "./dates";
-import { FILTERS, type Filter, shownDates } from "./log";
+import { FILTERS, type Filter, readWeek, shownDates } from "./log";
 
 // Earlier (UI-6): the log before the week shown, a week at a time. Each week is
 // two range reads, its entries and its training sessions, loaded as the person

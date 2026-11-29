@@ -39,6 +39,7 @@ async function todaysEntries(page: Page): Promise<{ id: string }[]> {
 
 async function add(page: Page, kind: string, value: string, time?: string) {
   await page.getByRole("button", { name: "Add to today's log" }).click();
+  await page.getByRole("button", { name: "Measurement", exact: true }).click();
   const sheet = page.getByRole("dialog", { name: "Add a measurement" });
   await sheet.getByRole("radio", { name: kind }).check();
   await sheet.locator("#measurement-value").fill(value);
@@ -57,6 +58,7 @@ test("Today's log records, replaces, edits and deletes measurements", async ({ b
   await shot(page, "today-log-empty");
 
   await page.getByRole("button", { name: "Add to today's log" }).click();
+  await page.getByRole("button", { name: "Measurement", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Add a measurement" })).toBeVisible();
   await page.getByRole("radio", { name: "Body weight" }).check();
   await expect(page.getByLabel("Weight in lb")).toBeVisible();
@@ -81,6 +83,7 @@ test("Today's log records, replaces, edits and deletes measurements", async ({ b
   await expect(log.getByRole("listitem")).toHaveCount(4);
   // The minimal entry: no value is "—", never 0 (constitution 1.1, 1.8).
   await page.getByRole("button", { name: "Add to today's log" }).click();
+  await page.getByRole("button", { name: "Measurement", exact: true }).click();
   await page.getByRole("radio", { name: "Body weight" }).check();
   await page.getByRole("button", { name: "Save" }).click();
   await expect(log.getByText("—")).toBeVisible();
@@ -103,6 +106,7 @@ test("Today's log records, replaces, edits and deletes measurements", async ({ b
 
   // A value Koach refuses keeps what was typed and says what to enter.
   await page.getByRole("button", { name: "Add to today's log" }).click();
+  await page.getByRole("button", { name: "Measurement", exact: true }).click();
   const sheet = page.getByRole("dialog", { name: "Add a measurement" });
   await sheet.getByRole("radio", { name: "Sleep" }).check();
   await sheet.locator("#measurement-value").fill("30");
@@ -123,6 +127,7 @@ test("Today's log records, replaces, edits and deletes measurements", async ({ b
     { times: 1 },
   );
   await page.getByRole("button", { name: "Add to today's log" }).click();
+  await page.getByRole("button", { name: "Measurement", exact: true }).click();
   const lost = page.getByRole("dialog", { name: "Add a measurement" });
   await lost.getByRole("radio", { name: "Sleep" }).check();
   await lost.locator("#measurement-value").fill("6");

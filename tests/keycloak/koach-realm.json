@@ -447,6 +447,36 @@
           "temporary": false
         }
       ]
+    },
+    {
+      "username": "today-phone",
+      "email": "today-phone@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Tamsin",
+      "lastName": "Synthetic",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "synthetic-password",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "today-desktop",
+      "email": "today-desktop@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Tobias",
+      "lastName": "Synthetic",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "synthetic-password",
+          "temporary": false
+        }
+      ]
     }
   ]
 }

@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { DrinkSheet } from "./DrinkSheet";
 import { FailureNote } from "./FoodDialog";
 import { MealSheet } from "./MealSheet";
-import { type Units, type UsualMeal, nutrientText } from "./food";
+import { type Units, type UsualMeal, nutrientText, usualMealsQuery } from "./food";
 
 // Today's food: Add meal, Add drink, and each usual meal as a chip that records it
 // in one tap with its own portions and marks (FOOD-4, D5). A tap's entry ID and
@@ -12,10 +12,7 @@ import { type Units, type UsualMeal, nutrientText } from "./food";
 // records the meal once (3.4).
 export function FoodQuickAdd({ date, units }: { date: string; units: Units }) {
   const [sheet, setSheet] = useState<"meal" | "drink" | null>(null);
-  const usual = useQuery({
-    queryKey: ["usual-meals"],
-    queryFn: () => apiFetch("/api/usual-meals"),
-  });
+  const usual = useQuery(usualMealsQuery);
   return (
     <section aria-labelledby="food-title" className="space-y-3 rounded-3xl bg-card p-4 shadow-soft">
       <div className="flex items-center justify-between gap-2">

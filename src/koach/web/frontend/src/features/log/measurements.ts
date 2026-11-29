@@ -1,4 +1,4 @@
-import type { ApiResult } from "@/lib/api";
+import { type ApiResult, apiFetch } from "@/lib/api";
 
 export type Entry = ApiResult<"/api/entries">["entries"][number];
 export type MeasurementKind = NonNullable<Entry["measurement"]>["kind"];
@@ -70,4 +70,27 @@ export function newestFirst(entries: Entry[]): Entry[] {
     if (at !== bt) return bt.localeCompare(at);
     return b.created_at.localeCompare(a.created_at);
   });
+}
+
+/** Newest first by date, and within a day as newestFirst orders it. */
+export function newestFirstByDate(entries: Entry[]): Entry[] {
+  // The sort is stable, so entries of one day keep newestFirst's order.
+  return newestFirst(entries).sort((a, b) => b.local_date.localeCompare(a.local_date));
+}
+
+/**
+ * The year of body weights up to `today`, newest first: You's list and Today's
+ * Weigh in guide read it under the same key, the longest span /api/entries
+ * returns.
+ */
+export function bodyWeightsQuery(today: string) {
+  const day = new Date(`${today}T00:00:00Z`);
+  day.setUTCDate(day.getUTCDate() - 365);
+  const from = day.toISOString().slice(0, 10);
+  return {
+    queryKey: ["entries", from, today],
+    queryFn: () => apiFetch("/api/entries", { query: { from, to: today } }),
+    select: (data: { entries: Entry[] }) =>
+      newestFirstByDate(data.entries.filter((e) => e.measurement?.kind === "body_weight")),
+  };
 }

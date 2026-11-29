@@ -32,6 +32,7 @@ from koach.dtos.food import (
     PortionIn,
     UsualMealEdit,
     UsualMealOut,
+    UsualMealsOut,
     VolumeIn,
     WordList,
     Words,
@@ -214,9 +215,8 @@ async def _read_usual_meals(
 ) -> ToolOutcome:
     saved = await food.list_usual_meals(context.sessions, context.actor.user_id)
     return ToolOutcome(
-        reply=log_reply(
-            usual_meals=[UsualMealOut.of(s.usual_meal, s.portions) for s in saved]
-        ),
+        # The API's response, field by field: the meals and the usual breakfast.
+        reply=log_reply(**dict(UsualMealsOut.of(saved))),
         result={"read": "usual_meals"},
     )
 

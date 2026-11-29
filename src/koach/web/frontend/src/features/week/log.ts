@@ -1,4 +1,6 @@
+import { readLog } from "@/features/log/EntryRows";
 import type { Entry } from "@/features/log/measurements";
+import { addDays } from "./dates";
 
 export type Filter = "all" | "training" | "meals" | "drinks" | "measurements" | "plans";
 
@@ -55,4 +57,13 @@ export function shownDates(entries: Entry[], filter: Filter): [string, Entry[]][
   return [...byDate(entries.filter((e) => shows(filter, e)))].sort(([a], [b]) =>
     b.localeCompare(a),
   );
+}
+
+/**
+ * A week's log, one range read each of entries and training sessions. Week and
+ * each Earlier page read a week this way, under the "entries" key, so a save or
+ * an agent's write refreshes both together.
+ */
+export async function readWeek(start: string) {
+  return { start, ...(await readLog(start, addDays(start, 6))) };
 }

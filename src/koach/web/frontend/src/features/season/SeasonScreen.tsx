@@ -2,6 +2,7 @@ import { todayIn } from "@/features/log/measurements";
 import { apiFetch } from "@/lib/api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { Answer } from "./Answer";
 import { AddGoalSheet, EditGoalSheet } from "./GoalSheets";
 import { GoalValueSheet } from "./GoalValueSheet";
 import { AddHabitSheet, EditHabitSheet } from "./HabitSheets";
@@ -396,58 +397,6 @@ function HabitRow({
         )}
       </span>
     </li>
-  );
-}
-
-// The quiet Yes and No of a check-in (design.md, Answer button). Pressing the
-// answer already given clears it: unanswered is unknown, never no (SEA-5).
-function Answer({ node, today }: { node: HabitNode; today: string }) {
-  const queryClient = useQueryClient();
-  const answer = node.check_in?.answer;
-  const set = useMutation({
-    mutationFn: (value: boolean | null) =>
-      value === null
-        ? apiFetch("/api/habits/{habit_id}/check-ins/{day}", {
-            method: "delete",
-            params: { habit_id: node.habit.id, day: today },
-          })
-        : apiFetch("/api/habits/{habit_id}/check-ins/{day}", {
-            method: "put",
-            params: { habit_id: node.habit.id, day: today },
-            body: { id: crypto.randomUUID(), answer: value },
-          }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["season"] }),
-  });
-  const which = node.habit.period === "day" ? "today" : "this week";
-  return (
-    <fieldset
-      className="flex shrink-0 items-center gap-1.5"
-      aria-label={`${node.habit.title}, ${which}`}
-    >
-      {set.isError && (
-        <span role="alert" className="text-xs text-danger">
-          Not saved
-        </span>
-      )}
-      {([true, false] as const).map((value) => (
-        <button
-          key={String(value)}
-          type="button"
-          aria-pressed={answer === value}
-          disabled={set.isPending}
-          onClick={() => set.mutate(answer === value ? null : value)}
-          className={`inline-flex min-h-11 min-w-12 items-center justify-center rounded-xl border px-3 text-sm font-semibold transition-colors disabled:opacity-60 ${
-            answer === value
-              ? value
-                ? "border-pine bg-pine text-white"
-                : "border-ink bg-ink text-white"
-              : "border-edge bg-card text-ink [@media(hover:hover)]:hover:bg-cream"
-          }`}
-        >
-          {value ? "Yes" : "No"}
-        </button>
-      ))}
-    </fieldset>
   );
 }
 

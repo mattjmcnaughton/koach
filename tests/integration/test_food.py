@@ -16,8 +16,11 @@ from sqlalchemy.exc import DBAPIError
 from koach.dtos.food import DrinkEdit, DrinkIn, MealEdit, MealIn, UsualMealIn
 from koach.services import food
 from koach.services.food import PortionChange
+from koach.services.tools import call_tool
 from koach.services.unit_of_work import Actor
 from tests.integration import test_auth
+from tests.integration.test_progress import _statements
+from tests.integration.test_seasons import _turn
 
 _scalar = test_auth._scalar
 _sign_in_settings = test_auth._sign_in_settings
@@ -342,7 +345,7 @@ async def test_editing_a_usual_meal_never_changes_meals_already_recorded(browser
     # Removing the usual meal leaves the meal recorded from it.
     assert (await ada.koach.delete(f"/api/usual-meals/{usual_id}")).status_code == 204
     assert (await ada.koach.delete(f"/api/usual-meals/{usual_id}")).status_code == 204
-    assert (await ada.koach.get("/api/usual-meals")).json() == {"usual_meals": []}
+    assert (await ada.koach.get("/api/usual-meals")).json()["usual_meals"] == []
     assert (await _entry(ada, meal_id))["meal"] == before
 
 
@@ -630,3 +633,80 @@ async def test_a_usual_meal_is_never_saved_from_a_meal_whose_entry_is_deleted(
         json={"id": str(uuid4()), "name": "Ghost", "from_meal_id": meal_id},
     )
     assert saved.status_code == 404
+
+
+async def test_the_usual_breakfast_is_the_usual_meal_recorded_most_often_before_11(
+    browsers, sessions, app_engine
+):
+    """UI-10: the chip's usual breakfast, worked out by hand from the log."""
+    ada, user_id = await _signed_in(browsers)
+
+    async def usual(name: str) -> str:
+        usual_id = str(uuid4())
+        body = {"id": usual_id, "name": name, "portions": [OATS]}
+        saved = await ada.koach.post("/api/usual-meals", json=body)
+        assert saved.status_code == 200, saved.text
+        return usual_id
+
+    async def meal(usual_id: str, day: int, at: str | None) -> str:
+        meal_id = str(uuid4())
+        body = {
+            "id": meal_id,
+            "local_date": f"2026-11-{day:02d}",
+            "local_time": at,
+            "usual_meal_id": usual_id,
+        }
+        response = await ada.koach.post("/api/meals", json=body)
+        assert response.status_code == 200, response.text
+        return meal_id
+
+    async def breakfast() -> str | None:
+        response = await ada.koach.get("/api/usual-meals")
+        assert response.status_code == 200, response.text
+        return response.json()["usual_breakfast_id"]
+
+    oats, bowl, eggs = await usual("Oats"), await usual("Bowl"), await usual("Eggs")
+    # Nothing recorded before 11:00 yet: no usual breakfast, so no chip.
+    assert await breakfast() is None
+    # The bowl is recorded most often overall, but at 11:00 or later, or untimed.
+    for day in (1, 2, 3):
+        await meal(bowl, day, "12:30:00")
+    await meal(bowl, 4, "11:00:00")
+    await meal(bowl, 5, None)
+    assert await breakfast() is None
+    # Oats twice before 11:00, eggs once.
+    await meal(oats, 6, "07:30:00")
+    await meal(oats, 7, "10:59:00")
+    await meal(eggs, 7, "06:45:00")
+    assert await breakfast() == oats
+    # Tied at two each, the one recorded later wins, by time on the same day.
+    later = await meal(eggs, 7, "10:59:30")
+    assert await breakfast() == eggs
+    # A deleted meal no longer counts.
+    response = await ada.koach.delete(f"/api/entries/{later}")
+    assert response.status_code == 204
+    assert await breakfast() == oats
+    # A removed usual meal is never the usual breakfast.
+    response = await ada.koach.delete(f"/api/usual-meals/{oats}")
+    assert response.status_code == 204
+    assert await breakfast() == eggs
+
+    # The read takes the same queries however long the log (the Accanto lesson).
+    async def count() -> int:
+        with _statements(app_engine) as seen:
+            await breakfast()
+        return len(seen)
+
+    few = await count()
+    for day in range(10, 20):
+        await meal(eggs, day, "07:00:00")
+        await meal(bowl, day, "07:30:00")
+    assert await count() == few
+
+    # An agent reads the same, in Read only too (ADR 0008).
+    mode = await ada.koach.put("/api/agent-mode", json={"agent_mode": "read_only"})
+    assert mode.status_code == 200, mode.text
+    turn = await _turn(sessions, user_id)
+    read = await call_tool(sessions, _agent(user_id), turn, 0, "read_usual_meals", {})
+    assert read.status == "done", read.reply
+    assert read.reply["usual_breakfast_id"] == eggs

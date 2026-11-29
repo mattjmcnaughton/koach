@@ -13,7 +13,7 @@ fields sent, and a portion left out is removed.
 from collections.abc import Sequence
 from datetime import date, time
 from decimal import Decimal
-from typing import Annotated, Any, Self
+from typing import TYPE_CHECKING, Annotated, Any, Self
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
@@ -37,6 +37,9 @@ Food = Annotated[
 ]
 Words = Annotated[str, StringConstraints(strip_whitespace=True, max_length=100)]
 Description = Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)]
+
+if TYPE_CHECKING:
+    from koach.services.food import UsualMeals
 
 
 class _In(BaseModel):
@@ -290,3 +293,15 @@ class UsualMealOut(BaseModel):
 
 class UsualMealsOut(BaseModel):
     usual_meals: list[UsualMealOut]
+    # The usual meal recorded most often before 11:00, which Today's usual
+    # breakfast chip records; null with none recorded before 11:00 (UI-10).
+    usual_breakfast_id: UUID | None
+
+    @classmethod
+    def of(cls, saved: "UsualMeals") -> Self:
+        return cls(
+            usual_meals=[
+                UsualMealOut.of(s.usual_meal, s.portions) for s in saved.usual_meals
+            ],
+            usual_breakfast_id=saved.usual_breakfast_id,
+        )

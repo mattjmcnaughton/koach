@@ -96,6 +96,18 @@ class RecordedUsualMeal:
     portions: list[UsualMealPortion] = field(default_factory=list)
 
 
+# Meals timed before this are breakfasts, for the usual breakfast (UI-10).
+BREAKFAST_BEFORE = time(11)
+
+
+@dataclass(frozen=True)
+class UsualMeals:
+    usual_meals: list[RecordedUsualMeal]
+    # The usual meal recorded most often before 11:00; None with none recorded
+    # then (UI-10).
+    usual_breakfast_id: UUID | None
+
+
 class InvalidFoodError(AppError):
     """Input the food rules refuse, named by field only (U19)."""
 
@@ -634,13 +646,18 @@ async def delete_usual_meal(
 
 async def list_usual_meals(
     sessions: async_sessionmaker[AsyncSession], user_id: UUID
-) -> list[RecordedUsualMeal]:
+) -> UsualMeals:
     async with sessions() as session:
-        usual_meals = await UsualMealRepository(session, user_id).all()
+        usual = UsualMealRepository(session, user_id)
+        usual_meals = await usual.all()
         portions = await UsualMealPortionRepository(session, user_id).for_usual_meals(
-            [usual.id for usual in usual_meals]
+            [meal.id for meal in usual_meals]
         )
-    return [RecordedUsualMeal(usual, portions[usual.id]) for usual in usual_meals]
+        breakfast = await usual.most_recorded_before(BREAKFAST_BEFORE)
+    return UsualMeals(
+        [RecordedUsualMeal(meal, portions[meal.id]) for meal in usual_meals],
+        breakfast,
+    )
 
 
 async def get_usual_meal(

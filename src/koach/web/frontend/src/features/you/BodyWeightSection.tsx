@@ -2,8 +2,8 @@ import { MeasurementSheet } from "@/features/log/MeasurementSheet";
 import {
   type Entry,
   type Units,
+  bodyWeightsQuery,
   formatValue,
-  newestFirst,
   todayIn,
 } from "@/features/log/measurements";
 import { shortDate } from "@/features/season/format";
@@ -12,13 +12,6 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 const SHOWN = 5;
-
-/** The day a year before `iso`, the longest span /api/entries returns. */
-function yearBefore(iso: string): string {
-  const day = new Date(`${iso}T00:00:00Z`);
-  day.setUTCDate(day.getUTCDate() - 365);
-  return day.toISOString().slice(0, 10);
-}
 
 /** Body weight measurements, newest first, with Weigh in (ACC-4). */
 export function BodyWeightSection() {
@@ -42,13 +35,7 @@ export function BodyWeightSection() {
 }
 
 function Weights({ today, units }: { today: string; units: Units }) {
-  const from = yearBefore(today);
-  const entries = useQuery({
-    queryKey: ["entries", from, today],
-    queryFn: () => apiFetch("/api/entries", { query: { from, to: today } }),
-    select: (data) =>
-      newestFirstByDate(data.entries.filter((e) => e.measurement?.kind === "body_weight")),
-  });
+  const entries = useQuery(bodyWeightsQuery(today));
   const [sheet, setSheet] = useState<{ entry?: Entry } | null>(null);
   const [latest, ...earlier] = entries.data ?? [];
 
@@ -126,9 +113,4 @@ function Weights({ today, units }: { today: string; units: Units }) {
       )}
     </>
   );
-}
-
-function newestFirstByDate(entries: Entry[]): Entry[] {
-  // The sort is stable, so entries of one day keep newestFirst's order.
-  return newestFirst(entries).sort((a, b) => b.local_date.localeCompare(a.local_date));
 }

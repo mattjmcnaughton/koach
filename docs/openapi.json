@@ -5754,6 +5754,18 @@
       },
       "UsualMealsOut": {
         "properties": {
+          "usual_breakfast_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Usual Breakfast Id"
+          },
           "usual_meals": {
             "items": {
               "$ref": "#/components/schemas/UsualMealOut"
@@ -5763,7 +5775,8 @@
           }
         },
         "required": [
-          "usual_meals"
+          "usual_meals",
+          "usual_breakfast_id"
         ],
         "title": "UsualMealsOut",
         "type": "object"

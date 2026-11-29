@@ -1,0 +1,322 @@
+import { QUICK_ADD_SLOT } from "@/components/TellKoach";
+import { FoodQuickAdd } from "@/features/food/FoodQuickAdd";
+import { todayIn } from "@/features/log/measurements";
+import { Answer } from "@/features/season/Answer";
+import type { HabitNode, Target } from "@/features/season/format";
+import {
+  type HabitProgress,
+  compactProgress,
+  progressSentence,
+  progressTone,
+} from "@/features/season/progress";
+import { TrainingQuickAdd } from "@/features/training/TrainingQuickAdd";
+import { isOpen, usePlans } from "@/features/week/plans";
+import { apiFetch } from "@/lib/api";
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
+import { QuickChips } from "./QuickChips";
+import { TodayLog } from "./TodayLog";
+import { dayLine, ringFill, ringHabits, ringValue, seasonWeek } from "./today";
+
+// Today (UI-2), top to bottom: the day and the season's week, up to four
+// rings, today's plan items or an open day, the remaining habits, then today's
+// log, with the Food and Training cards that record into it, and the quick-add
+// chips in the dock. The screen makes a
+// fixed set of reads whatever the day holds: the profile, the season tree and
+// habit progress for today, today's entries and training sessions in one range
+// read each, and the usual meals.
+export function TodayScreen() {
+  // Today is the profile's date, not the device's (constitution 6.1).
+  const profile = useQuery({ queryKey: ["profile"], queryFn: () => apiFetch("/api/profile") });
+  const today = profile.data ? todayIn(profile.data.time_zone) : null;
+  const tree = useQuery({
+    queryKey: ["season", "current", today],
+    enabled: today !== null,
+    queryFn: () => apiFetch("/api/seasons/current", { query: { on: today ?? "" } }),
+  });
+  const season = tree.data?.current?.season;
+  // Progress fills in the rings and rows, under "entries" so a save refreshes it.
+  const progress = useQuery({
+    queryKey: ["entries", "progress", today],
+    enabled: today !== null && !!tree.data?.current,
+    queryFn: () => apiFetch("/api/progress", { query: { on: today ?? "" } }),
+  });
+  const byHabit = new Map(progress.data?.habits.map((h) => [h.habit_id, h]));
+  const progressOf: ProgressOf = (id) => byHabit.get(id);
+  const { rings, rest } = ringHabits(
+    tree.data?.current?.goals.flatMap((g) => g.systems.flatMap((s) => s.habits)) ?? [],
+  );
+  // The quick-add chips sit above the Tell Koach bar (UI-10): Today mounts
+  // them into the dock's slot, so the shared dock knows nothing of Today.
+  const [dock, setDock] = useState<Element | null>(null);
+  useEffect(() => setDock(document.getElementById(QUICK_ADD_SLOT)), []);
+
+  return (
+    <div className="space-y-4">
+      <header className="pt-2">
+        <h1 className="font-display text-3xl font-semibold">Today</h1>
+        {today && (
+          <p className="text-sm text-muted">
+            {dayLine(today)}
+            {season && (
+              <>
+                {" · "}
+                <span className="font-semibold text-pine-strong">{season.name}</span>, week{" "}
+                {seasonWeek(season.starts_on, today)}
+              </>
+            )}
+          </p>
+        )}
+      </header>
+      {profile.data && today ? (
+        <>
+          {tree.isError && (
+            <section role="alert" className="rounded-3xl bg-danger-soft p-4 text-sm text-danger">
+              <p>Koach couldn't load your habits.</p>
+              <button
+                type="button"
+                onClick={() => tree.refetch()}
+                className="inline-flex min-h-11 items-center font-semibold underline underline-offset-2"
+              >
+                Load again
+              </button>
+            </section>
+          )}
+          {progress.isError && (
+            <section role="alert" className="rounded-3xl bg-danger-soft p-4 text-sm text-danger">
+              <p>Koach couldn't load today's progress.</p>
+              <button
+                type="button"
+                onClick={() => progress.refetch()}
+                className="inline-flex min-h-11 items-center font-semibold underline underline-offset-2"
+              >
+                Load again
+              </button>
+            </section>
+          )}
+          {tree.data && !tree.data.current && <NoSeason />}
+          <Rings rings={rings} progressOf={progressOf} />
+          <Plans today={today} />
+          <HabitLines habits={rest} today={today} progressOf={progressOf} />
+          <TodayLog date={today} units={profile.data.units} />
+          <FoodQuickAdd date={today} units={profile.data.units} />
+          <TrainingQuickAdd date={today} units={profile.data.units} />
+          {dock &&
+            createPortal(
+              <QuickChips today={today} zone={profile.data.time_zone} units={profile.data.units} />,
+              dock,
+            )}
+        </>
+      ) : profile.isError ? (
+        <section role="alert" className="rounded-3xl bg-danger-soft p-4 text-sm text-danger">
+          <p>Koach couldn't load today.</p>
+          <button
+            type="button"
+            onClick={() => profile.refetch()}
+            className="inline-flex min-h-11 items-center font-semibold underline underline-offset-2"
+          >
+            Load again
+          </button>
+        </section>
+      ) : (
+        <p className="text-sm text-muted">Loading today…</p>
+      )}
+    </div>
+  );
+}
+
+function NoSeason() {
+  return (
+    <section className="rounded-3xl bg-pine-soft p-4">
+      <p className="font-display text-xl font-semibold text-pine-strong">No season yet</p>
+      <Link
+        to="/season"
+        className="mt-3 inline-flex min-h-11 items-center rounded-2xl bg-pine px-4 text-sm font-semibold text-white [@media(hover:hover)]:hover:bg-pine-strong"
+      >
+        Start a season
+      </Link>
+    </section>
+  );
+}
+
+// Today's plan items (UI-2 item 3, UI-3, PLAN-4, PLAN-7). Until T15 lands
+// nothing is planned, so today is an open day. T15 fills `usePlans` with one
+// read of the plan items (week/plans.ts) and this renders each item: a planned
+// workout's card with its one-line summary and one full-width Done, Partly,
+// Skipped and Something else beneath; planned rest as a sky card with Done and
+// Something else; an outcome as a filled pill. "Koach has an offer" (R2) sits
+// after this section, before the habits' rows.
+function Plans({ today }: { today: string }) {
+  const plans = usePlans(today, today)(today);
+  if (!isOpen(plans)) return null;
+  return (
+    <section aria-label="Today's plan" className="rounded-3xl bg-pine-soft p-4">
+      <p className="font-display text-xl font-semibold text-pine-strong">An open day</p>
+      <p className="text-sm text-pine-strong">Nothing planned. Move, rest, or see what happens.</p>
+    </section>
+  );
+}
+
+type ProgressOf = (habitId: string) => HabitProgress | undefined;
+
+// Up to four rings in the fixed order (UI-2 item 2).
+function Rings({
+  rings,
+  progressOf,
+}: {
+  rings: (HabitNode & { label: string })[];
+  progressOf: ProgressOf;
+}) {
+  if (rings.length === 0) return null;
+  return (
+    <ul
+      aria-label="Today at a glance"
+      className="grid grid-cols-4 rounded-3xl bg-card px-1.5 py-3 shadow-soft"
+    >
+      {rings.map((ring) => (
+        <RingItem
+          key={ring.habit.id}
+          node={ring}
+          label={ring.label}
+          progress={progressOf(ring.habit.id)}
+        />
+      ))}
+    </ul>
+  );
+}
+
+// The remaining habits, one line each, with Yes and No for a check-in (UI-2 item 5).
+function HabitLines({
+  habits,
+  today,
+  progressOf,
+}: {
+  habits: HabitNode[];
+  today: string;
+  progressOf: ProgressOf;
+}) {
+  if (habits.length === 0) return null;
+  return (
+    <section aria-labelledby="habits-title" className="rounded-3xl bg-card p-4 shadow-soft">
+      <h2 id="habits-title" className="font-display text-lg font-semibold">
+        Habits
+      </h2>
+      <ul className="mt-1 divide-y divide-line">
+        {habits.map((node) => (
+          <HabitLine
+            key={node.habit.id}
+            node={node}
+            today={today}
+            progress={progressOf(node.habit.id)}
+          />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function RingItem({
+  node,
+  label,
+  progress,
+}: {
+  node: HabitNode;
+  label: string;
+  progress: HabitProgress | undefined;
+}) {
+  const target: Target | null = progress ? progress.target : node.target;
+  const reading = progress?.progress;
+  const fill = reading ? ringFill(reading, target) : null;
+  return (
+    <li className="flex flex-col items-center gap-1.5">
+      <span className="relative grid place-items-center" aria-hidden="true">
+        <Ring fill={fill} over={reading?.state === "over"} />
+        <span
+          className={`absolute text-xs font-semibold tabular-nums ${
+            reading ? progressTone(reading) : "text-faint"
+          }`}
+        >
+          {reading ? ringValue(reading) : "—"}
+        </span>
+      </span>
+      <span className="text-2xs font-semibold text-muted" aria-hidden="true">
+        {label}
+      </span>
+      <span className="sr-only">
+        {node.habit.title}: {reading ? progressSentence(node.habit, reading, target) : "Loading"}
+      </span>
+    </li>
+  );
+}
+
+/** A 60-point ring: a dashed empty ring when nothing is recorded, honey when over. */
+function Ring({ fill, over }: { fill: number | null; over: boolean }) {
+  const r = 26;
+  const length = 2 * Math.PI * r;
+  return (
+    <svg
+      viewBox="0 0 60 60"
+      aria-hidden="true"
+      className="size-[3.75rem] -rotate-90"
+      data-ring={fill === null ? "empty" : "filled"}
+    >
+      <circle
+        cx="30"
+        cy="30"
+        r={r}
+        fill="none"
+        strokeWidth="5"
+        className={fill === null ? "stroke-edge" : "stroke-cream-deep"}
+        strokeDasharray={fill === null ? "3 5" : undefined}
+      />
+      {fill !== null && fill > 0 && (
+        <circle
+          cx="30"
+          cy="30"
+          r={r}
+          fill="none"
+          strokeWidth="5"
+          strokeLinecap="round"
+          className={`${over ? "stroke-honey" : "stroke-pine"} transition-[stroke-dashoffset] duration-500 motion-reduce:transition-none`}
+          strokeDasharray={length}
+          strokeDashoffset={length * (1 - fill)}
+        />
+      )}
+    </svg>
+  );
+}
+
+function HabitLine({
+  node,
+  today,
+  progress,
+}: {
+  node: HabitNode;
+  today: string;
+  progress: HabitProgress | undefined;
+}) {
+  const { habit } = node;
+  const target = progress ? progress.target : node.target;
+  return (
+    <li className="flex min-h-12 items-center gap-3 py-1">
+      <span className="min-w-0 flex-1 text-sm">
+        <span className="line-clamp-2">{habit.title}</span>
+        {habit.period === "week" && <span className="block text-xs text-muted">This week</span>}
+      </span>
+      {habit.measure === "check_in" ? (
+        <Answer node={node} today={today} />
+      ) : (
+        progress && (
+          <span
+            className={`shrink-0 text-sm font-semibold tabular-nums ${progressTone(progress.progress)}`}
+          >
+            <span aria-hidden="true">{compactProgress(habit, progress.progress, target)}</span>
+            <span className="sr-only">{progressSentence(habit, progress.progress, target)}</span>
+          </span>
+        )
+      )}
+    </li>
+  );
+}

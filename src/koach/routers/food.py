@@ -123,8 +123,7 @@ async def read_usual_meals(
 ) -> UsualMealsOut:
     """The User's usual meals, by name, with their portions and words."""
     response.headers["Cache-Control"] = "no-store"
-    saved = await food.list_usual_meals(sessions, user.user_id)
-    return UsualMealsOut(usual_meals=[_usual(usual) for usual in saved])
+    return UsualMealsOut.of(await food.list_usual_meals(sessions, user.user_id))
 
 
 @router.get("/usual-meals/{usual_meal_id}")

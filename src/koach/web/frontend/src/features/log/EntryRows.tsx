@@ -1,14 +1,16 @@
 import { DrinkSheet } from "@/features/food/DrinkSheet";
 import { MealSheet } from "@/features/food/MealSheet";
 import { foodRow } from "@/features/food/food";
-import { MeasurementSheet } from "@/features/log/MeasurementSheet";
-import { type Entry, type Units, formatValue, kindLabels } from "@/features/log/measurements";
 import { TrainingSheet } from "@/features/training/TrainingSheet";
 import { type Session, activityLabel, sessionDetail } from "@/features/training/training";
 import { apiFetch } from "@/lib/api";
-import { addDays } from "./dates";
+import { MeasurementSheet } from "./MeasurementSheet";
+import { type Entry, type Units, formatValue, kindLabels } from "./measurements";
 
-// What Week and Earlier open: an entry to edit (a training session with its
+// The one entry row of the log: Today's log, Week and Earlier all list entries
+// with it, and open what is tapped in the same sheets.
+
+// What a row or a "+" opens: an entry to edit (a training session with its
 // sets), or a new one of a kind on a date.
 export type Open =
   | { entry: Entry; session?: Session }
@@ -18,22 +20,32 @@ export type Open =
 export type Sessions = Map<string, Session>;
 
 /**
- * A week's log: its entries, and its training sessions' sets joined by entry
- * ID, one range read each. Week and each Earlier page read a week this way,
- * under the "entries" key, so a save or an agent's write refreshes both together
- * and one failure fails the week.
+ * The log from `from` to `to`: its entries, and its training sessions' sets
+ * joined by entry ID, one range read each, never one per day or entry. Read it
+ * under the "entries" key, so a save or an agent's write refreshes it, and one
+ * failure fails the whole range.
  */
-export async function readWeek(start: string) {
-  const query = { from: start, to: addDays(start, 6) };
+export async function readLog(from: string, to: string) {
+  const query = { from, to };
   const [found, training] = await Promise.all([
     apiFetch("/api/entries", { query }),
     apiFetch("/api/training-sessions", { query }),
   ]);
   const sessions: Sessions = new Map(training.training_sessions.map((t) => [t.id, t]));
-  return { start, entries: found.entries, sessions };
+  return { entries: found.entries, sessions };
 }
 
-// As on Today's log: "Strength workout", "3 exercises · 9 working sets · 45 min".
+/**
+ * Who recorded an entry, when not the person: Koach or an external agent by
+ * its API key's name in plum, a device in sky (LOG-2, design.md Pill). Null
+ * for the person's own.
+ */
+export function sourceName(entry: Entry): string | null {
+  if (entry.source === "person") return null;
+  return entry.agent_name ?? (entry.source === "device" ? "Device" : "Agent");
+}
+
+// "Strength workout", "3 exercises · 9 working sets · 45 min".
 function rowText(
   entry: Entry,
   session: Session | undefined,
@@ -53,7 +65,7 @@ function rowText(
   return { title: "Workout", detail: "" };
 }
 
-/** A day's entries, oldest first: tap one to edit it. */
+/** Entries in the order given: tap one to edit it. */
 export function EntryRows({
   entries,
   sessions,
@@ -70,6 +82,7 @@ export function EntryRows({
       {entries.map((entry) => {
         const session = sessions.get(entry.id);
         const { title, detail } = rowText(entry, session, units);
+        const source = sourceName(entry);
         return (
           <li key={entry.id}>
             <button
@@ -80,7 +93,7 @@ export function EntryRows({
               <span className="min-w-0 flex-1">
                 <span className="flex flex-wrap items-center gap-1.5">
                   <span className="text-sm font-semibold">{title}</span>
-                  {entry.source !== "person" && (
+                  {source && (
                     <span
                       className={`rounded-full px-2 py-0.5 text-2xs font-semibold ${
                         entry.source === "device"
@@ -88,7 +101,7 @@ export function EntryRows({
                           : "bg-plum-soft text-plum"
                       }`}
                     >
-                      {entry.agent_id === "koach" ? "Koach" : (entry.agent_id ?? "Device")}
+                      {source}
                     </span>
                   )}
                 </span>
@@ -111,7 +124,7 @@ export function EntryRows({
   );
 }
 
-/** The sheet for what is open: the food, measurement and training sheets Today uses. */
+/** The sheet for what is open: the food, measurement and training sheets. */
 export function EntrySheet({
   open,
   units,
