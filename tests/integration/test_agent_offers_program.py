@@ -1,5 +1,7 @@
 """The built-in agent offers a first program, and a week cleared (T48, PROP-1, AGT-14).
 
+Its start leaves out `slots`: drafting fills them from the preview (T61, D39).
+
 Koach runs on a stub model whose replies are scripted. Each step reads the
 replies to the calls before it, as a model does, so a later write can name
 what an earlier write in the same offer creates. All data is synthetic. The
@@ -155,7 +157,6 @@ async def test_a_four_week_program_is_one_offer_and_a_cleared_week_another(
                         {
                             "program_id": made["created_id"],
                             "starts_on": start.isoformat(),
-                            "slots": "listed",
                         },
                     )
                 ]
@@ -175,11 +176,11 @@ async def test_a_four_week_program_is_one_offer_and_a_cleared_week_another(
     )
     [offer] = await _open(ada)
     assert offer["title"] == "Strength block"
-    # "8 workouts · 2 templates · 1 program"
+    # "2 templates · 1 program · 8 workouts", in the count's fixed order.
     assert offer["counts"] == [
-        {"noun": "workout", "count": 8},
         {"noun": "template", "count": 2},
         {"noun": "program", "count": 1},
+        {"noun": "workout", "count": 8},
     ]
     assert [line["line"] for line in offer["lines"]] == [
         "Template \u201cUpper A\u201d, 1 exercise",
@@ -267,7 +268,7 @@ async def test_an_offered_start_is_refused_whole_if_its_list_changed_by_apply(
         turn,
         0,
         "start_program",
-        {"program_id": program["id"], "starts_on": START, "slots": "listed"},
+        {"program_id": program["id"], "starts_on": START},
     )
     assert drafted.reply["offered"] is True, drafted.reply
     line = drafted.reply["line"]["untrusted_text"]

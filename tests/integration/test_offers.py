@@ -257,9 +257,10 @@ async def test_an_offer_whose_second_write_became_invalid_applies_none(
         "I've put together the next three days.",
     )
     [offer] = await _offers(ada)
+    # Workout is in the count's fixed order; rest day follows it (R3 TDD 7.1).
     assert offer["counts"] == [
-        {"noun": "rest day", "count": 2},
         {"noun": "workout", "count": 1},
+        {"noun": "rest day", "count": 2},
     ]
     removed = await ada.koach.delete(f"/api/templates/{template.json()['id']}")
     assert removed.status_code == 204, removed.text

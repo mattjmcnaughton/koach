@@ -48,7 +48,7 @@ from koach.models.offers import MAX_WRITES, Offer, OfferStatus, OfferWrite
 from koach.models.plans import Outcome
 from koach.models.profiles import Profile
 from koach.repositories.base import ConflictError
-from koach.services.offers.lines import LINES, LineContext
+from koach.services.offers.lines import LINES, NOUN_ORDER, LineContext
 from koach.services.profile import require_person_in_browser
 from koach.services.tools import (
     CatalogTool,
@@ -170,13 +170,13 @@ async def _recorded(
 def _resolved(name: str, body: ToolInput, outcome: ToolOutcome) -> ToolInput:
     """What a write left to drafting, as the dry run found it.
 
-    A recorded session's `fulfils: "auto"` becomes the plan item it found or
-    none; a program start's `slots: "listed"` becomes the slots its preview
-    listed (T48), so Apply plans those and refuses if the list changed.
+    A confirm's left out basis becomes what its preview listed on top of the
+    offer's earlier writes (`outcome.resolved`, D39), so Apply checks that and
+    refuses with `changed_since_listed` if it changed. A recorded session's
+    `fulfils: "auto"` becomes the plan item it found or none.
     """
-    if name == "start_program" and getattr(body, "slots", None) == "listed":
-        listed = [UUID(s) for s in outcome.result["slots"]]
-        return body.model_copy(update={"slots": listed})
+    if outcome.resolved:
+        return body.model_copy(update=outcome.resolved)
     if name != "record_training_session" or getattr(body, "fulfils", None) != "auto":
         return body
     found = outcome.result.get("fulfilled")
@@ -452,14 +452,26 @@ class OfferView:
     writes: Sequence[OfferWrite]
 
     def counts(self) -> list[tuple[str, int]]:
-        """How many of each noun, most first, then in the order first drafted.
+        """How many of each noun, in `lines.NOUN_ORDER`, then as first drafted.
 
-        A write counts its line's `count`: a program start, its workouts.
+        A write counts its line's `count`: a program start, its workouts. A
+        goal comes with its first system, so it counts one of each; making
+        current a season the same offer creates is not another season.
         """
         found: Counter[str] = Counter()
+        created: set[UUID] = set()
         for write in self.writes:
+            if write.tool == "make_season_current" and (
+                UUID(write.input["season_id"]) in created
+            ):
+                continue
             found[write.noun] += write.count
-        return sorted(found.items(), key=lambda pair: -pair[1])
+            if write.tool == "add_goal":
+                found["system"] += 1
+            if write.created_id is not None:
+                created.add(write.created_id)
+        rank = {noun: i for i, noun in enumerate(NOUN_ORDER)}
+        return sorted(found.items(), key=lambda pair: rank.get(pair[0], len(rank)))
 
     def refused_line(self) -> str | None:
         for write in self.writes:

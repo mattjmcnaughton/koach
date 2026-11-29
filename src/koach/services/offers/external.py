@@ -31,7 +31,6 @@ with a draft.
 import hashlib
 import json
 import uuid
-from collections import Counter
 from dataclasses import dataclass
 from typing import Any, Literal
 from uuid import UUID
@@ -193,7 +192,7 @@ async def _outcome(
             offer_id=offer.id,
             status=offer.status,
             lines=lines,
-            count=dict(Counter(w.noun for w in view.writes)),
+            count=dict(view.counts()),
         )
     else:
         [only] = lines

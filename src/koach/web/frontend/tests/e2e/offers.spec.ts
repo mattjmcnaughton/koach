@@ -242,7 +242,7 @@ test("off days and training maxes show as the server writes them, counted", asyn
   const sheet = await openConversation(page);
   const card = sheet.getByRole("article", { name: /^Offer: Changes from Koach/ });
   await expect(card.getByRole("listitem")).toHaveCount(3);
-  await expect(card.getByText("2 off days · 1 training max")).toBeVisible();
+  await expect(card.getByText("1 training max · 2 off days")).toBeVisible();
   await expect(card.getByRole("listitem").nth(2)).toContainText("Tempo squat");
   await shot(page, "r2-writes-card", card);
   await card.getByRole("button", { name: "Apply" }).click();
@@ -272,7 +272,7 @@ test("clearing an off day and a training max shows as two lines to apply", async
   const sheet = await openConversation(page);
   const card = sheet.getByRole("article", { name: /^Offer: Changes from Koach/ });
   await expect(card.getByRole("listitem")).toHaveCount(2);
-  await expect(card.getByText("1 off day · 1 training max")).toBeVisible();
+  await expect(card.getByText("1 training max · 1 off day")).toBeVisible();
   await expect(card.getByRole("listitem").nth(1)).toContainText("Remove the training max");
   await shot(page, "r2-clears-card", card);
   await card.getByRole("button", { name: "Apply" }).click();

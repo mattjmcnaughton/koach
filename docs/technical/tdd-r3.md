@@ -558,8 +558,11 @@ cut"; 1 goal "Squat 140 kg by March" (reads the estimated one-rep max of the bac
 squat already in the library); 1 system "Lift three times a week"; 2 habits ("Strength sessions, at least
 3 a week" and "Protein, at least 140 g a day") with their targets; 2 templates;
 and a 4-week program with Upper A on Monday and Lower A on Thursday, started Mon 7
-Dec. That is 12 writes, counted "1 season · 1 goal · 1 system · 2 habits · 2
-habit targets · 2 templates · 1 program · 8 workouts". The person sets Thu 10 Dec
+Dec. That is 11 writes, since `add_goal` creates the goal with its first system
+(given an `id` so the habits can name it), counted "1 season · 1 goal · 1 system
+· 2 habits · 2 habit targets · 2 templates · 1 program · 8 workouts" (T61: a
+goal counts its first system, and making current the season the offer creates
+is not a second season). The person sets Thu 10 Dec
 as an off day before applying: Apply is refused at "Start Strength block on Mon 7
 Dec: 8 workouts" with `changed_since_listed`, no season is created, and the card
 reads refused at that line. The person asks Claude again; the fresh offer lists

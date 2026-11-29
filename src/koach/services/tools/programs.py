@@ -6,11 +6,12 @@ program's later weeks, as the person can. Starting and later weeks are a
 preview, then a confirm that passes the preview's `basis` back (5.7), so an
 agent cannot plan or change a workout it was not shown.
 
-In an offer (Ask first, or `offer_changes`), `start_program` may pass
-`slots: "listed"` instead of a basis: the program may be one the same offer
-creates, so there is no preview to read yet. Drafting fixes the slots its dry
-run listed, and Apply refuses with `changed_since_listed` if they differ by
-then. Outside an offer "listed" is refused: preview first.
+In an offer (Ask first, or `offer_changes`), `start_program` and
+`edit_later_weeks` may leave out their basis: the program may be one the same
+offer creates, so there is no preview to read yet. Drafting fills in what its
+dry run's preview lists (`confirmations.basis_for`, D39), and Apply refuses
+with `changed_since_listed` if that differs by then. Outside an offer a left
+out basis is refused: preview first.
 
 Writes go through `call_tool`, so the agent mode applies (Read only refuses
 them) and the audit log names the agent. Names the person wrote reach the
@@ -19,13 +20,13 @@ references only.
 """
 
 from datetime import date
-from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field
 
 from koach.domain.programs import MAX_SLOTS, MAX_WEEKS, LeftOut
 from koach.services import programs
+from koach.services.confirmations import Preview, basis_for
 from koach.services.programs import SlotIn
 from koach.services.tools import (
     CatalogTool,
@@ -259,11 +260,11 @@ async def _preview_program_start(
 
 
 class StartProgramIn(ToolInput):
-    """`slots` is the `basis` preview_program_start returned; in an offer, "listed"."""
+    """`slots` is the `basis` preview_program_start returned; left out in an offer."""
 
     program_id: UUID
     starts_on: date
-    slots: list[UUID] | Literal["listed"] = Field(max_length=MAX_SLOTS)
+    slots: list[UUID] | None = Field(default=None, max_length=MAX_SLOTS)
 
 
 class StartedReply(BaseModel):
@@ -274,17 +275,18 @@ class StartedReply(BaseModel):
 
 
 async def _start_program(context: ToolCallContext, body: StartProgramIn) -> ToolOutcome:
-    slots = body.slots
-    if slots == "listed":
-        if not context.drafting:
-            raise ToolInputError(
-                'slots: "listed" is only for an offer; call preview_program_start'
-                " and pass its basis."
-            )
+    async def preview() -> Preview:
         found = await programs.preview_start(
             context.sessions, context.actor.user_id, body.program_id, body.starts_on
         )
-        slots = list(found.plans.basis)
+        return found.plans
+
+    slots = await basis_for(body.slots, preview, drafting=context.drafting)
+    if slots is None:
+        raise ToolInputError(
+            "slots is left out only in an offer; call preview_program_start and"
+            " pass its basis."
+        )
     started = await programs.start_program(
         context.sessions,
         context.actor,
@@ -305,6 +307,7 @@ async def _start_program(context: ToolCallContext, body: StartProgramIn) -> Tool
             "slots": [str(s) for s in slots],
             "planned": len(started.plans),
         },
+        resolved=None if body.slots is not None else {"slots": list(slots)},
     )
 
 
@@ -340,11 +343,14 @@ async def _preview_later_weeks(
 
 
 class EditLaterWeeksIn(ToolInput):
-    """`planned_workout_ids` is the `basis` preview_later_weeks returned."""
+    """`planned_workout_ids` is the `basis` preview_later_weeks returned; left out
+    in an offer."""
 
     plan_item_id: UUID
     exercises: list[ExerciseTargetsArg] = Field(max_length=50)
-    planned_workout_ids: list[UUID] = Field(min_length=1, max_length=MAX_SLOTS)
+    planned_workout_ids: list[UUID] | None = Field(
+        default=None, min_length=1, max_length=MAX_SLOTS
+    )
 
 
 class EditedLaterWeeksReply(BaseModel):
@@ -354,16 +360,39 @@ class EditedLaterWeeksReply(BaseModel):
 async def _edit_later_weeks(
     context: ToolCallContext, body: EditLaterWeeksIn
 ) -> ToolOutcome:
+    async def preview() -> Preview:
+        found = await programs.preview_later_weeks(
+            context.sessions, context.actor.user_id, body.plan_item_id
+        )
+        return found.plans
+
+    listed = await basis_for(
+        body.planned_workout_ids, preview, drafting=context.drafting
+    )
+    if listed is None:
+        raise ToolInputError(
+            "planned_workout_ids is left out only in an offer; call"
+            " preview_later_weeks and pass its basis."
+        )
+    if not listed:
+        # Left out, and the preview lists none: nothing to offer, and an empty
+        # list would never pass this input's own check at Apply.
+        raise ToolInputError("preview_later_weeks lists no workouts to change.")
     changed = await programs.edit_later_weeks(
         context.sessions,
         context.actor,
         body.plan_item_id,
         exercises=exercise_targets(body.exercises),
-        planned_workout_ids=body.planned_workout_ids,
+        planned_workout_ids=listed,
     )
     return ToolOutcome(
         reply=EditedLaterWeeksReply(plan_items=[_plan(p) for p in changed]),
         result={"changed": [str(p.item.id) for p in changed]},
+        resolved=(
+            None
+            if body.planned_workout_ids is not None
+            else {"planned_workout_ids": list(listed)}
+        ),
     )
 
 
@@ -446,8 +475,9 @@ PROGRAM_TOOLS: tuple[CatalogTool, ...] = (
             "Start a program on a date, planning each workout its preview "
             "listed: pass preview_program_start's `basis` as slots. In an offer, "
             "such as a first program whose templates and program the same offer "
-            'creates, pass slots: "listed". If the list changed since, it is '
-            "refused with changed_since_listed: preview again."
+            "creates, leave out slots: Koach fills in what the preview lists then. "
+            "If the list changed since, it is refused with changed_since_listed: "
+            "preview again."
         ),
         operation="POST /api/program-runs",
         input=StartProgramIn,
@@ -474,8 +504,9 @@ PROGRAM_TOOLS: tuple[CatalogTool, ...] = (
             'Change a program workout for "this and later weeks": `exercises` '
             "replaces the whole exercise and set list of each workout "
             "preview_later_weeks listed; pass its `basis` as "
-            "planned_workout_ids. If one gained an outcome since, nothing "
-            "changes and it is refused with changed_since_listed."
+            "planned_workout_ids, or leave it out in an offer. If one gained an "
+            "outcome since, nothing changes and it is refused with "
+            "changed_since_listed."
         ),
         operation="PUT /api/planned-workouts/{plan_item_id}/later-weeks",
         input=EditLaterWeeksIn,

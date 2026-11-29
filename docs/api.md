@@ -575,7 +575,7 @@ once never both succeed (an advisory lock per User and date, D26).
 |---|---|---|---|
 | Read off days | GET `/api/off-days?from&to` → `{off_days}` | person; agents (`read_off_days`) | A read, by date, at most a year |
 | Preview an off day | GET `/api/off-days/{date}/preview` → `{on_date, off_day, lines, count, basis}` | person; agents (`preview_off_day`) | A read; `off_day` is set when the date already is one |
-| Set an off day | PUT `/api/off-days/{date}` `{remove_plan_item_ids}` | person; agents (`set_off_day`) | A date already off returns that off day and removes nothing; two at once leave one |
+| Set an off day | PUT `/api/off-days/{date}` `{remove_plan_item_ids}` | person; agents (`set_off_day`; in an offer, `remove_plan_item_ids` may be left out: drafting fills in what the preview lists, D39) | A date already off returns that off day and removes nothing; two at once leave one |
 | Clear an off day | DELETE `/api/off-days/{date}` → `204` | person; agents (`clear_off_day`) | Again changes nothing; nothing removed comes back |
 
 ## Programs and "this and later weeks" (T48)
@@ -612,9 +612,9 @@ changes (constitution 1.2). A workout no run planned is `409 not_in_program`.
 | Edit a program | PATCH `/api/programs/{id}` `{name, system_id, weeks, slots}` | person; agents (`edit_program`) | `slots` replaces the list; the same list again changes nothing |
 | Remove a program | DELETE `/api/programs/{id}` → `204` | person; agents (`remove_program`) | Again changes nothing; its workouts stay |
 | Preview a start | GET `/api/programs/{id}/start-preview?starts_on` → `{program_id, starts_on, lines, count, basis, left_out}` | person; agents (`preview_program_start`) | A read |
-| Start a program | POST `/api/program-runs` `{id, program_id, starts_on, slots}` → `{id, program_id, starts_on, planned}` | person; agents (`start_program`; in an offer, `slots: "listed"`) | The same run ID returns the run and plans nothing new |
+| Start a program | POST `/api/program-runs` `{id, program_id, starts_on, slots}` → `{id, program_id, starts_on, planned}` | person; agents (`start_program`; in an offer, `slots` may be left out: drafting fills in what the preview lists, D39) | The same run ID returns the run and plans nothing new |
 | Preview later weeks | GET `/api/planned-workouts/{id}/later-weeks` → `{plan_item_id, lines, count, basis}` | person; agents (`preview_later_weeks`) | A read |
-| Change later weeks | PUT `/api/planned-workouts/{id}/later-weeks` `{exercises, planned_workout_ids}` → `{plan_items}` | person; agents (`edit_later_weeks`) | The same list again changes nothing |
+| Change later weeks | PUT `/api/planned-workouts/{id}/later-weeks` `{exercises, planned_workout_ids}` → `{plan_items}` | person; agents (`edit_later_weeks`; in an offer, `planned_workout_ids` may be left out, D39) | The same list again changes nothing |
 
 ## Offers (T40)
 
