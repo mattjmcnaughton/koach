@@ -3,10 +3,10 @@
 Creates `demo@example.test` in the development Keycloak realm, signs in through
 Keycloak's real form, erases the User's data with Delete all my data, then
 records a season with reach and keep goals, systems, habits, a target change,
-check-ins, and several weeks of steps, sleep, body weight, meals, drinks and
-usual meals through Koach's own API. The conversation history is written to
-the database with past times, so it reads as weeks of real use. Every value is
-made up (constitution 5.6).
+check-ins, goal values, Instructions and skills, and several weeks of steps,
+sleep, body weight, meals, drinks and usual meals through Koach's own API. The
+conversation history is written to the database with past times, so it reads as
+weeks of real use. Every value is made up (constitution 5.6).
 
     uv run python scripts/seed_demo.py --origin http://127.0.0.1:8765
 
@@ -132,8 +132,10 @@ def new_id() -> str:
     return str(uuid.uuid4())
 
 
-async def seed_season(s: Session, start: date, today: date) -> dict[str, str]:
-    """The season tree; the habit IDs by short name."""
+async def seed_season(
+    s: Session, start: date, today: date
+) -> tuple[dict[str, str], dict[str, str]]:
+    """The season tree; the habit IDs and goal-values goal IDs by short name."""
     season = await s.call(
         "POST",
         "/api/seasons",
@@ -275,7 +277,7 @@ async def seed_season(s: Session, start: date, today: date) -> dict[str, str]:
         target={"value": "3", "direction": "at_least"},
     )
 
-    _, recover = await goal(
+    heart_goal, recover = await goal(
         {
             "title": "Resting heart rate 52 to 60",
             "identity": "I recover as hard as I train.",
@@ -316,7 +318,7 @@ async def seed_season(s: Session, start: date, today: date) -> dict[str, str]:
         measure="check_in",
     )
 
-    _, run = await goal(
+    run_goal, run = await goal(
         {
             "title": "Run 5k under 25 minutes",
             "kind": "reach",
@@ -336,7 +338,7 @@ async def seed_season(s: Session, start: date, today: date) -> dict[str, str]:
         period="week",
         measure="check_in",
     )
-    return habits
+    return habits, {"heart": heart_goal, "run": run_goal}
 
 
 # (food, amount, calories, protein, carbs, fat, labels)
@@ -418,6 +420,82 @@ def portions(items: list[Portion]) -> list[dict[str, Any]]:
     ]
 
 
+async def seed_goal_values(
+    s: Session, rng: random.Random, start: date, today: date, goals: dict[str, str]
+) -> int:
+    """Weekly resting heart rate, and a timed 5k every other Saturday."""
+    count = 0
+    day = start
+    while day < today:
+        weeks = (day - start).days / 7
+        await s.call(
+            "POST",
+            "/api/goal-values",
+            {
+                "id": new_id(),
+                "goal_id": goals["heart"],
+                "on_date": day.isoformat(),
+                "value": str(round(61 - weeks * 0.8 + rng.uniform(-1, 1))),
+            },
+        )
+        count += 1
+        if day.weekday() == 5 and int(weeks) % 2 == 0:
+            await s.call(
+                "POST",
+                "/api/goal-values",
+                {
+                    "id": new_id(),
+                    "goal_id": goals["run"],
+                    "on_date": day.isoformat(),
+                    "value": f"{27.6 - weeks * 0.3 + rng.uniform(-0.3, 0.3):.1f}",
+                },
+            )
+            count += 1
+        day += timedelta(days=3 if day.weekday() < 4 else 4)
+    return count
+
+
+async def seed_instructions(s: Session) -> int:
+    """The person's Instructions and two skills, one turned off."""
+    await s.call(
+        "PUT",
+        "/api/agent/instructions",
+        {
+            "text": "Call me Demo. Keep replies to two sentences. I train before "
+            "work, so mornings are busy: never suggest early workouts.",
+            "expected_revision": 0,
+        },
+    )
+    skills = [
+        (
+            "Weekly review",
+            "When I ask how my week went",
+            "Summarise steps, sleep and protein against my habit targets, then "
+            "name one thing to keep and one to change.",
+            True,
+        ),
+        (
+            "Race prep",
+            "When I mention an upcoming race",
+            "Remind me to taper: halve the long run the week before.",
+            False,
+        ),
+    ]
+    for name, when, instructions, enabled in skills:
+        await s.call(
+            "POST",
+            "/api/agent/skills",
+            {
+                "id": new_id(),
+                "name": name,
+                "when_to_use": when,
+                "instructions": instructions,
+                "enabled": enabled,
+            },
+        )
+    return len(skills)
+
+
 async def seed_log(
     s: Session, rng: random.Random, start: date, today: date, habits: dict[str, str]
 ) -> int:
@@ -479,7 +557,12 @@ async def seed_log(
         if is_today:
             # Only breakfast and a coffee so far today.
             await entry(
-                "/api/meals", {"usual_meal_id": usual["Overnight oats"]}, time(7, 45)
+                "/api/meals",
+                {
+                    "description": "Overnight oats",
+                    "usual_meal_id": usual["Overnight oats"],
+                },
+                time(7, 45),
             )
             await entry(
                 "/api/drinks",
@@ -494,7 +577,12 @@ async def seed_log(
 
         if rng.random() < 0.4:
             await entry(
-                "/api/meals", {"usual_meal_id": usual["Overnight oats"]}, time(7, 30)
+                "/api/meals",
+                {
+                    "description": "Overnight oats",
+                    "usual_meal_id": usual["Overnight oats"],
+                },
+                time(7, 30),
             )
         else:
             await entry(
@@ -505,7 +593,10 @@ async def seed_log(
         if not weekend and rng.random() < 0.35:
             await entry(
                 "/api/meals",
-                {"usual_meal_id": usual["Chicken rice bowl"]},
+                {
+                    "description": "Chicken rice bowl",
+                    "usual_meal_id": usual["Chicken rice bowl"],
+                },
                 time(12, 30),
             )
         else:
@@ -707,12 +798,15 @@ async def main() -> None:
         today = now.astimezone(ZoneInfo(ZONE)).date()
         start = today - timedelta(weeks=args.weeks)
         rng = random.Random(7)
-        habits = await seed_season(s, start, today)
+        habits, goals = await seed_season(s, start, today)
         entries = await seed_log(s, rng, start, today, habits)
+        values = await seed_goal_values(s, rng, start, today, goals)
+        skills = await seed_instructions(s)
         await seed_conversation(args.database_url, me["user_id"], now)
         print(
             f"Seeded {email}: 1 season, 3 goals, {len(habits)} habits, "
-            f"{entries} entries, {len(CONVERSATION) * 2} Turns."
+            f"{entries} entries, {values} goal values, {skills} skills, "
+            f"{len(CONVERSATION) * 2} Turns."
         )
     finally:
         await s.close()
