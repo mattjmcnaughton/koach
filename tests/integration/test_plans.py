@@ -911,6 +911,14 @@ async def test_read_only_refuses_every_plan_write_and_stores_nothing(
             "record_training_session",
             {"local_date": MONDAY, "activity_type": "run", "fulfils": mine["id"]},
         ),
+        (
+            "edit_later_weeks",
+            {
+                "plan_item_id": mine["id"],
+                "exercises": [],
+                "planned_workout_ids": [mine["id"]],
+            },
+        ),
     ]
     assert {name for name, _ in writes} >= {
         t.name

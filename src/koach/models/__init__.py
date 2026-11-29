@@ -11,6 +11,7 @@ from koach.models import (  # noqa: F401
     offers,
     plans,
     profiles,
+    programs,
     seasons,
     sign_ins,
     templates,

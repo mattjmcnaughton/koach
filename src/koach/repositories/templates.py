@@ -23,6 +23,33 @@ class TemplateRepository(UserRepository[WorkoutTemplate]):
             )
         ).all()
 
+    async def live_locked(self, ids: Sequence[UUID]) -> dict[UUID, WorkoutTemplate]:
+        """These live templates, share-locked so none is removed meanwhile."""
+        if not ids:
+            return {}
+        rows = await self.session.scalars(
+            self.select()
+            .where(WorkoutTemplate.id.in_(ids))
+            .order_by(WorkoutTemplate.id)
+            .with_for_update(read=True)
+        )
+        return {t.id: t for t in rows}
+
+    async def names(self, ids: Sequence[UUID]) -> dict[UUID, tuple[str, bool]]:
+        """Each template's name, removed ones too, and whether it is still live."""
+        if not ids:
+            return {}
+        rows = await self.session.execute(
+            select(
+                WorkoutTemplate.id,
+                WorkoutTemplate.name,
+                WorkoutTemplate.deleted_at.is_(None),
+            ).where(
+                WorkoutTemplate.user_id == self.user_id, WorkoutTemplate.id.in_(ids)
+            )
+        )
+        return {i: (name, live) for i, name, live in rows.tuples()}
+
 
 class WorkoutExerciseRepository(UserRepository[WorkoutExercise]):
     model = WorkoutExercise

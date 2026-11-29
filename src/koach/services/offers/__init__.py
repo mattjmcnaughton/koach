@@ -168,7 +168,15 @@ async def _recorded(
 
 
 def _resolved(name: str, body: ToolInput, outcome: ToolOutcome) -> ToolInput:
-    """A recorded session's `fulfils: "auto"`, as the plan item it found or none."""
+    """What a write left to drafting, as the dry run found it.
+
+    A recorded session's `fulfils: "auto"` becomes the plan item it found or
+    none; a program start's `slots: "listed"` becomes the slots its preview
+    listed (T48), so Apply plans those and refuses if the list changed.
+    """
+    if name == "start_program" and getattr(body, "slots", None) == "listed":
+        listed = [UUID(s) for s in outcome.result["slots"]]
+        return body.model_copy(update={"slots": listed})
     if name != "record_training_session" or getattr(body, "fulfils", None) != "auto":
         return body
     found = outcome.result.get("fulfilled")
@@ -247,7 +255,9 @@ async def draft(
         if len(earlier) >= MAX_WRITES:
             raise OfferTooLargeError()
         position = len(earlier) + 1
-        context = _Creating(sessions, actor, turn_id, position, client_id=fixed_id)
+        context = _Creating(
+            sessions, actor, turn_id, position, client_id=fixed_id, drafting=True
+        )
         dry_run = await session.begin_nested()
         # SAVEPOINT now, not lazily at this session's next statement: the tools
         # below write through other sessions on the same connection.
@@ -282,6 +292,7 @@ async def draft(
                 created_id=created_id,
                 line=line.text,
                 noun=line.noun,
+                count=line.count,
                 plan_item_ids=list(line.plan_item_ids),
                 dates=list(line.dates),
             )
@@ -352,8 +363,14 @@ class OfferView:
     writes: Sequence[OfferWrite]
 
     def counts(self) -> list[tuple[str, int]]:
-        """How many of each noun, in the order first drafted."""
-        return list(Counter(w.noun for w in self.writes).items())
+        """How many of each noun, most first, then in the order first drafted.
+
+        A write counts its line's `count`: a program start, its workouts.
+        """
+        found: Counter[str] = Counter()
+        for write in self.writes:
+            found[write.noun] += write.count
+        return sorted(found.items(), key=lambda pair: -pair[1])
 
     def refused_line(self) -> str | None:
         for write in self.writes:

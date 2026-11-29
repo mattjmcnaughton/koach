@@ -76,11 +76,24 @@ class OutcomeIn(BaseModel):
     entry_id: UUID | None = None
 
 
+class ProgramMarkOut(BaseModel):
+    """The program run that planned a workout, shown "Strength block · week 4".
+
+    It stays when the program is removed (Q17 default, awaiting Matt).
+    """
+
+    program_run_id: UUID
+    program_id: UUID
+    name: str
+    week: int
+
+
 class PlannedWorkoutOut(BaseModel):
     name: str
     activity_type: ActivityType
     template_id: UUID | None
     exercises: list[WorkoutExerciseOut]
+    program: ProgramMarkOut | None = None
 
 
 class OutcomeOut(BaseModel):

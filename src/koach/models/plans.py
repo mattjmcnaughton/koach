@@ -15,7 +15,7 @@ never change when it is recorded (constitution 1.2).
 from datetime import date, datetime, time
 from uuid import UUID
 
-from sqlalchemy import Date, DateTime, ForeignKeyConstraint, Text, Time, func
+from sqlalchemy import Date, DateTime, ForeignKeyConstraint, Integer, Text, Time, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from koach.db import Base
@@ -37,7 +37,11 @@ class PlanItem(UserOwned, Base):
 
 
 class PlannedWorkout(UserOwned, Base):
-    """A workout's values; `template_id` names the template it came from."""
+    """A workout's values; `template_id` names the template it came from.
+
+    A program run's workouts also name the run and the program's week (T48),
+    which "this and later weeks" reads; they keep both when removed (R5).
+    """
 
     __tablename__ = "planned_workouts"
     __table_args__ = (
@@ -50,12 +54,18 @@ class PlannedWorkout(UserOwned, Base):
             ["template_id", "user_id"],
             ["workout_templates.id", "workout_templates.user_id"],
         ),
+        ForeignKeyConstraint(
+            ["program_run_id", "user_id"],
+            ["program_runs.id", "program_runs.user_id"],
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(Text)
     activity_type: Mapped[ActivityType] = mapped_column(Text)
     template_id: Mapped[UUID | None] = mapped_column()
+    program_run_id: Mapped[UUID | None] = mapped_column()
+    program_week: Mapped[int | None] = mapped_column(Integer)
 
 
 class Outcome(UserOwned, Base):
