@@ -219,7 +219,7 @@ async def test_asked_only_to_record_lunch_it_records_it_and_offers_the_rest(
     )
     rules = seen.instructions()
     assert "offer it with offer_changes" in rules
-    assert "never say an offer is applied" in rules
+    assert "never say an open offer is applied" in rules
     assert "Make only the writes the person asks for" in rules
 
     assert len(await _meals(ada)) == 1

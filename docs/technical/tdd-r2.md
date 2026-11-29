@@ -515,6 +515,11 @@ The tool's reply to the model is `{offered: true, offer_id, position, line,
 created_id}`. Drafting stores no entry, plan or target: only the offer's rows and
 the tool call.
 
+When a later Turn replays the call, it adds `offer_status`, a short sentence
+saying whether the offer is open, applied, declined or refused. Without it, a
+replayed `offered: true` read as waiting after the person had decided, and the
+agent asked them to apply it again.
+
 ### 6.4 Applying and declining (D24)
 
 `POST /api/offers/{id}/apply` and `POST /api/offers/{id}/decline` are on
