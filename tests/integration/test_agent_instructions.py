@@ -122,7 +122,9 @@ def run_turn(monkeypatch):
         monkeypatch.setattr(conversation, "_resolve", lambda key: model)
         if catalog is not None:
             monkeypatch.setattr(conversation, "CATALOG", catalog)
-        started = await conversation.start_reply(sessions, user_id, uuid4(), said)
+        started = await conversation.start_reply(
+            sessions, person(user_id), uuid4(), said
+        )
         assert isinstance(started, conversation.StartedReply)
         assert started.reply.task is not None
         await started.reply.task

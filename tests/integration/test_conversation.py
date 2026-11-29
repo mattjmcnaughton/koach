@@ -328,7 +328,7 @@ async def test_a_second_turn_while_a_reply_runs_is_409_before_the_stream(
 ):
     user_id = await _user(sessions)
     koach_model(scripted_model(ToolCallPart("wait_here", {}), "Done."))
-    first = await conversation.start_reply(sessions, user_id, uuid4(), "First")
+    first = await conversation.start_reply(sessions, _person(user_id), uuid4(), "First")
     assert isinstance(first, conversation.StartedReply)
 
     async def reached() -> bool:
@@ -337,10 +337,12 @@ async def test_a_second_turn_while_a_reply_runs_is_409_before_the_stream(
     await _wait_until(reached, "the reply to reach its tool")
     second = uuid4()
     with pytest.raises(conversation.ReplyRunningError):
-        await conversation.start_reply(sessions, user_id, second, "Second")
+        await conversation.start_reply(sessions, _person(user_id), second, "Second")
     # Resending the running Turn is refused the same way.
     with pytest.raises(conversation.ReplyRunningError):
-        await conversation.start_reply(sessions, user_id, first.person_turn_id, "First")
+        await conversation.start_reply(
+            sessions, _person(user_id), first.person_turn_id, "First"
+        )
     # The refusal rolled back: the second person's Turn was not saved either.
     assert [t["text"] for t in await _turns(owner_engine, user_id)] == ["First", None]
 
@@ -417,7 +419,9 @@ async def test_resending_a_failed_turn_does_not_record_again(
     # The reply records with T11's service, then the model fails before it ends.
     koach_model(scripted_model(record))
     turn_id = uuid4()
-    failed = await conversation.start_reply(sessions, user_id, turn_id, "8000 steps")
+    failed = await conversation.start_reply(
+        sessions, _person(user_id), turn_id, "8000 steps"
+    )
     assert isinstance(failed, conversation.StartedReply)
     await _settled(failed)
     assert failed.reply.events[-1]["type"] == "error"
@@ -427,7 +431,9 @@ async def test_resending_a_failed_turn_does_not_record_again(
     entry_id = (await _tool_calls(owner_engine, user_id))[0]["result"]["entry_id"]
 
     seen = koach_model(scripted_model("Already recorded: 8,000 steps."))
-    retried = await conversation.start_reply(sessions, user_id, turn_id, "8000 steps")
+    retried = await conversation.start_reply(
+        sessions, _person(user_id), turn_id, "8000 steps"
+    )
     assert isinstance(retried, conversation.StartedReply)
     await _settled(retried)
 
@@ -519,7 +525,7 @@ async def test_shutdown_saves_running_replies_as_failed(
 ):
     user_id = await _user(sessions)
     koach_model(scripted_model(ToolCallPart("wait_here", {}), "Never."))
-    started = await conversation.start_reply(sessions, user_id, uuid4(), "Hi")
+    started = await conversation.start_reply(sessions, _person(user_id), uuid4(), "Hi")
     assert isinstance(started, conversation.StartedReply)
 
     async def reached() -> bool:
@@ -556,11 +562,13 @@ async def test_a_reply_left_running_by_a_crash_reads_failed_and_unblocks(
             ),
             {"d": dead, "p": person, "u": user_id},
         )
-    views = await conversation.read_conversation(sessions, user_id)
+    views = await conversation.read_conversation(sessions, _person(user_id))
     assert [v.status for v in views] == ["done", "failed"]
 
     koach_model(scripted_model("Back again."))
-    started = await conversation.start_reply(sessions, user_id, uuid4(), "Hello?")
+    started = await conversation.start_reply(
+        sessions, _person(user_id), uuid4(), "Hello?"
+    )
     assert isinstance(started, conversation.StartedReply)
     await _settled(started)
     assert [t["status"] for t in await _turns(owner_engine, user_id)] == [
@@ -590,8 +598,8 @@ async def test_the_box_caps_replies_running_at_once(
     monkeypatch.setattr(conversation, "MAX_CONCURRENT_REPLIES", 1)
     grace_id = await _user(sessions, "grace@example.test")
     results = await asyncio.gather(
-        conversation.start_reply(sessions, ada_id, uuid4(), "One"),
-        conversation.start_reply(sessions, grace_id, uuid4(), "Two"),
+        conversation.start_reply(sessions, _person(ada_id), uuid4(), "One"),
+        conversation.start_reply(sessions, _person(grace_id), uuid4(), "Two"),
         return_exceptions=True,
     )
     started = [r for r in results if isinstance(r, conversation.StartedReply)]
@@ -645,7 +653,7 @@ async def test_the_model_sees_the_last_day_at_most_ten_turns(
                 {"id": uuid4(), "u": user_id, "t": f"Earlier {index}", "i": index},
             )
     seen = koach_model(scripted_model("Noted."))
-    started = await conversation.start_reply(sessions, user_id, uuid4(), "Now")
+    started = await conversation.start_reply(sessions, _person(user_id), uuid4(), "Now")
     assert isinstance(started, conversation.StartedReply)
     await _settled(started)
 
@@ -666,12 +674,16 @@ async def test_a_later_turn_replays_what_an_earlier_read_returned(
     # took back the answer it had given from it (5.7).
     user_id = await _user(sessions)
     koach_model(scripted_model(ToolCallPart("read_profile", {}), "You use US units."))
-    first = await conversation.start_reply(sessions, user_id, uuid4(), "My units?")
+    first = await conversation.start_reply(
+        sessions, _person(user_id), uuid4(), "My units?"
+    )
     assert isinstance(first, conversation.StartedReply)
     await _settled(first)
 
     seen = koach_model(scripted_model("Noted."))
-    second = await conversation.start_reply(sessions, user_id, uuid4(), "Thanks")
+    second = await conversation.start_reply(
+        sessions, _person(user_id), uuid4(), "Thanks"
+    )
     assert isinstance(second, conversation.StartedReply)
     await _settled(second)
 
@@ -791,7 +803,9 @@ async def test_koach_says_read_only_when_its_write_is_refused(
             "Your agent mode is Read only, so I didn't record that.",
         )
     )
-    started = await conversation.start_reply(sessions, user_id, uuid4(), "8000 steps")
+    started = await conversation.start_reply(
+        sessions, _person(user_id), uuid4(), "8000 steps"
+    )
     assert isinstance(started, conversation.StartedReply)
     await _settled(started)
 

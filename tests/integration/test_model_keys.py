@@ -251,7 +251,12 @@ async def test_a_key_created_while_another_was_stored_is_deleted_again(
 
     async def save_own_meanwhile() -> None:
         fake.on_create = None
-        await model_keys.save_own(sessions, fake.client, user_id, SecretStr(OWN))
+        await model_keys.save_own(
+            sessions,
+            fake.client,
+            Actor(user_id=user_id, source="person", interface="web"),
+            SecretStr(OWN),
+        )
 
     fake.on_create = save_own_meanwhile
     with pytest.raises(ModelKeyError, match="already has a model key"):

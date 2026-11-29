@@ -57,7 +57,7 @@ from koach.services.agent_instructions import get_instructions
 from koach.services.agent_skills import enabled_skills
 from koach.services.api_keys import agent_names
 from koach.services.model_keys import key_for
-from koach.services.profile import get_profile
+from koach.services.profile import get_profile, require_person_in_browser
 from koach.services.tools import CATALOG, CatalogTool, ToolCallResult, call_tool
 from koach.services.unit_of_work import Actor, unit_of_work
 
@@ -212,12 +212,17 @@ async def _views(
 
 async def read_conversation(
     sessions: async_sessionmaker[AsyncSession],
-    user_id: UUID,
+    actor: Actor,
     *,
     before: datetime | None = None,
     limit: int = 50,
 ) -> list[TurnView]:
-    """The User's Turns, oldest first: the latest `limit`, or those before `before`."""
+    """The User's Turns, oldest first: the latest `limit`, or those before `before`.
+
+    The person's only (`PERSON_ONLY`): agents leave out the conversation.
+    """
+    require_person_in_browser(actor)
+    user_id = actor.user_id
     async with sessions() as session:
         query = recent(user_id).limit(limit)
         if before is not None:
@@ -242,12 +247,6 @@ class SavedReply:
 
     person_turn_id: UUID
     agent: TurnView
-
-
-def _person(user_id: UUID, request_id: str | None) -> Actor:
-    return Actor(
-        user_id=user_id, source="person", interface="web", request_id=request_id
-    )
 
 
 def _agent(user_id: UUID, request_id: str | None) -> Actor:
@@ -284,15 +283,17 @@ def _resolve(key: SecretStr | None) -> "Model":
 
 async def start_reply(
     sessions: async_sessionmaker[AsyncSession],
-    user_id: UUID,
+    actor: Actor,
     person_turn_id: UUID,
     text: str,
-    request_id: str | None = None,
 ) -> StartedReply | SavedReply:
     """Save the person's Turn and start Koach's reply to it, or return the saved one.
 
-    Reusing a Turn's ID with other text is a conflict (constitution 3.4).
+    Reusing a Turn's ID with other text is a conflict (constitution 3.4). A
+    Turn is the person's message, so only the person sends one (`PERSON_ONLY`).
     """
+    require_person_in_browser(actor)
+    user_id = actor.user_id
     now = datetime.now(UTC)
     async with sessions() as session:
         existing = await TurnRepository(session, user_id).get(person_turn_id)
@@ -312,7 +313,7 @@ async def start_reply(
     try:
         model = _resolve(await key_for(sessions, user_id))
         agent_turn_id = uuid.uuid4()
-        async with unit_of_work(_person(user_id, request_id), sessions) as session:
+        async with unit_of_work(actor, sessions) as session:
             turns = TurnRepository(session, user_id)
             # A reply that died with its process no longer blocks this one.
             await turns.fail_stale(now - STALE_AFTER)
@@ -333,7 +334,7 @@ async def start_reply(
     finally:
         _starting -= 1
     reply.task = asyncio.create_task(
-        _run(reply, sessions, user_id, person_turn_id, model, request_id)
+        _run(reply, sessions, user_id, person_turn_id, model, actor.request_id)
     )
     return StartedReply(person_turn_id, agent_turn_id, reply)
 

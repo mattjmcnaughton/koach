@@ -17,7 +17,7 @@ from fastapi import APIRouter, Query, Response
 from fastapi.responses import StreamingResponse
 from pydantic import AwareDatetime
 
-from koach.dependencies import CurrentUserDep, Sessions
+from koach.dependencies import CurrentUserDep, Sessions, person_actor
 from koach.dtos.stream import (
     ConversationOut,
     StreamEventOut,
@@ -25,7 +25,6 @@ from koach.dtos.stream import (
     TurnIn,
     TurnOut,
 )
-from koach.middleware import request_id
 from koach.services.conversation import (
     SavedReply,
     TurnView,
@@ -85,7 +84,9 @@ async def get_conversation(
 ) -> ConversationOut:
     """The latest Turns, oldest first, or those before `before`, and the agent mode."""
     response.headers["Cache-Control"] = "no-store"
-    views = await read_conversation(sessions, user.user_id, before=before, limit=limit)
+    views = await read_conversation(
+        sessions, person_actor(user), before=before, limit=limit
+    )
     profile = await get_profile(sessions, user.user_id)
     return ConversationOut(
         turns=[_turn(v) for v in views], agent_mode=profile.agent_mode
@@ -138,9 +139,7 @@ async def send_turn(
     again, is 409 `reply_running` while it runs, and after a failed reply
     starts a new one. A second Turn while a reply runs is 409 `reply_running`.
     """
-    started = await start_reply(
-        sessions, user.user_id, body.id, body.text, request_id.get()
-    )
+    started = await start_reply(sessions, person_actor(user), body.id, body.text)
     if isinstance(started, SavedReply):
         return EventStreamResponse(_saved_stream(started), headers=_STREAM_HEADERS)
 

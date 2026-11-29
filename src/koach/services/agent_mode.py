@@ -53,6 +53,20 @@ async def mode_for_write(session: AsyncSession, user_id: UUID) -> AgentMode:
     return mode
 
 
+async def read_agent_mode(
+    sessions: async_sessionmaker[AsyncSession], actor: Actor
+) -> AgentMode:
+    """The mode, for the person in the browser; agents read it in read_profile."""
+    require_person_in_browser(actor)
+    async with sessions() as session:
+        mode = await session.scalar(
+            _live_profile(actor.user_id).with_only_columns(Profile.agent_mode)
+        )
+    if mode is None:
+        raise NotFoundError("This account has no profile yet. Sign in again.")
+    return mode
+
+
 async def change_agent_mode(
     sessions: async_sessionmaker[AsyncSession], actor: Actor, mode: AgentMode
 ) -> AgentMode:
