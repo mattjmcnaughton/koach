@@ -27,6 +27,7 @@ from koach.routers import (
     oauth_requests,
     off_days,
     offers,
+    places,
     plans,
     profile,
     programs,
@@ -37,6 +38,7 @@ from koach.routers import (
     templates,
     training,
     training_maxes,
+    weather,
 )
 from koach.services.conversation import shutdown_replies
 from koach.telemetry import configure_telemetry
@@ -102,6 +104,9 @@ def create_app() -> FastAPI:
     app.include_router(reflections.router)
     app.include_router(programs.router)
     app.include_router(progression_rules.router)
+    # Home city and the forecast (R4 TDD 6).
+    app.include_router(places.router)
+    app.include_router(weather.router)
 
     # Mount frontend static files (only serves if dist/ exists)
     mount_frontend(app)

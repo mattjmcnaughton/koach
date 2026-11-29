@@ -37,8 +37,9 @@ from koach.services import conversation, seasons
 from koach.services.conversation import MAX_TOOL_CALLS
 from koach.services.models_stub import _function_model, scripted_model
 from koach.services.tools import ALWAYS_OFFERS, CATALOG
-from tests.integration import test_auth, test_mcp
+from tests.integration import test_auth, test_mcp, test_weather
 from tests.integration.test_agent_instructions import Seen, recording
+from tests.integration.test_weather import BROOKLYN
 
 _scalar = test_auth._scalar
 _sign_in_settings = test_auth._sign_in_settings
@@ -75,6 +76,11 @@ WRITTEN = (
 @pytest.fixture(autouse=True)
 def _wednesday(monkeypatch):
     monkeypatch.setattr(seasons, "now", lambda: datetime(2026, 12, 2, 17, tzinfo=UTC))
+
+
+@pytest.fixture(autouse=True)
+def _open_meteo(monkeypatch):
+    test_weather.use_fake_open_meteo(monkeypatch)
 
 
 @pytest.fixture(autouse=True)
@@ -454,6 +460,14 @@ def _stages() -> list[Callable[[Ids], list[Step]]]:
             ("remove_program", {"program_id": ids["program"]}),
         ]
 
+    def weather(ids: Ids) -> list[Step]:
+        # The home city, from a search, then its forecast (T63).
+        return [
+            ("search_places", {"q": "Brooklyn"}),
+            ("edit_profile", {"home_place": BROOKLYN}),
+            ("read_weather", {"days": 3}),
+        ]
+
     def offer(ids: Ids) -> list[Step]:
         return [
             (
@@ -508,6 +522,7 @@ def _stages() -> list[Callable[[Ids], list[Step]]]:
         change,
         tidy,
         later_weeks,
+        weather,
         offer,
         offers,
         instructions,

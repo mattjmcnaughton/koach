@@ -256,6 +256,24 @@
         "title": "ApproveIn",
         "type": "object"
       },
+      "AttributionOut": {
+        "properties": {
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "url"
+        ],
+        "title": "AttributionOut",
+        "type": "object"
+      },
       "CalorieHabitOut": {
         "description": "A habit the target can be adopted into, with its target in force today.",
         "properties": {
@@ -754,6 +772,112 @@
           "current"
         ],
         "title": "CurrentSeasonOut",
+        "type": "object"
+      },
+      "DayOut": {
+        "properties": {
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "gusts": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gusts"
+          },
+          "high": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "High"
+          },
+          "hours": {
+            "items": {
+              "$ref": "#/components/schemas/HourOut"
+            },
+            "title": "Hours",
+            "type": "array"
+          },
+          "low": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Low"
+          },
+          "rain": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rain"
+          },
+          "rain_chance": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rain Chance"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          },
+          "wind": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wind"
+          }
+        },
+        "required": [
+          "date",
+          "summary",
+          "high",
+          "low",
+          "rain",
+          "rain_chance",
+          "wind",
+          "gusts",
+          "hours"
+        ],
+        "title": "DayOut",
         "type": "object"
       },
       "DayValueOut": {
@@ -1591,6 +1715,42 @@
           "id"
         ],
         "title": "FirstSystemIn",
+        "type": "object"
+      },
+      "ForecastOut": {
+        "description": "The forecast at the home city: shown with its attribution (CC BY 4.0).",
+        "properties": {
+          "attribution": {
+            "$ref": "#/components/schemas/AttributionOut"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/DayOut"
+            },
+            "title": "Days",
+            "type": "array"
+          },
+          "fetched_at": {
+            "format": "date-time",
+            "title": "Fetched At",
+            "type": "string"
+          },
+          "place": {
+            "title": "Place",
+            "type": "string"
+          },
+          "units": {
+            "$ref": "#/components/schemas/UnitsOut"
+          }
+        },
+        "required": [
+          "place",
+          "fetched_at",
+          "attribution",
+          "days",
+          "units"
+        ],
+        "title": "ForecastOut",
         "type": "object"
       },
       "GoalAddedOut": {
@@ -2809,6 +2969,78 @@
           "unit"
         ],
         "title": "HeightIn",
+        "type": "object"
+      },
+      "HomePlaceIn": {
+        "additionalProperties": false,
+        "description": "A place a search returned: its ID and the name searched for it.\n\nThe server searches `name` again and takes its coordinates from the result\nwith this ID, so no client sends coordinates (D42).",
+        "properties": {
+          "id": {
+            "exclusiveMinimum": 0.0,
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "HomePlaceIn",
+        "type": "object"
+      },
+      "HourOut": {
+        "properties": {
+          "rain_chance": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rain Chance"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          },
+          "temperature": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temperature"
+          },
+          "time": {
+            "title": "Time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "time",
+          "rain_chance",
+          "temperature",
+          "summary"
+        ],
+        "title": "HourOut",
         "type": "object"
       },
       "InstructionsIn": {
@@ -4295,6 +4527,46 @@
         "title": "OutcomeOut",
         "type": "object"
       },
+      "PlaceOut": {
+        "description": "A place: the provider's ID, its name, and its admin area and country.",
+        "properties": {
+          "area": {
+            "title": "Area",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "area"
+        ],
+        "title": "PlaceOut",
+        "type": "object"
+      },
+      "PlacesOut": {
+        "properties": {
+          "places": {
+            "items": {
+              "$ref": "#/components/schemas/PlaceOut"
+            },
+            "title": "Places",
+            "type": "array"
+          }
+        },
+        "required": [
+          "places"
+        ],
+        "title": "PlacesOut",
+        "type": "object"
+      },
       "PlanItemOut": {
         "properties": {
           "created_at": {
@@ -5153,7 +5425,7 @@
       },
       "ProfileIn": {
         "additionalProperties": false,
-        "description": "The fields to change; a field left out keeps its value.\n\nNull keeps the time zone and the units, which are never absent; it clears\na calorie input, such as the calorie aim.",
+        "description": "The fields to change; a field left out keeps its value.\n\nNull keeps the time zone and the units, which are never absent; it clears\na calorie input, such as the calorie aim, and the home place.",
         "properties": {
           "activity_level": {
             "anyOf": [
@@ -5202,6 +5474,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/HeightIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "home_place": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HomePlaceIn"
               },
               {
                 "type": "null"
@@ -5317,6 +5599,16 @@
             ],
             "title": "Height Cm"
           },
+          "home_place": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlaceOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "sex": {
             "anyOf": [
               {
@@ -5353,7 +5645,8 @@
           "sex",
           "height_cm",
           "activity_level",
-          "calorie_aim"
+          "calorie_aim",
+          "home_place"
         ],
         "title": "ProfileOut",
         "type": "object"
@@ -8988,6 +9281,29 @@
           "tool_calls"
         ],
         "title": "TurnOut",
+        "type": "object"
+      },
+      "UnitsOut": {
+        "properties": {
+          "rain": {
+            "title": "Rain",
+            "type": "string"
+          },
+          "temperature": {
+            "title": "Temperature",
+            "type": "string"
+          },
+          "wind": {
+            "title": "Wind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "temperature",
+          "rain",
+          "wind"
+        ],
+        "title": "UnitsOut",
         "type": "object"
       },
       "UsualMealEdit": {
@@ -12756,6 +13072,61 @@
         ]
       }
     },
+    "/api/places": {
+      "get": {
+        "description": "Up to 5 places matching `q` (2 to 60 characters), each `{id, name, area}`.\n\nSet one as the home city with `PATCH /api/profile {home_place: {id, name}}`.\n`502 weather_unavailable` when the provider cannot be reached.",
+        "operationId": "search_places_api_places_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": true,
+            "schema": {
+              "maxLength": 60,
+              "minLength": 2,
+              "title": "Q",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlacesOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Search Places",
+        "tags": [
+          "weather"
+        ]
+      }
+    },
     "/api/plan-items": {
       "get": {
         "description": "The User's plan items dated `from` to `to` inclusive, each with its outcome.",
@@ -13320,7 +13691,7 @@
     },
     "/api/profile": {
       "get": {
-        "description": "The signed-in User's time zone, units, agent mode and calorie inputs.",
+        "description": "The signed-in User's time zone, units, agent mode, calorie inputs, home city.",
         "operationId": "read_profile_api_profile_get",
         "responses": {
           "200": {
@@ -13350,7 +13721,7 @@
         ]
       },
       "patch": {
-        "description": "Change the time zone, the units or a calorie input. No entry's date moves.\n\nA field left out keeps its value; null clears a calorie input. A height is\ngiven in cm or in inches (5 ft 11 in is 71 in) and kept in cm exactly.",
+        "description": "Change the time zone, the units, a calorie input or the home city.\n\nA field left out keeps its value; null clears a calorie input or the home\ncity. A height is given in cm or in inches (5 ft 11 in is 71 in) and kept\nin cm exactly. The home city is `{id, name}` of a `GET /api/places` result;\nthe server searches `name` again and keeps that result's coordinates,\nrounded to 0.01\u00b0. No entry's date moves.",
         "operationId": "change_profile_api_profile_patch",
         "requestBody": {
           "content": {
@@ -15332,6 +15703,62 @@
         "summary": "Edit Usual Meal",
         "tags": [
           "food"
+        ]
+      }
+    },
+    "/api/weather": {
+      "get": {
+        "description": "The next `days` days (1 to 7) from today, in the person's units.\n\nA day or value the provider left out is `null`, never 0. `409\nhome_location_needed` without a home city; `502 weather_unavailable` with\nthe provider down and no forecast cached in the last 12 hours.",
+        "operationId": "read_weather_api_weather_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 7,
+              "maximum": 7,
+              "minimum": 1,
+              "title": "Days",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForecastOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Read Weather",
+        "tags": [
+          "weather"
         ]
       }
     },

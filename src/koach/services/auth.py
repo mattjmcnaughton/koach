@@ -35,9 +35,10 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from koach.config import Settings
+from koach.domain.units import Units
 from koach.errors import AppError
 from koach.middleware import request_id
-from koach.models.profiles import Profile, Units
+from koach.models.profiles import Profile
 from koach.models.sign_ins import SignIn, SignInStart
 from koach.models.users import User
 from koach.repositories.training import ExerciseRepository

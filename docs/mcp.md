@@ -154,6 +154,8 @@ one through the conversation and through `/mcp`.
 | `edit_profile` | `PATCH /api/profile` | write |
 | `read_calorie_target` | `GET /api/calorie-target` | read |
 | `adopt_calorie_target` | `POST /api/calorie-target/adopt` | write |
+| `search_places` | `GET /api/places` | read |
+| `read_weather` | `GET /api/weather` | read |
 | `list_entries` | `GET /api/entries` | read |
 | `read_entry` | `GET /api/entries/{entry_id}` | read |
 | `record_entry` | `POST /api/measurements` | write |

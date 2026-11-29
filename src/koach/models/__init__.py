@@ -21,4 +21,5 @@ from koach.models import (  # noqa: F401
     training,
     training_maxes,
     users,
+    weather_forecasts,
 )

@@ -33,7 +33,7 @@ def _person(user: CurrentUser) -> Actor:
 async def read_profile(
     user: CurrentUserDep, sessions: Sessions, response: Response
 ) -> ProfileOut:
-    """The signed-in User's time zone, units, agent mode and calorie inputs."""
+    """The signed-in User's time zone, units, agent mode, calorie inputs, home city."""
     response.headers["Cache-Control"] = "no-store"
     return profile_out(await get_profile(sessions, user.user_id))
 
@@ -42,10 +42,13 @@ async def read_profile(
 async def change_profile(
     body: ProfileIn, user: CurrentUserDep, sessions: Sessions
 ) -> ProfileOut:
-    """Change the time zone, the units or a calorie input. No entry's date moves.
+    """Change the time zone, the units, a calorie input or the home city.
 
-    A field left out keeps its value; null clears a calorie input. A height is
-    given in cm or in inches (5 ft 11 in is 71 in) and kept in cm exactly.
+    A field left out keeps its value; null clears a calorie input or the home
+    city. A height is given in cm or in inches (5 ft 11 in is 71 in) and kept
+    in cm exactly. The home city is `{id, name}` of a `GET /api/places` result;
+    the server searches `name` again and keeps that result's coordinates,
+    rounded to 0.01°. No entry's date moves.
     """
     profile = await update_profile(
         sessions,
@@ -53,6 +56,7 @@ async def change_profile(
         time_zone=body.time_zone,
         units=body.units,
         calorie_inputs=body.calorie_changes(),
+        home_place=body.home_place_change(),
     )
     return profile_out(profile)
 

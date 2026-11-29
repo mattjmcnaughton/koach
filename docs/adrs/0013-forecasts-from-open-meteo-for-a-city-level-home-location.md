@@ -1,6 +1,6 @@
 # Forecasts come from Open-Meteo, for a city-level home location
 
-**Status:** default (recommendation), awaiting Matt: proposed by the AI 2026-11-29 and adopted as the default R4 builds to while the owner is away; the owner may veto it, and the provider is the owner's choice (PRD 11) · **Builds on:**
+**Status:** default (recommendation), awaiting Matt: proposed by the AI 2026-11-29 and adopted as the default R4 builds to while the owner is away; the owner may veto it, and the provider is the owner's choice (PRD 11); built in T63 on 2026-11-29, so a veto now changes `services/weather.py` alone · **Builds on:**
 ADR 0008
 **Applies to:** R4 onward · **Constitution:** 1.1, 5.3, 5.4, 6.2, 8.2 · **PRD:** PRIV-3, PRIV-6, ACC-3, AGT-16, `read_weather` · **TDD:** [R4](../technical/tdd-r4.md) 6, D41, D42, Q1, Q2
 

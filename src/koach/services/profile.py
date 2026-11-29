@@ -1,4 +1,4 @@
-"""The profile: time zone, units and the calorie inputs (ACC-3, D8, TDD 5.1).
+"""The profile: time zone, units, calorie inputs and home city (ACC-3, D8, TDD 5.1).
 
 Changing the time zone moves no entry: entries keep the local date they were
 recorded with (constitution 6.1); only "today" follows the new zone. Changing
@@ -6,19 +6,25 @@ the units changes how quantities are shown, never what is stored (6.2).
 
 The calorie inputs (birth date, sex, height, activity level and calorie aim,
 R2 TDD 5.1) are each absent until set, and can be cleared again.
+
+The home city (R4 TDD 6.2, D42) is a place a search returned: given its ID and
+the name searched, the server searches again and stores that result's name,
+area and coordinates rounded to 0.01°, so coordinates only ever come from the
+provider. Clearing it nulls all five columns.
 """
 
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from koach.domain.dates import local_date
+from koach.domain.units import Units
 from koach.errors import AppError, InvalidFieldError, NotFoundError
-from koach.models.profiles import Profile, Units
+from koach.models.profiles import Profile
 from koach.repositories.profiles import ProfileRepository
-from koach.services import seasons
+from koach.services import seasons, weather
 from koach.services.unit_of_work import Actor, unit_of_work
 
 
@@ -70,6 +76,7 @@ async def update_profile(
     time_zone: str | None = None,
     units: Units | None = None,
     calorie_inputs: Mapping[str, Any] | None = None,
+    home_place: tuple[int, str] | None | Literal["keep"] = "keep",
 ) -> Profile:
     """Set the time zone, the units and any calorie input; None keeps a value.
 
@@ -81,7 +88,18 @@ async def update_profile(
     all my data stays the person's alone. A value equal to the stored one
     writes nothing, so repeating a change adds no audit row; of two different
     changes, the later one wins.
+
+    `home_place` is `(id, name)` from a search, None to clear it, or "keep".
+    The place is looked up before this call's own transaction opens; a name
+    whose search lacks the ID is `place_not_found`, and the provider down is
+    `weather_unavailable`. Inside an offer's dry run or apply, the caller's
+    transaction is already open, so a failure there refuses that write.
     """
+    place = (
+        None
+        if home_place is None or home_place == "keep"
+        else await weather.find_place(*home_place)
+    )
     async with unit_of_work(actor, sessions) as session:
         profile = _found(await ProfileRepository(session, actor.user_id).current())
         if time_zone is not None and time_zone != profile.time_zone:
@@ -97,4 +115,6 @@ async def update_profile(
                 raise InvalidFieldError("birth_date", "before today")
             if value != getattr(profile, column):
                 setattr(profile, column, value)
+        if home_place != "keep" and place != profile.home_place:
+            profile.home_place = place
     return profile

@@ -25,7 +25,7 @@ sessions = test_auth.sessions
 
 pytestmark = pytest.mark.anyio
 
-NO_CALORIE_INPUTS = test_auth.NO_CALORIE_INPUTS
+UNSET_PROFILE_FIELDS = test_auth.UNSET_PROFILE_FIELDS
 
 
 async def _signed_in(browsers, username: str):
@@ -40,7 +40,7 @@ async def test_the_person_changes_time_zone_and_units(browsers, owner_engine):
         "time_zone": "America/New_York",
         "units": "us",
         "agent_mode": "apply_directly",
-        **NO_CALORIE_INPUTS,
+        **UNSET_PROFILE_FIELDS,
     }
     changed = await ada.koach.patch(
         "/api/profile", json={"time_zone": "Europe/London", "units": "metric"}
@@ -50,7 +50,7 @@ async def test_the_person_changes_time_zone_and_units(browsers, owner_engine):
         "time_zone": "Europe/London",
         "units": "metric",
         "agent_mode": "apply_directly",
-        **NO_CALORIE_INPUTS,
+        **UNSET_PROFILE_FIELDS,
     }
     # A field left out keeps its value.
     only_units = await ada.koach.patch("/api/profile", json={"units": "us"})
@@ -58,7 +58,7 @@ async def test_the_person_changes_time_zone_and_units(browsers, owner_engine):
         "time_zone": "Europe/London",
         "units": "us",
         "agent_mode": "apply_directly",
-        **NO_CALORIE_INPUTS,
+        **UNSET_PROFILE_FIELDS,
     }
     assert (await ada.me()).json()["profile"] == only_units.json()
 

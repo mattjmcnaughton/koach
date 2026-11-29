@@ -7,8 +7,8 @@ from sqlalchemy import DateTime, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from koach.db import Base
+from koach.domain.units import Units
 from koach.models.base import UserOwned
-from koach.models.profiles import Units
 
 
 class SignIn(UserOwned, Base):

@@ -10,6 +10,8 @@ from decimal import Decimal, Inexact, localcontext
 from typing import Literal
 
 Unit = Literal["kg", "lb", "cm", "in", "km", "mi", "ml", "fl_oz"]
+# The units a person sees quantities in (D8); stored values are always metric.
+Units = Literal["metric", "us"]
 
 # The exact number of metric units (kg, cm, km or ml) in one of each unit.
 _FACTORS: dict[Unit, Decimal] = {

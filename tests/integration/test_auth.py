@@ -35,8 +35,9 @@ pytestmark = pytest.mark.anyio
 
 ORIGIN = "http://localhost:8000"
 # A new profile's calorie inputs: each absent until set (T44).
-NO_CALORIE_INPUTS = dict.fromkeys(
-    ("birth_date", "sex", "height_cm", "activity_level", "calorie_aim")
+# What a new profile leaves unset: the calorie inputs and the home city.
+UNSET_PROFILE_FIELDS = dict.fromkeys(
+    ("birth_date", "sex", "height_cm", "activity_level", "calorie_aim", "home_place")
 )
 ISSUER = os.environ.get("KEYCLOAK_ISSUER", "http://localhost:8180/realms/koach")
 PASSWORD = "synthetic-password"
@@ -168,7 +169,7 @@ async def test_first_sign_in_creates_one_user_with_the_browsers_profile(
         "time_zone": "America/Denver",
         "units": "us",
         "agent_mode": "apply_directly",
-        **NO_CALORIE_INPUTS,
+        **UNSET_PROFILE_FIELDS,
     }
 
     grace = browsers()
@@ -177,7 +178,7 @@ async def test_first_sign_in_creates_one_user_with_the_browsers_profile(
         "time_zone": "Europe/London",
         "units": "metric",
         "agent_mode": "apply_directly",
-        **NO_CALORIE_INPUTS,
+        **UNSET_PROFILE_FIELDS,
     }
 
     # Signing in again finds the same User and leaves the profile alone.
