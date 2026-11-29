@@ -13,6 +13,8 @@ export type Preview = { lines: string[]; count: number; basis: string[] };
  * basis it listed; when that changed since (`409 changed_since_listed`),
  * nothing changed, so the sheet reads the preview again, lists the new lines
  * and says so, and the next Confirm sends the new basis. Cancel changes nothing.
+ * With `nothingLeft`, a list that reads empty says so and offers only Close,
+ * for changes where nothing listed means nothing to confirm.
  */
 export function ConfirmSheet({
   title,
@@ -22,6 +24,7 @@ export function ConfirmSheet({
   reload,
   confirm,
   onClose,
+  nothingLeft,
 }: {
   title: string;
   note: string;
@@ -31,8 +34,11 @@ export function ConfirmSheet({
   reload: () => Promise<Preview>;
   confirm: (basis: string[]) => Promise<unknown>;
   onClose: () => void;
+  /** Shown instead of the list, with Close only, when it reads empty. */
+  nothingLeft?: string;
 }) {
   const [preview, setPreview] = useState(first);
+  const empty = nothingLeft != null && preview.count === 0;
   const save = useMutation({
     mutationFn: async () => {
       try {
@@ -52,20 +58,27 @@ export function ConfirmSheet({
       busy={save.isPending}
       error={save.error}
       submitLabel="Confirm"
-      onSubmit={() => save.mutate()}
+      onSubmit={() => !empty && save.mutate()}
       onClose={onClose}
+      closeOnly={empty}
     >
-      <p className="text-sm text-muted">{note}</p>
-      <ul aria-label="What will change" className="divide-y divide-line rounded-2xl bg-cream">
-        {preview.lines.map((line, i) => (
-          // Lines can repeat, such as two workouts of one name.
-          // biome-ignore lint/suspicious/noArrayIndexKey: the list is only read
-          <li key={i} className="flex min-h-11 items-center px-3 py-2 text-sm">
-            {line}
-          </li>
-        ))}
-      </ul>
-      <p className="px-1 text-xs font-semibold text-muted">{counted(preview.count)}</p>
+      {empty ? (
+        <p className="rounded-2xl bg-cream px-3 py-3 text-sm">{nothingLeft}</p>
+      ) : (
+        <>
+          <p className="text-sm text-muted">{note}</p>
+          <ul aria-label="What will change" className="divide-y divide-line rounded-2xl bg-cream">
+            {preview.lines.map((line, i) => (
+              // Lines can repeat, such as two workouts of one name.
+              // biome-ignore lint/suspicious/noArrayIndexKey: the list is only read
+              <li key={i} className="flex min-h-11 items-center px-3 py-2 text-sm">
+                {line}
+              </li>
+            ))}
+          </ul>
+          <p className="px-1 text-xs font-semibold text-muted">{counted(preview.count)}</p>
+        </>
+      )}
     </Sheet>
   );
 }
