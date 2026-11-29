@@ -367,6 +367,42 @@
         "title": "DayValueOut",
         "type": "object"
       },
+      "DistanceIn": {
+        "additionalProperties": false,
+        "description": "A distance with its unit, such as `{\"value\": \"3.1\", \"unit\": \"mi\"}`.",
+        "properties": {
+          "unit": {
+            "enum": [
+              "m",
+              "km",
+              "mi",
+              "yd",
+              "ft"
+            ],
+            "title": "Unit",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,14}|(?=[\\d.]{1,21}0*$)\\d{0,14}\\.\\d{0,6}0*$)",
+                "type": "string"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "value",
+          "unit"
+        ],
+        "title": "DistanceIn",
+        "type": "object"
+      },
       "DoneEvent": {
         "description": "Terminal: the reply is saved as `done`.",
         "properties": {
@@ -807,6 +843,214 @@
           "message"
         ],
         "title": "ErrorEvent",
+        "type": "object"
+      },
+      "ExerciseEdit": {
+        "additionalProperties": false,
+        "description": "The fields to set; a field left out keeps its value.",
+        "properties": {
+          "load_convention": {
+            "anyOf": [
+              {
+                "enum": [
+                  "total",
+                  "per_hand",
+                  "bodyweight_plus"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Load Convention"
+          },
+          "measured_by": {
+            "anyOf": [
+              {
+                "enum": [
+                  "reps",
+                  "time",
+                  "distance"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Measured By"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "enum": [
+                  "kg",
+                  "lb"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          }
+        },
+        "title": "ExerciseEdit",
+        "type": "object"
+      },
+      "ExerciseIn": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "load_convention": {
+            "enum": [
+              "total",
+              "per_hand",
+              "bodyweight_plus"
+            ],
+            "title": "Load Convention",
+            "type": "string"
+          },
+          "measured_by": {
+            "default": "reps",
+            "enum": [
+              "reps",
+              "time",
+              "distance"
+            ],
+            "title": "Measured By",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "unit": {
+            "enum": [
+              "lb",
+              "kg"
+            ],
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "load_convention",
+          "unit"
+        ],
+        "title": "ExerciseIn",
+        "type": "object"
+      },
+      "ExerciseOut": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "load_convention": {
+            "enum": [
+              "total",
+              "per_hand",
+              "bodyweight_plus"
+            ],
+            "title": "Load Convention",
+            "type": "string"
+          },
+          "measured_by": {
+            "enum": [
+              "reps",
+              "time",
+              "distance"
+            ],
+            "title": "Measured By",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "seeded": {
+            "title": "Seeded",
+            "type": "boolean"
+          },
+          "unit": {
+            "enum": [
+              "lb",
+              "kg"
+            ],
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "load_convention",
+          "unit",
+          "measured_by",
+          "seeded"
+        ],
+        "title": "ExerciseOut",
+        "type": "object"
+      },
+      "ExerciseRecordsOut": {
+        "properties": {
+          "exercise": {
+            "$ref": "#/components/schemas/ExerciseOut"
+          },
+          "records": {
+            "items": {
+              "$ref": "#/components/schemas/RecordOut"
+            },
+            "title": "Records",
+            "type": "array"
+          }
+        },
+        "required": [
+          "exercise",
+          "records"
+        ],
+        "title": "ExerciseRecordsOut",
+        "type": "object"
+      },
+      "ExercisesOut": {
+        "properties": {
+          "exercises": {
+            "items": {
+              "$ref": "#/components/schemas/ExerciseOut"
+            },
+            "title": "Exercises",
+            "type": "array"
+          }
+        },
+        "required": [
+          "exercises"
+        ],
+        "title": "ExercisesOut",
         "type": "object"
       },
       "FirstSystemIn": {
@@ -2073,6 +2317,39 @@
         "title": "InstructionsOut",
         "type": "object"
       },
+      "LoadIn": {
+        "additionalProperties": false,
+        "description": "A load with its unit, such as `{\"value\": \"135\", \"unit\": \"lb\"}`.",
+        "properties": {
+          "unit": {
+            "enum": [
+              "lb",
+              "kg"
+            ],
+            "title": "Unit",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,14}|(?=[\\d.]{1,21}0*$)\\d{0,14}\\.\\d{0,6}0*$)",
+                "type": "string"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "value",
+          "unit"
+        ],
+        "title": "LoadIn",
+        "type": "object"
+      },
       "MeOut": {
         "description": "The signed-in User, without provider tokens.",
         "properties": {
@@ -3170,6 +3447,246 @@
         "title": "RecordMarkOut",
         "type": "object"
       },
+      "RecordOut": {
+        "description": "One record; `amount` is reps, seconds or metres, by the exercise.",
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "load_kg": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Load Kg"
+          },
+          "local_date": {
+            "format": "date",
+            "title": "Local Date",
+            "type": "string"
+          },
+          "sets": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sets"
+          }
+        },
+        "required": [
+          "kind",
+          "amount",
+          "sets",
+          "load_kg",
+          "local_date"
+        ],
+        "title": "RecordOut",
+        "type": "object"
+      },
+      "RecordedSetIn": {
+        "additionalProperties": false,
+        "description": "One set; at most one of reps, seconds and distance, by its exercise.\n\nA bodyweight-plus-added set at bodyweight alone sends a load of 0 (TRN-5a);\na load left out stays unknown.",
+        "properties": {
+          "distance": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DistanceIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "duration_seconds": {
+            "anyOf": [
+              {
+                "maximum": 86400.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Seconds"
+          },
+          "effort": {
+            "anyOf": [
+              {
+                "maximum": 10.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effort"
+          },
+          "exercise_id": {
+            "format": "uuid",
+            "title": "Exercise Id",
+            "type": "string"
+          },
+          "load": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LoadIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reps": {
+            "anyOf": [
+              {
+                "maximum": 1000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reps"
+          },
+          "set_type": {
+            "default": "working",
+            "enum": [
+              "warm_up",
+              "working"
+            ],
+            "title": "Set Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "exercise_id"
+        ],
+        "title": "RecordedSetIn",
+        "type": "object"
+      },
+      "RecordedSetOut": {
+        "properties": {
+          "distance_m": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Distance M"
+          },
+          "duration_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Seconds"
+          },
+          "effort": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effort"
+          },
+          "estimated_one_rep_max_kg": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated One Rep Max Kg"
+          },
+          "exercise_id": {
+            "format": "uuid",
+            "title": "Exercise Id",
+            "type": "string"
+          },
+          "load_kg": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Load Kg"
+          },
+          "reps": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reps"
+          },
+          "set_type": {
+            "enum": [
+              "warm_up",
+              "working"
+            ],
+            "title": "Set Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "exercise_id",
+          "set_type",
+          "reps",
+          "duration_seconds",
+          "distance_m",
+          "load_kg",
+          "effort",
+          "estimated_one_rep_max_kg"
+        ],
+        "title": "RecordedSetOut",
+        "type": "object"
+      },
       "SeasonEdit": {
         "additionalProperties": false,
         "description": "The fields to set; a field left out keeps its value.",
@@ -4155,6 +4672,378 @@
           "incomplete"
         ],
         "title": "TotalsOut",
+        "type": "object"
+      },
+      "TrainingSessionEdit": {
+        "additionalProperties": false,
+        "description": "The fields to set; left out keeps, `null` clears; `sets` replaces all.",
+        "properties": {
+          "activity_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "strength",
+                  "ride",
+                  "run",
+                  "walk",
+                  "ruck",
+                  "other"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activity Type"
+          },
+          "distance": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DistanceIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "duration_seconds": {
+            "anyOf": [
+              {
+                "maximum": 86400.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Seconds"
+          },
+          "effort": {
+            "anyOf": [
+              {
+                "maximum": 10.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effort"
+          },
+          "local_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Local Date"
+          },
+          "local_time": {
+            "anyOf": [
+              {
+                "format": "time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Local Time"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 4000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "sets": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/RecordedSetIn"
+                },
+                "maxItems": 200,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sets"
+          }
+        },
+        "title": "TrainingSessionEdit",
+        "type": "object"
+      },
+      "TrainingSessionIn": {
+        "additionalProperties": false,
+        "description": "Record a session. Only `id`, `local_date` and `activity_type` are needed.",
+        "properties": {
+          "activity_type": {
+            "enum": [
+              "strength",
+              "ride",
+              "run",
+              "walk",
+              "ruck",
+              "other"
+            ],
+            "title": "Activity Type",
+            "type": "string"
+          },
+          "distance": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DistanceIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "duration_seconds": {
+            "anyOf": [
+              {
+                "maximum": 86400.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Seconds"
+          },
+          "effort": {
+            "anyOf": [
+              {
+                "maximum": 10.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effort"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "local_date": {
+            "format": "date",
+            "title": "Local Date",
+            "type": "string"
+          },
+          "local_time": {
+            "anyOf": [
+              {
+                "format": "time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Local Time"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 4000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "sets": {
+            "items": {
+              "$ref": "#/components/schemas/RecordedSetIn"
+            },
+            "maxItems": 200,
+            "title": "Sets",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "local_date",
+          "activity_type"
+        ],
+        "title": "TrainingSessionIn",
+        "type": "object"
+      },
+      "TrainingSessionOut": {
+        "properties": {
+          "activity_type": {
+            "enum": [
+              "strength",
+              "ride",
+              "run",
+              "walk",
+              "ruck",
+              "other"
+            ],
+            "title": "Activity Type",
+            "type": "string"
+          },
+          "agent_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Id"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "distance_m": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Distance M"
+          },
+          "duration_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Seconds"
+          },
+          "effort": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effort"
+          },
+          "estimated": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Estimated",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "local_date": {
+            "format": "date",
+            "title": "Local Date",
+            "type": "string"
+          },
+          "local_time": {
+            "anyOf": [
+              {
+                "format": "time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Local Time"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "sets": {
+            "items": {
+              "$ref": "#/components/schemas/RecordedSetOut"
+            },
+            "title": "Sets",
+            "type": "array"
+          },
+          "source": {
+            "enum": [
+              "person",
+              "agent",
+              "device"
+            ],
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "local_date",
+          "local_time",
+          "source",
+          "agent_id",
+          "created_at",
+          "activity_type",
+          "duration_seconds",
+          "distance_m",
+          "effort",
+          "note",
+          "estimated",
+          "sets"
+        ],
+        "title": "TrainingSessionOut",
+        "type": "object"
+      },
+      "TrainingSessionsOut": {
+        "properties": {
+          "training_sessions": {
+            "items": {
+              "$ref": "#/components/schemas/TrainingSessionOut"
+            },
+            "title": "Training Sessions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "training_sessions"
+        ],
+        "title": "TrainingSessionsOut",
         "type": "object"
       },
       "TurnIn": {
@@ -5698,6 +6587,206 @@
         "summary": "Read Entry",
         "tags": [
           "entries"
+        ]
+      }
+    },
+    "/api/exercises": {
+      "get": {
+        "description": "The User's exercise library, by name.",
+        "operationId": "read_exercises_api_exercises_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExercisesOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Read Exercises",
+        "tags": [
+          "training"
+        ]
+      },
+      "post": {
+        "description": "Add an exercise; a name already in the library, in any case, is 409.",
+        "operationId": "add_exercise_api_exercises_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExerciseIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExerciseOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Add Exercise",
+        "tags": [
+          "training"
+        ]
+      }
+    },
+    "/api/exercises/{exercise_id}": {
+      "patch": {
+        "description": "Rename or change an exercise. Renaming keeps its history (TRN-1).",
+        "operationId": "edit_exercise_api_exercises__exercise_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "exercise_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Exercise Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExerciseEdit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExerciseOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Edit Exercise",
+        "tags": [
+          "training"
+        ]
+      }
+    },
+    "/api/exercises/{exercise_id}/records": {
+      "get": {
+        "description": "An exercise's personal records, derived from recorded working sets.",
+        "operationId": "read_exercise_records_api_exercises__exercise_id__records_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "exercise_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Exercise Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExerciseRecordsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Read Exercise Records",
+        "tags": [
+          "training"
         ]
       }
     },
@@ -7475,6 +8564,235 @@
         "summary": "Edit System",
         "tags": [
           "seasons"
+        ]
+      }
+    },
+    "/api/training-sessions": {
+      "get": {
+        "description": "The User's training sessions dated `from` to `to` inclusive, oldest first.",
+        "operationId": "read_training_sessions_api_training_sessions_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "From",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "To",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrainingSessionsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Read Training Sessions",
+        "tags": [
+          "training"
+        ]
+      },
+      "post": {
+        "description": "Record a training session with its sets (TRN-5).",
+        "operationId": "record_training_session_api_training_sessions_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrainingSessionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrainingSessionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Record Training Session",
+        "tags": [
+          "training"
+        ]
+      }
+    },
+    "/api/training-sessions/{entry_id}": {
+      "get": {
+        "operationId": "read_training_session_api_training_sessions__entry_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entry_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Entry Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrainingSessionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Read Training Session",
+        "tags": [
+          "training"
+        ]
+      },
+      "patch": {
+        "description": "Set what is given; `null` clears a value; `sets` replaces the whole list.",
+        "operationId": "edit_training_session_api_training_sessions__entry_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entry_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Entry Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrainingSessionEdit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrainingSessionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Edit Training Session",
+        "tags": [
+          "training"
         ]
       }
     },

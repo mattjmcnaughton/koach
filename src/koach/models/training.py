@@ -1,0 +1,112 @@
+"""Exercises, training sessions and recorded sets (T13, D4, ADR 0006, TDD 5.6).
+
+`exercises` is each User's own library, seeded at User creation. Recorded sets
+refer to an exercise by ID, so renaming keeps history. Exercises are never
+removed in R1.
+
+A training session is an entry kind: `training_sessions` is the child of
+`entries`, keyed by the entry's ID and repeating its User and date through a
+foreign key that follows the entry, as `measurements` does. Its recorded sets
+hang off it in `recorded_sets`, in order. Every value is nullable: unknown is
+absent, never zero (constitution 1.1). Loads are in kg and distances in metres
+(6.2).
+"""
+
+from datetime import date, datetime
+from decimal import Decimal
+from uuid import UUID
+
+from sqlalchemy import (
+    ARRAY,
+    Date,
+    DateTime,
+    ForeignKeyConstraint,
+    Integer,
+    Numeric,
+    Text,
+    func,
+)
+from sqlalchemy.orm import Mapped, mapped_column
+
+from koach.db import Base
+from koach.domain.training import (
+    ActivityType,
+    LoadConvention,
+    LoadUnit,
+    MeasuredBy,
+    SetType,
+)
+from koach.models.base import UserOwned
+
+# The columns of `training_sessions` that can be estimates (D10).
+SESSION_ESTIMABLE: tuple[str, ...] = ("duration_seconds", "distance_m")
+
+
+class Exercise(UserOwned, Base):
+    __tablename__ = "exercises"
+
+    name: Mapped[str] = mapped_column(Text)
+    load_convention: Mapped[LoadConvention] = mapped_column(Text)
+    # How loads are entered and shown; they are stored in kg.
+    unit: Mapped[LoadUnit] = mapped_column(Text)
+    measured_by: Mapped[MeasuredBy] = mapped_column(Text)
+    seed_key: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class TrainingSession(UserOwned, Base):
+    """The values of a training session entry (TRN-5)."""
+
+    __tablename__ = "training_sessions"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["id", "user_id", "local_date"],
+            ["entries.id", "entries.user_id", "entries.local_date"],
+            ondelete="CASCADE",
+            onupdate="CASCADE",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    local_date: Mapped[date] = mapped_column(Date)
+    activity_type: Mapped[ActivityType] = mapped_column(Text)
+    duration_seconds: Mapped[int | None] = mapped_column(Integer)
+    distance_m: Mapped[Decimal | None] = mapped_column(Numeric)
+    effort: Mapped[int | None] = mapped_column(Integer)
+    note: Mapped[str | None] = mapped_column(Text)
+    estimated: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default="{}")
+
+
+class RecordedSet(UserOwned, Base):
+    """One set performed in a session; `position` orders them (TRN-5, TRN-5a).
+
+    At most one of reps, seconds and metres, by how the exercise is measured. A
+    bodyweight-plus-added set at bodyweight alone has `load_kg` 0; an unknown
+    load is absent.
+    """
+
+    __tablename__ = "recorded_sets"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["session_id", "user_id"],
+            ["training_sessions.id", "training_sessions.user_id"],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["exercise_id", "user_id"],
+            ["exercises.id", "exercises.user_id"],
+            ondelete="CASCADE",
+        ),
+    )
+
+    session_id: Mapped[UUID] = mapped_column()
+    position: Mapped[int] = mapped_column(Integer)
+    exercise_id: Mapped[UUID] = mapped_column()
+    set_type: Mapped[SetType] = mapped_column(Text)
+    reps: Mapped[int | None] = mapped_column(Integer)
+    duration_seconds: Mapped[int | None] = mapped_column(Integer)
+    distance_m: Mapped[Decimal | None] = mapped_column(Numeric)
+    load_kg: Mapped[Decimal | None] = mapped_column(Numeric)
+    effort: Mapped[int | None] = mapped_column(Integer)

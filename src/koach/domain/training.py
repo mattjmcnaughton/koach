@@ -1,0 +1,68 @@
+"""Exercises and recorded sets: their closed lists and the measured-by rule (TDD 5.6).
+
+An exercise is measured by reps, time or distance. A recorded set may leave
+every value unknown (constitution 1.1, 1.8), but refuses a field its exercise
+is not measured by. A `CHECK` cannot read the exercise's row, so the service
+enforces the rule through here, for the person's form and an agent's tool
+call alike (constitution 3.2).
+
+Distances are stored in metres, exactly (constitution 6.2, U9).
+"""
+
+from dataclasses import dataclass
+from decimal import Decimal
+from typing import Literal
+
+ActivityType = Literal["strength", "ride", "run", "walk", "ruck", "other"]
+LoadConvention = Literal["total", "per_hand", "bodyweight_plus"]
+LoadUnit = Literal["lb", "kg"]
+MeasuredBy = Literal["reps", "time", "distance"]
+SetType = Literal["warm_up", "working"]
+DistanceUnit = Literal["m", "km", "mi", "yd", "ft"]
+
+# The exact number of metres in one of each unit.
+_METRES: dict[DistanceUnit, Decimal] = {
+    "m": Decimal(1),
+    "km": Decimal(1000),
+    "mi": Decimal("1609.344"),
+    "yd": Decimal("0.9144"),
+    "ft": Decimal("0.3048"),
+}
+
+
+def metres(value: Decimal, unit: DistanceUnit) -> Decimal:
+    """`value` in `unit`, exactly, in metres: 1 mi is 1609.344 m."""
+    return value * _METRES[unit]
+
+
+# The field each way of measuring a set uses; a set states at most one of them.
+_FIELDS: dict[MeasuredBy, str] = {
+    "reps": "reps",
+    "time": "duration_seconds",
+    "distance": "distance_m",
+}
+
+
+@dataclass(frozen=True)
+class SetValues:
+    """What a recorded set holds; None is unknown, never zero (1.1)."""
+
+    set_type: SetType = "working"
+    reps: int | None = None
+    duration_seconds: int | None = None
+    distance_m: Decimal | None = None
+    load_kg: Decimal | None = None
+    effort: int | None = None
+
+
+def refused_fields(measured_by: MeasuredBy, values: SetValues) -> list[str]:
+    """The fields a set states that its exercise is not measured by.
+
+    Empty when the set fits, including a set with every value unknown. Load and
+    effort fit every exercise.
+    """
+    return [
+        field
+        for by, field in _FIELDS.items()
+        if by != measured_by and getattr(values, field) is not None
+    ]
