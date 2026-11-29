@@ -277,6 +277,138 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/goals": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Add Goal
+     * @description Add a goal and its first system together.
+     */
+    post: operations["add_goal_api_goals_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/goals/{goal_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * Remove Goal
+     * @description End the goal, its systems and habits today; nothing is deleted.
+     */
+    delete: operations["remove_goal_api_goals__goal_id__delete"];
+    options?: never;
+    head?: never;
+    /**
+     * Edit Goal
+     * @description Set a goal's title or identity line.
+     */
+    patch: operations["edit_goal_api_goals__goal_id__patch"];
+    trace?: never;
+  };
+  "/api/habits": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Add Habit
+     * @description Add a habit, with its first target from the day it starts.
+     */
+    post: operations["add_habit_api_habits_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/habits/{habit_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * Remove Habit
+     * @description End the habit today.
+     */
+    delete: operations["remove_habit_api_habits__habit_id__delete"];
+    options?: never;
+    head?: never;
+    /**
+     * Edit Habit
+     * @description Set a habit's title or cue, or move it to another system of its goal.
+     */
+    patch: operations["edit_habit_api_habits__habit_id__patch"];
+    trace?: never;
+  };
+  "/api/habits/{habit_id}/check-ins/{day}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Answer Check In
+     * @description Answer the check-in for the period holding `day`; again replaces it.
+     */
+    put: operations["answer_check_in_api_habits__habit_id__check_ins__day__put"];
+    post?: never;
+    /**
+     * Clear Check In
+     * @description Make the period unanswered again.
+     */
+    delete: operations["clear_check_in_api_habits__habit_id__check_ins__day__delete"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/habits/{habit_id}/targets/{effective_from}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Set Habit Target
+     * @description Set the habit's target from a date; no value means none from then.
+     */
+    put: operations["set_habit_target_api_habits__habit_id__targets__effective_from__put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/meals": {
     parameters: {
       query?: never;
@@ -412,6 +544,138 @@ export interface paths {
     patch: operations["change_profile_api_profile_patch"];
     trace?: never;
   };
+  "/api/seasons": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Seasons
+     * @description Every season, newest first, with which one is current.
+     */
+    get: operations["list_seasons_api_seasons_get"];
+    put?: never;
+    /**
+     * Create Season
+     * @description Start a season; `current: true` also makes it current.
+     */
+    post: operations["create_season_api_seasons_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/seasons/current": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read Current Season
+     * @description The current season's goals, systems and habits for the periods holding `on`.
+     */
+    get: operations["read_current_season_api_seasons_current_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/seasons/{season_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read Season
+     * @description A season's goals, systems and habits for the periods holding `on`.
+     */
+    get: operations["read_season_api_seasons__season_id__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Edit Season
+     * @description Set a season's name or dates.
+     */
+    patch: operations["edit_season_api_seasons__season_id__patch"];
+    trace?: never;
+  };
+  "/api/seasons/{season_id}/make-current": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Make Season Current
+     * @description Make this the current season; nothing ends and no entry moves.
+     */
+    post: operations["make_season_current_api_seasons__season_id__make_current_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/systems": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Add System
+     * @description Add another system to a goal.
+     */
+    post: operations["add_system_api_systems_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/systems/{system_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * Remove System
+     * @description End the system and its habits today; never a goal's last live system.
+     */
+    delete: operations["remove_system_api_systems__system_id__delete"];
+    options?: never;
+    head?: never;
+    /**
+     * Edit System
+     * @description Set a system's title or when-and-where line.
+     */
+    patch: operations["edit_system_api_systems__system_id__patch"];
+    trace?: never;
+  };
   "/api/usual-meals": {
     parameters: {
       query?: never;
@@ -542,6 +806,43 @@ export interface components {
        */
       agent_mode: "read_only" | "apply_directly";
     };
+    /** CheckInIn */
+    CheckInIn: {
+      /** Answer */
+      answer: boolean;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+    };
+    /** CheckInOut */
+    CheckInOut: {
+      /** Agent Id */
+      agent_id: string | null;
+      /** Answer */
+      answer: boolean;
+      /**
+       * Habit Id
+       * Format: uuid
+       */
+      habit_id: string;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Period Start
+       * Format: date
+       */
+      period_start: string;
+      /**
+       * Source
+       * @enum {string}
+       */
+      source: "person" | "agent" | "device";
+    };
     /**
      * ConversationOut
      * @description Turns oldest first, and the agent mode shown beside the conversation.
@@ -554,6 +855,13 @@ export interface components {
       agent_mode: "read_only" | "apply_directly";
       /** Turns */
       turns: components["schemas"]["TurnOut"][];
+    };
+    /**
+     * CurrentSeasonOut
+     * @description The current season's tree, or `null` when no season is current.
+     */
+    CurrentSeasonOut: {
+      current: components["schemas"]["SeasonTreeOut"] | null;
     };
     /**
      * DoneEvent
@@ -702,6 +1010,267 @@ export interface components {
        * @enum {string}
        */
       type: "error";
+    };
+    /** FirstSystemIn */
+    FirstSystemIn: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Title */
+      title: string;
+      /** When Where */
+      when_where?: string | null;
+    };
+    /** GoalAddedOut */
+    GoalAddedOut: {
+      goal: components["schemas"]["GoalOut"];
+      system: components["schemas"]["SystemOut"];
+    };
+    /**
+     * GoalEdit
+     * @description A goal's title and identity line; nothing else changes once added.
+     */
+    GoalEdit: {
+      /** Identity */
+      identity?: string | null;
+      /** Title */
+      title?: string | null;
+    };
+    /**
+     * GoalIn
+     * @description Add a goal with its first system (SEA-2).
+     */
+    GoalIn: {
+      /**
+       * Direction
+       * @enum {string}
+       */
+      direction: "at_least" | "at_most" | "between";
+      /** End Date */
+      end_date?: string | null;
+      /** Exercise Id */
+      exercise_id?: string | null;
+      first_system: components["schemas"]["FirstSystemIn"];
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Identity */
+      identity?: string | null;
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: "reach" | "keep";
+      /** Load Unit */
+      load_unit?: ("kg" | "lb") | null;
+      /**
+       * Reads
+       * @enum {string}
+       */
+      reads: "personal_record" | "body_weight" | "goal_values";
+      /** Reps */
+      reps?: number | null;
+      /**
+       * Season Id
+       * Format: uuid
+       */
+      season_id: string;
+      /** Started On */
+      started_on?: string | null;
+      /** Threshold */
+      threshold: number | string;
+      /** Threshold High */
+      threshold_high?: number | string | null;
+      /** Title */
+      title: string;
+      /** Unit */
+      unit?: string | null;
+    };
+    /** GoalNode */
+    GoalNode: {
+      goal: components["schemas"]["GoalOut"];
+      /** Systems */
+      systems: components["schemas"]["SystemNode"][];
+    };
+    /** GoalOut */
+    GoalOut: {
+      /**
+       * Direction
+       * @enum {string}
+       */
+      direction: "at_least" | "at_most" | "between";
+      /** End Date */
+      end_date: string | null;
+      /** Ended On */
+      ended_on: string | null;
+      /** Exercise Id */
+      exercise_id: string | null;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Identity */
+      identity: string | null;
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: "reach" | "keep";
+      /** Position */
+      position: number;
+      /**
+       * Reads
+       * @enum {string}
+       */
+      reads: "personal_record" | "body_weight" | "goal_values";
+      /** Reps */
+      reps: number | null;
+      /**
+       * Season Id
+       * Format: uuid
+       */
+      season_id: string;
+      /**
+       * Started On
+       * Format: date
+       */
+      started_on: string;
+      /** Threshold */
+      threshold: string;
+      /** Threshold High */
+      threshold_high: string | null;
+      /** Title */
+      title: string;
+      /** Unit */
+      unit: string | null;
+    };
+    /** HabitAddedOut */
+    HabitAddedOut: {
+      habit: components["schemas"]["HabitOut"];
+      target: components["schemas"]["TargetOut"] | null;
+    };
+    /**
+     * HabitEdit
+     * @description A habit's title and cue, or another system of the same goal to move to.
+     */
+    HabitEdit: {
+      /** Cue */
+      cue?: string | null;
+      /** System Id */
+      system_id?: string | null;
+      /** Title */
+      title?: string | null;
+    };
+    /** HabitIn */
+    HabitIn: {
+      /** Activity Type */
+      activity_type?: ("strength" | "ride" | "run" | "walk" | "ruck" | "other") | null;
+      /** Cue */
+      cue?: string | null;
+      /** Food Label */
+      food_label?: ("vegetable" | "fruit" | "whole_grain" | "legume" | "ultra_processed") | null;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Matcher */
+      matcher?:
+        | ("training" | "reflections" | "meals" | "nutrient" | "food_label" | "measurement")
+        | null;
+      /**
+       * Measure
+       * @enum {string}
+       */
+      measure: "check_in" | "count" | "amount";
+      /** Measurement Kind */
+      measurement_kind?: ("steps" | "sleep") | null;
+      /** Nutrient */
+      nutrient?: ("calories" | "protein" | "carbs" | "fat") | null;
+      /**
+       * Period
+       * @enum {string}
+       */
+      period: "day" | "week";
+      /** Started On */
+      started_on?: string | null;
+      /**
+       * System Id
+       * Format: uuid
+       */
+      system_id: string;
+      target?: components["schemas"]["TargetIn"] | null;
+      /** Title */
+      title: string;
+    };
+    /** HabitNode */
+    HabitNode: {
+      check_in: components["schemas"]["CheckInOut"] | null;
+      habit: components["schemas"]["HabitOut"];
+      /**
+       * Period End
+       * Format: date
+       */
+      period_end: string;
+      /**
+       * Period Start
+       * Format: date
+       */
+      period_start: string;
+      target: components["schemas"]["TargetOut"] | null;
+    };
+    /** HabitOut */
+    HabitOut: {
+      /** Activity Type */
+      activity_type: ("strength" | "ride" | "run" | "walk" | "ruck" | "other") | null;
+      /** Cue */
+      cue: string | null;
+      /** Ended On */
+      ended_on: string | null;
+      /** Food Label */
+      food_label: ("vegetable" | "fruit" | "whole_grain" | "legume" | "ultra_processed") | null;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Matcher */
+      matcher:
+        | ("training" | "reflections" | "meals" | "nutrient" | "food_label" | "measurement")
+        | null;
+      /**
+       * Measure
+       * @enum {string}
+       */
+      measure: "check_in" | "count" | "amount";
+      /** Measurement Kind */
+      measurement_kind: ("steps" | "sleep") | null;
+      /** Nutrient */
+      nutrient: ("calories" | "protein" | "carbs" | "fat") | null;
+      /**
+       * Period
+       * @enum {string}
+       */
+      period: "day" | "week";
+      /** Position */
+      position: number;
+      /**
+       * Started On
+       * Format: date
+       */
+      started_on: string;
+      /**
+       * System Id
+       * Format: uuid
+       */
+      system_id: string;
+      /** Title */
+      title: string;
     };
     /**
      * MeOut
@@ -965,6 +1534,75 @@ export interface components {
       units: "metric" | "us";
     };
     /**
+     * SeasonEdit
+     * @description The fields to set; a field left out keeps its value.
+     */
+    SeasonEdit: {
+      /** Ends On */
+      ends_on?: string | null;
+      /** Name */
+      name?: string | null;
+      /** Starts On */
+      starts_on?: string | null;
+    };
+    /** SeasonIn */
+    SeasonIn: {
+      /**
+       * Current
+       * @default false
+       */
+      current: boolean;
+      /** Ends On */
+      ends_on?: string | null;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Name */
+      name: string;
+      /**
+       * Starts On
+       * Format: date
+       */
+      starts_on: string;
+    };
+    /** SeasonOut */
+    SeasonOut: {
+      /** Current */
+      current: boolean;
+      /** Ends On */
+      ends_on: string | null;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Name */
+      name: string;
+      /**
+       * Starts On
+       * Format: date
+       */
+      starts_on: string;
+    };
+    /** SeasonTreeOut */
+    SeasonTreeOut: {
+      /** Goals */
+      goals: components["schemas"]["GoalNode"][];
+      /**
+       * On
+       * Format: date
+       */
+      on: string;
+      season: components["schemas"]["SeasonOut"];
+    };
+    /** SeasonsOut */
+    SeasonsOut: {
+      /** Seasons */
+      seasons: components["schemas"]["SeasonOut"][];
+    };
+    /**
      * SignInStartIn
      * @description What the sign-in page knows about the browser, to seed the profile (D8).
      */
@@ -1034,6 +1672,95 @@ export interface components {
       | components["schemas"]["TextEvent"]
       | components["schemas"]["DoneEvent"]
       | components["schemas"]["ErrorEvent"];
+    /** SystemEdit */
+    SystemEdit: {
+      /** Title */
+      title?: string | null;
+      /** When Where */
+      when_where?: string | null;
+    };
+    /** SystemIn */
+    SystemIn: {
+      /**
+       * Goal Id
+       * Format: uuid
+       */
+      goal_id: string;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Started On */
+      started_on?: string | null;
+      /** Title */
+      title: string;
+      /** When Where */
+      when_where?: string | null;
+    };
+    /** SystemNode */
+    SystemNode: {
+      /** Habits */
+      habits: components["schemas"]["HabitNode"][];
+      system: components["schemas"]["SystemOut"];
+    };
+    /** SystemOut */
+    SystemOut: {
+      /** Ended On */
+      ended_on: string | null;
+      /**
+       * Goal Id
+       * Format: uuid
+       */
+      goal_id: string;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Position */
+      position: number;
+      /**
+       * Started On
+       * Format: date
+       */
+      started_on: string;
+      /** Title */
+      title: string;
+      /** When Where */
+      when_where: string | null;
+    };
+    /**
+     * TargetIn
+     * @description A habit target; leave `value` and `direction` out for none.
+     */
+    TargetIn: {
+      /** Direction */
+      direction?: ("at_least" | "at_most" | "about") | null;
+      /** Tolerance */
+      tolerance?: number | string | null;
+      /** Value */
+      value?: number | string | null;
+    };
+    /** TargetOut */
+    TargetOut: {
+      /** Direction */
+      direction: ("at_least" | "at_most" | "about") | null;
+      /**
+       * Effective From
+       * Format: date
+       */
+      effective_from: string;
+      /**
+       * Habit Id
+       * Format: uuid
+       */
+      habit_id: string;
+      /** Tolerance */
+      tolerance: string | null;
+      /** Value */
+      value: string | null;
+    };
     /**
      * TextEvent
      * @description A piece of the reply text; the pieces join to the saved text.
@@ -1779,6 +2506,387 @@ export interface operations {
       };
     };
   };
+  add_goal_api_goals_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["GoalIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["GoalAddedOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  remove_goal_api_goals__goal_id__delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        goal_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["GoalOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  edit_goal_api_goals__goal_id__patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        goal_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["GoalEdit"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["GoalOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  add_habit_api_habits_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["HabitIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HabitAddedOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  remove_habit_api_habits__habit_id__delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        habit_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HabitOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  edit_habit_api_habits__habit_id__patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        habit_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["HabitEdit"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HabitOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  answer_check_in_api_habits__habit_id__check_ins__day__put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        habit_id: string;
+        day: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CheckInIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CheckInOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  clear_check_in_api_habits__habit_id__check_ins__day__delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        habit_id: string;
+        day: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  set_habit_target_api_habits__habit_id__targets__effective_from__put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        habit_id: string;
+        effective_from: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["TargetIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TargetOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
   record_meal_api_meals_post: {
     parameters: {
       query?: never;
@@ -2100,6 +3208,371 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["ProfileOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  list_seasons_api_seasons_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SeasonsOut"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  create_season_api_seasons_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SeasonIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SeasonOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  read_current_season_api_seasons_current_get: {
+    parameters: {
+      query?: {
+        /** @description A day of the period to show */
+        on?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CurrentSeasonOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  read_season_api_seasons__season_id__get: {
+    parameters: {
+      query?: {
+        /** @description A day of the period to show */
+        on?: string | null;
+      };
+      header?: never;
+      path: {
+        season_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SeasonTreeOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  edit_season_api_seasons__season_id__patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        season_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SeasonEdit"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SeasonOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  make_season_current_api_seasons__season_id__make_current_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        season_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SeasonOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  add_system_api_systems_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SystemIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SystemOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  remove_system_api_systems__system_id__delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        system_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SystemOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  edit_system_api_systems__system_id__patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        system_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SystemEdit"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SystemOut"];
         };
       };
       /** @description Validation Error */

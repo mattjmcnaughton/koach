@@ -175,6 +175,46 @@ removed.
 | Save a usual meal | POST `/api/usual-meals` `{id, name, words?, portions?, from_meal_id?}` | person; agents at the person's word | As for a meal. A name clashing with another, in any case, is `409 conflict` |
 | Edit a usual meal | PATCH `/api/usual-meals/{id}` `{name?, words?, portions?}` | person; agents at the person's word | As for a meal |
 | Remove a usual meal | DELETE `/api/usual-meals/{id}` → `204` | person only (`403 usual_meal_removed_by_hand` for an agent) | Again changes nothing; meals recorded from it stay |
+## Seasons, goals, systems and habits (T16)
+
+The person's routes, with the sign-in rules above. Agents reach every one of them
+through the tool catalog, named in the Tool column, with the agent mode as the
+only limit (ADR 0008): Read only refuses every write with `403
+agent_mode_read_only`, and in Apply directly an agent may change what the person
+set up. The audit log names whoever made each write. A check-in's `source` is
+whoever first answered that period; a later answer, by anyone, changes the
+answer and keeps the source (constitution 1.4). Nothing here is hard-deleted:
+removing a goal, system or habit sets `ended_on` to today on it and everything
+live under it (D2).
+
+A goal's threshold goes in with `load_unit` (`kg` or `lb`) when it reads body
+weight and comes out in kg; a goal-values threshold is in the goal's own `unit`.
+`reads: "personal_record"` is `422 personal_record_unavailable` until the exercise
+library (T13) lands. A read takes `on`, a day of the periods to show (today by
+default): a habit shows when its period's last day is on or after `started_on`
+and before `ended_on`, with the target in force on that last day and the
+period's check-in answer.
+
+| Operation | Method and path | Tool | Repeat-safe |
+| --------- | --------------- | ---- | ----------- |
+| List seasons | GET `/api/seasons` → `{seasons}` | `read_seasons` | A read |
+| Start a season | POST `/api/seasons` `{id, name, starts_on, ends_on?, current?}` | `create_season` | Client `id`; different input is `409 conflict` |
+| Read the current season | GET `/api/seasons/current?on=` → `{current}` | `read_current_season` | A read; `current` is `null` without one |
+| Read a season | GET `/api/seasons/{id}?on=` | `read_season` | A read |
+| Edit a season | PATCH `/api/seasons/{id}` `{name?, starts_on?, ends_on?}` | `edit_season` | Sets what is given |
+| Make a season current | POST `/api/seasons/{id}/make-current` | `make_season_current` | Nothing ends and no entry moves (D11); again changes nothing. One current season per User, held by a partial unique index; two at once run one after the other |
+| Add a goal | POST `/api/goals` `{id, season_id, title, identity?, started_on?, kind, reads, direction, threshold, threshold_high?, load_unit?, unit?, end_date?, first_system: {id, title, when_where?}}` | `add_goal` | Goal and first system in one transaction; a retry returns both |
+| Edit a goal | PATCH `/api/goals/{id}` `{title?, identity?}` | `edit_goal` | Kind, end date and reading are fixed (SEA-2f): any other field is `422`, and the service refuses a change with `409 goal_fixed` |
+| Remove a goal | DELETE `/api/goals/{id}` → the goal | `remove_goal` | Ends it, its systems and habits today; again keeps the earlier date |
+| Add a system | POST `/api/systems` `{id, goal_id, title, when_where?, started_on?}` | `add_system` | Client `id`; a repeat returns the original even after the goal was removed. A new system under a removed goal is `409 ended` |
+| Edit a system | PATCH `/api/systems/{id}` `{title?, when_where?}` | `edit_system` | Sets what is given |
+| Remove a system | DELETE `/api/systems/{id}` → the system | `remove_system` | Ends it and its habits today. A goal's last live system is `409 last_system`; the goal is locked, so two at once can't both pass |
+| Add a habit | POST `/api/habits` `{id, system_id, title, cue?, started_on?, period, measure, matcher?, activity_type?, nutrient?, food_label?, measurement_kind?, target?}` | `add_habit` | Client `id`. A matcher with the wrong parameter is `422` (and the `CHECK` refuses it) |
+| Edit a habit | PATCH `/api/habits/{id}` `{title?, cue?, system_id?}` | `edit_habit` | Moving keeps its history; another goal's system is `409 system_of_another_goal` |
+| Remove a habit | DELETE `/api/habits/{id}` → the habit | `remove_habit` | Ends it today; again keeps the date |
+| Set a habit target | PUT `/api/habits/{id}/targets/{effective_from}` `{value?, direction?, tolerance?}` | `set_habit_target` | One row per date, so again sets the same value. No value: no target from then. A check-in habit is `409 check_in_has_no_target` |
+| Answer a check-in | PUT `/api/habits/{id}/check-ins/{day}` `{id, answer}` | `answer_check_in` | One answer per period: again replaces the answer and keeps the first source. A period that hasn't started, or the habit doesn't run in, is `422` |
+| Clear a check-in | DELETE `/api/habits/{id}/check-ins/{day}` → `204` | `clear_check_in` | Unanswered is unknown, never No (SEA-5); again changes nothing |
 
 ## Endpoints
 

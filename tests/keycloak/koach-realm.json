@@ -177,6 +177,36 @@
           "temporary": false
         }
       ]
+    },
+    {
+      "username": "season-phone",
+      "email": "season-phone@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Sol",
+      "lastName": "Synthetic",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "synthetic-password",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "season-desktop",
+      "email": "season-desktop@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Sage",
+      "lastName": "Synthetic",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "synthetic-password",
+          "temporary": false
+        }
+      ]
     }
   ]
 }
