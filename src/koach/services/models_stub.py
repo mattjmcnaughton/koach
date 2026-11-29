@@ -3,7 +3,10 @@
 `stub_model()` is what the configured value `stub` resolves to. It answers each
 request with a reply keyed on a stable hash of the latest user prompt, and
 fails when that prompt contains `FORCE_FAILURE`, so an end-to-end test can
-force a model failure without a script.
+force a model failure without a script. A prompt that contains `STUB_CALLS`
+followed by a JSON list of `{"tool", "args"}` makes those tool calls first,
+then replies as usual once their results are back, so an end-to-end test can
+draft an offer through Ask first without a script.
 
 `scripted_model(...)` replays a fixed sequence of steps, one per model request,
 so a test drives an agent's tool calls and replies exactly:
@@ -22,6 +25,7 @@ play a conversation of several Turns. Both run and stream modes are supported.
 """
 
 import hashlib
+import json
 import re
 from collections import deque
 from collections.abc import AsyncIterator, Callable, Sequence
@@ -33,6 +37,7 @@ from pydantic_ai.messages import (
     ModelResponse,
     TextPart,
     ToolCallPart,
+    ToolReturnPart,
     UserPromptPart,
 )
 from pydantic_ai.models.function import (
@@ -43,6 +48,7 @@ from pydantic_ai.models.function import (
 )
 
 FORCE_FAILURE = "[force-model-failure]"
+STUB_CALLS = "[stub-calls]"
 
 Step = str | ToolCallPart | Sequence[ToolCallPart | TextPart]
 
@@ -85,6 +91,8 @@ def stub_model() -> FunctionModel:
         prompt = _latest_user_text(messages)
         if FORCE_FAILURE in prompt:
             raise StubModelError("forced model failure")
+        if STUB_CALLS in prompt and not _answers_calls(messages):
+            return ModelResponse(parts=_calls(prompt))
         digest = hashlib.sha256(prompt.encode()).hexdigest()[:8]
         return ModelResponse(parts=[TextPart(f"Stub reply {digest}.")])
 
@@ -112,6 +120,24 @@ def _function_model(
                 }
 
     return FunctionModel(respond, stream_function=stream, model_name=name)
+
+
+def _calls(prompt: str) -> list[ToolCallPart]:
+    """The tool calls a prompt names after `STUB_CALLS`, as a JSON list."""
+    named = prompt.split(STUB_CALLS, 1)[1]
+    try:
+        calls, _ = json.JSONDecoder().raw_decode(named.lstrip())
+        return [ToolCallPart(c["tool"], c.get("args", {})) for c in calls]
+    except (ValueError, TypeError, KeyError) as error:
+        raise StubModelError(f"{STUB_CALLS} needs a JSON list of calls") from error
+
+
+def _answers_calls(messages: list[ModelMessage]) -> bool:
+    """Whether the latest request carries tool results (a retry is one too)."""
+    latest = messages[-1] if messages else None
+    return isinstance(latest, ModelRequest) and any(
+        isinstance(p, ToolReturnPart) for p in latest.parts
+    )
 
 
 def _latest_user_text(messages: list[ModelMessage]) -> str:
