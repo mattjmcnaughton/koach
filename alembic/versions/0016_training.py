@@ -1,7 +1,7 @@
 """Exercises, training sessions and recorded sets (T13, D4, ADR 0006, TDD 5.6).
 
-Revision ID: 0015
-Revises: 0014
+Revision ID: 0016
+Revises: 0015
 Create Date: 2026-11-29
 
 Additive only: the release still running between migrate and deploy reads and
@@ -43,8 +43,8 @@ from alembic import op
 from koach.migrations import create_user_table
 from koach.seeds.exercises import SEED_EXERCISES, seed_unit
 
-revision: str = "0015"
-down_revision: str | Sequence[str] | None = "0014"
+revision: str = "0016"
+down_revision: str | Sequence[str] | None = "0015"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
@@ -260,7 +260,7 @@ def _seed_existing_users() -> None:
                 " set_config('koach.source', 'person', true),"
                 " set_config('koach.agent_id', '', true),"
                 " set_config('koach.interface', 'web', true),"
-                " set_config('koach.request_id', 'migration-0015', true)"
+                " set_config('koach.request_id', 'migration-0016', true)"
             ),
             {"u": str(user_id)},
         )
