@@ -9,20 +9,42 @@ from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, RootModel, StringConstraints
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    RootModel,
+    StringConstraints,
+    model_validator,
+)
 
 from koach.models.profiles import AgentMode
 
+# Base64 characters a Turn's photo may take: about 6 MB of image.
+MAX_PHOTO_BASE64 = 8_000_000
+
 
 class TurnIn(BaseModel):
-    """The person's Turn, with a client-chosen ID so a resend runs nothing twice."""
+    """The person's Turn, with a client-chosen ID so a resend runs nothing twice.
+
+    `photo` is a meal photo as base64 (JPEG, PNG or WebP), passed to the model
+    and never kept (AGT-6). A Turn has words, a photo or both.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
     id: UUID
-    text: Annotated[
-        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)
-    ]
+    text: Annotated[str, StringConstraints(strip_whitespace=True, max_length=4000)]
+    photo: (
+        Annotated[str, StringConstraints(min_length=1, max_length=MAX_PHOTO_BASE64)]
+        | None
+    ) = None
+
+    @model_validator(mode="after")
+    def _words_or_photo(self) -> "TurnIn":
+        if not self.text and self.photo is None:
+            raise ValueError("a Turn needs words or a photo")
+        return self
 
 
 class ToolCallOut(BaseModel):
@@ -34,6 +56,9 @@ class ToolCallOut(BaseModel):
     entry_id: UUID | None
     # The skill a `load_skill` call read, re-read by ID for its name (TDD 8b).
     skill_id: UUID | None = None
+    # An `ask_clarifying_question` call's question and the answers to tap (5.7).
+    question: str | None = None
+    options: list[str] | None = None
 
 
 class TurnOut(BaseModel):
@@ -88,6 +113,8 @@ class ToolCallEvent(BaseModel):
     status: Literal["done", "failed"]
     entry_id: UUID | None
     skill_id: UUID | None = None
+    question: str | None = None
+    options: list[str] | None = None
 
 
 class TextEvent(BaseModel):

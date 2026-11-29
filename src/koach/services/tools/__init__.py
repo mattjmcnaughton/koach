@@ -259,7 +259,7 @@ def _from_row(row: ToolCall) -> ToolCallResult:
     )
 
 
-def _row(
+def saved_row(
     actor: Actor,
     turn_id: UUID,
     position: int,
@@ -271,6 +271,7 @@ def _row(
     usual_meal_id: UUID | None = None,
     reply: dict[str, Any] | str | None = None,
 ) -> ToolCall:
+    """A tool call's row, with the ID its Turn and position derive (5.7)."""
     return ToolCall(
         id=uuid.uuid5(turn_id, f"tool-call/{position}"),
         user_id=actor.user_id,
@@ -299,7 +300,7 @@ async def _save_failed(
     async with unit_of_work(actor, sessions) as session:
         if (saved := await _saved(session, actor.user_id, turn_id, position)) is None:
             session.add(
-                _row(actor, turn_id, position, tool, arguments, "failed", result)
+                saved_row(actor, turn_id, position, tool, arguments, "failed", result)
             )
         else:
             return _from_row(saved)
@@ -377,7 +378,7 @@ async def _read(
     done = _done(position, tool.name, outcome)
     async with unit_of_work(actor, sessions) as session:
         session.add(
-            _row(
+            saved_row(
                 actor,
                 turn_id,
                 position,
@@ -418,7 +419,7 @@ async def _write(
             ToolCallContext(joined, actor, turn_id, position, client_id), parsed
         )
         session.add(
-            _row(
+            saved_row(
                 actor,
                 turn_id,
                 position,

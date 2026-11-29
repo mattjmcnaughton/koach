@@ -21,6 +21,12 @@ Implements TDD 5.7 and ADR 0004 (as amended 2026-11-29):
   still `running` past the timeout after a hard crash reads as failed, and the
   next start marks it so in its own transaction.
 
+A meal photo comes with the person's Turn, already re-encoded by
+`services.photos`. It is passed to the model and held only in memory for that
+reply: the Turn records `photo_sent`, never the photo (AGT-6, PRIV-4). A
+clarifying question is the agent's output tool, so asking ends the reply; the
+question is saved as its tool call and the answer is the next Turn (5.7).
+
 The model sees the current Turn and the conversation of the last 24 hours, at
 most `HISTORY_TURNS` Turns (D7). Conversation text never reaches logs or
 traces (constitution 8.2): log lines here carry IDs and error codes only.
@@ -57,8 +63,10 @@ from koach.services.agent_instructions import get_instructions
 from koach.services.agent_skills import enabled_skills
 from koach.services.api_keys import agent_names
 from koach.services.model_keys import key_for
+from koach.services.photos import MEDIA_TYPE
 from koach.services.profile import get_profile, require_person_in_browser
 from koach.services.tools import CATALOG, CatalogTool, ToolCallResult, call_tool
+from koach.services.tools.clarify import question_of
 from koach.services.unit_of_work import Actor, unit_of_work
 
 if TYPE_CHECKING:
@@ -76,6 +84,8 @@ HEARTBEAT_SECONDS = 15.0
 MAX_CONCURRENT_REPLIES = 8
 HISTORY_WINDOW = timedelta(hours=24)
 HISTORY_TURNS = 10
+# What an earlier Turn's photo reads as: Koach never kept it (AGT-6).
+PHOTO_GONE = "(A meal photo was sent with this message; it was not kept.)"
 MAX_MODEL_REQUESTS = 10
 MAX_TOOL_CALLS = 20
 
@@ -286,25 +296,29 @@ async def start_reply(
     actor: Actor,
     person_turn_id: UUID,
     text: str,
+    photo: bytes | None = None,
 ) -> StartedReply | SavedReply:
     """Save the person's Turn and start Koach's reply to it, or return the saved one.
 
-    Reusing a Turn's ID with other text is a conflict (constitution 3.4). A
-    Turn is the person's message, so only the person sends one (`PERSON_ONLY`).
+    `photo` is a re-encoded meal photo for the model; only `photo_sent` is
+    saved. Reusing a Turn's ID with other text, or with a photo where there
+    was none, is a conflict (constitution 3.4). A Turn is the person's
+    message, so only the person sends one (`PERSON_ONLY`).
     """
     require_person_in_browser(actor)
     user_id = actor.user_id
     now = datetime.now(UTC)
+    words = text or None
+    photo_sent = photo is not None
     async with sessions() as session:
         existing = await TurnRepository(session, user_id).get(person_turn_id)
-        if (
-            existing is not None
-            and existing.author == "person"
-            and (saved := await _done_reply(session, user_id, person_turn_id, now))
-        ):
-            if existing.text != text:
-                raise ConflictError("the Turn was sent with other text")
-            return saved
+        if existing is not None and existing.author == "person":
+            # Whatever its reply, a Turn's ID stands for the words and photo
+            # it was first sent with.
+            if existing.text != words or existing.photo_sent != photo_sent:
+                raise ConflictError("the Turn was sent with other input")
+            if saved := await _done_reply(session, user_id, person_turn_id, now):
+                return saved
 
     global _starting
     if len(_running) + _starting >= MAX_CONCURRENT_REPLIES:
@@ -322,7 +336,8 @@ async def start_reply(
                 author="person",
                 agent_id=None,
                 reply_to=None,
-                text=text,
+                text=words,
+                photo_sent=photo_sent,
                 status="done",
             )
             if saved := await _done_reply(session, user_id, person_turn_id, now):
@@ -334,7 +349,7 @@ async def start_reply(
     finally:
         _starting -= 1
     reply.task = asyncio.create_task(
-        _run(reply, sessions, user_id, person_turn_id, model, actor.request_id)
+        _run(reply, sessions, user_id, person_turn_id, model, actor.request_id, photo)
     )
     return StartedReply(person_turn_id, agent_turn_id, reply)
 
@@ -361,6 +376,7 @@ async def _run(
     person_turn_id: UUID,
     model: "Model",
     request_id: str | None,
+    photo: bytes | None,
 ) -> None:
     actor = _agent(user_id, request_id)
     turn_id = reply.agent_turn_id
@@ -369,7 +385,9 @@ async def _run(
     try:
         try:
             async with asyncio.timeout(REPLY_TIMEOUT.total_seconds()):
-                text = await _converse(reply, sessions, actor, person_turn_id, model)
+                text = await _converse(
+                    reply, sessions, actor, person_turn_id, model, photo
+                )
         except asyncio.CancelledError:
             # Shutdown: save the reply as failed before the process goes.
             failure = "reply_interrupted"
@@ -432,7 +450,14 @@ def tool_call_event(call: ToolCallResult | ToolCall) -> dict[str, Any]:
         "status": call.status,
         "entry_id": str(call.entry_id) if call.entry_id else None,
         "skill_id": skill_ref(call),
+        **question_fields(call),
     }
+
+
+def question_fields(call: ToolCallResult | ToolCall) -> dict[str, Any]:
+    """A clarifying question's text and options, for its tap-to-answer card."""
+    asked = question_of(call)
+    return {} if asked is None else asked.model_dump(mode="json")
 
 
 async def _converse(
@@ -441,7 +466,9 @@ async def _converse(
     actor: Actor,
     person_turn_id: UUID,
     model: "Model",
+    photo: bytes | None,
 ) -> str:
+    from pydantic_ai import ToolOutput
     from pydantic_ai.messages import (
         PartDeltaEvent,
         PartStartEvent,
@@ -451,14 +478,16 @@ async def _converse(
     from pydantic_ai.run import AgentRunResultEvent
     from pydantic_ai.usage import UsageLimits
 
-    from koach.agents.koach import KoachDeps, koach
+    from koach.agents.instructions import KoachDeps
+    from koach.agents.koach import koach
+    from koach.services.tools import clarify
 
     profile = await get_profile(sessions, actor.user_id)
     person_instructions = await get_instructions(sessions, actor.user_id)
     skills = await enabled_skills(sessions, actor.user_id)
     async with sessions() as session:
         history = await history_for(
-            session, actor.user_id, person_turn_id, reply.agent_turn_id
+            session, actor.user_id, person_turn_id, reply.agent_turn_id, photo=photo
         )
     deps = KoachDeps(
         agent_mode=profile.agent_mode,
@@ -467,14 +496,25 @@ async def _converse(
         instructions=person_instructions.text,
         skills=tuple(skills),
     )
-    toolset = _toolset(reply, sessions, actor)
-    output = ""
+    positions = itertools.count()
+    toolset = _toolset(reply, sessions, actor, positions)
+    streamed = ""
+    output: object = None
     async with koach.run_stream_events(
         None,
         message_history=history,
         model=model,
         deps=deps,
         toolsets=[toolset],
+        # Text ends the reply, and so does asking: the answer is the next Turn.
+        output_type=[
+            str,
+            ToolOutput(
+                clarify.ClarifyingQuestion,
+                name=clarify.NAME,
+                description=clarify.DESCRIPTION,
+            ),
+        ],
         # Bounds a looping or misled model within the whole-reply timeout.
         usage_limits=UsageLimits(
             request_limit=MAX_MODEL_REQUESTS, tool_calls_limit=MAX_TOOL_CALLS
@@ -489,22 +529,29 @@ async def _converse(
             ):
                 delta = event.delta.content_delta
             elif isinstance(event, AgentRunResultEvent):
-                output = str(event.result.output)
+                output = event.result.output
             if delta:
+                streamed += delta
                 await reply.publish({"type": "text", "delta": delta})
-    return output
+    if isinstance(output, clarify.ClarifyingQuestion):
+        # The words so far are the reply; the question is its last tool call.
+        asked = await clarify.save_question(
+            sessions, actor, reply.agent_turn_id, next(positions), output
+        )
+        await reply.publish(tool_call_event(asked))
+        return streamed
+    return str(output)
 
 
 def _toolset(
     reply: _Reply,
     sessions: async_sessionmaker[AsyncSession],
     actor: Actor,
+    positions: "itertools.count[int]",
 ):
     """The catalog as pydantic-ai tools for one reply, numbered as they are called."""
     from pydantic_ai.tools import Tool
     from pydantic_ai.toolsets import FunctionToolset
-
-    positions = itertools.count()
 
     def wrap(tool: CatalogTool) -> Tool[Any]:
         async def invoke(**arguments: Any) -> dict[str, Any]:
@@ -600,14 +647,19 @@ async def history_for(
     person_turn_id: UUID,
     agent_turn_id: UUID,
     now: datetime | None = None,
+    *,
+    photo: bytes | None = None,
 ) -> list["ModelMessage"]:
     """The model's messages: recent Turns, then the person's Turn being answered.
 
     The last 24 hours, at most `HISTORY_TURNS` Turns. After the person's Turn
     come the tool calls of its failed replies, so the model continues from
-    what they already recorded instead of recording it again.
+    what they already recorded instead of recording it again. `photo` goes
+    with the person's Turn being answered; an earlier Turn's photo is gone,
+    so it reads as a note that one was sent.
     """
     from pydantic_ai.messages import (
+        BinaryContent,
         ModelRequest,
         ModelResponse,
         TextPart,
@@ -648,7 +700,17 @@ async def history_for(
     for view in views:
         turn = view.turn
         if turn.author == "person":
-            messages.append(ModelRequest(parts=[UserPromptPart(turn.text or "")]))
+            words = turn.text or ""
+            if turn.id == person_turn_id and photo is not None:
+                content: Any = [
+                    *([words] if words else []),
+                    BinaryContent(photo, media_type=MEDIA_TYPE),
+                ]
+            elif turn.photo_sent:
+                content = f"{words}\n{PHOTO_GONE}".strip()
+            else:
+                content = words
+            messages.append(ModelRequest(parts=[UserPromptPart(content)]))
             continue
         calls = [
             ToolCallPart(
@@ -673,7 +735,9 @@ async def history_for(
         if turn.id in answering:
             continue
         if view.status == "done":
-            messages.append(ModelResponse(parts=[TextPart(turn.text or "")]))
+            # A reply that only asked has no words; its question is its tool call.
+            if turn.text or not calls:
+                messages.append(ModelResponse(parts=[TextPart(turn.text or "")]))
         else:
             messages.append(
                 ModelResponse(

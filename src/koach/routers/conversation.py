@@ -6,6 +6,11 @@ before the stream starts, as an ordinary error. The reply runs in its own
 task, so a dropped connection ends only the stream: the reply still finishes
 and is saved, and `GET /api/conversation` shows it.
 
+A meal photo comes in the Turn's JSON body as base64. It is re-encoded, which
+drops its metadata, EXIF location included, before Koach starts, so a photo
+that cannot be read is refused before the stream. It is never logged, stored
+or echoed in an error (AGT-6, U19).
+
 Browser only: `CurrentUserDep` refuses any `Authorization` header.
 """
 
@@ -25,10 +30,12 @@ from koach.dtos.stream import (
     TurnIn,
     TurnOut,
 )
+from koach.services import photos
 from koach.services.conversation import (
     SavedReply,
     TurnView,
     follow,
+    question_fields,
     read_conversation,
     skill_ref,
     start_reply,
@@ -68,6 +75,7 @@ def _turn(view: TurnView) -> TurnOut:
                 status=c.status,
                 entry_id=c.entry_id,
                 skill_id=skill_ref(c),
+                **question_fields(c),
             )
             for c in view.tool_calls
         ],
@@ -139,7 +147,8 @@ async def send_turn(
     again, is 409 `reply_running` while it runs, and after a failed reply
     starts a new one. A second Turn while a reply runs is 409 `reply_running`.
     """
-    started = await start_reply(sessions, person_actor(user), body.id, body.text)
+    photo = None if body.photo is None else await photos.prepare(body.photo)
+    started = await start_reply(sessions, person_actor(user), body.id, body.text, photo)
     if isinstance(started, SavedReply):
         return EventStreamResponse(_saved_stream(started), headers=_STREAM_HEADERS)
 

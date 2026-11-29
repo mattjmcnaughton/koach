@@ -15,8 +15,9 @@ so a test drives an agent's tool calls and replies exactly:
     with agent.override(model=model):
         ...
 
-A step is a text reply, one `ToolCallPart`, or a list of tool calls made
-together. A script is consumed across every run on the model, so one model can
+A step is a text reply, one `ToolCallPart`, or a list of parts sent
+together: tool calls, optionally with `TextPart` words before them. A
+script is consumed across every run on the model, so one model can
 play a conversation of several Turns. Both run and stream modes are supported.
 """
 
@@ -43,7 +44,7 @@ from pydantic_ai.models.function import (
 
 FORCE_FAILURE = "[force-model-failure]"
 
-Step = str | ToolCallPart | Sequence[ToolCallPart]
+Step = str | ToolCallPart | Sequence[ToolCallPart | TextPart]
 
 
 class StubModelError(RuntimeError):
@@ -63,15 +64,15 @@ def scripted_model(*steps: Step) -> FunctionModel:
         step = remaining.popleft()
         if isinstance(step, str):
             return ModelResponse(parts=[TextPart(step)])
-        calls = [step] if isinstance(step, ToolCallPart) else list(step)
+        parts = [step] if isinstance(step, ToolCallPart) else list(step)
         known = {tool.name for tool in [*info.function_tools, *info.output_tools]}
-        for call in calls:
-            if call.tool_name not in known:
+        for call in parts:
+            if isinstance(call, ToolCallPart) and call.tool_name not in known:
                 raise StubModelError(
                     f"the script calls {call.tool_name!r}, which the agent does "
                     f"not have; its tools are {sorted(known)}"
                 )
-        return ModelResponse(parts=calls)
+        return ModelResponse(parts=parts)
 
     return _function_model(respond, "stub-scripted")
 

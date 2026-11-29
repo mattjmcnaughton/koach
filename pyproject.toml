@@ -28,6 +28,7 @@ dependencies = [
     "joserfc>=1.8",
     "cryptography>=44",
     "fastmcp-slim[server]==4.1.0",
+    "pillow>=13.0.0",
 ]
 
 [project.urls]
