@@ -1,4 +1,5 @@
 import { RequestAccess } from "@/components/RequestAccess";
+import { CONNECT_PATH, rememberReturn, rememberedReturn } from "@/features/connect/connect";
 import { ApiError, apiFetch } from "@/lib/api";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
@@ -18,14 +19,25 @@ const failures: Record<string, string> = {
   network_error: "That didn't reach Koach. Check your connection and try again.",
 };
 
+// `return_to` is only ever a consent page, /connect/{uuid}; the server checks it
+// again, and anything else lands on Today (R3 TDD 5.4).
 export const Route = createFileRoute("/sign-in")({
-  validateSearch: (search: Record<string, unknown>): { refused?: string } =>
-    typeof search.refused === "string" ? { refused: search.refused } : {},
+  validateSearch: (search: Record<string, unknown>): { refused?: string; return_to?: string } => ({
+    ...(typeof search.refused === "string" && { refused: search.refused }),
+    ...(typeof search.return_to === "string" &&
+      CONNECT_PATH.test(search.return_to) && { return_to: search.return_to }),
+  }),
   component: SignIn,
 });
 
 function SignIn() {
-  const { refused } = Route.useSearch();
+  const search = Route.useSearch();
+  const { refused } = search;
+  // A refused sign-in comes back with only `refused`: a consent page it started
+  // from in this tab is still where the next try returns.
+  const [return_to] = useState(
+    () => search.return_to ?? (refused ? rememberedReturn() : undefined),
+  );
   const [error, setError] = useState<string | undefined>(
     refused && refused !== "not_allowed" ? refused : undefined,
   );
@@ -34,6 +46,7 @@ function SignIn() {
   async function start(switchAccount: boolean) {
     setBusy(true);
     setError(undefined);
+    rememberReturn(return_to);
     try {
       const { url } = await apiFetch("/api/auth/start", {
         method: "post",
@@ -41,6 +54,7 @@ function SignIn() {
           time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
           language: navigator.language,
           switch: switchAccount,
+          return_to,
         },
       });
       window.location.assign(url);
@@ -77,10 +91,25 @@ function SignIn() {
         </section>
       ) : (
         <section className="space-y-3 rounded-3xl bg-card p-4 shadow-soft">
-          <h2 className="font-display text-lg font-semibold">Welcome back</h2>
-          <p className="text-sm text-muted">
-            Your season, plans and log, in one place. Sign in to pick up where you left off.
-          </p>
+          {return_to ? (
+            // Q12 default, awaiting Matt: an app on the iPhone opens this in
+            // Safari or its own browser, which signs in once on its own.
+            <>
+              <h2 className="font-display text-lg font-semibold">Sign in to connect an app</h2>
+              <p className="text-sm text-muted">
+                An app asked to connect to your Koach. Sign in, and you'll see who's asking before
+                anything connects. This browser signs in on its own, even if you're signed in to the
+                Koach app.
+              </p>
+            </>
+          ) : (
+            <>
+              <h2 className="font-display text-lg font-semibold">Welcome back</h2>
+              <p className="text-sm text-muted">
+                Your season, plans and log, in one place. Sign in to pick up where you left off.
+              </p>
+            </>
+          )}
           {error && (
             <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">
               {failures[error] ?? failures.failed}

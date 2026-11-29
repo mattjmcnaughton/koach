@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiKeysCard } from "./ApiKeysCard";
+import { ConnectionsCard } from "./ConnectionsCard";
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -22,6 +23,7 @@ function renderCard(...responses: Response[]) {
   const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
+      <ConnectionsCard />
       <ApiKeysCard />
     </QueryClientProvider>,
   );
@@ -36,9 +38,9 @@ afterEach(() => {
 describe("ApiKeysCard", () => {
   it("shows a new key once, and not after Done", async () => {
     const fetch = renderCard(
-      json(200, { keys: [] }),
+      json(200, { keys: [], connections: [] }),
       json(200, { ...row, key: "synthetic-key-shown-once" }),
-      json(200, { keys: [row] }),
+      json(200, { keys: [row], connections: [] }),
     );
     expect(await screen.findByText("No agents connected yet.")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Agent's name"), { target: { value: "Claude Code" } });
@@ -54,10 +56,10 @@ describe("ApiKeysCard", () => {
 
   it("keeps the name and the same ID when a create fails, so a retry repeats it", async () => {
     const fetch = renderCard(
-      json(200, { keys: [] }),
+      json(200, { keys: [], connections: [] }),
       json(503, { error: { code: "storage_unavailable", message: "Try again.", details: [] } }),
       json(200, { ...row, key: "synthetic-key" }),
-      json(200, { keys: [row] }),
+      json(200, { keys: [row], connections: [] }),
     );
     await screen.findByText("No agents connected yet.");
     fireEvent.change(screen.getByLabelText("Agent's name"), { target: { value: "Codex" } });
@@ -73,10 +75,10 @@ describe("ApiKeysCard", () => {
 
   it("says so when a retried create had already worked, and a new name gets a new ID", async () => {
     const fetch = renderCard(
-      json(200, { keys: [] }),
+      json(200, { keys: [], connections: [] }),
       json(503, { error: { code: "storage_unavailable", message: "Try again.", details: [] } }),
       json(200, { ...row, key: null }),
-      json(200, { keys: [row] }),
+      json(200, { keys: [row], connections: [] }),
     );
     await screen.findByText("No agents connected yet.");
     const field = screen.getByLabelText("Agent's name");

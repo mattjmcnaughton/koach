@@ -20,7 +20,7 @@ test("You links to external agents, where a key is shown once and revoked", asyn
   await row.click();
   await expect(page).toHaveURL(/\/you\/agents$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("External agents");
-  await expect(page.getByRole("heading", { name: "Keys" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Connected" })).toBeVisible();
   await shot(page, "list");
 
   await page.getByLabel("Agent's name").fill(name);
@@ -42,14 +42,19 @@ test("You links to external agents, where a key is shown once and revoked", asyn
   const revoke = page.getByRole("button", { name: `Revoke ${name}'s key` });
   await expect(revoke).toBeVisible();
   await revoke.click();
+  // Revoking asks first, in a sheet.
+  await page
+    .getByRole("dialog", { name: `Revoke ${name}'s key?` })
+    .getByRole("button", { name: "Revoke" })
+    .click();
   await expect(revoke).toHaveCount(0);
-  await expect(page.getByText(/^Revoked /).first()).toBeVisible();
+  await expect(page.getByText(/^Key · revoked /).first()).toBeVisible();
   await shot(page, "revoked");
 });
 
 test("every tap target on the agents screen is at least 44 × 44 px", async ({ page }) => {
   await page.goto("/you/agents");
-  await expect(page.getByRole("heading", { name: "Keys" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Connected" })).toBeVisible();
   for (const target of await page.locator("main a, main button, main input").all()) {
     const box = await target.boundingBox();
     expect(box?.height ?? 0, await target.evaluate((el) => el.outerHTML)).toBeGreaterThanOrEqual(

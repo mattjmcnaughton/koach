@@ -95,7 +95,12 @@ export default defineConfig({
           "off-desktop@example.test",
           "offers-phone@example.test",
           "offers-desktop@example.test",
+          "connect-phone@example.test",
+          "connect-desktop@example.test",
         ].join(","),
+      // The fake OAuth client's metadata is served from loopback (R3 TDD 5.3);
+      // test-only, and production refuses to start with it.
+      OAUTH_ALLOW_LOOPBACK_METADATA: "true",
       // Never mint a real OpenRouter key from a test run (ADR 0007).
       OPENROUTER_MANAGEMENT_KEY: "",
     } as Record<string, string>,

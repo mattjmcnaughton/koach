@@ -1,12 +1,5 @@
 import { type FormEvent, useState } from "react";
-import {
-  type ApiKey,
-  keyLine,
-  setupLine,
-  useApiKeys,
-  useCreateApiKey,
-  useRevokeApiKey,
-} from "./apiKeys";
+import { setupLine, useCreateApiKey } from "./apiKeys";
 import { failureMessage } from "./modelKey";
 
 const card = "space-y-3 rounded-3xl bg-card p-4 shadow-soft";
@@ -14,8 +7,6 @@ const primary =
   "inline-flex min-h-11 items-center justify-center rounded-2xl bg-pine px-4 text-sm font-semibold text-card transition-[background-color,transform] hover:bg-pine-strong active:scale-[0.98] disabled:opacity-60";
 const secondary =
   "inline-flex min-h-11 items-center justify-center rounded-2xl border border-line-strong bg-card px-4 text-sm font-semibold text-ink transition-[background-color,transform] hover:bg-cream active:scale-[0.98]";
-const dangerButton =
-  "inline-flex min-h-11 min-w-11 items-center justify-center rounded-2xl px-3 text-sm font-semibold text-danger transition-[background-color,transform] hover:bg-danger-soft active:scale-[0.98] disabled:opacity-60";
 
 function Failure({ children }: { children: string }) {
   return (
@@ -25,7 +16,7 @@ function Failure({ children }: { children: string }) {
   );
 }
 
-/** The external agents screen: connect one with a key, see and revoke keys. */
+/** Creating a key, below the list of connections and keys (R1, R3 TDD 9). */
 export function ApiKeysCard() {
   const [shown, setShown] = useState<{ name: string; key: string } | null>(null);
   return (
@@ -35,7 +26,6 @@ export function ApiKeysCard() {
       ) : (
         <CreateKey onCreated={setShown} />
       )}
-      <KeyList />
     </>
   );
 }
@@ -63,15 +53,15 @@ function CreateKey({ onCreated }: { onCreated: (shown: { name: string; key: stri
     );
   };
   return (
-    <form aria-labelledby="connect-title" onSubmit={submit} className={card}>
+    <form aria-labelledby="create-key-title" onSubmit={submit} className={card}>
       <div className="space-y-1">
-        <h2 id="connect-title" className="font-display text-lg font-semibold">
-          Connect an agent
+        <h2 id="create-key-title" className="font-display text-lg font-semibold">
+          Create a key
         </h2>
         <p className="text-sm text-muted">
-          An agent such as Claude Code or Codex can do what you can in Koach, with the same tools
-          and rules as Koach's own agent, as your agent mode allows. Only you change your agent
-          mode, API keys, model key, Instructions and skills, or delete your data.
+          For an agent that takes a key instead, such as Codex. It can do what you can in Koach,
+          with the same tools and rules as Koach's own agent, as your agent mode allows. Only you
+          change your agent mode, API keys, model key, Instructions and skills, or delete your data.
         </p>
       </div>
       <div className="space-y-1">
@@ -98,7 +88,7 @@ function CreateKey({ onCreated }: { onCreated: (shown: { name: string; key: stri
       {create.isError && <Failure>{failureMessage(create.error)}</Failure>}
       {unseen && (
         <output className="block rounded-xl bg-cream px-3 py-2 text-sm text-ink">
-          {unseen}'s key was already created, so Koach can't show it again. Revoke it below and
+          {unseen}'s key was already created, so Koach can't show it again. Revoke it above and
           create another.
         </output>
       )}
@@ -153,63 +143,5 @@ function ShownOnce({
         </button>
       </div>
     </section>
-  );
-}
-
-function KeyList() {
-  const keys = useApiKeys();
-  return (
-    <section aria-labelledby="keys-title" className={card}>
-      <h2 id="keys-title" className="font-display text-lg font-semibold">
-        Keys
-      </h2>
-      {keys.isPending ? (
-        <p className="text-sm text-muted">Loading your keys…</p>
-      ) : keys.isError ? (
-        <>
-          <Failure>Koach couldn't load your keys. Nothing has changed.</Failure>
-          <button type="button" onClick={() => keys.refetch()} className={secondary}>
-            Load again
-          </button>
-        </>
-      ) : keys.data.length === 0 ? (
-        <p className="text-sm text-muted">No agents connected yet.</p>
-      ) : (
-        <ul className="divide-y divide-line">
-          {keys.data.map((key) => (
-            <KeyRow key={key.id} apiKey={key} />
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-}
-
-function KeyRow({ apiKey }: { apiKey: ApiKey }) {
-  const revoke = useRevokeApiKey();
-  const revoked = apiKey.revoked_at !== null;
-  return (
-    <li className="space-y-2 py-2 first:pt-0 last:pb-0">
-      <div className="flex items-center justify-between gap-3">
-        <div className="min-w-0">
-          <p className={`truncate text-sm font-semibold ${revoked ? "text-muted" : "text-ink"}`}>
-            {apiKey.name}
-          </p>
-          <p className="text-xs text-muted">{keyLine(apiKey)}</p>
-        </div>
-        {!revoked && (
-          <button
-            type="button"
-            onClick={() => revoke.mutate(apiKey.id)}
-            disabled={revoke.isPending}
-            aria-label={`Revoke ${apiKey.name}'s key`}
-            className={dangerButton}
-          >
-            Revoke
-          </button>
-        )}
-      </div>
-      {revoke.isError && <Failure>{failureMessage(revoke.error)}</Failure>}
-    </li>
   );
 }

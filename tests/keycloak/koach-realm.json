@@ -657,6 +657,36 @@
           "temporary": false
         }
       ]
+    },
+    {
+      "username": "connect-phone",
+      "email": "connect-phone@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Coco",
+      "lastName": "Synthetic",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "synthetic-password",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "connect-desktop",
+      "email": "connect-desktop@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Conn",
+      "lastName": "Synthetic",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "synthetic-password",
+          "temporary": false
+        }
+      ]
     }
   ]
 }
