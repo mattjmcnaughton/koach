@@ -9,6 +9,7 @@ import { useState } from "react";
 
 type Profile = ApiResult<"/api/profile">;
 type Units = Profile["units"];
+type ProfileChange = Pick<Profile, "time_zone" | "units">;
 
 const unitChoices: { value: Units; label: string; hint: string }[] = [
   { value: "us", label: "US", hint: "lb, in, mi, fl oz" },
@@ -30,7 +31,7 @@ export function ProfileSection() {
   // Here rather than in the form, so "Saved." outlives the form's remount.
   const queryClient = useQueryClient();
   const save = useMutation({
-    mutationFn: (body: Profile) => apiFetch("/api/profile", { method: "patch", body }),
+    mutationFn: (body: ProfileChange) => apiFetch("/api/profile", { method: "patch", body }),
     onSuccess: (result) => queryClient.setQueryData(["profile"], result),
   });
   return (
@@ -73,7 +74,7 @@ export function ProfileSection() {
 function ProfileForm({
   saved,
   save,
-}: { saved: Profile; save: UseMutationResult<Profile, Error, Profile> }) {
+}: { saved: Profile; save: UseMutationResult<Profile, Error, ProfileChange> }) {
   const [draft, setDraft] = useState(saved);
   const changed = draft.time_zone !== saved.time_zone || draft.units !== saved.units;
 
@@ -82,7 +83,8 @@ function ProfileForm({
       className="space-y-4"
       onSubmit={(event) => {
         event.preventDefault();
-        save.mutate(draft);
+        // Only what this form edits: the profile also carries the agent mode.
+        save.mutate({ time_zone: draft.time_zone, units: draft.units });
       }}
     >
       <div className="space-y-1.5">

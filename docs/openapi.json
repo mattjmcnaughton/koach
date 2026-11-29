@@ -34,6 +34,93 @@
         "title": "AccessRequested",
         "type": "object"
       },
+      "AgentModeIn": {
+        "additionalProperties": false,
+        "properties": {
+          "agent_mode": {
+            "enum": [
+              "read_only",
+              "apply_directly"
+            ],
+            "title": "Agent Mode",
+            "type": "string"
+          }
+        },
+        "required": [
+          "agent_mode"
+        ],
+        "title": "AgentModeIn",
+        "type": "object"
+      },
+      "AgentModeOut": {
+        "properties": {
+          "agent_mode": {
+            "enum": [
+              "read_only",
+              "apply_directly"
+            ],
+            "title": "Agent Mode",
+            "type": "string"
+          }
+        },
+        "required": [
+          "agent_mode"
+        ],
+        "title": "AgentModeOut",
+        "type": "object"
+      },
+      "ConversationOut": {
+        "description": "Turns oldest first, and the agent mode shown beside the conversation.",
+        "properties": {
+          "agent_mode": {
+            "enum": [
+              "read_only",
+              "apply_directly"
+            ],
+            "title": "Agent Mode",
+            "type": "string"
+          },
+          "turns": {
+            "items": {
+              "$ref": "#/components/schemas/TurnOut"
+            },
+            "title": "Turns",
+            "type": "array"
+          }
+        },
+        "required": [
+          "turns",
+          "agent_mode"
+        ],
+        "title": "ConversationOut",
+        "type": "object"
+      },
+      "DoneEvent": {
+        "description": "Terminal: the reply is saved as `done`.",
+        "properties": {
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "turn_id": {
+            "format": "uuid",
+            "title": "Turn Id",
+            "type": "string"
+          },
+          "type": {
+            "const": "done",
+            "default": "done",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "turn_id",
+          "text"
+        ],
+        "title": "DoneEvent",
+        "type": "object"
+      },
       "EntriesOut": {
         "properties": {
           "entries": {
@@ -197,6 +284,31 @@
           "error"
         ],
         "title": "ErrorEnvelope",
+        "type": "object"
+      },
+      "ErrorEvent": {
+        "description": "Terminal: the reply is saved as `failed`; resending the Turn tries again.",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "const": "error",
+            "default": "error",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "ErrorEvent",
         "type": "object"
       },
       "MeOut": {
@@ -519,6 +631,14 @@
       },
       "ProfileOut": {
         "properties": {
+          "agent_mode": {
+            "enum": [
+              "read_only",
+              "apply_directly"
+            ],
+            "title": "Agent Mode",
+            "type": "string"
+          },
           "time_zone": {
             "title": "Time Zone",
             "type": "string"
@@ -534,7 +654,8 @@
         },
         "required": [
           "time_zone",
-          "units"
+          "units",
+          "agent_mode"
         ],
         "title": "ProfileOut",
         "type": "object"
@@ -597,6 +718,284 @@
         ],
         "title": "SignedOut",
         "type": "object"
+      },
+      "StartedEvent": {
+        "description": "First: the saved person's Turn and the agent Turn now running.",
+        "properties": {
+          "agent_turn_id": {
+            "format": "uuid",
+            "title": "Agent Turn Id",
+            "type": "string"
+          },
+          "person_turn_id": {
+            "format": "uuid",
+            "title": "Person Turn Id",
+            "type": "string"
+          },
+          "type": {
+            "const": "started",
+            "default": "started",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "person_turn_id",
+          "agent_turn_id"
+        ],
+        "title": "StartedEvent",
+        "type": "object"
+      },
+      "StreamEventOut": {
+        "description": "One event of the stream, published so its types are generated.",
+        "discriminator": {
+          "mapping": {
+            "done": "#/components/schemas/DoneEvent",
+            "error": "#/components/schemas/ErrorEvent",
+            "started": "#/components/schemas/StartedEvent",
+            "text": "#/components/schemas/TextEvent",
+            "tool_call": "#/components/schemas/ToolCallEvent"
+          },
+          "propertyName": "type"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/StartedEvent"
+          },
+          {
+            "$ref": "#/components/schemas/ToolCallEvent"
+          },
+          {
+            "$ref": "#/components/schemas/TextEvent"
+          },
+          {
+            "$ref": "#/components/schemas/DoneEvent"
+          },
+          {
+            "$ref": "#/components/schemas/ErrorEvent"
+          }
+        ],
+        "title": "StreamEventOut"
+      },
+      "TextEvent": {
+        "description": "A piece of the reply text; the pieces join to the saved text.",
+        "properties": {
+          "delta": {
+            "title": "Delta",
+            "type": "string"
+          },
+          "type": {
+            "const": "text",
+            "default": "text",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "delta"
+        ],
+        "title": "TextEvent",
+        "type": "object"
+      },
+      "ToolCallEvent": {
+        "description": "A tool call as it is saved, for its quiet line (AGT-2).",
+        "properties": {
+          "entry_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entry Id"
+          },
+          "position": {
+            "title": "Position",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "done",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "tool": {
+            "title": "Tool",
+            "type": "string"
+          },
+          "type": {
+            "const": "tool_call",
+            "default": "tool_call",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "position",
+          "tool",
+          "status",
+          "entry_id"
+        ],
+        "title": "ToolCallEvent",
+        "type": "object"
+      },
+      "ToolCallOut": {
+        "description": "One tool call, as references: what it read or recorded, never a copy.",
+        "properties": {
+          "entry_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entry Id"
+          },
+          "position": {
+            "title": "Position",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "done",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "tool": {
+            "title": "Tool",
+            "type": "string"
+          }
+        },
+        "required": [
+          "position",
+          "tool",
+          "status",
+          "entry_id"
+        ],
+        "title": "ToolCallOut",
+        "type": "object"
+      },
+      "TurnIn": {
+        "additionalProperties": false,
+        "description": "The person's Turn, with a client-chosen ID so a resend runs nothing twice.",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "text"
+        ],
+        "title": "TurnIn",
+        "type": "object"
+      },
+      "TurnOut": {
+        "properties": {
+          "agent_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Id"
+          },
+          "author": {
+            "enum": [
+              "person",
+              "agent"
+            ],
+            "title": "Author",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "photo_sent": {
+            "title": "Photo Sent",
+            "type": "boolean"
+          },
+          "reply_to": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reply To"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "running",
+              "done",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "tool_calls": {
+            "items": {
+              "$ref": "#/components/schemas/ToolCallOut"
+            },
+            "title": "Tool Calls",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "author",
+          "agent_id",
+          "reply_to",
+          "text",
+          "photo_sent",
+          "status",
+          "started_at",
+          "tool_calls"
+        ],
+        "title": "TurnOut",
+        "type": "object"
       }
     }
   },
@@ -656,6 +1055,88 @@
         "summary": "Create",
         "tags": [
           "access requests"
+        ]
+      }
+    },
+    "/api/agent-mode": {
+      "get": {
+        "description": "How far agents may write: `read_only` or `apply_directly`.",
+        "operationId": "read_agent_mode_api_agent_mode_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentModeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Read Agent Mode",
+        "tags": [
+          "agent mode"
+        ]
+      },
+      "put": {
+        "description": "Set the agent mode for Koach and every external agent.\n\nWaits for an agent write in flight.",
+        "operationId": "set_agent_mode_api_agent_mode_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentModeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentModeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Set Agent Mode",
+        "tags": [
+          "agent mode"
         ]
       }
     },
@@ -804,6 +1285,132 @@
         "summary": "Start",
         "tags": [
           "auth"
+        ]
+      }
+    },
+    "/api/conversation": {
+      "get": {
+        "description": "The latest Turns, oldest first, or those before `before`, and the agent mode.",
+        "operationId": "get_conversation_api_conversation_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Get Conversation",
+        "tags": [
+          "conversation"
+        ]
+      }
+    },
+    "/api/conversation/turns": {
+      "post": {
+        "description": "Tell Koach: save the person's Turn and stream Koach's reply.\n\nResending a Turn's ID returns its `done` reply without running Koach\nagain, is 409 `reply_running` while it runs, and after a failed reply\nstarts a new one. A second Turn while a reply runs is 409 `reply_running`.",
+        "operationId": "send_turn_api_conversation_turns_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TurnIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/StreamEventOut",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Server-sent events: `started`, then `tool_call` and `text`, then one `done` or `error`. Comments are heartbeats."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Send Turn",
+        "tags": [
+          "conversation"
         ]
       }
     },

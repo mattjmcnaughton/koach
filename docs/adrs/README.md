@@ -10,7 +10,7 @@ edited to change its meaning.
 | [0001](0001-sign-in-with-oidc-and-revocable-sign-ins.md) | Sign in with OIDC, keep a revocable Sign-in per browser, and admit Users from an allowlist | Accepted 2026-10-23 |
 | [0002](0002-host-postgres-on-neon-without-backups.md) | Host Postgres on Neon and keep no backups | Accepted 2026-10-23 |
 | [0003](0003-build-agents-with-pydantic-ai-behind-one-model-seam.md) | Build agents with pydantic-ai behind one OpenRouter seam | Accepted 2026-10-23 |
-| [0004](0004-stream-agent-replies-with-server-sent-events.md) | Stream agent replies with server-sent events and save every Turn | Accepted 2026-10-23 |
+| [0004](0004-stream-agent-replies-with-server-sent-events.md) | Stream agent replies with server-sent events and save every Turn; a reply outlives a dropped connection | Accepted 2026-10-23, amended 2026-11-29 |
 | [0005](0005-shared-write-path.md) | One write path: trigger-written audit log, soft delete, repeat-safe writes | Accepted 2026-10-23 |
 | [0006](0006-store-kinds-as-class-tables.md) | Store entry kinds and plan item kinds as class tables | Accepted 2026-10-23 |
 | [0007](0007-per-user-model-keys.md) | Bill each User's model calls to their own OpenRouter key, provisioned with a limit or pasted | Accepted 2026-11-28 |

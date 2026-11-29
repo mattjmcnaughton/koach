@@ -68,8 +68,8 @@ agent credential can change the profile or delete the User (constitution 4.1).
 
 | Operation | Method and path | Who | Repeat-safe |
 | --------- | --------------- | --- | ----------- |
-| Read the profile | GET `/api/profile` → `{time_zone, units}` | person, browser only | A read |
-| Change the profile | PATCH `/api/profile` `{time_zone?, units?}` → `{time_zone, units}` | person, browser only | Sets the values given; setting them again writes nothing. A zone `zoneinfo` does not know, or units other than `metric` and `us`, is `422 validation_failed`. No entry's date moves |
+| Read the profile | GET `/api/profile` → `{time_zone, units, agent_mode}` | person, browser only | A read |
+| Change the profile | PATCH `/api/profile` `{time_zone?, units?}` → `{time_zone, units, agent_mode}` | person, browser only | Sets the values given; setting them again writes nothing. A zone `zoneinfo` does not know, or units other than `metric` and `us`, is `422 validation_failed`. No entry's date moves |
 | Delete all my data | POST `/api/delete-all-my-data` → `{logout_url}` | person, browser only | Removes the User and, by cascade, every row of theirs, the audit log and every Sign-in; then the browser goes to `logout_url`. Again: `401 not_signed_in`, nothing changes |
 
 ## Model key (T19a)
@@ -114,6 +114,35 @@ metric as a decimal string, with `estimated` naming the values that are estimate
 
 An agent changing an entry it did not record is `403 entry_recorded_by_someone_else`
 (constitution 4.1, AGT-8).
+
+## Agent mode and the conversation (T19)
+
+Browser only, with the sign-in rules above. The agent mode (D20) is the User's
+and governs Koach and every external agent: `read_only` or `apply_directly`
+(the default); R2 adds `ask_first`. Only the person changes it: the service
+refuses any agent actor (`403 browser_only`), and no tool changes it.
+
+| Operation | Method and path | Who | Repeat-safe |
+| --------- | --------------- | --- | ----------- |
+| Read the agent mode | GET `/api/agent-mode` → `{agent_mode}` | person, browser only | A read |
+| Set the agent mode | PUT `/api/agent-mode` `{agent_mode}` → `{agent_mode}` | person, browser only | Setting it again writes nothing. Waits for an agent write in flight |
+| Read the conversation | GET `/api/conversation?before=&limit=` → `{turns, agent_mode}` | person, browser only | A read. Turns oldest first, each with its tool calls as references; a reply still `running` past the timeout reads `failed` |
+| Tell Koach | POST `/api/conversation/turns` `{id, text}` → `text/event-stream` | person, browser only | `id` is the client's: resending a Turn whose reply is `done` replays it without running Koach; after a `failed` reply it starts a new one, given the failed reply's tool calls. The same `id` with other text is `409 conflict` |
+
+Refusals come before the stream, as ordinary errors: `409 reply_running` while a
+reply of this User runs, `503 agent_busy` when the Box already runs its limit of
+replies, `409 model_key_required` without a model key. `before` must carry its
+time zone, such as `2026-11-29T10:00:00Z`. The stream sends
+`started`, then `tool_call` and `text` events, then exactly one `done` or
+`error`, with a heartbeat comment every 15 seconds. The reply runs on its own:
+closing the stream stops nothing, and the saved reply is read back with GET.
+
+Every agent write goes through the tool catalog's wrapper: in Read only it is
+`403 agent_mode_read_only` and stores nothing, while reads still run. The
+catalog's tools are `read_profile` (GET `/api/profile`) and `record_entry`
+(POST `/api/measurements`, measurements only until T20); an entry Koach records
+gets an ID derived from its Turn and the call's position, so running the call
+again returns it.
 
 ## Endpoints
 

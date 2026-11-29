@@ -37,15 +37,24 @@ async def test_the_person_changes_time_zone_and_units(browsers, owner_engine):
     assert (await ada.koach.get("/api/profile")).json() == {
         "time_zone": "America/New_York",
         "units": "us",
+        "agent_mode": "apply_directly",
     }
     changed = await ada.koach.patch(
         "/api/profile", json={"time_zone": "Europe/London", "units": "metric"}
     )
     assert changed.status_code == 200, changed.text
-    assert changed.json() == {"time_zone": "Europe/London", "units": "metric"}
+    assert changed.json() == {
+        "time_zone": "Europe/London",
+        "units": "metric",
+        "agent_mode": "apply_directly",
+    }
     # A field left out keeps its value.
     only_units = await ada.koach.patch("/api/profile", json={"units": "us"})
-    assert only_units.json() == {"time_zone": "Europe/London", "units": "us"}
+    assert only_units.json() == {
+        "time_zone": "Europe/London",
+        "units": "us",
+        "agent_mode": "apply_directly",
+    }
     assert (await ada.me()).json()["profile"] == only_units.json()
 
     audited = "SELECT count(*) FROM audit_log WHERE table_name = 'profiles'"
@@ -167,6 +176,29 @@ async def test_delete_all_my_data_removes_everything_of_that_user_only(
                 ),
                 {"id": uuid4(), "u": user_id},
             )
+            # A Turn, Koach's reply and its tool call (T19), so they are covered.
+            person, reply = uuid4(), uuid4()
+            await session.execute(
+                text(
+                    "INSERT INTO turns (id, user_id, author, text, status)"
+                    " VALUES (:p, :u, 'person', 'Synthetic', 'done')"
+                ),
+                {"p": person, "u": user_id},
+            )
+            await session.execute(
+                text(
+                    "INSERT INTO turns (id, user_id, author, agent_id, reply_to,"
+                    " status) VALUES (:r, :u, 'agent', 'koach', :p, 'done')"
+                ),
+                {"r": reply, "p": person, "u": user_id},
+            )
+            await session.execute(
+                text(
+                    "INSERT INTO tool_calls (id, user_id, turn_id, position, tool,"
+                    " status) VALUES (:id, :u, :r, 0, 'read_profile', 'done')"
+                ),
+                {"id": uuid4(), "u": user_id, "r": reply},
+            )
         # An entry and its measurement (T11), recorded as the person would.
         recorded = await browser.koach.post(
             "/api/measurements",
@@ -182,6 +214,8 @@ async def test_delete_all_my_data_removes_everything_of_that_user_only(
         "profiles",
         "sign_ins",
         "test_day_totals",
+        "tool_calls",
+        "turns",
     } <= set(tables)
     ada_before = await _counts(owner_engine, ada_id)
     assert all(ada_before[t] > 0 for t in ada_before), ada_before

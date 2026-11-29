@@ -160,13 +160,18 @@ async def test_first_sign_in_creates_one_user_with_the_browsers_profile(
 
     me = (await ada.me()).json()
     assert me["email"] == "ada@example.test"
-    assert me["profile"] == {"time_zone": "America/Denver", "units": "us"}
+    assert me["profile"] == {
+        "time_zone": "America/Denver",
+        "units": "us",
+        "agent_mode": "apply_directly",
+    }
 
     grace = browsers()
     await grace.sign_in("grace", time_zone="Europe/London", language="en-GB")
     assert (await grace.me()).json()["profile"] == {
         "time_zone": "Europe/London",
         "units": "metric",
+        "agent_mode": "apply_directly",
     }
 
     # Signing in again finds the same User and leaves the profile alone.

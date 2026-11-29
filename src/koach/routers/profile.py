@@ -30,7 +30,11 @@ def _person(user: CurrentUser) -> Actor:
 
 
 def _out(profile: Profile) -> ProfileOut:
-    return ProfileOut(time_zone=profile.time_zone, units=profile.units)
+    return ProfileOut(
+        time_zone=profile.time_zone,
+        units=profile.units,
+        agent_mode=profile.agent_mode,
+    )
 
 
 @router.get("/profile")
