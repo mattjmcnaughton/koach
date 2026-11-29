@@ -507,6 +507,36 @@
           "temporary": false
         }
       ]
+    },
+    {
+      "username": "accept-phone",
+      "email": "accept-phone@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Ari",
+      "lastName": "Synthetic",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "synthetic-password",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "accept-desktop",
+      "email": "accept-desktop@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Ari",
+      "lastName": "Synthetic",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "synthetic-password",
+          "temporary": false
+        }
+      ]
     }
   ]
 }
