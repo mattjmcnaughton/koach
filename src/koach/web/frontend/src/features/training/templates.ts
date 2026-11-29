@@ -127,9 +127,9 @@ export function exercisesIn(
   return out;
 }
 
-/** A saved template's list back as drafts. */
+/** A saved template's list, or a planned workout's, back as drafts. */
 export function templateDrafts(
-  template: Template,
+  template: Pick<Template, "exercises">,
   library: Map<string, Exercise>,
 ): TemplateExerciseDraft[] {
   return template.exercises.map((e) => {

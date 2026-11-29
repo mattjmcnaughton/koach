@@ -717,6 +717,36 @@
           "temporary": false
         }
       ]
+    },
+    {
+      "username": "programs-phone",
+      "email": "programs-phone@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Ines",
+      "lastName": "Synthetic",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "synthetic-password",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "programs-desktop",
+      "email": "programs-desktop@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Otto",
+      "lastName": "Synthetic",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "synthetic-password",
+          "temporary": false
+        }
+      ]
     }
   ]
 }

@@ -1,6 +1,7 @@
 import { EntryRows, EntrySheet, type Open, type Sessions } from "@/features/log/EntryRows";
 import { type Entry, type Units, todayIn } from "@/features/log/measurements";
 import { useOffDay, useOffDays } from "@/features/off-days/offDays";
+import { ProgramsSheet } from "@/features/programs/ProgramsSheet";
 import { RecordMarks } from "@/features/season/RecordMarks";
 import type { HabitNode } from "@/features/season/format";
 import { habitLine } from "@/features/season/format";
@@ -377,23 +378,26 @@ const addClass =
   "inline-flex min-h-11 items-center rounded-2xl border border-line-strong bg-card px-3 text-sm font-semibold transition-colors disabled:opacity-50 [@media(hover:hover)]:hover:bg-cream";
 
 // Training setup, as in the prototype: the workouts that plans copy their
-// targets from (TRN-3). Programs join in R2.
+// targets from (TRN-3), and the programs that plan them by week (PROP-1).
 function TrainingSetup() {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<"workouts" | "programs" | null>(null);
+  const row =
+    "flex min-h-12 w-full items-center gap-3 px-4 text-left text-sm font-semibold transition-colors [@media(hover:hover)]:hover:bg-cream";
   return (
     <section
       aria-label="Training setup"
-      className="overflow-hidden rounded-3xl bg-card shadow-soft"
+      className="divide-y divide-line overflow-hidden rounded-3xl bg-card shadow-soft"
     >
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="flex min-h-12 w-full items-center gap-3 px-4 text-left text-sm font-semibold transition-colors [@media(hover:hover)]:hover:bg-cream"
-      >
+      <button type="button" onClick={() => setOpen("workouts")} className={row}>
         <span className="flex-1">Workouts</span>
         <Chevron />
       </button>
-      {open && <WorkoutsSheet onClose={() => setOpen(false)} />}
+      <button type="button" onClick={() => setOpen("programs")} className={row}>
+        <span className="flex-1">Programs</span>
+        <Chevron />
+      </button>
+      {open === "workouts" && <WorkoutsSheet onClose={() => setOpen(null)} />}
+      {open === "programs" && <ProgramsSheet onClose={() => setOpen(null)} />}
     </section>
   );
 }

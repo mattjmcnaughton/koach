@@ -121,9 +121,6 @@ function TemplateSheet({
   };
   const strength = activity === "strength";
 
-  const updateExercise = (key: string, f: (d: TemplateExerciseDraft) => TemplateExerciseDraft) =>
-    setDrafts((all) => all.map((d) => (d.key === key ? f(d) : d)));
-
   const done = async () => {
     await queryClient.invalidateQueries({ queryKey: ["templates"] });
     onClose();
@@ -207,39 +204,7 @@ function TemplateSheet({
         </Field>
       </div>
       {strength && (
-        <div className="space-y-3">
-          {drafts.map((draft, index) => (
-            <TargetsBlock
-              key={draft.key}
-              index={index}
-              draft={draft}
-              exercises={exercises}
-              exercise={byId.get(draft.exerciseId)}
-              onChange={(f) => updateExercise(draft.key, f)}
-              onRemove={() => setDrafts((all) => all.filter((d) => d.key !== draft.key))}
-            />
-          ))}
-          <button
-            type="button"
-            disabled={exercises.length === 0}
-            onClick={() =>
-              setDrafts((all) => [
-                ...all,
-                {
-                  key: crypto.randomUUID(),
-                  exerciseId: exercises[0]?.id ?? "",
-                  sets: [emptyTarget()],
-                },
-              ])
-            }
-            className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-2xl border border-line-strong bg-card px-4 text-sm font-semibold text-ink [@media(hover:hover)]:hover:bg-cream"
-          >
-            <Plus /> Add exercise
-          </button>
-          <p className="text-xs text-muted">
-            Reps as 5, a range as 8–12, or AMRAP. Load and rest are optional.
-          </p>
-        </div>
+        <ExerciseListEditor drafts={drafts} exercises={exercises} setDrafts={setDrafts} />
       )}
       {(problem || failed) && (
         <FailureNote>
@@ -252,6 +217,57 @@ function TemplateSheet({
         </FailureNote>
       )}
     </FoodDialog>
+  );
+}
+
+/**
+ * A workout's exercises and set targets as typed, with "Add exercise": a
+ * template's (TRN-3), or one planned workout's own copy (PROP-2).
+ */
+export function ExerciseListEditor({
+  drafts,
+  exercises,
+  setDrafts,
+}: {
+  drafts: TemplateExerciseDraft[];
+  exercises: Exercise[];
+  setDrafts: (f: (all: TemplateExerciseDraft[]) => TemplateExerciseDraft[]) => void;
+}) {
+  const byId = new Map(exercises.map((x) => [x.id, x]));
+  return (
+    <div className="space-y-3">
+      {drafts.map((draft, index) => (
+        <TargetsBlock
+          key={draft.key}
+          index={index}
+          draft={draft}
+          exercises={exercises}
+          exercise={byId.get(draft.exerciseId)}
+          onChange={(f) => setDrafts((all) => all.map((d) => (d.key === draft.key ? f(d) : d)))}
+          onRemove={() => setDrafts((all) => all.filter((d) => d.key !== draft.key))}
+        />
+      ))}
+      <button
+        type="button"
+        disabled={exercises.length === 0}
+        onClick={() =>
+          setDrafts((all) => [
+            ...all,
+            {
+              key: crypto.randomUUID(),
+              exerciseId: exercises[0]?.id ?? "",
+              sets: [emptyTarget()],
+            },
+          ])
+        }
+        className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-2xl border border-line-strong bg-card px-4 text-sm font-semibold text-ink [@media(hover:hover)]:hover:bg-cream"
+      >
+        <Plus /> Add exercise
+      </button>
+      <p className="text-xs text-muted">
+        Reps as 5, a range as 8–12, or AMRAP. Load and rest are optional.
+      </p>
+    </div>
   );
 }
 
