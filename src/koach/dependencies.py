@@ -23,6 +23,7 @@ from koach.services.auth import (
     authenticate,
 )
 from koach.services.openrouter import OpenRouterKeys
+from koach.services.unit_of_work import Actor
 
 SIGN_IN_COOKIE = "koach_sign_in"
 _SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
@@ -63,6 +64,18 @@ class NotJSONError(AppError):
 
     def __init__(self) -> None:
         super().__init__("Send the request body as application/json.")
+
+
+def person_actor(user: CurrentUser) -> Actor:
+    """The signed-in person on the web: the actor every browser route acts as."""
+    from koach.middleware import request_id
+
+    return Actor(
+        user_id=user.user_id,
+        source="person",
+        interface="web",
+        request_id=request_id.get(),
+    )
 
 
 def get_sessions() -> async_sessionmaker[AsyncSession]:

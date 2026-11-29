@@ -30,7 +30,10 @@ Sign-in: the `koach_sign_in` cookie (`HttpOnly`, `SameSite=Lax`, `Secure` on
 https), renewed for 90 days on every response. Without one the answer is
 `401 not_signed_in`, as it is once the User's address leaves `SIGN_UP_ALLOWLIST`.
 These routes refuse any `Authorization` header with `403 browser_session_required`:
-API keys work only at `/mcp` (D15). Every write must send Koach's own `Origin`
+API keys work only at `/mcp` (D15). The sign-in routes are on `PERSON_ONLY`
+(ADR 0008): `/me` and signing out also refuse, in their services, any actor that
+is not the person on the web (`403 browser_only`); starting a sign-in acts for no
+User yet, so it takes no actor. Every write must send Koach's own `Origin`
 (`403 foreign_origin` otherwise) and a JSON body (`415 unsupported_media_type`
 otherwise).
 
@@ -77,8 +80,8 @@ web (`403 browser_only`), so no agent credential can delete the User.
 ## Model key (T19a)
 
 The signed-in User's OpenRouter key (ADR 0007), with the sign-in rules above:
-browser only, so API keys, MCP and agents get `403 browser_session_required`.
-The key is accepted once and never returned. Responses are
+browser only, so API keys, MCP and agents get `403 browser_session_required`,
+and the service refuses any agent actor (`403 browser_only`). The key is accepted once and never returned. Responses are
 `{source, hint, limit_usd, limit_reset}`: `source` is `own`, `provisioned` or
 `null`, `hint` the last four characters, and a provisioned key's limit in US
 dollars per `daily`, `weekly` or `monthly` period (`null`: in all).
@@ -124,8 +127,10 @@ estimate mark (1.5).
 
 Browser only, with the sign-in rules above. The agent mode (D20) is the User's
 and governs Koach and every external agent: `read_only` or `apply_directly`
-(the default); R2 adds `ask_first`. Only the person changes it: the service
-refuses any agent actor (`403 browser_only`), and no tool changes it.
+(the default); R2 adds `ask_first`. Only the person reads it here and changes
+it: the services refuse any agent actor (`403 browser_only`), and no tool changes
+it; agents read it in `read_profile`. Reading the conversation and sending a Turn
+are the person's too: their services refuse any agent actor the same way.
 
 | Operation | Method and path | Who | Repeat-safe |
 | --------- | --------------- | --- | ----------- |

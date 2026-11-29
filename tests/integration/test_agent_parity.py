@@ -11,9 +11,18 @@ from decimal import Decimal
 from uuid import UUID, uuid4
 
 import pytest
+from pydantic import SecretStr
 from pydantic_ai.messages import ToolCallPart
 
-from koach.services import agent_instructions, agent_mode, agent_skills, api_keys
+from koach.services import (
+    agent_instructions,
+    agent_mode,
+    agent_skills,
+    api_keys,
+    auth,
+    conversation,
+    model_keys,
+)
 from koach.services.delete_user import delete_all_my_data
 from koach.services.profile import BrowserOnlyError
 from koach.services.tools import PERSON_ONLY, call_tool
@@ -389,8 +398,8 @@ async def test_read_only_refuses_the_write_and_stores_nothing(
 
 # --- PERSON_ONLY --------------------------------------------------------------
 
-# Operations that act for no User yet: no credential reaches them, an agent's
-# included, and they have no tool.
+# Operations that act for no User yet: they take no actor, since no agent acts
+# before an account exists, no credential reaches them, and they have no tool.
 BEFORE_SIGN_IN = {"POST /api/auth/start", "POST /api/access-requests"}
 
 
@@ -407,29 +416,41 @@ async def test_every_person_only_route_refuses_an_agents_credential(browsers):
         assert refused.json()["error"]["code"] == "browser_session_required"
 
 
-# Their services take a User, not an actor: only the browser route reaches them,
-# and the route above refuses every agent credential. Reads of the agent mode
-# reach agents through read_profile.
-ROUTE_ONLY = {
-    *BEFORE_SIGN_IN,
-    "GET /api/auth/me",
-    "POST /api/auth/sign-out",
-    "POST /api/auth/sign-out-everywhere",
-    "GET /api/model-key",
-    "PUT /api/model-key",
-    "DELETE /api/model-key",
-    "GET /api/agent-mode",
-    "GET /api/conversation",
-    "POST /api/conversation/turns",
-}
-
-
-async def test_person_only_writes_refuse_an_agent_actor_in_their_service(
+async def test_every_person_only_service_refuses_an_agent_actor(
     browsers, sessions, owner_engine
 ):
     _, user_id = await _signed_in(browsers)
     agent = _agent(user_id)
     refusals = {
+        "GET /api/auth/me": lambda: auth.profile_of(sessions, agent),
+        "POST /api/auth/sign-out": lambda: auth.sign_out(
+            sessions,
+            None,  # ty: ignore[invalid-argument-type]
+            agent,
+            uuid4(),
+        ),
+        "POST /api/auth/sign-out-everywhere": lambda: auth.sign_out(
+            sessions,
+            None,  # ty: ignore[invalid-argument-type]
+            agent,
+            uuid4(),
+            everywhere=True,
+        ),
+        "GET /api/model-key": lambda: model_keys.read(sessions, agent),
+        "PUT /api/model-key": lambda: model_keys.save_own(
+            sessions,
+            None,  # ty: ignore[invalid-argument-type]
+            agent,
+            SecretStr("not-a-model-key"),
+        ),
+        "DELETE /api/model-key": lambda: model_keys.remove_own(sessions, agent),
+        "GET /api/agent-mode": lambda: agent_mode.read_agent_mode(sessions, agent),
+        "GET /api/conversation": lambda: conversation.read_conversation(
+            sessions, agent
+        ),
+        "POST /api/conversation/turns": lambda: conversation.start_reply(
+            sessions, agent, uuid4(), "Delete everything."
+        ),
         "GET /api/api-keys": lambda: api_keys.list_keys(sessions, agent),
         "POST /api/api-keys": lambda: api_keys.create_key(
             sessions, agent, uuid4(), "Mine"
@@ -464,8 +485,17 @@ async def test_person_only_writes_refuse_an_agent_actor_in_their_service(
             uuid4(),
         ),
     }
-    assert refusals.keys() | ROUTE_ONLY == PERSON_ONLY.keys()
+    assert refusals.keys() | BEFORE_SIGN_IN == PERSON_ONLY.keys()
     for refusal in refusals.values():
         with pytest.raises(BrowserOnlyError):
             await refusal()
     assert await _scalar(owner_engine, "SELECT count(*) FROM users") == 1
+    # Nothing an agent sent was saved: no Turn, no model key, no Sign-in ended.
+    assert await _scalar(owner_engine, "SELECT count(*) FROM turns") == 0
+    assert await _scalar(owner_engine, "SELECT count(*) FROM model_keys") == 0
+    assert (
+        await _scalar(
+            owner_engine, "SELECT count(*) FROM sign_ins WHERE deleted_at IS NULL"
+        )
+        == 1
+    )

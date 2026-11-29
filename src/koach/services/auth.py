@@ -44,6 +44,7 @@ from koach.repositories.training import ExerciseRepository
 from koach.seeds.exercises import seed_unit
 from koach.services import model_keys
 from koach.services.openrouter import OpenRouterKeys
+from koach.services.profile import require_person_in_browser
 from koach.services.unit_of_work import Actor, unit_of_work
 
 SIGN_IN_LIFETIME = timedelta(days=90)
@@ -452,23 +453,28 @@ async def end_sign_in(sessions: async_sessionmaker[AsyncSession], token: str) ->
 async def sign_out(
     sessions: async_sessionmaker[AsyncSession],
     provider: OIDCProvider,
-    current: CurrentUser,
+    actor: Actor,
+    sign_in_id: UUID,
     *,
     everywhere: bool = False,
 ) -> str | None:
     """End this Sign-in, or all of the User's; returns the provider's logout URL.
 
-    Ending a Sign-in sets `deleted_at`, so doing it again changes nothing.
+    Ending a Sign-in sets `deleted_at`, so doing it again changes nothing. The
+    person's own, in the browser (`PERSON_ONLY`).
     """
-    async with unit_of_work(_actor(current.user_id), sessions) as session:
+    require_person_in_browser(actor)
+    async with unit_of_work(actor, sessions) as session:
         id_token = await session.scalar(
-            select(SignIn.id_token).where(SignIn.id == current.sign_in_id)
+            select(SignIn.id_token).where(
+                SignIn.id == sign_in_id, SignIn.user_id == actor.user_id
+            )
         )
         ended = update(SignIn).where(
-            SignIn.user_id == current.user_id, SignIn.deleted_at.is_(None)
+            SignIn.user_id == actor.user_id, SignIn.deleted_at.is_(None)
         )
         if not everywhere:
-            ended = ended.where(SignIn.id == current.sign_in_id)
+            ended = ended.where(SignIn.id == sign_in_id)
         await session.execute(ended.values(deleted_at=func.now()))
     try:
         return await provider.end_session_url(id_token)
@@ -477,11 +483,13 @@ async def sign_out(
 
 
 async def profile_of(
-    sessions: async_sessionmaker[AsyncSession], user_id: UUID
+    sessions: async_sessionmaker[AsyncSession], actor: Actor
 ) -> Profile | None:
+    """The signed-in person's profile, for `/api/auth/me` (`PERSON_ONLY`)."""
+    require_person_in_browser(actor)
     async with sessions() as session:
         return await session.scalar(
             select(Profile).where(
-                Profile.user_id == user_id, Profile.deleted_at.is_(None)
+                Profile.user_id == actor.user_id, Profile.deleted_at.is_(None)
             )
         )

@@ -19,6 +19,7 @@ from koach.dependencies import (
     Sessions,
     check_write,
     clear_sign_in_cookie,
+    person_actor,
     set_sign_in_cookie,
 )
 from koach.dtos.auth import (
@@ -118,7 +119,7 @@ async def callback(
 async def me(user: CurrentUserDep, sessions: Sessions, response: Response) -> MeOut:
     """The signed-in User and their profile."""
     _no_store(response)
-    profile = await profile_of(sessions, user.user_id)
+    profile = await profile_of(sessions, person_actor(user))
     return MeOut(
         user_id=user.user_id,
         email=user.email,
@@ -137,7 +138,7 @@ async def sign_out_here(
     user: CurrentUserDep, sessions: Sessions, provider: Provider, response: Response
 ) -> SignedOut:
     """End this Sign-in. Then send the browser to `logout_url`."""
-    logout_url = await sign_out(sessions, provider, user)
+    logout_url = await sign_out(sessions, provider, person_actor(user), user.sign_in_id)
     clear_sign_in_cookie(response)
     return SignedOut(logout_url=logout_url)
 
@@ -147,6 +148,8 @@ async def sign_out_everywhere(
     user: CurrentUserDep, sessions: Sessions, provider: Provider, response: Response
 ) -> SignedOut:
     """End every Sign-in of this User. Then send the browser to `logout_url`."""
-    logout_url = await sign_out(sessions, provider, user, everywhere=True)
+    logout_url = await sign_out(
+        sessions, provider, person_actor(user), user.sign_in_id, everywhere=True
+    )
     clear_sign_in_cookie(response)
     return SignedOut(logout_url=logout_url)

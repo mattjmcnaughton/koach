@@ -39,6 +39,7 @@ from koach.models.model_keys import ModelKey, ModelKeySecret
 from koach.models.users import User
 from koach.repositories.base import ConflictError
 from koach.services.openrouter import ModelKeyError, OpenRouterKeys, Reset
+from koach.services.profile import require_person_in_browser
 from koach.services.unit_of_work import Actor, unit_of_work
 
 log = structlog.get_logger(__name__)
@@ -144,15 +145,16 @@ async def _store(
 # --- the User's own key, from a browser session --------------------------------
 
 
-async def read(sessions: Sessions, user_id: UUID) -> ModelKey | None:
+async def read(sessions: Sessions, actor: Actor) -> ModelKey | None:
+    require_person_in_browser(actor)
     async with sessions() as session:
-        return await _live(session, user_id)
+        return await _live(session, actor.user_id)
 
 
 async def save_own(
     sessions: Sessions,
     openrouter: OpenRouterKeys,
-    user_id: UUID,
+    actor: Actor,
     key: SecretStr,
     config: Settings = settings,
 ) -> ModelKey:
@@ -161,6 +163,8 @@ async def save_own(
     A provisioned key stays until the operator revokes it. Saving the same key
     again stores the same key.
     """
+    require_person_in_browser(actor)
+    user_id = actor.user_id
     secret = key.get_secret_value().strip()
     if not _KEY.fullmatch(secret):
         raise ModelKeyError(
@@ -172,7 +176,7 @@ async def save_own(
     if row is not None and row.source == "provisioned":
         raise _provisioned()
     await openrouter.check(secret)
-    async with unit_of_work(_actor(user_id), sessions) as session:
+    async with unit_of_work(actor, sessions) as session:
         await _lock_user(session, user_id)
         row = await _live(session, user_id)
         if row is not None and row.source == "provisioned":
@@ -185,9 +189,11 @@ async def save_own(
     return saved
 
 
-async def remove_own(sessions: Sessions, user_id: UUID) -> None:
+async def remove_own(sessions: Sessions, actor: Actor) -> None:
     """Remove the User's own key; removing it again changes nothing."""
-    async with unit_of_work(_actor(user_id), sessions) as session:
+    require_person_in_browser(actor)
+    user_id = actor.user_id
+    async with unit_of_work(actor, sessions) as session:
         await _lock_user(session, user_id)
         row = await _live(session, user_id)
         if row is not None and row.source == "provisioned":
