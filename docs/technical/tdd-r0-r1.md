@@ -488,11 +488,22 @@ tool_calls (
   tool text not null,
   arguments jsonb,        -- what was asked: references and options, never an image
   result jsonb,           -- references only: IDs, date spans, counts
+  reply jsonb,            -- a successful read's reply to the model, capped; null for writes
   entry_id uuid,          -- the entry this call recorded, corrected, replaced or deleted
   usual_meal_id uuid,     -- the usual meal this call saved
   status text not null    -- 'done' | 'failed'
 )
 ```
+
+**What a later Turn's model sees.** A read keeps the reply it gave the model in
+`reply`, capped at 16,000 characters of JSON (a longer one is kept cut, ending
+` …[truncated]`). `history_for` replays it with the time it was read, labelled
+"may be out of date", so the model neither takes an earlier read for an empty
+one and disowns what it said from it, nor for today's data. Reads are never
+re-run to build the history. A write keeps no reply: its references are what it
+did. The reply stays in Postgres: telemetry keeps SQL statements without their
+parameters (constitution 8.2), and Delete all my data's cascade removes it with
+its tool call and its audit rows.
 
 **Retention (PRIV-9).** Turns and tool calls are kept forever in R1: no job expires
 them and they have no expiry column. They go only with the User, through Delete all

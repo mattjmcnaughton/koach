@@ -19,11 +19,14 @@ operation; `tests/unit/test_catalog.py` checks it against `docs/openapi.json`.
   the position is created once (constitution 3.4).
 
 A tool's `result` holds references only, such as IDs and date spans, never a
-copy of what was read or recorded; the model gets the tool's full reply only
-in the run that made the call. Free text a tool returns, such as a note, is
-`UntrustedText`, which reaches the model wrapped as data (constitution 4.3).
+copy of what was recorded. A read also keeps its reply, capped at
+`REPLY_CAP` characters, so a later Turn's model sees what it returned (5.7);
+it stays in Postgres, and telemetry keeps no SQL parameters. Free text a tool
+returns, such as a note, is `UntrustedText`, which reaches the model wrapped as
+data (constitution 4.3).
 """
 
+import json
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -61,6 +64,16 @@ Inside a JSON string no closing tag or quote can break out of the wrapper.
 """
 
 ToolStatus = Literal["done", "failed"]
+
+# The most of a read's reply a tool call keeps, in characters of its JSON.
+REPLY_CAP = 16_000
+TRUNCATED = " …[truncated]"
+
+
+def kept_reply(reply: dict[str, Any]) -> dict[str, Any] | str:
+    """A read's reply as its tool call keeps it: whole, or cut with a marker."""
+    text = json.dumps(reply, ensure_ascii=False)
+    return reply if len(text) <= REPLY_CAP else text[:REPLY_CAP] + TRUNCATED
 
 
 class ToolInput(BaseModel):
@@ -345,6 +358,7 @@ def _row(
     result: dict[str, Any],
     entry_id: UUID | None = None,
     usual_meal_id: UUID | None = None,
+    reply: dict[str, Any] | str | None = None,
 ) -> ToolCall:
     return ToolCall(
         id=uuid.uuid5(turn_id, f"tool-call/{position}"),
@@ -357,6 +371,7 @@ def _row(
         entry_id=entry_id,
         usual_meal_id=usual_meal_id,
         status=status,
+        reply=reply,
     )
 
 
@@ -448,11 +463,21 @@ async def _read(
     outcome = await tool.run(
         ToolCallContext(sessions, actor, turn_id, position), parsed
     )
+    done = _done(position, tool.name, outcome)
     async with unit_of_work(actor, sessions) as session:
         session.add(
-            _row(actor, turn_id, position, tool.name, arguments, "done", outcome.result)
+            _row(
+                actor,
+                turn_id,
+                position,
+                tool.name,
+                arguments,
+                "done",
+                outcome.result,
+                reply=kept_reply(done.reply),
+            )
         )
-    return _done(position, tool.name, outcome)
+    return done
 
 
 async def _write(

@@ -56,6 +56,9 @@ class ToolCall(UserOwned, Base):
     tool: Mapped[str] = mapped_column(Text)
     arguments: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     result: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    # A read's reply to the model, so later Turns replay what it returned;
+    # capped (a longer one is a truncated string). Absent for writes.
+    reply: Mapped[dict[str, Any] | str | None] = mapped_column(JSONB)
     entry_id: Mapped[UUID | None] = mapped_column()
     usual_meal_id: Mapped[UUID | None] = mapped_column()
     status: Mapped[ToolCallStatus] = mapped_column(Text)
