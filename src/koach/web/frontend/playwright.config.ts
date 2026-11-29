@@ -85,6 +85,8 @@ export default defineConfig({
           "agent-desktop@example.test",
           "today-phone@example.test",
           "today-desktop@example.test",
+          "accept-phone@example.test",
+          "accept-desktop@example.test",
         ].join(","),
       // Never mint a real OpenRouter key from a test run (ADR 0007).
       OPENROUTER_MANAGEMENT_KEY: "",
