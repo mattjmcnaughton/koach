@@ -1,4 +1,4 @@
-"""The profile's time zone and units, and Delete all my data (T10).
+"""The profile: time zone, units and calorie inputs, and Delete all my data (T10, T44).
 
 Every route here is browser only: `CurrentUserDep` refuses any
 `Authorization` header (TDD 6). Agents change the profile through the catalog
@@ -10,9 +10,8 @@ from fastapi import APIRouter, Response
 
 from koach.dependencies import CurrentUserDep, Provider, Sessions, clear_sign_in_cookie
 from koach.dtos.auth import ProfileOut, SignedOut
-from koach.dtos.profile import ProfileIn
+from koach.dtos.profile import ProfileIn, profile_out
 from koach.middleware import request_id
-from koach.models.profiles import Profile
 from koach.services.auth import CurrentUser
 from koach.services.delete_user import delete_all_my_data
 from koach.services.profile import get_profile, update_profile
@@ -30,32 +29,32 @@ def _person(user: CurrentUser) -> Actor:
     )
 
 
-def _out(profile: Profile) -> ProfileOut:
-    return ProfileOut(
-        time_zone=profile.time_zone,
-        units=profile.units,
-        agent_mode=profile.agent_mode,
-    )
-
-
 @router.get("/profile")
 async def read_profile(
     user: CurrentUserDep, sessions: Sessions, response: Response
 ) -> ProfileOut:
-    """The signed-in User's time zone and units."""
+    """The signed-in User's time zone, units, agent mode and calorie inputs."""
     response.headers["Cache-Control"] = "no-store"
-    return _out(await get_profile(sessions, user.user_id))
+    return profile_out(await get_profile(sessions, user.user_id))
 
 
 @router.patch("/profile")
 async def change_profile(
     body: ProfileIn, user: CurrentUserDep, sessions: Sessions
 ) -> ProfileOut:
-    """Change the time zone, the units or both. No entry's date moves."""
+    """Change the time zone, the units or a calorie input. No entry's date moves.
+
+    A field left out keeps its value; null clears a calorie input. A height is
+    given in cm or in inches (5 ft 11 in is 71 in) and kept in cm exactly.
+    """
     profile = await update_profile(
-        sessions, _person(user), time_zone=body.time_zone, units=body.units
+        sessions,
+        _person(user),
+        time_zone=body.time_zone,
+        units=body.units,
+        calorie_inputs=body.calorie_changes(),
     )
-    return _out(profile)
+    return profile_out(profile)
 
 
 @router.post("/delete-all-my-data")

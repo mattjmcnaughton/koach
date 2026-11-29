@@ -259,6 +259,53 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/calorie-target": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Calorie Target
+     * @description Today's maintenance calories and suggested target, with each input and step.
+     *
+     *     Anything missing is named in `missing`, never guessed.
+     */
+    get: operations["calorie_target_api_calorie_target_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/calorie-target/adopt": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Adopt
+     * @description Set a calorie habit's target from today to the suggested target.
+     *
+     *     Worked out again on the server. `409 not_a_calorie_habit` for a habit that
+     *     is not a live day calorie habit of the current season;
+     *     `409 calorie_target_unavailable` without a calorie aim or with an input
+     *     missing. Again on the same day sets the same target.
+     */
+    post: operations["adopt_api_calorie_target_adopt_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/conversation": {
     parameters: {
       query?: never;
@@ -928,7 +975,7 @@ export interface paths {
     };
     /**
      * Read Profile
-     * @description The signed-in User's time zone and units.
+     * @description The signed-in User's time zone, units, agent mode and calorie inputs.
      */
     get: operations["read_profile_api_profile_get"];
     put?: never;
@@ -938,7 +985,10 @@ export interface paths {
     head?: never;
     /**
      * Change Profile
-     * @description Change the time zone, the units or both. No entry's date moves.
+     * @description Change the time zone, the units or a calorie input. No entry's date moves.
+     *
+     *     A field left out keeps its value; null clears a calorie input. A height is
+     *     given in cm or in inches (5 ft 11 in is 71 in) and kept in cm exactly.
      */
     patch: operations["change_profile_api_profile_patch"];
     trace?: never;
@@ -1305,6 +1355,22 @@ export interface components {
        */
       requested: boolean;
     };
+    /** AdoptIn */
+    AdoptIn: {
+      /**
+       * Habit Id
+       * Format: uuid
+       */
+      habit_id: string;
+    };
+    /**
+     * AdoptedOut
+     * @description The habit's target from today, and the calculation it came from.
+     */
+    AdoptedOut: {
+      calorie_target: components["schemas"]["CalorieTargetOut"];
+      target: components["schemas"]["TargetOut"];
+    };
     /** AgentModeIn */
     AgentModeIn: {
       /**
@@ -1357,6 +1423,81 @@ export interface components {
     ApiKeysOut: {
       /** Keys */
       keys: components["schemas"]["ApiKeyOut"][];
+    };
+    /**
+     * CalorieHabitOut
+     * @description A habit the target can be adopted into, with its target in force today.
+     */
+    CalorieHabitOut: {
+      /**
+       * Habit Id
+       * Format: uuid
+       */
+      habit_id: string;
+      target: components["schemas"]["TargetOut"] | null;
+      /** Title */
+      title: string;
+    };
+    /**
+     * CalorieInputsOut
+     * @description Each input, as of today, in metric; null where not known.
+     */
+    CalorieInputsOut: {
+      /** Activity Factor */
+      activity_factor: string | null;
+      /** Activity Level */
+      activity_level:
+        | ("sedentary" | "lightly_active" | "moderately_active" | "very_active" | "extra_active")
+        | null;
+      /** Age */
+      age: number | null;
+      /** Birth Date */
+      birth_date: string | null;
+      /** Calorie Aim */
+      calorie_aim: number | null;
+      /** Height Cm */
+      height_cm: string | null;
+      /** Sex */
+      sex: ("female" | "male") | null;
+      /**
+       * Today
+       * Format: date
+       */
+      today: string;
+      /** Weight Estimated */
+      weight_estimated: boolean;
+      /** Weight Kg */
+      weight_kg: string | null;
+      /** Weight On */
+      weight_on: string | null;
+    };
+    /**
+     * CalorieTargetOut
+     * @description Maintenance calories and the suggested target, with every step.
+     *
+     *     Resting energy (Mifflin–St Jeor) is 10 × weight_kg + 6.25 × height_cm −
+     *     5 × age, + 5 for male or − 161 for female; maintenance is resting ×
+     *     activity_factor rounded to the nearest 50 kcal, halves up; the target is
+     *     maintenance + calorie_aim, rounded to 50 again. Each is null while
+     *     `missing` names an input; the target is also null without a calorie aim.
+     *     `estimated` (≈) when the weight read is an estimate.
+     */
+    CalorieTargetOut: {
+      /** Estimated */
+      estimated: boolean;
+      /** Habits */
+      habits: components["schemas"]["CalorieHabitOut"][];
+      inputs: components["schemas"]["CalorieInputsOut"];
+      /** Maintenance Exact Kcal */
+      maintenance_exact_kcal: string | null;
+      /** Maintenance Kcal */
+      maintenance_kcal: number | null;
+      /** Missing */
+      missing: components["schemas"]["MissingOut"][];
+      /** Resting Kcal */
+      resting_kcal: string | null;
+      /** Target Kcal */
+      target_kcal: number | null;
     };
     /** CheckInIn */
     CheckInIn: {
@@ -2096,6 +2237,19 @@ export interface components {
       target: components["schemas"]["TargetOut"] | null;
     };
     /**
+     * HeightIn
+     * @description A height with its unit: `{"value": "71", "unit": "in"}` is 5 ft 11 in.
+     */
+    HeightIn: {
+      /**
+       * Unit
+       * @enum {string}
+       */
+      unit: "cm" | "in";
+      /** Value */
+      value: number | string;
+    };
+    /**
      * InstructionsIn
      * @description The whole text, replacing what is saved, and the revision it was edited from.
      */
@@ -2257,6 +2411,19 @@ export interface components {
       unit: "count" | "h" | "kg" | "lb";
       /** Value */
       value: number | string;
+    };
+    /**
+     * MissingOut
+     * @description An input the calculation needs and does not have (constitution 1.1).
+     */
+    MissingOut: {
+      /**
+       * Input
+       * @enum {string}
+       */
+      input: "weight" | "birth_date" | "sex" | "height" | "activity_level";
+      /** Line */
+      line: string;
     };
     /**
      * ModelKeyIn
@@ -2513,9 +2680,23 @@ export interface components {
     };
     /**
      * ProfileIn
-     * @description The fields to change; a field left out, or null, keeps its value.
+     * @description The fields to change; a field left out keeps its value.
+     *
+     *     Null keeps the time zone and the units, which are never absent; it clears
+     *     a calorie input, such as the calorie aim.
      */
     ProfileIn: {
+      /** Activity Level */
+      activity_level?:
+        | ("sedentary" | "lightly_active" | "moderately_active" | "very_active" | "extra_active")
+        | null;
+      /** Birth Date */
+      birth_date?: string | null;
+      /** Calorie Aim */
+      calorie_aim?: number | null;
+      height?: components["schemas"]["HeightIn"] | null;
+      /** Sex */
+      sex?: ("female" | "male") | null;
       /** Time Zone */
       time_zone?: string | null;
       /** Units */
@@ -2523,11 +2704,23 @@ export interface components {
     };
     /** ProfileOut */
     ProfileOut: {
+      /** Activity Level */
+      activity_level:
+        | ("sedentary" | "lightly_active" | "moderately_active" | "very_active" | "extra_active")
+        | null;
       /**
        * Agent Mode
        * @enum {string}
        */
       agent_mode: "read_only" | "apply_directly";
+      /** Birth Date */
+      birth_date: string | null;
+      /** Calorie Aim */
+      calorie_aim: number | null;
+      /** Height Cm */
+      height_cm: string | null;
+      /** Sex */
+      sex: ("female" | "male") | null;
       /** Time Zone */
       time_zone: string;
       /**
@@ -4045,6 +4238,77 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["SignInStartOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  calorie_target_api_calorie_target_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CalorieTargetOut"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  adopt_api_calorie_target_adopt_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdoptIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdoptedOut"];
         };
       };
       /** @description Validation Error */

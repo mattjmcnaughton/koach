@@ -1,10 +1,13 @@
 """Sign-in DTOs (T04)."""
 
+from datetime import date
+from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field
 
+from koach.domain.calories import ActivityLevel, Sex
 from koach.models.profiles import AgentMode
 
 
@@ -13,6 +16,13 @@ class ProfileOut(BaseModel):
     units: Literal["metric", "us"]
     # How far agents may write (D20); changed only through /api/agent-mode.
     agent_mode: AgentMode
+    # The calorie inputs (ACC-3), each null until set.
+    birth_date: date | None
+    sex: Sex | None
+    # Exact, in cm, whatever unit it was entered in.
+    height_cm: Decimal | None
+    activity_level: ActivityLevel | None
+    calorie_aim: int | None
 
 
 class MeOut(BaseModel):

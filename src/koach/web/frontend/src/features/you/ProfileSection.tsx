@@ -1,4 +1,6 @@
+import { todayIn } from "@/features/log/measurements";
 import { ApiError, type ApiResult, apiFetch } from "@/lib/api";
+import type { components } from "@/lib/api.gen";
 import {
   type UseMutationResult,
   useMutation,
@@ -6,10 +8,12 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { useState } from "react";
+import { CalorieInputs } from "./calories/CalorieInputs";
+import { type CalorieDraft, aimValue, draftOf, heightChange } from "./calories/calories";
 
 type Profile = ApiResult<"/api/profile">;
 type Units = Profile["units"];
-type ProfileChange = Pick<Profile, "time_zone" | "units">;
+type ProfileChange = components["schemas"]["ProfileIn"];
 
 const unitChoices: { value: Units; label: string; hint: string }[] = [
   { value: "us", label: "US", hint: "lb, in, mi, fl oz" },
@@ -21,8 +25,8 @@ function zonesWith(current: string): string[] {
   return zones.includes(current) ? zones : [current, ...zones].sort();
 }
 
-// The time zone and units (ACC-3 in part). Changing the zone changes which day is
-// today from now on; nothing already recorded moves (NFR-5).
+// The time zone and units, and what the calorie estimate needs (ACC-3). Changing the
+// zone changes which day is today from now on; nothing already recorded moves (NFR-5).
 export function ProfileSection() {
   const profile = useQuery({
     queryKey: ["profile"],
@@ -32,7 +36,11 @@ export function ProfileSection() {
   const queryClient = useQueryClient();
   const save = useMutation({
     mutationFn: (body: ProfileChange) => apiFetch("/api/profile", { method: "patch", body }),
-    onSuccess: (result) => queryClient.setQueryData(["profile"], result),
+    onSuccess: (result) => {
+      queryClient.setQueryData(["profile"], result);
+      // Maintenance calories are worked out from the profile on every read.
+      queryClient.invalidateQueries({ queryKey: ["calorie-target"] });
+    },
   });
   return (
     <section
@@ -45,11 +53,7 @@ export function ProfileSection() {
       {profile.data ? (
         // Keyed on the saved values, so newer ones from the server (a change made on
         // another device) replace the form instead of leaving a stale draft to save.
-        <ProfileForm
-          key={`${profile.data.time_zone} ${profile.data.units}`}
-          saved={profile.data}
-          save={save}
-        />
+        <ProfileForm key={JSON.stringify(profile.data)} saved={profile.data} save={save} />
       ) : profile.isError ? (
         <div
           role="alert"
@@ -71,20 +75,51 @@ export function ProfileSection() {
   );
 }
 
+/** Only what changed: the profile also carries the agent mode. Null clears an input. */
+function changesOf(
+  draft: { time_zone: string; units: Units; calories: CalorieDraft },
+  saved: Profile,
+): ProfileChange | "invalid" {
+  const before = draftOf(saved);
+  const after = draft.calories;
+  const body: ProfileChange = {};
+  if (draft.time_zone !== saved.time_zone) body.time_zone = draft.time_zone;
+  if (draft.units !== saved.units) body.units = draft.units;
+  if (after.birth_date !== before.birth_date) body.birth_date = after.birth_date || null;
+  if (after.sex !== before.sex) body.sex = after.sex || null;
+  if (after.activity_level !== before.activity_level) {
+    body.activity_level = after.activity_level || null;
+  }
+  if (after.calorie_aim !== before.calorie_aim) {
+    const aim = aimValue(after.calorie_aim);
+    if (aim === "invalid") return "invalid";
+    body.calorie_aim = aim;
+  }
+  // The height is read in the saved units, the ones its fields show.
+  const height = heightChange(after, before, saved.units);
+  if (height === "invalid") return "invalid";
+  if (height !== undefined) body.height = height;
+  return body;
+}
+
 function ProfileForm({
   saved,
   save,
 }: { saved: Profile; save: UseMutationResult<Profile, Error, ProfileChange> }) {
-  const [draft, setDraft] = useState(saved);
-  const changed = draft.time_zone !== saved.time_zone || draft.units !== saved.units;
+  const [draft, setDraft] = useState({
+    time_zone: saved.time_zone,
+    units: saved.units,
+    calories: draftOf(saved),
+  });
+  const changes = changesOf(draft, saved);
+  const changed = changes === "invalid" || Object.keys(changes).length > 0;
 
   return (
     <form
       className="space-y-4"
       onSubmit={(event) => {
         event.preventDefault();
-        // Only what this form edits: the profile also carries the agent mode.
-        save.mutate({ time_zone: draft.time_zone, units: draft.units });
+        if (changes !== "invalid") save.mutate(changes);
       }}
     >
       <div className="space-y-1.5">
@@ -133,10 +168,23 @@ function ProfileForm({
         <p className="text-xs text-muted">How Koach shows amounts. Nothing stored changes.</p>
       </fieldset>
 
+      <CalorieInputs
+        draft={draft.calories}
+        setDraft={(calories) => setDraft({ ...draft, calories })}
+        units={saved.units}
+        today={todayIn(saved.time_zone)}
+      />
+
+      {changes === "invalid" && (
+        <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">
+          Check the height and the calorie aim: the aim is a whole number from −2,000 to 2,000.
+        </p>
+      )}
+
       {save.isError && (
         <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">
           {save.error instanceof ApiError && save.error.status === 422
-            ? "Koach doesn't know that time zone. Choose another."
+            ? refusal(save.error)
             : "That didn't reach Koach. Your choices are still here."}
         </p>
       )}
@@ -146,7 +194,7 @@ function ProfileForm({
       <div className="flex justify-end">
         <button
           type="submit"
-          disabled={!changed || save.isPending}
+          disabled={!changed || changes === "invalid" || save.isPending}
           className="inline-flex min-h-11 items-center justify-center rounded-2xl bg-pine px-5 text-sm font-semibold text-white transition-[background-color,transform] hover:bg-pine-strong active:scale-[0.98] disabled:opacity-50"
         >
           {save.isPending ? "Saving…" : save.isError ? "Save again" : "Save"}
@@ -154,4 +202,13 @@ function ProfileForm({
       </div>
     </form>
   );
+}
+
+function refusal(error: ApiError): string {
+  // Request validation names a field "body.height.value"; the service, "birth_date".
+  const fields = new Set(error.details.map((d) => d.field?.replace(/^body\./, "").split(".")[0]));
+  if (fields.has("time_zone")) return "Koach doesn't know that time zone. Choose another.";
+  if (fields.has("birth_date")) return "A birth date is before today.";
+  if (fields.has("height")) return "A height is above 0 and below 300 cm (9 ft 10 in).";
+  return "Koach couldn't save that. Check what you changed.";
 }

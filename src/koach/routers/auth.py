@@ -24,11 +24,11 @@ from koach.dependencies import (
 )
 from koach.dtos.auth import (
     MeOut,
-    ProfileOut,
     SignedOut,
     SignInStartIn,
     SignInStartOut,
 )
+from koach.dtos.profile import profile_out
 from koach.services.auth import (
     START_LIFETIME,
     SignInRefusedError,
@@ -123,13 +123,7 @@ async def me(user: CurrentUserDep, sessions: Sessions, response: Response) -> Me
     return MeOut(
         user_id=user.user_id,
         email=user.email,
-        profile=ProfileOut(
-            time_zone=profile.time_zone,
-            units=profile.units,
-            agent_mode=profile.agent_mode,
-        )
-        if profile
-        else None,
+        profile=profile_out(profile) if profile else None,
     )
 
 

@@ -34,6 +34,10 @@ from koach.services.unit_of_work import Actor, delete_user, unit_of_work
 pytestmark = pytest.mark.anyio
 
 ORIGIN = "http://localhost:8000"
+# A new profile's calorie inputs: each absent until set (T44).
+NO_CALORIE_INPUTS = dict.fromkeys(
+    ("birth_date", "sex", "height_cm", "activity_level", "calorie_aim")
+)
 ISSUER = os.environ.get("KEYCLOAK_ISSUER", "http://localhost:8180/realms/koach")
 PASSWORD = "synthetic-password"
 _LOGIN_FORM = re.compile(r'<form id="kc-form-login"[^>]*action="([^"]+)"')
@@ -164,6 +168,7 @@ async def test_first_sign_in_creates_one_user_with_the_browsers_profile(
         "time_zone": "America/Denver",
         "units": "us",
         "agent_mode": "apply_directly",
+        **NO_CALORIE_INPUTS,
     }
 
     grace = browsers()
@@ -172,6 +177,7 @@ async def test_first_sign_in_creates_one_user_with_the_browsers_profile(
         "time_zone": "Europe/London",
         "units": "metric",
         "agent_mode": "apply_directly",
+        **NO_CALORIE_INPUTS,
     }
 
     # Signing in again finds the same User and leaves the profile alone.
