@@ -70,7 +70,7 @@ deployment `koach`). Changes apply on the next deploy.
 ## Model keys
 
 Each User's agent runs on their own OpenRouter key (ADR 0007). On the Box, from
-`box-release`:
+`box-release` (see Running a command on the Box):
 
 - `python -m koach.model_keys provision <email>`: a key with the default limit;
   `--limit-usd 1 --reset none` for a one-off allowance. Refused for a User who
@@ -83,6 +83,24 @@ Each User's agent runs on their own OpenRouter key (ADR 0007). On the Box, from
 
 The commands print JSON with the User's ID and the key's last four characters,
 never the key.
+
+## Running a command on the Box
+
+The service user can't enter the release outside the service's systemd sandbox,
+so run one-off commands as root, with the Box secrets from the deployment's
+`environment` file and the plain `env` from `.amp/box.yaml`, and `-B` so root
+writes no `__pycache__`:
+
+```sh
+amp boxes exec mattjmcnaughton/apps 'D=/home/user/deployments/<deployment-id>
+R=$(readlink -f $D/current)/box-release
+sudo env -C "$R" HOME=/tmp bash -c "set -a; . $D/environment
+  PYTHONPATH=site PYTHONNOUSERSITE=1 PGSSLROOTCERT=/etc/ssl/certs/ca-certificates.crt
+  ENVIRONMENT=production; set +a
+  python/bin/python3 -B -m koach.model_keys provision --missing"'
+```
+
+Add the rest of `box.yaml`'s `env` when the command reads it.
 
 ## Telemetry
 
@@ -138,7 +156,9 @@ or with defaults, and remove or rename only after a release no longer uses them.
 1. Push to `main` and wait for CI.
 2. As `koach_owner` from an orb, note the UTC time as the restore point, then
    `uv run alembic upgrade head`.
-3. `amp boxes deploy` (uses the saved target).
+3. `amp boxes deploy` (uses the saved target). uvicorn waits up to 30 seconds
+   (`--timeout-graceful-shutdown`) for open reply streams; a reply still running
+   then is saved as failed, and the person can send it again.
 4. `curl https://koach.mattjmcnaughton.com/{healthz,readyz}`: both 200.
 5. Sign in at <https://koach.mattjmcnaughton.com/sign-in>, reach Today, and sign
    out. The probes pass even when Auth0 or `SIGN_UP_ALLOWLIST` is wrong, and

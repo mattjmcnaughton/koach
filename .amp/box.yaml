@@ -17,4 +17,4 @@ services:
       PUBLIC_ORIGIN: https://koach.mattjmcnaughton.com
     command: >-
       python/bin/python3 -m uvicorn koach.app:app --host 0.0.0.0 --port $PORT
-      --proxy-headers --no-access-log
+      --proxy-headers --no-access-log --timeout-graceful-shutdown 30
