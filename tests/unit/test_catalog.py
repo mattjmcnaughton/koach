@@ -9,7 +9,10 @@ from pathlib import Path
 
 import pytest
 
+from koach.services.offers.lines import LINES
 from koach.services.tools import (
+    AGENT_ONLY,
+    ALWAYS_OFFERS,
     CATALOG,
     PERSON_ONLY,
     REPLY_CAP,
@@ -65,6 +68,35 @@ def test_the_check_fails_for_a_missing_tool_or_one_on_both():
     assert _gaps(without, PERSON_ONLY)[0] == {"PATCH /api/measurements/{entry_id}"}
     on_both = {**PERSON_ONLY, "PATCH /api/measurements/{entry_id}": "synthetic"}
     assert _gaps(CATALOG, on_both)[1] == {"PATCH /api/measurements/{entry_id}"}
+
+
+def _lineless(catalog, lines) -> set[str]:
+    """Write tools an offer could not describe, and lines naming no write tool."""
+    writes = {name for name, tool in catalog.items() if tool.writes}
+    # offer_changes drafts the writes it names; it is never itself drafted.
+    return (writes - {"offer_changes"}) ^ lines.keys()
+
+
+def test_every_write_tool_has_a_line_function():
+    assert _lineless(CATALOG, LINES) == set(), "add its line to offers/lines.py"
+
+
+def test_the_check_fails_for_a_write_tool_without_a_line():
+    without = {n: f for n, f in LINES.items() if n != "plan_rest"}
+    assert _lineless(CATALOG, without) == {"plan_rest"}
+
+
+def test_agent_only_operations_have_a_tool_and_are_not_person_only():
+    operations = {tool.operation for tool in CATALOG.values()}
+    assert AGENT_ONLY.keys() == {"POST /api/offers"}
+    assert AGENT_ONLY.keys() <= operations
+    assert not AGENT_ONLY.keys() & PERSON_ONLY.keys()
+    # Applying and declining are the person's, in every mode (AGT-22).
+    assert {
+        "POST /api/offers/{offer_id}/apply",
+        "POST /api/offers/{offer_id}/decline",
+    } <= PERSON_ONLY.keys()
+    assert {n for n, t in CATALOG.items() if t.writes} >= ALWAYS_OFFERS
 
 
 def test_one_tool_per_operation():

@@ -1,0 +1,571 @@
+"""Offers: drafting, applying, declining and reading them (TDD R2 6, ADR 0009).
+
+An offer is an agent Turn's writes waiting for the person (constitution 2.1).
+The catalog's write wrapper drafts into it (`draft`): in Ask first every write,
+and in any mode but Read only, `offer_changes`. Nothing else calls `draft`.
+
+**Drafting** a write, inside the wrapper's transaction with its tool call row:
+the input was validated by the tool's own model; the ID it would create is
+fixed (`created_id`), so later writes in the offer can name it and applying
+creates it once; in a rolled-back savepoint the offer's earlier writes and
+this one run through their tools as the agent, so a domain refusal reaches the
+model as the tool's error and nothing is drafted; the server writes the line
+(`lines.py`), and a write touching a plan item with an outcome is refused
+(PROP-4). A recorded session's `fulfils: "auto"` is resolved here, so its line
+names the plan item it will mark done and applying marks that one.
+
+**One offer per Turn**, at most `MAX_WRITES` writes, opened when the Turn ends
+`done` and dropped when it fails (Q2 default, awaiting Matt), so a
+half-drafted program can never be applied.
+
+**Applying** is the person's alone (`PERSON_ONLY`, constitution 2.2): a
+conditional `open → applied` update makes it happen once, and a second Apply
+waits on the row lock, then returns the offer applied (3.4). Every write runs
+through its catalog tool in that one transaction as the offering agent with
+`offer_id` set, so sources and estimate marks stay the agent's (1.4, 1.5) and
+the audit log ties the writes to the offer and to the person's update of it.
+Any refusal rolls all of it back; the offer is then marked refused with the
+position and code of the write that failed (1.9). Applying works in every
+agent mode. **Not now** changes nothing but the offer.
+"""
+
+import uuid
+from collections import Counter
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from typing import Any, Literal
+from uuid import UUID
+
+from pydantic import BaseModel, ValidationError
+from sqlalchemy import func, select, update
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from koach.domain.dates import local_date
+from koach.errors import AppError, NotFoundError
+from koach.models.conversation import Turn
+from koach.models.offers import MAX_WRITES, Offer, OfferStatus, OfferWrite
+from koach.models.plans import Outcome
+from koach.models.profiles import Profile
+from koach.repositories.base import ConflictError
+from koach.services.offers.lines import LINES, LineContext
+from koach.services.profile import require_person_in_browser
+from koach.services.tools import (
+    CatalogTool,
+    ToolCallContext,
+    ToolInput,
+    ToolInputError,
+    ToolOutcome,
+)
+from koach.services.unit_of_work import Actor, unit_of_work
+
+# Offers the person and agents see; drafting ones only at their running Turn.
+DECIDED: tuple[OfferStatus, ...] = ("applied", "declined", "refused")
+LISTED: tuple[OfferStatus, ...] = ("open", *DECIDED)
+
+
+class OfferTooLargeError(AppError):
+    status_code = 409
+    code = "offer_too_large"
+
+    def __init__(self) -> None:
+        super().__init__(f"An offer holds at most {MAX_WRITES} changes.")
+
+
+class OfferTouchesRecordedOutcomeError(AppError):
+    status_code = 409
+    code = "offer_touches_recorded_outcome"
+
+    def __init__(self) -> None:
+        super().__init__(
+            "This changes a plan item that already has an outcome, so it can't "
+            "be offered."
+        )
+
+
+class OfferClosedError(AppError):
+    status_code = 409
+    code = "offer_closed"
+
+    def __init__(self) -> None:
+        super().__init__("This offer is no longer open. Ask Koach for a fresh one.")
+
+
+class AgentsOnlyError(AppError):
+    """`POST /api/offers` for anyone but an agent: an offer is how an agent asks."""
+
+    status_code = 403
+    code = "agents_only"
+
+    def __init__(self) -> None:
+        super().__init__("Only an agent offers changes. Make the change directly.")
+
+
+def require_agent(actor: Actor) -> None:
+    """`POST /api/offers` is `AGENT_ONLY` (D25): the person changes things directly."""
+    if actor.source != "agent":
+        raise AgentsOnlyError()
+
+
+def offer_id_for(turn_id: UUID) -> UUID:
+    """The one offer of an agent Turn (PROP-3)."""
+    return uuid.uuid5(turn_id, "offer")
+
+
+# --- drafting -----------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Drafted:
+    offer_id: UUID
+    position: int
+    line: str
+    created_id: UUID | None
+
+
+@dataclass(frozen=True)
+class _Creating(ToolCallContext):
+    """A tool's context that notes whether the write asked for the ID it creates."""
+
+    asked: list[bool] = field(default_factory=list)
+
+    def derived_id(self) -> UUID:
+        self.asked.append(True)
+        return super().derived_id()
+
+
+def stored_input(body: BaseModel) -> dict[str, Any]:
+    """A write's input as stored: the fields given only, so an edit replays as one."""
+    return body.model_dump(mode="json", exclude_unset=True)
+
+
+async def _today(session: AsyncSession, user_id: UUID) -> LineContext:
+    profile = await session.scalar(
+        select(Profile).where(Profile.user_id == user_id, Profile.deleted_at.is_(None))
+    )
+    if profile is None:
+        raise NotFoundError("This account has no profile yet. Sign in again.")
+    today = local_date(datetime.now(UTC), profile.time_zone)
+    return LineContext(session, user_id, today, profile.units)
+
+
+async def _recorded(
+    session: AsyncSession, user_id: UUID, plan_item_ids: Sequence[UUID]
+) -> bool:
+    """Whether any of these plan items has a live outcome (PROP-4)."""
+    if not plan_item_ids:
+        return False
+    found = await session.scalar(
+        select(func.count())
+        .select_from(Outcome)
+        .where(
+            Outcome.user_id == user_id,
+            Outcome.plan_item_id.in_(plan_item_ids),
+            Outcome.deleted_at.is_(None),
+        )
+    )
+    return bool(found)
+
+
+def _resolved(name: str, body: ToolInput, outcome: ToolOutcome) -> ToolInput:
+    """A recorded session's `fulfils: "auto"`, as the plan item it found or none."""
+    if name != "record_training_session" or getattr(body, "fulfils", None) != "auto":
+        return body
+    found = outcome.result.get("fulfilled")
+    return body.model_copy(update={"fulfils": UUID(found) if found else None})
+
+
+async def _offer(
+    session: AsyncSession, actor: Actor, turn_id: UUID
+) -> tuple[Offer, list[OfferWrite]]:
+    """The Turn's offer, locked and still drafting, created by its first write."""
+    offer_id = offer_id_for(turn_id)
+    offer = await session.scalar(
+        select(Offer)
+        .where(Offer.id == offer_id, Offer.user_id == actor.user_id)
+        .with_for_update()
+    )
+    if offer is None:
+        assert actor.agent_id is not None
+        offer = Offer(
+            id=offer_id,
+            user_id=actor.user_id,
+            turn_id=turn_id,
+            agent_id=actor.agent_id,
+            interface="mcp" if actor.interface == "mcp" else "agent",
+            kind="requested",
+            status="drafting",
+        )
+        session.add(offer)
+        await session.flush()
+        return offer, []
+    if offer.status != "drafting":
+        raise OfferClosedError()
+    writes = await _writes(session, offer.id)
+    return offer, list(writes)
+
+
+async def _writes(session: AsyncSession, offer_id: UUID) -> Sequence[OfferWrite]:
+    return (
+        await session.scalars(
+            select(OfferWrite)
+            .where(OfferWrite.offer_id == offer_id, OfferWrite.deleted_at.is_(None))
+            .order_by(OfferWrite.position)
+        )
+    ).all()
+
+
+def _context(
+    sessions: async_sessionmaker[AsyncSession],
+    actor: Actor,
+    turn_id: UUID,
+    write: OfferWrite,
+) -> ToolCallContext:
+    return ToolCallContext(
+        sessions, actor, turn_id, write.position, client_id=write.created_id
+    )
+
+
+async def draft(
+    sessions: async_sessionmaker[AsyncSession],
+    actor: Actor,
+    turn_id: UUID,
+    tool: CatalogTool,
+    body: ToolInput,
+    fixed_id: UUID,
+    catalog: dict[str, CatalogTool],
+) -> Drafted:
+    """Draft one write into the Turn's offer, as one transaction or savepoint.
+
+    `sessions` joins the wrapper's transaction. `fixed_id` is the ID the write
+    creates, if it creates one: the calling tool call's own. A refusal raises,
+    and the caller's transaction drops everything this drafted.
+    """
+    line_for = LINES[tool.name]
+    async with sessions() as session, session.begin():
+        offer, earlier = await _offer(session, actor, turn_id)
+        if len(earlier) >= MAX_WRITES:
+            raise OfferTooLargeError()
+        position = len(earlier) + 1
+        context = _Creating(sessions, actor, turn_id, position, client_id=fixed_id)
+        dry_run = await session.begin_nested()
+        # SAVEPOINT now, not lazily at this session's next statement: the tools
+        # below write through other sessions on the same connection.
+        await session.connection()
+        try:
+            for write in earlier:
+                earlier_tool = catalog[write.tool]
+                await earlier_tool.run(
+                    _context(sessions, actor, turn_id, write),
+                    earlier_tool.input.model_validate(write.input),
+                )
+            lines = await _today(session, actor.user_id)
+            line = await line_for(lines, body)
+            if await _recorded(session, actor.user_id, line.plan_item_ids):
+                raise OfferTouchesRecordedOutcomeError()
+            outcome = await tool.run(context, body)
+            resolved = _resolved(tool.name, body, outcome)
+            if resolved is not body:
+                body = resolved
+                line = await line_for(lines, body)
+        finally:
+            await dry_run.rollback()
+        created_id = fixed_id if context.asked else None
+        session.add(
+            OfferWrite(
+                id=uuid.uuid5(offer.id, str(position)),
+                user_id=actor.user_id,
+                offer_id=offer.id,
+                position=position,
+                tool=tool.name,
+                input=stored_input(body),
+                created_id=created_id,
+                line=line.text,
+                noun=line.noun,
+                plan_item_ids=list(line.plan_item_ids),
+                dates=list(line.dates),
+            )
+        )
+    return Drafted(offer.id, position, line.text, created_id)
+
+
+def parse_write(
+    catalog: dict[str, CatalogTool], index: int, name: str, arguments: dict[str, Any]
+) -> tuple[CatalogTool, ToolInput]:
+    """One of `offer_changes`' writes, checked as its own tool's call would be."""
+    tool = catalog.get(name)
+    if tool is None or not tool.writes or name not in LINES:
+        raise ToolInputError(f"writes[{index}]: {name} is not a write tool.")
+    try:
+        return tool, tool.input.model_validate(arguments)
+    except ValidationError as error:
+        raise ToolInputError(f"writes[{index}]: {error}") from None
+
+
+async def set_title(
+    sessions: async_sessionmaker[AsyncSession], turn_id: UUID, title: str
+) -> None:
+    """The last title an `offer_changes` call gave (TDD R2 6.2)."""
+    async with sessions() as session, session.begin():
+        await session.execute(
+            update(Offer)
+            .where(Offer.id == offer_id_for(turn_id), Offer.status == "drafting")
+            .values(title=title)
+        )
+
+
+async def settle(session: AsyncSession, turn_id: UUID, done: bool) -> UUID | None:
+    """When the Turn ends: open its offer if it ended `done`, else drop it (Q2).
+
+    Runs in the Turn's own finishing transaction. Returns the opened offer.
+    """
+    opened = await session.scalar(
+        update(Offer)
+        .where(Offer.id == offer_id_for(turn_id), Offer.status == "drafting")
+        .values(status="open" if done else "dropped")
+        .returning(Offer.id)
+    )
+    return opened if done else None
+
+
+async def drop_failed(session: AsyncSession, user_id: UUID) -> None:
+    """Drop the offers of Turns that died with their process (TDD 5.7)."""
+    await session.execute(
+        update(Offer)
+        .where(
+            Offer.user_id == user_id,
+            Offer.status == "drafting",
+            Offer.turn_id.in_(
+                select(Turn.id).where(Turn.user_id == user_id, Turn.status == "failed")
+            ),
+        )
+        .values(status="dropped")
+    )
+
+
+# --- reading ------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class OfferView:
+    offer: Offer
+    writes: Sequence[OfferWrite]
+
+    def counts(self) -> list[tuple[str, int]]:
+        """How many of each noun, in the order first drafted."""
+        return list(Counter(w.noun for w in self.writes).items())
+
+    def refused_line(self) -> str | None:
+        for write in self.writes:
+            if write.position == self.offer.refused_position:
+                return write.line
+        return None
+
+
+async def views(
+    session: AsyncSession, user_id: UUID, offers: Sequence[Offer]
+) -> list[OfferView]:
+    if not offers:
+        return []
+    rows = (
+        await session.scalars(
+            select(OfferWrite)
+            .where(
+                OfferWrite.user_id == user_id,
+                OfferWrite.offer_id.in_([o.id for o in offers]),
+                OfferWrite.deleted_at.is_(None),
+            )
+            .order_by(OfferWrite.position)
+        )
+    ).all()
+    by_offer: dict[UUID, list[OfferWrite]] = {}
+    for row in rows:
+        by_offer.setdefault(row.offer_id, []).append(row)
+    return [OfferView(o, by_offer.get(o.id, [])) for o in offers]
+
+
+async def for_turns(
+    session: AsyncSession, user_id: UUID, turn_ids: Sequence[UUID]
+) -> dict[UUID, OfferView]:
+    """Each Turn's offer, dropped ones too: callers show only what is shown."""
+    if not turn_ids:
+        return {}
+    found = (
+        await session.scalars(
+            select(Offer).where(
+                Offer.user_id == user_id,
+                Offer.turn_id.in_(turn_ids),
+                Offer.deleted_at.is_(None),
+            )
+        )
+    ).all()
+    return {v.offer.turn_id: v for v in await views(session, user_id, found)}
+
+
+async def list_offers(
+    sessions: async_sessionmaker[AsyncSession],
+    user_id: UUID,
+    status: Literal["open", "applied", "declined", "refused"] | None = None,
+    limit: int = 20,
+) -> list[OfferView]:
+    """Offers newest first; never a dropped or still drafting one (6.5)."""
+    async with sessions() as session:
+        found = (
+            await session.scalars(
+                select(Offer)
+                .where(
+                    Offer.user_id == user_id,
+                    Offer.deleted_at.is_(None),
+                    Offer.status.in_([status] if status else LISTED),
+                )
+                .order_by(Offer.created_at.desc(), Offer.id)
+                .limit(limit)
+            )
+        ).all()
+        return await views(session, user_id, found)
+
+
+async def _get(session: AsyncSession, user_id: UUID, offer_id: UUID) -> Offer:
+    offer = await session.scalar(
+        select(Offer).where(
+            Offer.id == offer_id,
+            Offer.user_id == user_id,
+            Offer.deleted_at.is_(None),
+            Offer.status != "dropped",
+        )
+    )
+    if offer is None:
+        raise NotFoundError()
+    return offer
+
+
+async def get_offer(
+    sessions: async_sessionmaker[AsyncSession], user_id: UUID, offer_id: UUID
+) -> OfferView:
+    async with sessions() as session:
+        offer = await _get(session, user_id, offer_id)
+        return (await views(session, user_id, [offer]))[0]
+
+
+# --- applying and declining ---------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Applied:
+    view: OfferView
+    # PLAN-11's "Planned rest: mark as replaced?" after an applied session.
+    replace_rest_offer: UUID | None = None
+
+
+class _RefusedError(Exception):
+    def __init__(self, position: int, code: str) -> None:
+        self.position = position
+        self.code = code
+
+
+async def _claim(
+    session: AsyncSession, user_id: UUID, offer_id: UUID, status: OfferStatus
+) -> bool:
+    """`open → status`, once: a second caller waits on the row, then finds none."""
+    claimed = await session.scalar(
+        update(Offer)
+        .where(
+            Offer.id == offer_id,
+            Offer.user_id == user_id,
+            Offer.status == "open",
+            Offer.deleted_at.is_(None),
+        )
+        .values(status=status, decided_at=func.now())
+        .returning(Offer.id)
+    )
+    return claimed is not None
+
+
+async def apply_offer(
+    sessions: async_sessionmaker[AsyncSession],
+    actor: Actor,
+    offer_id: UUID,
+    catalog: dict[str, CatalogTool],
+) -> Applied:
+    """Apply an open offer whole, as the person (6.4); a repeat returns it."""
+    require_person_in_browser(actor)
+    replace_rest: UUID | None = None
+    try:
+        async with unit_of_work(actor, sessions) as session:
+            if not await _claim(session, actor.user_id, offer_id, "applied"):
+                offer = await _get(session, actor.user_id, offer_id)
+                if offer.status != "applied":
+                    raise OfferClosedError()
+                return Applied((await views(session, actor.user_id, [offer]))[0])
+            offer = await _get(session, actor.user_id, offer_id)
+            writes = await _writes(session, offer.id)
+            for write in writes:
+                if await _recorded(session, actor.user_id, write.plan_item_ids):
+                    raise _RefusedError(
+                        write.position, OfferTouchesRecordedOutcomeError.code
+                    )
+            joined = async_sessionmaker(
+                bind=await session.connection(),
+                join_transaction_mode="create_savepoint",
+                expire_on_commit=False,
+            )
+            agent = Actor(
+                user_id=actor.user_id,
+                source="agent",
+                interface=offer.interface,
+                agent_id=offer.agent_id,
+                request_id=actor.request_id,
+                offer_id=offer.id,
+            )
+            for write in writes:
+                tool = catalog[write.tool]
+                try:
+                    outcome = await tool.run(
+                        _context(joined, agent, offer.turn_id, write),
+                        tool.input.model_validate(write.input),
+                    )
+                except (AppError, ConflictError, ValidationError) as error:
+                    # Any refusal is the line's, so the person sees which one.
+                    code = (
+                        error.code
+                        if isinstance(error, AppError)
+                        else "conflict"
+                        if isinstance(error, ConflictError)
+                        else "validation_failed"
+                    )
+                    raise _RefusedError(write.position, code) from error
+                rest = outcome.result.get("replace_rest_offer")
+                if rest:
+                    replace_rest = UUID(rest)
+    except _RefusedError as refused:
+        # Nothing was applied, so no prompt a rolled-back write made is shown.
+        replace_rest = None
+        async with unit_of_work(actor, sessions) as session:
+            await session.execute(
+                update(Offer)
+                .where(
+                    Offer.id == offer_id,
+                    Offer.user_id == actor.user_id,
+                    Offer.status == "open",
+                )
+                .values(
+                    status="refused",
+                    refused_position=refused.position,
+                    refused_code=refused.code,
+                    decided_at=func.now(),
+                )
+            )
+    return Applied(await get_offer(sessions, actor.user_id, offer_id), replace_rest)
+
+
+async def decline_offer(
+    sessions: async_sessionmaker[AsyncSession], actor: Actor, offer_id: UUID
+) -> OfferView:
+    """Not now: only the offer changes (constitution 2.1); a repeat returns it."""
+    require_person_in_browser(actor)
+    async with unit_of_work(actor, sessions) as session:
+        if not await _claim(session, actor.user_id, offer_id, "declined"):
+            offer = await _get(session, actor.user_id, offer_id)
+            if offer.status != "declined":
+                raise OfferClosedError()
+    return await get_offer(sessions, actor.user_id, offer_id)

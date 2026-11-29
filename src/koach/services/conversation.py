@@ -59,6 +59,7 @@ from koach.repositories.conversation import (
     TurnRepository,
     recent,
 )
+from koach.services import offers
 from koach.services.agent_instructions import get_instructions
 from koach.services.agent_skills import enabled_skills
 from koach.services.api_keys import agent_names
@@ -191,6 +192,8 @@ class TurnView:
     tool_calls: Sequence[ToolCall]
     # Koach, or an external agent's API key name (LOG-2); None for the person.
     agent_name: str | None
+    # The Turn's offer (TDD R2 6.5); a dropped one is never shown (Q2).
+    offer: "offers.OfferView | None" = None
 
 
 def _status(turn: Turn, now: datetime) -> TurnStatus:
@@ -215,15 +218,27 @@ async def _views(
         {t.agent_id for t in turns if t.agent_id and t.agent_id != AGENT_ID},
     )
     names[AGENT_ID] = "Koach"
-    return [
-        TurnView(
-            t,
-            _status(t, now),
-            by_turn.get(t.id, []),
-            names.get(t.agent_id) if t.agent_id else None,
+    offered = await offers.for_turns(
+        session, user_id, [t.id for t in turns if t.author == "agent"]
+    )
+    views = []
+    for t in turns:
+        status = _status(t, now)
+        offer = offered.get(t.id)
+        # A drafting offer shows only while its Turn runs; a dropped one never.
+        shown = offer is not None and (
+            offer.offer.status not in ("dropped", "drafting") or status == "running"
         )
-        for t in turns
-    ]
+        views.append(
+            TurnView(
+                t,
+                status,
+                by_turn.get(t.id, []),
+                names.get(t.agent_id) if t.agent_id else None,
+                offer if shown else None,
+            )
+        )
+    return views
 
 
 async def read_conversation(
@@ -335,8 +350,10 @@ async def start_reply(
         agent_turn_id = uuid.uuid4()
         async with unit_of_work(actor, sessions) as session:
             turns = TurnRepository(session, user_id)
-            # A reply that died with its process no longer blocks this one.
+            # A reply that died with its process no longer blocks this one,
+            # and what it was drafting is dropped (Q2 default).
             await turns.fail_stale(now - STALE_AFTER)
+            await offers.drop_failed(session, user_id)
             await turns.create(
                 person_turn_id,
                 author="person",
@@ -369,10 +386,15 @@ async def _finish(
     turn_id: UUID,
     status: TurnStatus,
     text: str | None,
-) -> None:
-    """Write the reply's text and status once, when it ends."""
+) -> UUID | None:
+    """Write the reply's text and status once, when it ends, and settle its offer.
+
+    A `done` reply opens its offer; a failed one drops it, in the same
+    transaction (TDD R2 6.1, Q2 default). Returns the opened offer.
+    """
     async with unit_of_work(actor, sessions) as session:
         await TurnRepository(session, actor.user_id).finish(turn_id, status, text)
+        return await offers.settle(session, turn_id, done=status == "done")
 
 
 async def _run(
@@ -408,13 +430,18 @@ async def _run(
             failure = "reply_failed"
     finally:
         try:
-            await _finish(
+            offer_id = await _finish(
                 sessions, actor, turn_id, "failed" if failure else "done", text
             )
             await reply.publish(
                 _error(failure)
                 if failure
-                else {"type": "done", "turn_id": str(turn_id), "text": text or ""},
+                else {
+                    "type": "done",
+                    "turn_id": str(turn_id),
+                    "text": text or "",
+                    "offer_id": str(offer_id) if offer_id else None,
+                },
                 final=True,
             )
         except Exception as error:
@@ -456,8 +483,29 @@ def tool_call_event(call: ToolCallResult | ToolCall) -> dict[str, Any]:
         "status": call.status,
         "entry_id": str(call.entry_id) if call.entry_id else None,
         "skill_id": skill_ref(call),
+        "offer_id": str(call.offer_id) if call.offer_id else None,
         **question_fields(call),
     }
+
+
+def offer_event(call: ToolCallResult) -> dict[str, Any] | None:
+    """The `offer` event for a call that drafted, with the lines it added."""
+    if call.status != "done" or call.offer_id is None:
+        return None
+    reply = call.reply
+    drafted = reply.get("writes") or [reply]
+    return {
+        "type": "offer",
+        "offer_id": str(call.offer_id),
+        "lines": [
+            {"position": w["position"], "line": _plain(w["line"])} for w in drafted
+        ],
+    }
+
+
+def _plain(value: Any) -> str:
+    # A line reaches the model wrapped as untrusted text; the card shows it plain.
+    return value.get("untrusted_text", "") if isinstance(value, dict) else str(value)
 
 
 def question_fields(call: ToolCallResult | ToolCall) -> dict[str, Any]:
@@ -571,6 +619,8 @@ def _toolset(
                 CATALOG,
             )
             await reply.publish(tool_call_event(call))
+            if (offered := offer_event(call)) is not None:
+                await reply.publish(offered)
             return call.reply
 
         return Tool.from_schema(

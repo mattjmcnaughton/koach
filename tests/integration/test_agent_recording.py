@@ -204,7 +204,7 @@ async def test_two_eggs_and_toast_records_a_meal_of_estimates(
     assert "calories" in totals["estimated"]
 
 
-async def test_asked_only_to_record_lunch_it_records_it_and_suggests_in_words(
+async def test_asked_only_to_record_lunch_it_records_it_and_offers_the_rest(
     browsers, sessions, owner_engine, run_turn
 ):
     ada, user_id = await _signed_in(browsers)
@@ -218,7 +218,8 @@ async def test_asked_only_to_record_lunch_it_records_it_and_suggests_in_words(
         said="record lunch: chicken and rice",
     )
     rules = seen.instructions()
-    assert "suggest it in one sentence of your reply and change nothing" in rules
+    assert "offer it with offer_changes" in rules
+    assert "never say an offer is applied" in rules
     assert "Make only the writes the person asks for" in rules
 
     assert len(await _meals(ada)) == 1

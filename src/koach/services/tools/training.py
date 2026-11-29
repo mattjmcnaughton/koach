@@ -338,8 +338,9 @@ class RecordTrainingSessionIn(ToolInput):
     sets: list[SetArg] = Field(default_factory=list, max_length=200)
     # Which of duration_seconds and distance are your estimates.
     estimated: list[str] = Field(default_factory=list)
-    # "auto" finds the planned workout it fulfils; an ID when the person names it.
-    fulfils: UUID | Literal["auto"] = "auto"
+    # "auto" finds the planned workout it fulfils; an ID when the person names
+    # it; null fulfils none.
+    fulfils: UUID | Literal["auto"] | None = "auto"
     fulfils_outcome: FulfilOutcome = "done"
 
 

@@ -8,6 +8,7 @@ from koach.models import (  # noqa: F401
     goal_values,
     model_keys,
     off_days,
+    offers,
     plans,
     profiles,
     seasons,

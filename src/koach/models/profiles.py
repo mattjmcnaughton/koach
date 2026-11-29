@@ -18,8 +18,8 @@ from koach.domain.calories import ActivityLevel, Sex
 from koach.models.base import UserOwned
 
 Units = Literal["metric", "us"]
-# How far agents may write; R2 adds 'ask_first'.
-AgentMode = Literal["read_only", "apply_directly"]
+# How far agents may write (D20, TDD R2 6.2).
+AgentMode = Literal["read_only", "ask_first", "apply_directly"]
 
 
 class Profile(UserOwned, Base):

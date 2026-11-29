@@ -1,9 +1,11 @@
 """The agent mode: how far agents may write for the User (D20, AGT-20, TDD 8).
 
 Read only refuses every agent write; Apply directly, the default, lets what
-the person explicitly asks for be recorded at once. Ask first comes with
-offers in R2. The mode is the User's, so it governs the built-in agent and
-every external agent alike, and only the person changes it, in the browser.
+the person explicitly asks for be recorded at once; Ask first makes every
+agent write an offer the person applies (TDD R2 6.2). Until offers come to
+MCP in R3, Ask first refuses an external agent's writes (Q1 default, awaiting
+Matt). The mode is the User's, so it governs the built-in agent and every
+external agent alike, and only the person changes it, in the browser.
 
 The catalog's write wrapper reads the mode with `mode_for_write` in the
 write's own transaction, taking the profile row `FOR SHARE`; changing the mode
@@ -33,6 +35,16 @@ class AgentModeReadOnlyError(AppError):
             "Your agent mode is Read only, so agents can read but not record. "
             "Change it in You."
         )
+
+
+class AgentModeAskFirstMCPError(AppError):
+    """An external agent's write while the agent mode is Ask first (Q1 default)."""
+
+    status_code = 403
+    code = "agent_mode_ask_first_mcp"
+
+    def __init__(self) -> None:
+        super().__init__("Ask first: make this change in Koach.")
 
 
 def _live_profile(user_id: UUID):

@@ -23,6 +23,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import AwareDatetime
 
 from koach.dependencies import CurrentUserDep, Sessions, person_actor
+from koach.dtos.offers import OfferOut
 from koach.dtos.stream import (
     ConversationOut,
     StreamEventOut,
@@ -75,10 +76,12 @@ def _turn(view: TurnView) -> TurnOut:
                 status=c.status,
                 entry_id=c.entry_id,
                 skill_id=skill_ref(c),
+                offer_id=c.offer_id,
                 **question_fields(c),
             )
             for c in view.tool_calls
         ],
+        offer=None if view.offer is None else OfferOut.of(view.offer),
     )
 
 
@@ -124,7 +127,15 @@ async def _saved_stream(saved: SavedReply) -> AsyncIterator[str]:
     yield _started(saved.person_turn_id, turn.id)
     for call in saved.agent.tool_calls:
         yield _sse(tool_call_event(call))
-    yield _sse({"type": "done", "turn_id": str(turn.id), "text": turn.text or ""})
+    offer = saved.agent.offer
+    yield _sse(
+        {
+            "type": "done",
+            "turn_id": str(turn.id),
+            "text": turn.text or "",
+            "offer_id": str(offer.offer.id) if offer else None,
+        }
+    )
 
 
 @router.post(
@@ -132,8 +143,9 @@ async def _saved_stream(saved: SavedReply) -> AsyncIterator[str]:
     response_class=EventStreamResponse,
     responses={
         200: {
-            "description": "Server-sent events: `started`, then `tool_call` and "
-            "`text`, then one `done` or `error`. Comments are heartbeats.",
+            "description": "Server-sent events: `started`, then `tool_call`, "
+            "`offer` and `text`, then one `done` or `error`. Comments are "
+            "heartbeats.",
             "model": StreamEventOut,
         }
     },

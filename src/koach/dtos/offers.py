@@ -1,0 +1,105 @@
+"""Offers as the API returns them (TDD R2 6.5, ADR 0009).
+
+Every line is the server's own (`services/offers/lines.py`); the title is the
+model's, plain text, which the card shows as text (constitution 4.3).
+"""
+
+from datetime import datetime
+from typing import TYPE_CHECKING, Any, Literal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from koach.models.offers import MAX_WRITES, OfferStatus
+
+if TYPE_CHECKING:
+    from koach.services.offers import Applied, OfferView
+
+ListedStatus = Literal["open", "applied", "declined", "refused"]
+
+
+class OfferLineOut(BaseModel):
+    position: int
+    line: str
+    noun: str
+
+
+class OfferCountOut(BaseModel):
+    """How many changes of one kind, as the card's count reads: "6 workouts"."""
+
+    noun: str
+    count: int
+
+
+class OfferOut(BaseModel):
+    id: UUID
+    turn_id: UUID
+    agent_id: str
+    title: str | None
+    # `drafting` only at a Turn still running; never `dropped`.
+    status: OfferStatus
+    lines: list[OfferLineOut]
+    counts: list[OfferCountOut]
+    # Which line failed when applied, from 1, its error code, and that line.
+    refused_position: int | None
+    refused_code: str | None
+    refused_line: str | None
+    decided_at: datetime | None
+    created_at: datetime
+
+    @classmethod
+    def of(cls, view: "OfferView") -> "OfferOut":
+        offer = view.offer
+        return cls(
+            id=offer.id,
+            turn_id=offer.turn_id,
+            agent_id=offer.agent_id,
+            title=offer.title,
+            status=offer.status,
+            lines=[
+                OfferLineOut(position=w.position, line=w.line, noun=w.noun)
+                for w in view.writes
+            ],
+            counts=[OfferCountOut(noun=n, count=c) for n, c in view.counts()],
+            refused_position=offer.refused_position,
+            refused_code=offer.refused_code,
+            refused_line=view.refused_line(),
+            decided_at=offer.decided_at,
+            created_at=offer.created_at,
+        )
+
+
+class OffersOut(BaseModel):
+    offers: list[OfferOut]
+
+
+class AppliedOut(BaseModel):
+    """The offer as it stands, and any one-tap prompt its writes would show."""
+
+    offer: OfferOut
+    # PLAN-11: unrecorded planned rest that day, which the person may mark
+    # replaced after an applied session.
+    replace_rest_offer: UUID | None = None
+
+    @classmethod
+    def of(cls, applied: "Applied") -> "AppliedOut":
+        return cls(
+            offer=OfferOut.of(applied.view),
+            replace_rest_offer=applied.replace_rest_offer,
+        )
+
+
+class OfferedWriteIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    tool: str = Field(min_length=1, max_length=80)
+    arguments: dict[str, Any] = Field(default_factory=dict)
+
+
+class OfferIn(BaseModel):
+    """An agent's offer: `offer_changes`. There is no line field (D23)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    title: str | None = Field(default=None, min_length=1, max_length=80)
+    writes: list[OfferedWriteIn] = Field(min_length=1, max_length=MAX_WRITES)

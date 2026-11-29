@@ -28,7 +28,13 @@ header.
 - Use every tool the built-in agent has, under the same rules (ADR 0008):
   it makes the writes you ask for, and its source and audit rows name it.
 - Your agent mode applies: in Read only, every write is refused with
-  `agent_mode_read_only`.
+  `agent_mode_read_only`. In Ask first, an external agent's write is refused
+  with `agent_mode_ask_first_mcp` ("Ask first: make this change in Koach"):
+  offering changes through MCP comes in R3, so until then make the change in
+  Koach, where Koach's own agent offers it for you to apply.
+- It can read the offers Koach's agent made with `read_offers` and
+  `read_offer`, but not offer (`offer_changes` is not offered until R3), apply
+  or decline: applying is yours alone.
 - Nothing on `PERSON_ONLY` is offered: credentials (model key, API keys,
   sign-in), the agent mode, Delete all my data and the conversation's routes.
 - What it records shows its key's name, and each call appears in the
@@ -123,6 +129,8 @@ one through the conversation and through `/mcp`.
 | `read_training_maxes` | `GET /api/exercises/{exercise_id}/training-maxes` | read |
 | `set_training_max` | `PUT /api/exercises/{exercise_id}/training-maxes/{effective_from}` | write |
 | `clear_training_max` | `DELETE /api/exercises/{exercise_id}/training-maxes/{effective_from}` | write, destructive |
+| `read_offers` | `GET /api/offers` | read |
+| `read_offer` | `GET /api/offers/{offer_id}` | read |
 
 ## After deploy (owner)
 

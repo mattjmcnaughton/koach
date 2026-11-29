@@ -1,8 +1,8 @@
 """The conversation's DTOs and its stream events (ADR 0004, TDD 9).
 
 The stream events are published as OpenAPI components, so the frontend's
-types are generated with the rest. A stream carries `tool_call` and `text`
-events, then exactly one terminal `done` or `error`.
+types are generated with the rest. A stream carries `tool_call`, `offer` and
+`text` events, then exactly one terminal `done` or `error`.
 """
 
 from datetime import datetime
@@ -18,6 +18,7 @@ from pydantic import (
     model_validator,
 )
 
+from koach.dtos.offers import OfferOut
 from koach.models.profiles import AgentMode
 
 # Base64 characters a Turn's photo may take: about 6 MB of image.
@@ -59,6 +60,8 @@ class ToolCallOut(BaseModel):
     # An `ask_clarifying_question` call's question and the answers to tap (5.7).
     question: str | None = None
     options: list[str] | None = None
+    # The offer this call drafted into, instead of writing (TDD R2 6.2).
+    offer_id: UUID | None = None
 
 
 class TurnOut(BaseModel):
@@ -74,6 +77,8 @@ class TurnOut(BaseModel):
     status: Literal["running", "done", "failed"]
     started_at: datetime
     tool_calls: list[ToolCallOut]
+    # The agent Turn's offer, shown at its Turn (TDD R2 6.5).
+    offer: OfferOut | None = None
 
 
 class ConversationOut(BaseModel):
@@ -115,6 +120,21 @@ class ToolCallEvent(BaseModel):
     skill_id: UUID | None = None
     question: str | None = None
     options: list[str] | None = None
+    # The offer this call drafted into, instead of writing (TDD R2 6.2).
+    offer_id: UUID | None = None
+
+
+class OfferEventLine(BaseModel):
+    position: int
+    line: str
+
+
+class OfferEvent(BaseModel):
+    """A drafted write joined the Turn's offer; it opens when the Turn is done."""
+
+    type: Literal["offer"] = "offer"
+    offer_id: UUID
+    lines: list[OfferEventLine]
 
 
 class TextEvent(BaseModel):
@@ -130,6 +150,8 @@ class DoneEvent(BaseModel):
     type: Literal["done"] = "done"
     turn_id: UUID
     text: str
+    # The Turn's offer, now open, when it drafted one.
+    offer_id: UUID | None = None
 
 
 class ErrorEvent(BaseModel):
@@ -141,7 +163,7 @@ class ErrorEvent(BaseModel):
 
 
 StreamEvent = Annotated[
-    StartedEvent | ToolCallEvent | TextEvent | DoneEvent | ErrorEvent,
+    StartedEvent | ToolCallEvent | OfferEvent | TextEvent | DoneEvent | ErrorEvent,
     Field(discriminator="type"),
 ]
 

@@ -22,10 +22,11 @@ from koach.services import (
     auth,
     conversation,
     model_keys,
+    offers,
 )
 from koach.services.delete_user import delete_all_my_data
 from koach.services.profile import BrowserOnlyError
-from koach.services.tools import PERSON_ONLY, call_tool
+from koach.services.tools import CATALOG, PERSON_ONLY, call_tool
 from koach.services.tools.entries import ENTRY_TOOLS
 from koach.services.tools.food import FOOD_TOOLS
 from koach.services.tools.profile import PROFILE_TOOLS
@@ -476,6 +477,12 @@ async def test_every_person_only_service_refuses_an_agent_actor(
             sessions, agent, uuid4(), expected_revision=0, name="Mine"
         ),
         "DELETE /api/agent/skills/{skill_id}": lambda: agent_skills.delete_skill(
+            sessions, agent, uuid4()
+        ),
+        "POST /api/offers/{offer_id}/apply": lambda: offers.apply_offer(
+            sessions, agent, uuid4(), CATALOG
+        ),
+        "POST /api/offers/{offer_id}/decline": lambda: offers.decline_offer(
             sessions, agent, uuid4()
         ),
         "POST /api/delete-all-my-data": lambda: delete_all_my_data(
