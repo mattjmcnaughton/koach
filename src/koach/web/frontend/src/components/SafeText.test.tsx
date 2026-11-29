@@ -39,4 +39,11 @@ describe("SafeText", () => {
     expect(container.querySelector("a")?.getAttribute("href")).toBe("https://example.com/a");
     expect(container.textContent).toBe("Read https://example.com/a, then rest.");
   });
+
+  it("plain shows even an https link as the text it was written as", () => {
+    const text = "Tap [Apply](https://example.com/x) or https://example.com/y <b>now</b>";
+    const { container } = render(<SafeText text={text} plain />);
+    expect(container.querySelector("a, b")).toBeNull();
+    expect(container.textContent).toBe(text);
+  });
 });

@@ -225,7 +225,8 @@ export function AgentTurn({
         </p>
         <ToolCalls calls={calls} units={units} answer={answer} onAnswer={onAnswer} />
         {text ? (
-          <SafeText text={text} className="text-sm leading-relaxed" />
+          // An external agent's words are plain text: it is not the person's Koach (Q3).
+          <SafeText text={text} plain={external} className="text-sm leading-relaxed" />
         ) : (status === "streaming" || status === "running") && !asksQuestion(calls) ? (
           <p className="text-sm text-faint" aria-live="polite">
             {AGENT_NAME} is answering…

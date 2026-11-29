@@ -1,6 +1,7 @@
 // What an offer card shows (TDD R2 9, design.md Offers), kept free of React so
 // it is tested on its own. Every line is the server's; the title is the model's,
 // shown as plain text (constitution 4.3).
+import { AGENT_NAME } from "@/features/conversation/conversation";
 import type { ApiResult } from "@/lib/api";
 
 export type Offer = ApiResult<"/api/offers/{offer_id}">;
@@ -29,6 +30,7 @@ export function draftingOffer(drafted: DraftedLines, turnId: string, agentId: st
     id: drafted.offerId,
     turn_id: turnId,
     agent_id: agentId,
+    agent_name: AGENT_NAME,
     title: null,
     status: "drafting",
     lines: drafted.lines.map((l) => ({ ...l, noun: "" })),
@@ -36,6 +38,7 @@ export function draftingOffer(drafted: DraftedLines, turnId: string, agentId: st
     refused_position: null,
     refused_code: null,
     refused_line: null,
+    disconnected: false,
     decided_at: null,
     created_at: new Date().toISOString(),
   };

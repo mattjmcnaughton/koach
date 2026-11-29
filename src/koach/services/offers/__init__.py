@@ -48,6 +48,7 @@ from koach.models.offers import MAX_WRITES, Offer, OfferStatus, OfferWrite
 from koach.models.plans import Outcome
 from koach.models.profiles import Profile
 from koach.repositories.base import ConflictError
+from koach.services.api_keys import agent_names
 from koach.services.offers.lines import LINES, LineContext
 from koach.services.profile import require_person_in_browser
 from koach.services.tools import (
@@ -450,6 +451,8 @@ async def drop_failed(session: AsyncSession, user_id: UUID) -> None:
 class OfferView:
     offer: Offer
     writes: Sequence[OfferWrite]
+    # Koach, or the key or connection's name, revoked or not (R3 TDD 6.6).
+    agent_name: str
 
     def counts(self) -> list[tuple[str, int]]:
         """How many of each noun, most first, then in the order first drafted.
@@ -487,7 +490,15 @@ async def views(
     by_offer: dict[UUID, list[OfferWrite]] = {}
     for row in rows:
         by_offer.setdefault(row.offer_id, []).append(row)
-    return [OfferView(o, by_offer.get(o.id, [])) for o in offers]
+    names = await agent_names(session, user_id, {o.agent_id for o in offers})
+    return [
+        OfferView(
+            o,
+            by_offer.get(o.id, []),
+            agent_name=names[o.agent_id],
+        )
+        for o in offers
+    ]
 
 
 async def for_turns(

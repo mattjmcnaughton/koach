@@ -48,6 +48,10 @@ class Offer(UserOwned, Base):
     )
     # An external agent's call, hashed: a retry returns this offer (R3 TDD 6.4).
     input_digest: Mapped[str | None] = mapped_column(Text)
+    # Declined because its agent was revoked, not by the person (R3 Q10).
+    disconnected: Mapped[bool] = mapped_column(
+        default=False, server_default=sql("false")
+    )
 
 
 class OfferWrite(UserOwned, Base):

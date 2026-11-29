@@ -1,11 +1,11 @@
 import { useConversationOpener } from "@/components/TellKoach";
-import { AGENT_NAME } from "@/features/conversation/conversation";
 import { apiFetch } from "@/lib/api";
 import { useQuery } from "@tanstack/react-query";
 
 /**
  * Today's offer line (UI-2, TDD R2 9): one plum line while any offer is open,
- * between the plan items and the habits, with no count (Q15 default). It opens
+ * between the plan items and the habits, with no count (Q15 default), naming
+ * that offer's agent: "Claude has an offer" (TDD R3 Q4 default). It opens
  * the conversation at the newest open offer's Turn, ringed. Nothing on Today
  * shows what the offer would change (design.md, Offered vs. changed).
  */
@@ -26,7 +26,7 @@ export function OfferLine() {
       className="flex min-h-12 w-full items-center gap-2.5 rounded-2xl bg-plum-soft px-4 text-left text-sm font-semibold text-plum [@media(hover:hover)]:hover:bg-plum-soft/70"
     >
       <span className="size-2 shrink-0 rounded-full bg-plum" aria-hidden="true" />
-      <span className="flex-1">{AGENT_NAME} has an offer</span>
+      <span className="flex-1">{offer.agent_name} has an offer</span>
       <svg viewBox="0 0 24 24" aria-hidden="true" className="size-4" fill="none">
         <path
           d="M9 6l6 6-6 6"

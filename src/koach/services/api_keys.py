@@ -205,7 +205,7 @@ async def close_for_agent(session: AsyncSession, user_id: UUID, agent_id: str) -
             Offer.status == "open",
             Offer.deleted_at.is_(None),
         )
-        .values(status="declined", decided_at=func.now())
+        .values(status="declined", decided_at=func.now(), disconnected=True)
     )
 
 

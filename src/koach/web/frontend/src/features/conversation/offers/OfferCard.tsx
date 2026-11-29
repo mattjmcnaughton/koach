@@ -1,4 +1,5 @@
 import { SafeText } from "@/components/SafeText";
+import { AGENT_NAME } from "@/features/conversation/conversation";
 import { primaryButton, secondaryButton } from "@/features/food/FoodDialog";
 import { ApiError, apiFetch } from "@/lib/api";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -7,12 +8,13 @@ import { type Offer, appliedOn, countLine, offerTitle, refusedWhy, shownLines } 
 
 const isClosed = (error: unknown) => error instanceof ApiError && error.code === "offer_closed";
 
-function failure(error: unknown, agentName: string): string {
+// Koach applies every offer, whichever agent made it.
+function failure(error: unknown): string {
   if (error instanceof ApiError && error.code === "network_error")
-    return `That didn't reach ${agentName}. Nothing changed yet.`;
+    return `That didn't reach ${AGENT_NAME}. Nothing changed yet.`;
   if (error instanceof ApiError && error.code === "offer_closed")
     return "This offer is closed. Ask again for a fresh offer.";
-  return `${agentName} couldn't do that. Nothing changed yet.`;
+  return `${AGENT_NAME} couldn't do that. Nothing changed yet.`;
 }
 
 /** An offer's lines, each with a plum dot. */
@@ -49,6 +51,8 @@ function Check() {
  * lines then "Show all", the count in plum and Apply and Not now. Settled, it
  * recedes to an inset that reads back its state. A failed Apply or Not now keeps
  * the card open with a red note and the same action again (NFR-3).
+ * An external agent's offer reads the same; revoking the agent closes it to
+ * "Closed: <name> was disconnected" (TDD R3 9, Q10 default).
  * Apply and Not now are the person's alone: their endpoints are PERSON_ONLY.
  */
 export function OfferCard({
@@ -115,7 +119,11 @@ export function OfferCard({
         </p>
       ) : (
         <>
-          <SafeText text={title} className={`text-sm font-semibold ${open ? "" : "text-muted"}`} />
+          <SafeText
+            text={title}
+            plain
+            className={`text-sm font-semibold ${open ? "" : "text-muted"}`}
+          />
           {lines.length > 0 && (
             <div className="mt-1.5">
               <OfferLines lines={lines} />
@@ -146,7 +154,7 @@ export function OfferCard({
               role="alert"
               className="mt-2 rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger"
             >
-              {failure(failed.error, agentName)}
+              {failure(failed.error)}
             </p>
           )}
           <div className="mt-2.5 flex gap-2">
@@ -178,7 +186,9 @@ export function OfferCard({
         </p>
       )}
       {current.status === "declined" && (
-        <p className="mt-1.5 text-xs font-semibold text-muted">Not now</p>
+        <p className="mt-1.5 text-xs font-semibold text-muted">
+          {current.disconnected ? `Closed: ${agentName} was disconnected` : "Not now"}
+        </p>
       )}
       {current.status === "refused" && (
         <p className="mt-2 rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">
