@@ -1146,6 +1146,8 @@ export interface components {
     EntryOut: {
       /** Agent Id */
       agent_id: string | null;
+      /** Agent Name */
+      agent_name?: string | null;
       /**
        * Created At
        * Format: date-time

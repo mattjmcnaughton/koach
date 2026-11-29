@@ -183,10 +183,16 @@ async def authenticate_key(
     return KeyActor(user_id, key_id)
 
 
+# The built-in agent's name where the person reads it (LOG-2).
+BUILT_IN_AGENT_NAMES = {"koach": "Koach"}
+
+
 async def agent_names(
     session: AsyncSession, user_id: UUID, agent_ids: set[str]
 ) -> dict[str, str]:
-    """The names of the User's external agents among `agent_ids`, by agent ID."""
+    """The names of the agents among `agent_ids`, by agent ID: the built-in
+    agent's, and each external agent's API key name, revoked or not."""
+    names = {a: BUILT_IN_AGENT_NAMES[a] for a in agent_ids if a in BUILT_IN_AGENT_NAMES}
     ids = []
     for agent_id in agent_ids:
         try:
@@ -194,10 +200,10 @@ async def agent_names(
         except ValueError:
             continue
     if not ids:
-        return {}
+        return names
     rows = await session.execute(
         select(ApiKey.id, ApiKey.name).where(
             ApiKey.user_id == user_id, ApiKey.id.in_(ids)
         )
     )
-    return {str(key_id): name for key_id, name in rows.all()}
+    return names | {str(key_id): name for key_id, name in rows.all()}

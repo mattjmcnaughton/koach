@@ -79,6 +79,9 @@ class EntryOut(BaseModel):
     local_time: time | None
     source: Source
     agent_id: str | None
+    # Koach, or the external agent's API key name (LOG-2). Set on reads; null
+    # for the person's entries and in write responses.
+    agent_name: str | None = None
     created_at: datetime
     measurement: MeasurementOut | None
     meal: MealOut | None = None
