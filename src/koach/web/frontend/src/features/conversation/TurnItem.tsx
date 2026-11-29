@@ -9,6 +9,7 @@ import {
   AGENT_NAME,
   type ToolCall,
   type Turn,
+  asksQuestion,
   changePlace,
   joinWords,
   viewCalls,
@@ -35,8 +36,62 @@ function LookedAtSkill({ skillId }: { skillId: string }) {
   );
 }
 
+/**
+ * The agent's clarifying question (AGT-10): two to four answers to tap, or a
+ * typed answer in the composer. Answered, it reads back what was said.
+ */
+export function ClarifyingQuestion({
+  question,
+  options,
+  answer,
+  onAnswer,
+}: {
+  question: string;
+  options: string[];
+  answer?: string;
+  /** Absent when the question can no longer be answered here. */
+  onAnswer?: (option: string) => void;
+}) {
+  return (
+    <fieldset className="rounded-2xl border border-plum/25 bg-card p-3">
+      <legend className="sr-only">Question from {AGENT_NAME}</legend>
+      <p className="text-sm font-semibold text-plum">{question}</p>
+      {answer !== undefined ? (
+        <p className="mt-1 text-xs text-muted">You answered: {answer}</p>
+      ) : (
+        <div className="mt-2 flex flex-wrap gap-2">
+          {options.map((option) => (
+            <button
+              key={option}
+              type="button"
+              disabled={!onAnswer}
+              onClick={() => onAnswer?.(option)}
+              className="inline-flex min-h-11 items-center rounded-2xl border border-plum/30 bg-plum-soft px-3.5 text-sm font-semibold text-plum disabled:opacity-50 [@media(hover:hover)]:enabled:hover:border-plum"
+            >
+              {option}
+            </button>
+          ))}
+        </div>
+      )}
+      {answer === undefined && onAnswer && (
+        <p className="mt-2 text-xs text-faint">Or type your answer below.</p>
+      )}
+    </fieldset>
+  );
+}
+
 /** A Turn's tool calls: the reads line, then a row for each write, in order. */
-export function ToolCalls({ calls, units }: { calls: (ToolCall | ToolCallEvent)[]; units: Units }) {
+export function ToolCalls({
+  calls,
+  units,
+  answer,
+  onAnswer,
+}: {
+  calls: (ToolCall | ToolCallEvent)[];
+  units: Units;
+  answer?: string;
+  onAnswer?: (option: string) => void;
+}) {
   const { reads, skills, rows } = viewCalls(calls);
   return (
     <>
@@ -45,6 +100,16 @@ export function ToolCalls({ calls, units }: { calls: (ToolCall | ToolCallEvent)[
         <LookedAtSkill key={id} skillId={id} />
       ))}
       {rows.map((row) => {
+        if (row.kind === "question")
+          return (
+            <ClarifyingQuestion
+              key={row.call.position}
+              question={row.question}
+              options={row.options}
+              answer={answer}
+              onAnswer={onAnswer}
+            />
+          );
         if (row.kind === "entry")
           return (
             <EntryRow
@@ -127,6 +192,8 @@ export function AgentTurn({
   text,
   status,
   units,
+  answer,
+  onAnswer,
 }: {
   name: string;
   external: boolean;
@@ -135,6 +202,8 @@ export function AgentTurn({
   text: string | null;
   status: Turn["status"] | "streaming";
   units: Units;
+  answer?: string;
+  onAnswer?: (option: string) => void;
 }) {
   return (
     <div className="flex gap-2">
@@ -144,10 +213,10 @@ export function AgentTurn({
           {name}
           {external && " · external agent"} · {time}
         </p>
-        <ToolCalls calls={calls} units={units} />
+        <ToolCalls calls={calls} units={units} answer={answer} onAnswer={onAnswer} />
         {text ? (
           <SafeText text={text} className="text-sm leading-relaxed" />
-        ) : status === "streaming" || status === "running" ? (
+        ) : (status === "streaming" || status === "running") && !asksQuestion(calls) ? (
           <p className="text-sm text-faint" aria-live="polite">
             {AGENT_NAME} is answering…
           </p>

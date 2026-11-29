@@ -75,6 +75,8 @@ export default defineConfig({
           "goals-desktop@example.test",
           "talk-phone@example.test",
           "talk-desktop@example.test",
+          "photo-phone@example.test",
+          "photo-desktop@example.test",
           "week-phone@example.test",
           "week-desktop@example.test",
           "agent-phone@example.test",

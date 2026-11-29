@@ -284,6 +284,36 @@
       ]
     },
     {
+      "username": "photo-phone",
+      "email": "photo-phone@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Pia",
+      "lastName": "Synthetic",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "synthetic-password",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "photo-desktop",
+      "email": "photo-desktop@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Paz",
+      "lastName": "Synthetic",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "synthetic-password",
+          "temporary": false
+        }
+      ]
+    },
+    {
       "username": "talk-desktop",
       "email": "talk-desktop@example.test",
       "emailVerified": true,

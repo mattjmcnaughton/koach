@@ -82,8 +82,18 @@ export function isExternal(turn: Turn): boolean {
   return turn.agent_id !== null && turn.agent_id !== AGENT_ID;
 }
 
+/** The built-in agent's question, answered by a tap; it ends the reply (AGT-10). */
+export const CLARIFY = "ask_clarifying_question";
+
+/** Whether a reply ended by asking, so its answer goes with the same photo. */
+export function asksQuestion(calls: { tool: string; status: string }[]): boolean {
+  const last = calls[calls.length - 1];
+  return last?.tool === CLARIFY && last.status === "done";
+}
+
 export type CallView =
   | { kind: "entry"; call: ToolCall & { entry_id: string }; verb: EntryVerb }
+  | { kind: "question"; call: ToolCall; question: string; options: string[] }
   | { kind: "change"; call: ToolCall; sentence: string }
   | { kind: "refused"; call: ToolCall; sentence: string };
 
@@ -104,7 +114,10 @@ export function viewCalls(calls: ToolCall[]): {
   const skills: string[] = [];
   const rows: CallView[] = [];
   for (const call of [...calls].sort((a, b) => a.position - b.position)) {
-    if (call.tool === "load_skill") {
+    if (call.tool === CLARIFY) {
+      if (call.question && call.options?.length)
+        rows.push({ kind: "question", call, question: call.question, options: call.options });
+    } else if (call.tool === "load_skill") {
       const id = call.skill_id;
       if (call.status === "done" && id && !skills.includes(id)) skills.push(id);
     } else if (READ_PREFIX.test(call.tool)) {
@@ -162,6 +175,20 @@ export function dayLabel(date: string, today: string): string {
     month: "short",
     day: "numeric",
   });
+}
+
+/**
+ * The answer each question was given: the text of the person's next Turn, or
+ * that a photo came with it. A question with no Turn after it is still open.
+ */
+export function answers(turns: Turn[]): Map<string, string> {
+  const answered = new Map<string, string>();
+  turns.forEach((turn, i) => {
+    if (turn.author !== "agent" || !asksQuestion(turn.tool_calls)) return;
+    const next = turns.slice(i + 1).find((t) => t.author === "person");
+    if (next) answered.set(turn.id, next.text ?? "a photo");
+  });
+  return answered;
 }
 
 /** The reply to the person's Turn `id` that decides its outcome: the newest one. */

@@ -50,7 +50,7 @@ async function freshPage(browser: import("@playwright/test").Browser) {
 
 async function openConversation(page: Page) {
   // The bar shows a kept draft in place of its placeholder, so find it by place.
-  await page.locator(".tell-koach-dock").getByRole("button").click();
+  await page.locator(".tell-koach-dock button[aria-haspopup=dialog]").click();
   const sheet = page.getByRole("dialog", { name: "Koach" });
   await expect(sheet).toBeVisible();
   await expect(sheet.getByText("Loading the conversation…")).toBeHidden();

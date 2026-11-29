@@ -1,8 +1,16 @@
 import { StreamDropped, type ToolCallEvent, sendTurn } from "@/lib/agentStream";
 import { ApiError, apiFetch } from "@/lib/api";
+import { type MealPhoto, dropPhoto, readMealPhoto } from "@/lib/mealPhoto";
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useRef, useState } from "react";
-import { AGENT_ID, AGENT_NAME, type Conversation, type Turn, replyTo } from "./conversation";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  AGENT_ID,
+  AGENT_NAME,
+  type Conversation,
+  type Turn,
+  asksQuestion,
+  replyTo,
+} from "./conversation";
 
 export const conversationKey = ["conversation"] as const;
 
@@ -10,6 +18,7 @@ export const conversationKey = ["conversation"] as const;
 export interface Pending {
   id: string;
   text: string;
+  photo: boolean;
   agentTurnId: string | null;
   calls: ToolCallEvent[];
   reply: string;
@@ -21,6 +30,8 @@ export interface Pending {
 export interface Failure {
   id: string;
   text: string;
+  /** The photo it was sent with: the same words and photo are the same Turn. */
+  photo: MealPhoto | null;
   message: string;
 }
 
@@ -117,10 +128,16 @@ const OUTCOME_MESSAGE: Record<Outcome, string | null> = {
  */
 function remember(
   queryClient: QueryClient,
-  streamed: { id: string; text: string; agentTurnId: string | null; calls: ToolCallEvent[] },
+  streamed: {
+    id: string;
+    text: string;
+    photo: boolean;
+    agentTurnId: string | null;
+    calls: ToolCallEvent[];
+  },
   end: { type: "done"; text: string } | { type: "error" },
 ) {
-  const { id, text, agentTurnId, calls } = streamed;
+  const { id, text, photo, agentTurnId, calls } = streamed;
   if (agentTurnId === null) return;
   queryClient.setQueryData<Conversation>(conversationKey, (data) => {
     if (!data || data.turns.some((t) => t.id === agentTurnId)) return data;
@@ -131,8 +148,8 @@ function remember(
       agent_id: null,
       agent_name: null,
       reply_to: null,
-      text,
-      photo_sent: false,
+      text: text || null,
+      photo_sent: photo,
       status: "done",
       started_at: now,
       tool_calls: [],
@@ -165,16 +182,36 @@ export function useConversation(following: boolean) {
 }
 
 /**
- * Tell Koach: the draft, the Turn on its way, and the last send that failed.
- * It lives above the sheet, so closing the sheet keeps the draft and lets a
- * reply finish.
+ * Tell Koach: the draft, an attached meal photo, the Turn on its way, and the
+ * last send that failed. It lives above the sheet, so closing the sheet keeps
+ * the draft and lets a reply finish; closing drops the photo (constitution 5.3).
+ *
+ * The server never keeps a photo, so the photo stays here until a reply that
+ * did not end in a clarifying question is done: an answer to the question is
+ * sent with it again, and the agent carries on with the same photo (TDD 8).
  */
 export function useTellKoach() {
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState("");
   const [pending, setPending] = useState<Pending | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
+  const [photo, setPhoto] = useState<MealPhoto | null>(null);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+  // The photo went with a Turn that asked a question, and goes again with the answer.
+  const [carried, setCarried] = useState(false);
   const busy = useRef(false);
+
+  /** Attach a photo the person took or chose. */
+  const attach = useCallback(async (file: File) => {
+    setPhotoError(null);
+    try {
+      const read = await readMealPhoto(file);
+      setPhoto(read);
+      setCarried(false);
+    } catch {
+      setPhotoError("That photo couldn't be read. Try another photo.");
+    }
+  }, []);
 
   const settle = useCallback(async () => {
     // Whatever the reply recorded or changed shows everywhere at once.
@@ -188,31 +225,43 @@ export function useTellKoach() {
   const send = useCallback(
     async (typed: string) => {
       const text = typed.trim();
-      if (!text || busy.current) return;
+      if ((!text && !photo) || busy.current) return;
       busy.current = true;
-      // The same words after a failure are the same Turn (constitution 3.4).
-      const resend = failure !== null && failure.text === text;
+      // The same words and photo after a failure are the same Turn (constitution 3.4).
+      const resend = failure !== null && failure.text === text && failure.photo === photo;
       const id = resend ? failure.id : crypto.randomUUID();
+      const sentPhoto = photo;
       const fail = (message: string) => {
-        setFailure({ id, text, message });
+        setFailure({ id, text, photo: sentPhoto, message });
         // Words typed while the reply was on its way stay; only an empty box gets these back.
         setDraft((now) => (now.trim() ? now : text));
       };
       setFailure(null);
       setDraft((now) => (now.trim() === text ? "" : now));
-      setPending({ id, text, agentTurnId: null, calls: [], reply: "", phase: "sending" });
+      setPending({
+        id,
+        text,
+        photo: sentPhoto !== null,
+        agentTurnId: null,
+        calls: [],
+        reply: "",
+        phase: "sending",
+      });
       // What has streamed, kept here too so it can be remembered when the reply ends.
       const streamed = {
         id,
         text,
+        photo: sentPhoto !== null,
         agentTurnId: null as string | null,
         calls: [] as ToolCallEvent[],
       };
+      // The done reply's tool calls, once it is known to be done.
+      let answered: { tool: string; status: string }[] | null = null;
       const update = (change: (p: Pending) => Pending) =>
         setPending((p) => (p && p.id === id ? change(p) : p));
       try {
         const end = await sendTurn(
-          { id, text },
+          { id, text, ...(sentPhoto ? { photo: sentPhoto.base64 } : {}) },
           {
             onStarted: (e) => {
               streamed.agentTurnId = e.agent_turn_id;
@@ -227,6 +276,7 @@ export function useTellKoach() {
         );
         remember(queryClient, streamed, end);
         if (end.type === "error") fail(end.message);
+        else answered = streamed.calls;
       } catch (error) {
         const next = classify(error, resend);
         if ("refused" in next) {
@@ -236,16 +286,46 @@ export function useTellKoach() {
           const outcome = await recover(queryClient, id, next.recover.sentForSure);
           const message = OUTCOME_MESSAGE[outcome];
           if (message) fail(message);
+          else {
+            const saved = queryClient.getQueryData<Conversation>(conversationKey);
+            answered = (saved && replyTo(saved.turns, id)?.tool_calls) ?? [];
+          }
         }
       } finally {
         // Free the composer before the re-read: a send right after a reply is never dropped.
         setPending(null);
         busy.current = false;
       }
+      if (sentPhoto && answered) {
+        // Kept for the answer to a question; otherwise the photo has done its work.
+        const asked = asksQuestion(answered);
+        setCarried(asked);
+        if (!asked) setPhoto((now) => (now === sentPhoto ? null : now));
+      }
       await settle();
     },
-    [failure, queryClient, settle],
+    [failure, photo, queryClient, settle],
   );
 
-  return { draft, setDraft, pending, failure, send };
+  // A photo's object URL goes when it is replaced, removed or sent for good.
+  useEffect(() => () => dropPhoto(photo), [photo]);
+
+  return {
+    draft,
+    setDraft,
+    pending,
+    failure,
+    send,
+    photo,
+    photoError,
+    carried: carried && photo !== null,
+    attach,
+    /** Drop the photo; a failed send that carried it goes too, as it cannot be sent again. */
+    removePhoto: useCallback(() => {
+      setPhotoError(null);
+      setPhoto(null);
+      setCarried(false);
+      setFailure((now) => (now?.photo ? null : now));
+    }, []),
+  };
 }
