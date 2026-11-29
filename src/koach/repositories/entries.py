@@ -20,6 +20,12 @@ class EntryRepository(UserRepository[Entry]):
         )
         return found is not None
 
+    async def shared(self, entry_id: UUID) -> Entry | None:
+        """The live entry, locked FOR SHARE so a delete waits for this transaction."""
+        return await self.session.scalar(
+            self.select().where(Entry.id == entry_id).with_for_update(read=True)
+        )
+
     async def between(self, start: date, end: date) -> Sequence[Entry]:
         """Live entries dated `start` to `end`, oldest first."""
         return (

@@ -43,7 +43,7 @@ from koach.domain.training import (
     SetType,
     metres,
 )
-from koach.errors import AppError, ErrorDetail, NotFoundError
+from koach.errors import InvalidFieldError, NotFoundError
 from koach.models.templates import SetTargetRow, WorkoutExercise, WorkoutTemplate
 from koach.repositories.base import ConflictError
 from koach.repositories.templates import (
@@ -76,20 +76,10 @@ class Template:
     exercises: list[SavedExercise]
 
 
-def _name(name: str) -> str:
+def workout_name(name: str) -> str:
     if not name.strip():
-        raise InvalidTargetError("name", "name the workout")
+        raise InvalidFieldError("name", "name the workout")
     return name.strip()
-
-
-class InvalidTargetError(AppError):
-    status_code = 422
-    code = "validation_failed"
-
-    def __init__(self, field: str, problem: str) -> None:
-        super().__init__(
-            "The request is not valid.", [ErrorDetail(field=field, problem=problem)]
-        )
 
 
 def target_in(
@@ -140,10 +130,22 @@ def _signature(exercises: Sequence[ExerciseTargets]) -> list[tuple]:
 
 
 def _saved_signature(saved: Sequence[SavedExercise]) -> list[tuple]:
-    return [(e.row.exercise_id, [_target(s) for s in e.sets]) for e in saved]
+    return _signature(targets_of(saved))
 
 
-async def _check(
+def same_list(saved: Sequence[SavedExercise], given: Sequence[ExerciseTargets]) -> bool:
+    """Whether a saved list is exactly the given one, so a save changes nothing."""
+    return _saved_signature(saved) == _signature(given)
+
+
+def targets_of(saved: Sequence[SavedExercise]) -> list[ExerciseTargets]:
+    """A saved list as given, for copying it to a plan (constitution 1.7)."""
+    return [
+        ExerciseTargets(e.row.exercise_id, [_target(s) for s in e.sets]) for e in saved
+    ]
+
+
+async def check_list(
     exercises: ExerciseRepository, given: Sequence[ExerciseTargets]
 ) -> None:
     """Each exercise is a live one of the User's, and each target fits it."""
@@ -152,27 +154,31 @@ async def _check(
     for i, item in enumerate(given):
         exercise = library.get(item.exercise_id)
         if exercise is None:
-            raise InvalidTargetError(
+            raise InvalidFieldError(
                 f"exercises.{i}.exercise_id", "not an exercise in your library"
             )
         for j, target in enumerate(item.sets):
             if (why := problem(exercise.measured_by, target)) is not None:
-                raise InvalidTargetError(
+                raise InvalidFieldError(
                     f"exercises.{i}.sets.{j}", f"{exercise.name}: {why}"
                 )
 
 
-async def _write(
+async def write_list(
     session: AsyncSession,
     user_id: UUID,
-    template_id: UUID,
     given: Sequence[ExerciseTargets],
+    *,
+    template_id: UUID | None = None,
+    planned_workout_id: UUID | None = None,
 ) -> None:
+    """Insert a template's or a planned workout's whole list, in order."""
     rows = [
         WorkoutExercise(
             id=uuid4(),
             user_id=user_id,
             template_id=template_id,
+            planned_workout_id=planned_workout_id,
             position=position,
             exercise_id=item.exercise_id,
         )
@@ -204,11 +210,27 @@ async def _write(
     await session.flush()
 
 
-async def _exercises_of(
+async def template_lists(
     session: AsyncSession, user_id: UUID, template_ids: Sequence[UUID]
 ) -> dict[UUID, list[SavedExercise]]:
     """Each template's live list in two queries, whatever the number (no N+1)."""
     rows = await WorkoutExerciseRepository(session, user_id).for_templates(template_ids)
+    return await _with_sets(session, user_id, rows)
+
+
+async def planned_lists(
+    session: AsyncSession, user_id: UUID, workout_ids: Sequence[UUID]
+) -> dict[UUID, list[SavedExercise]]:
+    """Each planned workout's live list in two queries, whatever the number."""
+    rows = await WorkoutExerciseRepository(session, user_id).for_planned_workouts(
+        workout_ids
+    )
+    return await _with_sets(session, user_id, rows)
+
+
+async def _with_sets(
+    session: AsyncSession, user_id: UUID, rows: dict[UUID, list[WorkoutExercise]]
+) -> dict[UUID, list[SavedExercise]]:
     sets = await SetTargetRepository(session, user_id).for_workout_exercises(
         [row.id for found in rows.values() for row in found]
     )
@@ -224,7 +246,7 @@ async def list_templates(
     """The User's live templates by name, each with its exercises and sets."""
     async with sessions() as session:
         templates = await TemplateRepository(session, user_id).all()
-        lists = await _exercises_of(session, user_id, [t.id for t in templates])
+        lists = await template_lists(session, user_id, [t.id for t in templates])
     return [Template(t, lists[t.id]) for t in templates]
 
 
@@ -235,7 +257,7 @@ async def get_template(
         template = await TemplateRepository(session, user_id).get(template_id)
         if template is None:
             raise NotFoundError()
-        lists = await _exercises_of(session, user_id, [template_id])
+        lists = await template_lists(session, user_id, [template_id])
     return Template(template, lists[template_id])
 
 
@@ -250,18 +272,18 @@ async def create_template(
 ) -> Template:
     """Create a template with its whole exercise and set list (TRN-3)."""
     async with unit_of_work(actor, sessions) as session:
-        await _check(ExerciseRepository(session, actor.user_id), exercises)
+        await check_list(ExerciseRepository(session, actor.user_id), exercises)
         templates = TemplateRepository(session, actor.user_id)
         repeat = await templates.get(template_id)
         template = await templates.create(
-            template_id, name=_name(name), activity_type=activity_type
+            template_id, name=workout_name(name), activity_type=activity_type
         )
         if repeat is None:
-            await _write(session, actor.user_id, template_id, exercises)
-        found = (await _exercises_of(session, actor.user_id, [template_id]))[
+            await write_list(session, actor.user_id, exercises, template_id=template_id)
+        found = (await template_lists(session, actor.user_id, [template_id]))[
             template_id
         ]
-        if repeat is not None and _saved_signature(found) != _signature(exercises):
+        if repeat is not None and not same_list(found, exercises):
             raise ConflictError(f"{template_id} already exists with other targets")
     return Template(template, found)
 
@@ -285,11 +307,11 @@ async def edit_template(
         if template is None:
             raise NotFoundError()
         if exercises is not None:
-            await _check(ExerciseRepository(session, actor.user_id), exercises)
-            current = (await _exercises_of(session, actor.user_id, [template_id]))[
+            await check_list(ExerciseRepository(session, actor.user_id), exercises)
+            current = (await template_lists(session, actor.user_id, [template_id]))[
                 template_id
             ]
-            if _saved_signature(current) != _signature(exercises):
+            if not same_list(current, exercises):
                 # The old rows first, then the new: an overlapping save of
                 # this list meets a live position and conflicts (D3).
                 removed = await _remove_list(session, actor.user_id, template_id)
@@ -297,15 +319,17 @@ async def edit_template(
                 # this list is empty and so meets no live position.
                 if len(removed) != len(current):
                     raise ConflictError(f"{template_id} changed during this save")
-                await _write(session, actor.user_id, template_id, exercises)
+                await write_list(
+                    session, actor.user_id, exercises, template_id=template_id
+                )
         changes: dict[str, object] = {}
-        if name is not None and _name(name) != template.name:
-            changes["name"] = _name(name)
+        if name is not None and workout_name(name) != template.name:
+            changes["name"] = workout_name(name)
         if activity_type is not None and activity_type != template.activity_type:
             changes["activity_type"] = activity_type
         if changes:
             await templates.update(template_id, **changes)
-        found = (await _exercises_of(session, actor.user_id, [template_id]))[
+        found = (await template_lists(session, actor.user_id, [template_id]))[
             template_id
         ]
     return Template(template, found)

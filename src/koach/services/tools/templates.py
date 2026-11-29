@@ -53,7 +53,9 @@ class ExerciseTargetsArg(ToolInput):
     sets: list[SetTargetArg] = Field(min_length=1, max_length=30)
 
 
-def _exercises(given: list[ExerciseTargetsArg]) -> list[templates.ExerciseTargets]:
+def exercise_targets(
+    given: list[ExerciseTargetsArg],
+) -> list[templates.ExerciseTargets]:
     return [
         templates.ExerciseTargets(
             e.exercise_id,
@@ -177,7 +179,7 @@ async def _create_template(
             template_id=context.derived_id(),
             name=body.name,
             activity_type=body.activity_type,
-            exercises=_exercises(body.exercises),
+            exercises=exercise_targets(body.exercises),
         )
     )
 
@@ -202,7 +204,9 @@ async def _edit_template(context: ToolCallContext, body: EditTemplateIn) -> Tool
             body.template_id,
             name=body.name,
             activity_type=body.activity_type,
-            exercises=None if body.exercises is None else _exercises(body.exercises),
+            exercises=None
+            if body.exercises is None
+            else exercise_targets(body.exercises),
         )
     )
 

@@ -33,6 +33,7 @@ from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from datetime import date, time
 from decimal import Decimal
+from typing import Literal
 from uuid import UUID, uuid4
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -44,6 +45,7 @@ from koach.domain.personal_records import (
     PersonalRecords,
     personal_records,
 )
+from koach.domain.plans import FulfilOutcome
 from koach.domain.training import (
     ActivityType,
     DistanceUnit,
@@ -66,12 +68,14 @@ from koach.models.training import (
 )
 from koach.repositories.base import ConflictError
 from koach.repositories.entries import EntryRepository
+from koach.repositories.plans import OutcomeRepository
 from koach.repositories.templates import WorkoutExerciseRepository
 from koach.repositories.training import (
     ExerciseRepository,
     RecordedSetRepository,
     TrainingSessionRepository,
 )
+from koach.services import outcomes
 from koach.services.unit_of_work import Actor, unit_of_work
 
 # Distances with a heaviest-load record for US units: 25, 50, 75 and 100 yd.
@@ -93,6 +97,13 @@ class RecordedSession:
     entry: Entry
     session: TrainingSession
     sets: list[RecordedSet]
+    # PLAN-11: unrecorded planned rest on the session's date, offered to the
+    # person to mark replaced in one tap. Set only when a session is recorded.
+    replace_rest_offer: UUID | None = None
+    # What `fulfils` made of it: the plan item it fulfils, and with "auto"
+    # the choices it left to the person (D6, AGT-4).
+    fulfilled: UUID | None = None
+    fulfil_choices: Sequence[UUID] = ()
 
 
 class InvalidSetError(AppError):
@@ -367,8 +378,18 @@ async def record_training_session(
     note: str | None = None,
     sets: Sequence[SetIn] = (),
     estimated: Collection[str] = (),
+    fulfils: UUID | Literal["auto"] | None = None,
+    fulfils_outcome: FulfilOutcome = "done",
 ) -> RecordedSession:
-    """Record a training session with its sets (TRN-5)."""
+    """Record a training session with its sets (TRN-5).
+
+    `fulfils` names a plan item the session fulfils, on any date (D6,
+    PLAN-6): in the same transaction it records `fulfils_outcome`, done unless
+    said otherwise, with the actor as source. One-tap Done is this with only
+    the plan's activity type, so its sets stay empty (D13). `"auto"`, which
+    an agent sends, finds the plan item itself (outcomes.fulfil_auto).
+    Repeating the create returns the entry and its outcome as they are.
+    """
     values = {
         "activity_type": activity_type,
         "duration_seconds": duration_seconds,
@@ -397,14 +418,29 @@ async def record_training_session(
         training = await trainings.create(
             entry_id, local_date=local_date, **values, estimated=sorted(marks)
         )
+        auto = outcomes.AutoFulfil()
         if repeat:
             existing = (await recorded_sets.for_sessions([entry_id]))[entry_id]
             if _set_signature(existing) != _given_signature(sets):
                 raise ConflictError(f"{entry_id} already exists with different sets")
+            made = OutcomeRepository(session, actor.user_id)
+            auto = outcomes.AutoFulfil(fulfilled=await made.plan_item_of(entry_id))
         else:
             await _write_sets(session, actor.user_id, entry_id, sets)
+            if fulfils == "auto":
+                auto = await outcomes.fulfil_auto(
+                    session, actor, entry_id, local_date, activity_type
+                )
+            elif fulfils is not None:
+                await outcomes.fulfil(
+                    session, actor, fulfils, entry_id, fulfils_outcome
+                )
+                auto = outcomes.AutoFulfil(fulfilled=fulfils)
         found = (await recorded_sets.for_sessions([entry_id]))[entry_id]
-    return RecordedSession(entry, training, found)
+        rest = await outcomes.rest_to_replace(session, actor.user_id, local_date)
+    return RecordedSession(
+        entry, training, found, rest, auto.fulfilled, list(auto.choices)
+    )
 
 
 async def edit_training_session(

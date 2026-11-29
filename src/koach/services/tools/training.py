@@ -15,11 +15,13 @@ seconds. Names and notes the person wrote reach the model as `UntrustedText`
 
 from datetime import date, time
 from decimal import Decimal
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field
 
 from koach.domain.personal_records import PersonalRecords
+from koach.domain.plans import FulfilOutcome
 from koach.domain.training import (
     ActivityType,
     DistanceUnit,
@@ -127,6 +129,13 @@ class SessionReply(BaseModel):
     note: UntrustedText | None
     estimated: list[str]
     sets: list[SetReply]
+    # PLAN-11: unrecorded planned rest that day, which the person can mark
+    # replaced with one tap. Set only when a session is recorded.
+    replace_rest_offer: UUID | None = None
+    # The plan item this session fulfils, and planned workouts the person can
+    # pick from with one tap when "auto" found more than one, or `other` ones.
+    fulfilled: UUID | None = None
+    fulfil_choices: list[UUID] = Field(default_factory=list)
 
 
 def _session(recorded: training.RecordedSession) -> SessionReply:
@@ -141,6 +150,9 @@ def _session(recorded: training.RecordedSession) -> SessionReply:
         effort=session.effort,
         note=session.note,
         estimated=list(session.estimated),
+        replace_rest_offer=recorded.replace_rest_offer,
+        fulfilled=recorded.fulfilled,
+        fulfil_choices=list(recorded.fulfil_choices),
         sets=[
             SetReply(
                 exercise_id=row.exercise_id,
@@ -158,15 +170,18 @@ def _session(recorded: training.RecordedSession) -> SessionReply:
 
 def _session_outcome(recorded: training.RecordedSession) -> ToolOutcome:
     entry_id = recorded.entry.id
-    return ToolOutcome(
-        reply=_session(recorded),
-        result={
-            "entry_id": str(entry_id),
-            "kind": "training_session",
-            "local_date": recorded.entry.local_date.isoformat(),
-        },
-        entry_id=entry_id,
-    )
+    result: dict[str, Any] = {
+        "entry_id": str(entry_id),
+        "kind": "training_session",
+        "local_date": recorded.entry.local_date.isoformat(),
+    }
+    if recorded.replace_rest_offer is not None:
+        result["replace_rest_offer"] = str(recorded.replace_rest_offer)
+    if recorded.fulfilled is not None:
+        result["fulfilled"] = str(recorded.fulfilled)
+    if recorded.fulfil_choices:
+        result["fulfil_choices"] = [str(i) for i in recorded.fulfil_choices]
+    return ToolOutcome(reply=_session(recorded), result=result, entry_id=entry_id)
 
 
 # --- exercises ----------------------------------------------------------------
@@ -323,6 +338,9 @@ class RecordTrainingSessionIn(ToolInput):
     sets: list[SetArg] = Field(default_factory=list, max_length=200)
     # Which of duration_seconds and distance are your estimates.
     estimated: list[str] = Field(default_factory=list)
+    # "auto" finds the planned workout it fulfils; an ID when the person names it.
+    fulfils: UUID | Literal["auto"] = "auto"
+    fulfils_outcome: FulfilOutcome = "done"
 
 
 def _session_marks(marked: list[str]) -> list[str]:
@@ -349,6 +367,8 @@ async def _record_training_session(
         note=body.note,
         sets=_sets(body.sets),
         estimated=_session_marks(body.estimated),
+        fulfils=body.fulfils,
+        fulfils_outcome=body.fulfils_outcome,
     )
     return _session_outcome(recorded)
 
@@ -477,7 +497,14 @@ TRAINING_TOOLS: tuple[CatalogTool, ...] = (
             "Record a training session the person asked you to record: its "
             "activity type and date, and whatever they said of duration, "
             "distance, effort (1 to 10), a note and sets. Use exercise IDs from "
-            "list_exercises. Leave out anything they didn't say."
+            "list_exercises. Leave out anything they didn't say. Leave `fulfils` "
+            "as auto: the one unrecorded planned workout of that activity on "
+            "that date is marked done, and the reply's `fulfilled` names it, "
+            "so tell them. When they name a planned workout, send its plan item "
+            "ID as `fulfils` instead (and `fulfils_outcome` partly_done if they "
+            "say so). If the reply has `fulfil_choices` or `replace_rest_offer`, "
+            "tell them they can mark which plan it was, or the planned rest "
+            "replaced, with one tap on Week; don't record either yourself."
         ),
         operation="POST /api/training-sessions",
         input=RecordTrainingSessionIn,

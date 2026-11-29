@@ -4,6 +4,7 @@ from collections.abc import Sequence
 from uuid import UUID
 
 from sqlalchemy import func, select, update
+from sqlalchemy.orm import InstrumentedAttribute
 
 from koach.models.templates import SetTargetRow, WorkoutExercise, WorkoutTemplate
 from koach.repositories.base import UserRepository
@@ -30,26 +31,47 @@ class WorkoutExerciseRepository(UserRepository[WorkoutExercise]):
         self, ids: Sequence[UUID]
     ) -> dict[UUID, list[WorkoutExercise]]:
         """Each template's live exercises, in order; one query for any number."""
+        return await self._for(WorkoutExercise.template_id, ids)
+
+    async def for_planned_workouts(
+        self, ids: Sequence[UUID]
+    ) -> dict[UUID, list[WorkoutExercise]]:
+        """Each planned workout's live exercises, in order; one query (T15)."""
+        return await self._for(WorkoutExercise.planned_workout_id, ids)
+
+    async def _for(
+        self, owner: InstrumentedAttribute[UUID | None], ids: Sequence[UUID]
+    ) -> dict[UUID, list[WorkoutExercise]]:
         found: dict[UUID, list[WorkoutExercise]] = {i: [] for i in ids}
         if not ids:
             return found
         rows = await self.session.scalars(
-            self.select()
-            .where(WorkoutExercise.template_id.in_(ids))
-            .order_by(WorkoutExercise.position)
+            self.select().where(owner.in_(ids)).order_by(WorkoutExercise.position)
         )
         for row in rows:
-            assert row.template_id is not None
-            found[row.template_id].append(row)
+            key = getattr(row, owner.key)
+            assert key is not None
+            found[key].append(row)
         return found
 
     async def soft_delete_for_template(self, template_id: UUID) -> list[UUID]:
         """Mark a template's live exercises deleted; returns their IDs."""
+        return await self._soft_delete_for(WorkoutExercise.template_id, template_id)
+
+    async def soft_delete_for_planned_workout(self, workout_id: UUID) -> list[UUID]:
+        """Mark a planned workout's live exercises deleted; returns their IDs."""
+        return await self._soft_delete_for(
+            WorkoutExercise.planned_workout_id, workout_id
+        )
+
+    async def _soft_delete_for(
+        self, owner: InstrumentedAttribute[UUID | None], owner_id: UUID
+    ) -> list[UUID]:
         deleted = await self.session.scalars(
             update(WorkoutExercise)
             .where(
                 WorkoutExercise.user_id == self.user_id,
-                WorkoutExercise.template_id == template_id,
+                owner == owner_id,
                 WorkoutExercise.deleted_at.is_(None),
             )
             .values(deleted_at=func.now())

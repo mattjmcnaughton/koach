@@ -160,6 +160,7 @@ from koach.services.tools.agent_instructions import (  # noqa: E402
 from koach.services.tools.entries import ENTRY_TOOLS  # noqa: E402
 from koach.services.tools.food import FOOD_TOOLS  # noqa: E402
 from koach.services.tools.goals import GOAL_TOOLS  # noqa: E402
+from koach.services.tools.plans import PLAN_TOOLS  # noqa: E402
 from koach.services.tools.profile import PROFILE_TOOLS  # noqa: E402
 from koach.services.tools.progress import PROGRESS_TOOLS  # noqa: E402
 from koach.services.tools.seasons import SEASON_TOOLS  # noqa: E402
@@ -178,6 +179,7 @@ CATALOG: dict[str, CatalogTool] = {
         *GOAL_TOOLS,
         *TRAINING_TOOLS,
         *TEMPLATE_TOOLS,
+        *PLAN_TOOLS,
     )
 }
 

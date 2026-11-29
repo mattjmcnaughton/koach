@@ -14,6 +14,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from koach.domain.plans import FulfilOutcome
 from koach.domain.training import (
     ActivityType,
     DistanceUnit,
@@ -113,6 +114,10 @@ class TrainingSessionIn(BaseModel):
     effort: int | None = _Effort
     note: str | None = Field(default=None, max_length=4000)
     sets: list[RecordedSetIn] = Field(default_factory=list, max_length=200)
+    # A plan item this session fulfils, on any date (D6, PLAN-6), and the
+    # outcome it records: done when left out.
+    fulfils: UUID | None = None
+    fulfils_outcome: FulfilOutcome | None = None
 
 
 class TrainingSessionEdit(BaseModel):
@@ -162,6 +167,9 @@ class TrainingSessionOut(BaseModel):
     note: str | None
     estimated: list[str]
     sets: list[RecordedSetOut]
+    # Set only when a session is recorded on a date with unrecorded planned
+    # rest: Koach offers to mark that rest replaced in one tap (PLAN-11).
+    replace_rest_offer: UUID | None = None
 
 
 class TrainingSessionsOut(BaseModel):

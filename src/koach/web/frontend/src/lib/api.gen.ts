@@ -794,6 +794,131 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/plan-items": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read Plan Items
+     * @description The User's plan items dated `from` to `to` inclusive, each with its outcome.
+     */
+    get: operations["read_plan_items_api_plan_items_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/plan-items/{plan_item_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read Plan Item */
+    get: operations["read_plan_item_api_plan_items__plan_item_id__get"];
+    put?: never;
+    post?: never;
+    /**
+     * Remove Plan Item
+     * @description Remove an unrecorded plan item; removing it again changes nothing.
+     */
+    delete: operations["remove_plan_item_api_plan_items__plan_item_id__delete"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/plan-items/{plan_item_id}/outcome": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Record Outcome
+     * @description Record or change the outcome; the same outcome again changes nothing.
+     */
+    put: operations["record_outcome_api_plan_items__plan_item_id__outcome_put"];
+    post?: never;
+    /**
+     * Clear Outcome
+     * @description Make the plan item unrecorded again; any entry stays in the log.
+     */
+    delete: operations["clear_outcome_api_plan_items__plan_item_id__outcome_delete"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/planned-rest": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Plan Rest
+     * @description Plan rest on a date (PLAN-7); a date already resting returns that rest.
+     */
+    post: operations["plan_rest_api_planned_rest_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/planned-workouts": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Plan Workout
+     * @description Plan a workout on a date, from a template or as given (PLAN-1).
+     */
+    post: operations["plan_workout_api_planned_workouts_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/planned-workouts/{plan_item_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Revise Planned Workout
+     * @description Revise an unrecorded planned workout; `exercises` replaces the whole list.
+     */
+    patch: operations["revise_planned_workout_api_planned_workouts__plan_item_id__patch"];
+    trace?: never;
+  };
   "/api/profile": {
     parameters: {
       query?: never;
@@ -2176,6 +2301,151 @@ export interface components {
       protein?: number | string | null;
     };
     /**
+     * OutcomeIn
+     * @description An outcome; `entry_id` names a training session already in the log.
+     */
+    OutcomeIn: {
+      /** Entry Id */
+      entry_id?: string | null;
+      /**
+       * Outcome
+       * @enum {string}
+       */
+      outcome: "done" | "partly_done" | "skipped" | "replaced";
+      /** Reason */
+      reason?: string | null;
+    };
+    /** OutcomeOut */
+    OutcomeOut: {
+      /** Agent Id */
+      agent_id: string | null;
+      /** Entry Id */
+      entry_id: string | null;
+      /** Entry Local Date */
+      entry_local_date: string | null;
+      /**
+       * Outcome
+       * @enum {string}
+       */
+      outcome: "done" | "partly_done" | "skipped" | "replaced";
+      /** Reason */
+      reason: string | null;
+      /**
+       * Recorded At
+       * Format: date-time
+       */
+      recorded_at: string;
+      /**
+       * Source
+       * @enum {string}
+       */
+      source: "person" | "agent" | "device";
+    };
+    /** PlanItemOut */
+    PlanItemOut: {
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: "workout" | "rest";
+      /**
+       * Local Date
+       * Format: date
+       */
+      local_date: string;
+      /** Local Time */
+      local_time: string | null;
+      outcome: components["schemas"]["OutcomeOut"] | null;
+      workout: components["schemas"]["PlannedWorkoutOut"] | null;
+    };
+    /** PlanItemsOut */
+    PlanItemsOut: {
+      /** Plan Items */
+      plan_items: components["schemas"]["PlanItemOut"][];
+    };
+    /** PlannedRestIn */
+    PlannedRestIn: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Local Date
+       * Format: date
+       */
+      local_date: string;
+    };
+    /**
+     * PlannedWorkoutEdit
+     * @description Revise an unrecorded planned workout; left out keeps; `exercises` replaces.
+     */
+    PlannedWorkoutEdit: {
+      /** Activity Type */
+      activity_type?: ("strength" | "ride" | "run" | "walk" | "ruck" | "other") | null;
+      /** Exercises */
+      exercises?: components["schemas"]["WorkoutExerciseIn"][] | null;
+      /** Local Date */
+      local_date?: string | null;
+      /** Local Time */
+      local_time?: string | null;
+      /** Name */
+      name?: string | null;
+    };
+    /**
+     * PlannedWorkoutIn
+     * @description Plan a workout: from `template_id`, or with a name and activity type.
+     *
+     *     From a template, the workout copies its activity type and targets, and its
+     *     name unless `name` is given.
+     */
+    PlannedWorkoutIn: {
+      /** Activity Type */
+      activity_type?: ("strength" | "ride" | "run" | "walk" | "ruck" | "other") | null;
+      /** Exercises */
+      exercises?: components["schemas"]["WorkoutExerciseIn"][] | null;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Local Date
+       * Format: date
+       */
+      local_date: string;
+      /** Local Time */
+      local_time?: string | null;
+      /** Name */
+      name?: string | null;
+      /** Template Id */
+      template_id?: string | null;
+    };
+    /** PlannedWorkoutOut */
+    PlannedWorkoutOut: {
+      /**
+       * Activity Type
+       * @enum {string}
+       */
+      activity_type: "strength" | "ride" | "run" | "walk" | "ruck" | "other";
+      /** Exercises */
+      exercises: components["schemas"]["WorkoutExerciseOut"][];
+      /** Name */
+      name: string;
+      /** Template Id */
+      template_id: string | null;
+    };
+    /**
      * PortionEdit
      * @description A portion of an edited list: a new `id` adds it, a known one sets what's sent.
      */
@@ -2941,6 +3211,10 @@ export interface components {
       duration_seconds?: number | null;
       /** Effort */
       effort?: number | null;
+      /** Fulfils */
+      fulfils?: string | null;
+      /** Fulfils Outcome */
+      fulfils_outcome?: ("done" | "partly_done" | "replaced") | null;
       /**
        * Id
        * Format: uuid
@@ -2994,6 +3268,8 @@ export interface components {
       local_time: string | null;
       /** Note */
       note: string | null;
+      /** Replace Rest Offer */
+      replace_rest_offer?: string | null;
       /** Sets */
       sets: components["schemas"]["RecordedSetOut"][];
       /**
@@ -5096,6 +5372,337 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["ModelKeyOut"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  read_plan_items_api_plan_items_get: {
+    parameters: {
+      query: {
+        from: string;
+        to: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PlanItemsOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  read_plan_item_api_plan_items__plan_item_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        plan_item_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PlanItemOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  remove_plan_item_api_plan_items__plan_item_id__delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        plan_item_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  record_outcome_api_plan_items__plan_item_id__outcome_put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        plan_item_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["OutcomeIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PlanItemOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  clear_outcome_api_plan_items__plan_item_id__outcome_delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        plan_item_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PlanItemOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  plan_rest_api_planned_rest_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PlannedRestIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PlanItemOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  plan_workout_api_planned_workouts_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PlannedWorkoutIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PlanItemOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  revise_planned_workout_api_planned_workouts__plan_item_id__patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        plan_item_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PlannedWorkoutEdit"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PlanItemOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
       /** @description Error */

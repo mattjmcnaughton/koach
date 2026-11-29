@@ -114,6 +114,7 @@ def _session_out(
         effort=session.effort,
         note=session.note,
         estimated=list(session.estimated),
+        replace_rest_offer=recorded.replace_rest_offer,
         sets=[
             RecordedSetOut(
                 exercise_id=row.exercise_id,
@@ -304,6 +305,8 @@ async def record_training_session(
         effort=body.effort,
         note=body.note,
         sets=_sets(body.sets),
+        fulfils=body.fulfils,
+        fulfils_outcome=body.fulfils_outcome or "done",
     )
     return _session_out(recorded, await _library(sessions, user))
 
