@@ -1,6 +1,8 @@
 import { DrinkSheet } from "@/features/food/DrinkSheet";
 import { MealSheet } from "@/features/food/MealSheet";
 import { foodRow } from "@/features/food/food";
+import { TrainingSheet } from "@/features/training/TrainingSheet";
+import { activityLabel, sessionDetail } from "@/features/training/training";
 import { apiFetch } from "@/lib/api";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -10,12 +12,19 @@ import { type Entry, type Units, formatValue, kindLabels, newestFirst } from "./
 const NEWEST = 5;
 
 // Today's log (UI-2 item 6): newest five with "Show all". In T11 it lists and
-// records measurements; meals, drinks and training sessions join with their tickets.
+// records measurements; meals, drinks and training sessions join with their tickets
+// (T12, T13).
 export function TodayLog({ date, units }: { date: string; units: Units }) {
   const log = useQuery({
     queryKey: ["entries", date],
     queryFn: () => apiFetch("/api/entries", { query: { from: date, to: date } }),
   });
+  // A training session's sets come from its own route, joined by entry ID.
+  const training = useQuery({
+    queryKey: ["training-sessions", date],
+    queryFn: () => apiFetch("/api/training-sessions", { query: { from: date, to: date } }),
+  });
+  const sessions = new Map(training.data?.training_sessions.map((s) => [s.id, s]) ?? []);
   const [sheet, setSheet] = useState<{ entry?: Entry } | null>(null);
   const [showAll, setShowAll] = useState(false);
   const entries = log.data ? newestFirst(log.data.entries) : [];
@@ -66,7 +75,13 @@ export function TodayLog({ date, units }: { date: string; units: Units }) {
         <>
           <ul className="-mx-2 mt-1">
             {shown.map((entry) => {
-              const food = foodRow(entry, units);
+              const session = sessions.get(entry.id);
+              const row =
+                foodRow(entry, units) ??
+                (session && {
+                  title: `${activityLabel(session.activity_type)} workout`,
+                  detail: sessionDetail(session, units),
+                });
               return (
                 <li key={entry.id}>
                   <button
@@ -77,7 +92,7 @@ export function TodayLog({ date, units }: { date: string; units: Units }) {
                     <span className="min-w-0 flex-1">
                       <span className="flex flex-wrap items-center gap-1.5">
                         <span className="text-sm font-semibold">
-                          {food?.title ??
+                          {row?.title ??
                             (entry.measurement ? kindLabels[entry.measurement.kind] : entry.kind)}
                         </span>
                         {entry.source !== "person" && (
@@ -94,10 +109,10 @@ export function TodayLog({ date, units }: { date: string; units: Units }) {
                       </span>
                       <span
                         className={`block text-xs tabular-nums ${
-                          food || entry.measurement?.value != null ? "text-muted" : "text-faint"
+                          row || entry.measurement?.value != null ? "text-muted" : "text-faint"
                         }`}
                       >
-                        {food?.detail ?? formatValue(entry, units)}
+                        {row?.detail ?? formatValue(entry, units)}
                       </span>
                     </span>
                     <span className="shrink-0 text-xs text-faint tabular-nums">
@@ -121,7 +136,16 @@ export function TodayLog({ date, units }: { date: string; units: Units }) {
         </>
       )}
 
-      {sheet?.entry?.meal ? (
+      {sheet?.entry?.kind === "training_session" ? (
+        sessions.get(sheet.entry.id) && (
+          <TrainingSheet
+            date={date}
+            units={units}
+            session={sessions.get(sheet.entry.id)}
+            onClose={() => setSheet(null)}
+          />
+        )
+      ) : sheet?.entry?.meal ? (
         <MealSheet
           date={date}
           entry={{ ...sheet.entry, meal: sheet.entry.meal }}

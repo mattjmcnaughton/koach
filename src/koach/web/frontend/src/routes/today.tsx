@@ -1,6 +1,7 @@
 import { FoodQuickAdd } from "@/features/food/FoodQuickAdd";
 import { TodayLog } from "@/features/log/TodayLog";
 import { todayIn } from "@/features/log/measurements";
+import { TrainingQuickAdd } from "@/features/training/TrainingQuickAdd";
 import { apiFetch } from "@/lib/api";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
@@ -30,6 +31,7 @@ function Today() {
       {profile.data && date ? (
         <>
           <FoodQuickAdd date={date} units={profile.data.units} />
+          <TrainingQuickAdd date={date} units={profile.data.units} />
           <TodayLog date={date} units={profile.data.units} />
         </>
       ) : profile.isError ? (
