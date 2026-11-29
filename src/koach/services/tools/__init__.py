@@ -157,6 +157,7 @@ class UnknownToolError(AppError):
 from koach.services.tools.agent_instructions import (  # noqa: E402
     INSTRUCTION_TOOLS,
 )
+from koach.services.tools.calorie_target import CALORIE_TARGET_TOOLS  # noqa: E402
 from koach.services.tools.entries import ENTRY_TOOLS  # noqa: E402
 from koach.services.tools.food import FOOD_TOOLS  # noqa: E402
 from koach.services.tools.goals import GOAL_TOOLS  # noqa: E402
@@ -180,6 +181,7 @@ CATALOG: dict[str, CatalogTool] = {
         *TRAINING_TOOLS,
         *TEMPLATE_TOOLS,
         *PLAN_TOOLS,
+        *CALORIE_TARGET_TOOLS,
     )
 }
 
@@ -335,7 +337,9 @@ async def call_tool(
         return await _save_failed(
             sessions, actor, turn_id, position, name, None, ToolInputError(str(error))
         )
-    stored_arguments = parsed.model_dump(mode="json")
+    # Only what the model sent: where null and left out differ, as in
+    # edit_profile, a stored default null would read as a change never asked for.
+    stored_arguments = parsed.model_dump(mode="json", exclude_unset=True)
     try:
         if tool.writes:
             return await _write(

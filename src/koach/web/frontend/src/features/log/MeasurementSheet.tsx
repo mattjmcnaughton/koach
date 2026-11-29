@@ -49,6 +49,8 @@ export function MeasurementSheet({ date, units, entry, kind: only, guide, onClos
 
   const done = async () => {
     await queryClient.invalidateQueries({ queryKey: ["entries"] });
+    // Maintenance calories read the latest weigh-in (R2 TDD 5.1).
+    await queryClient.invalidateQueries({ queryKey: ["calorie-target"] });
     onClose();
   };
 

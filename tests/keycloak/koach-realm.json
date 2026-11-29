@@ -537,6 +537,36 @@
           "temporary": false
         }
       ]
+    },
+    {
+      "username": "calories-phone",
+      "email": "calories-phone@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Cal",
+      "lastName": "Synthetic",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "synthetic-password",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "calories-desktop",
+      "email": "calories-desktop@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Cleo",
+      "lastName": "Synthetic",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "synthetic-password",
+          "temporary": false
+        }
+      ]
     }
   ]
 }

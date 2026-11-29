@@ -1,21 +1,63 @@
-"""Profile DTOs: in R1 only the time zone and units (ACC-3 in part, D8).
+"""Profile DTOs: the time zone and units (D8), and the calorie inputs (ACC-3).
 
-`ProfileOut` is the one in `dtos/auth.py`, which `/api/auth/me` also returns.
+`ProfileOut` is the one in `dtos/auth.py`, which `/api/auth/me` also returns;
+`profile_out` builds it for every route and tool that returns the profile.
 """
 
-from pydantic import BaseModel, ConfigDict, field_validator
+from datetime import date
+from decimal import Decimal
+from typing import Annotated, Any, Literal, Self
 
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from koach.domain.calories import ActivityLevel, Sex
 from koach.domain.dates import time_zones
-from koach.models.profiles import Units
+from koach.domain.units import to_metric
+from koach.dtos.auth import ProfileOut
+from koach.models.profiles import Profile, Units
+
+# The calorie inputs: null in a change clears one.
+CALORIE_INPUTS = ("birth_date", "sex", "height", "activity_level", "calorie_aim")
+
+
+class HeightIn(BaseModel):
+    """A height with its unit: `{"value": "71", "unit": "in"}` is 5 ft 11 in."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    value: Annotated[
+        Decimal, Field(gt=0, max_digits=12, decimal_places=6, allow_inf_nan=False)
+    ]
+    unit: Literal["cm", "in"]
+
+    @model_validator(mode="after")
+    def _below_300_cm(self) -> Self:
+        if self.cm() >= 300:
+            raise ValueError("a height is below 300 cm")
+        return self
+
+    def cm(self) -> Decimal:
+        """Exactly, in cm: 71 in is 180.34 cm (U9)."""
+        return to_metric(self.value, self.unit)
 
 
 class ProfileIn(BaseModel):
-    """The fields to change; a field left out, or null, keeps its value."""
+    """The fields to change; a field left out keeps its value.
+
+    Null keeps the time zone and the units, which are never absent; it clears
+    a calorie input, such as the calorie aim.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
     time_zone: str | None = None
     units: Units | None = None
+    birth_date: date | None = None
+    sex: Sex | None = None
+    height: HeightIn | None = None
+    activity_level: ActivityLevel | None = None
+    # kcal a day, signed: -500 eats 500 under maintenance.
+    calorie_aim: Annotated[int | None, Field(ge=-2000, le=2000)] = None
 
     @field_validator("time_zone")
     @classmethod
@@ -24,3 +66,27 @@ class ProfileIn(BaseModel):
         if value is not None and value not in time_zones():
             raise ValueError("not a time zone Koach knows")
         return value
+
+    def calorie_changes(self) -> dict[str, Any]:
+        """The calorie inputs given, by column; a null clears its column."""
+        changes: dict[str, Any] = {
+            name: getattr(self, name)
+            for name in CALORIE_INPUTS
+            if name in self.model_fields_set and name != "height"
+        }
+        if "height" in self.model_fields_set:
+            changes["height_cm"] = None if self.height is None else self.height.cm()
+        return changes
+
+
+def profile_out(profile: Profile) -> ProfileOut:
+    return ProfileOut(
+        time_zone=profile.time_zone,
+        units=profile.units,
+        agent_mode=profile.agent_mode,
+        birth_date=profile.birth_date,
+        sex=profile.sex,
+        height_cm=profile.height_cm,
+        activity_level=profile.activity_level,
+        calorie_aim=profile.calorie_aim,
+    )

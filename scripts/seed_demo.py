@@ -249,6 +249,16 @@ async def seed_season(
         nutrient="protein",
         target={"value": "140", "direction": "at_least"},
     )
+    # A day calorie habit with no target yet, so You's Adopt has somewhere to go.
+    await habit(
+        "calories",
+        food,
+        title="Calories",
+        period="day",
+        measure="amount",
+        matcher="nutrient",
+        nutrient="calories",
+    )
     await habit(
         "vegetables",
         food,
@@ -975,7 +985,20 @@ async def main() -> None:
     try:
         await s.sign_in(args.username)
         me = await s.call("GET", "/api/auth/me")
-        await s.call("PATCH", "/api/profile", {"time_zone": ZONE, "units": "metric"})
+        # The calorie inputs (T44): a made-up 35-year-old, 180 cm, moderately active.
+        await s.call(
+            "PATCH",
+            "/api/profile",
+            {
+                "time_zone": ZONE,
+                "units": "metric",
+                "birth_date": "1991-06-15",
+                "sex": "male",
+                "height": {"value": "180", "unit": "cm"},
+                "activity_level": "moderately_active",
+                "calorie_aim": -500,
+            },
+        )
         now = datetime.now(UTC)
         today = now.astimezone(ZoneInfo(ZONE)).date()
         start = today - timedelta(weeks=args.weeks)

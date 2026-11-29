@@ -98,6 +98,44 @@ async def body_weights(
     ]
 
 
+async def latest_body_weight(
+    session: AsyncSession, user_id: UUID, on_or_before: date
+) -> DayValue | None:
+    """The last known weigh-in dated on or before `on_or_before`, in the log's order.
+
+    The same order as `body_weights`, read backwards, so it is the latest by
+    date and time (LOG-5) that the calorie calculations read (R2 TDD 5.1).
+    """
+    row = (
+        await session.execute(
+            select(Entry.local_date, Measurement.value, Measurement.estimated)
+            .join(
+                Measurement,
+                (Measurement.id == Entry.id) & (Measurement.user_id == Entry.user_id),
+            )
+            .where(
+                Entry.user_id == user_id,
+                Entry.deleted_at.is_(None),
+                Measurement.deleted_at.is_(None),
+                Measurement.kind == "body_weight",
+                Measurement.value.is_not(None),
+                Entry.local_date <= on_or_before,
+            )
+            .order_by(
+                Entry.local_date.desc(),
+                Entry.local_time.desc().nulls_first(),
+                Entry.created_at.desc(),
+                Entry.id.desc(),
+            )
+            .limit(1)
+        )
+    ).first()
+    if row is None:
+        return None
+    day, value, estimated = row
+    return DayValue(day, value, "value" in estimated)
+
+
 async def working_sets(
     session: AsyncSession,
     user_id: UUID,

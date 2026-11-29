@@ -90,7 +90,18 @@ def _stages() -> list[Callable[[Ids], list[Step]]]:
     def setup(ids: Ids) -> list[Step]:
         return [
             ("read_profile", {}),
-            ("edit_profile", {"units": "metric", "time_zone": "America/New_York"}),
+            (
+                "edit_profile",
+                {
+                    "units": "metric",
+                    "time_zone": "America/New_York",
+                    "birth_date": "1991-06-15",
+                    "sex": "male",
+                    "height": {"value": "180", "unit": "cm"},
+                    "activity_level": "moderately_active",
+                    "calorie_aim": -500,
+                },
+            ),
             (
                 "create_season",
                 {"name": "Winter cut", "starts_on": "2026-11-23"},
@@ -246,6 +257,19 @@ def _stages() -> list[Callable[[Ids], list[Step]]]:
                 ("check_in_habit", ("habit", "id")),
             ),
             (
+                "add_habit",
+                {
+                    "system_id": ids["system"],
+                    "title": "Calories",
+                    "started_on": "2026-11-23",
+                    "period": "day",
+                    "measure": "amount",
+                    "matcher": "nutrient",
+                    "nutrient": "calories",
+                },
+                ("calorie_habit", ("habit", "id")),
+            ),
+            (
                 "add_system",
                 {"goal_id": ids["waist_goal"], "title": "Walk after meals"},
                 ("waist_system", ("system", "id")),
@@ -295,6 +319,8 @@ def _stages() -> list[Callable[[Ids], list[Step]]]:
                 },
             ),
             ("edit_habit", {"habit_id": ids["habit"], "cue": "After coffee"}),
+            ("read_calorie_target", {}),
+            ("adopt_calorie_target", {"habit_id": ids["calorie_habit"]}),
             (
                 "answer_check_in",
                 {"habit_id": ids["check_in_habit"], "day": WEDNESDAY, "answer": True},
@@ -477,7 +503,8 @@ async def test_the_agent_uses_the_app_then_read_only_refuses_every_write(
     assert goal["goal"]["identity"] == "I lift."
     [system] = goal["systems"]
     assert [h["habit"]["title"] for h in system["habits"]] == [
-        "3 strength sessions a week"
+        "3 strength sessions a week",
+        "Calories",
     ]
     # A target from Wed 2 Dec judges the week of 30 Nov by 4, the week before by 3.
     progress = {

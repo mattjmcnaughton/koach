@@ -34,6 +34,38 @@
         "title": "AccessRequested",
         "type": "object"
       },
+      "AdoptIn": {
+        "additionalProperties": false,
+        "properties": {
+          "habit_id": {
+            "format": "uuid",
+            "title": "Habit Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "habit_id"
+        ],
+        "title": "AdoptIn",
+        "type": "object"
+      },
+      "AdoptedOut": {
+        "description": "The habit's target from today, and the calculation it came from.",
+        "properties": {
+          "calorie_target": {
+            "$ref": "#/components/schemas/CalorieTargetOut"
+          },
+          "target": {
+            "$ref": "#/components/schemas/TargetOut"
+          }
+        },
+        "required": [
+          "target",
+          "calorie_target"
+        ],
+        "title": "AdoptedOut",
+        "type": "object"
+      },
       "AgentModeIn": {
         "additionalProperties": false,
         "properties": {
@@ -157,6 +189,265 @@
           "keys"
         ],
         "title": "ApiKeysOut",
+        "type": "object"
+      },
+      "CalorieHabitOut": {
+        "description": "A habit the target can be adopted into, with its target in force today.",
+        "properties": {
+          "habit_id": {
+            "format": "uuid",
+            "title": "Habit Id",
+            "type": "string"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TargetOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "habit_id",
+          "title",
+          "target"
+        ],
+        "title": "CalorieHabitOut",
+        "type": "object"
+      },
+      "CalorieInputsOut": {
+        "description": "Each input, as of today, in metric; null where not known.",
+        "properties": {
+          "activity_factor": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activity Factor"
+          },
+          "activity_level": {
+            "anyOf": [
+              {
+                "enum": [
+                  "sedentary",
+                  "lightly_active",
+                  "moderately_active",
+                  "very_active",
+                  "extra_active"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activity Level"
+          },
+          "age": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age"
+          },
+          "birth_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Birth Date"
+          },
+          "calorie_aim": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calorie Aim"
+          },
+          "height_cm": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height Cm"
+          },
+          "sex": {
+            "anyOf": [
+              {
+                "enum": [
+                  "female",
+                  "male"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sex"
+          },
+          "today": {
+            "format": "date",
+            "title": "Today",
+            "type": "string"
+          },
+          "weight_estimated": {
+            "title": "Weight Estimated",
+            "type": "boolean"
+          },
+          "weight_kg": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weight Kg"
+          },
+          "weight_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weight On"
+          }
+        },
+        "required": [
+          "today",
+          "birth_date",
+          "age",
+          "sex",
+          "height_cm",
+          "activity_level",
+          "activity_factor",
+          "weight_kg",
+          "weight_on",
+          "weight_estimated",
+          "calorie_aim"
+        ],
+        "title": "CalorieInputsOut",
+        "type": "object"
+      },
+      "CalorieTargetOut": {
+        "description": "Maintenance calories and the suggested target, with every step.\n\nResting energy (Mifflin\u2013St Jeor) is 10 \u00d7 weight_kg + 6.25 \u00d7 height_cm \u2212\n5 \u00d7 age, + 5 for male or \u2212 161 for female; maintenance is resting \u00d7\nactivity_factor rounded to the nearest 50 kcal, halves up; the target is\nmaintenance + calorie_aim, rounded to 50 again. Each is null while\n`missing` names an input; the target is also null without a calorie aim.\n`estimated` (\u2248) when the weight read is an estimate.",
+        "properties": {
+          "estimated": {
+            "title": "Estimated",
+            "type": "boolean"
+          },
+          "habits": {
+            "items": {
+              "$ref": "#/components/schemas/CalorieHabitOut"
+            },
+            "title": "Habits",
+            "type": "array"
+          },
+          "inputs": {
+            "$ref": "#/components/schemas/CalorieInputsOut"
+          },
+          "maintenance_exact_kcal": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maintenance Exact Kcal"
+          },
+          "maintenance_kcal": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maintenance Kcal"
+          },
+          "missing": {
+            "items": {
+              "$ref": "#/components/schemas/MissingOut"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "resting_kcal": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resting Kcal"
+          },
+          "target_kcal": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Kcal"
+          }
+        },
+        "required": [
+          "inputs",
+          "missing",
+          "resting_kcal",
+          "maintenance_exact_kcal",
+          "maintenance_kcal",
+          "target_kcal",
+          "estimated",
+          "habits"
+        ],
+        "title": "CalorieTargetOut",
         "type": "object"
       },
       "CheckInIn": {
@@ -2263,6 +2554,39 @@
         "title": "HabitProgressOut",
         "type": "object"
       },
+      "HeightIn": {
+        "additionalProperties": false,
+        "description": "A height with its unit: `{\"value\": \"71\", \"unit\": \"in\"}` is 5 ft 11 in.",
+        "properties": {
+          "unit": {
+            "enum": [
+              "cm",
+              "in"
+            ],
+            "title": "Unit",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,6}|(?=[\\d.]{1,13}0*$)\\d{0,6}\\.\\d{0,6}0*$)",
+                "type": "string"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "value",
+          "unit"
+        ],
+        "title": "HeightIn",
+        "type": "object"
+      },
       "InstructionsIn": {
         "additionalProperties": false,
         "description": "The whole text, replacing what is saved, and the revision it was edited from.",
@@ -2796,6 +3120,32 @@
           "unit"
         ],
         "title": "MeasurementValueIn",
+        "type": "object"
+      },
+      "MissingOut": {
+        "description": "An input the calculation needs and does not have (constitution 1.1).",
+        "properties": {
+          "input": {
+            "enum": [
+              "weight",
+              "birth_date",
+              "sex",
+              "height",
+              "activity_level"
+            ],
+            "title": "Input",
+            "type": "string"
+          },
+          "line": {
+            "title": "Line",
+            "type": "string"
+          }
+        },
+        "required": [
+          "input",
+          "line"
+        ],
+        "title": "MissingOut",
         "type": "object"
       },
       "ModelKeyIn": {
@@ -3751,8 +4101,76 @@
       },
       "ProfileIn": {
         "additionalProperties": false,
-        "description": "The fields to change; a field left out, or null, keeps its value.",
+        "description": "The fields to change; a field left out keeps its value.\n\nNull keeps the time zone and the units, which are never absent; it clears\na calorie input, such as the calorie aim.",
         "properties": {
+          "activity_level": {
+            "anyOf": [
+              {
+                "enum": [
+                  "sedentary",
+                  "lightly_active",
+                  "moderately_active",
+                  "very_active",
+                  "extra_active"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activity Level"
+          },
+          "birth_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Birth Date"
+          },
+          "calorie_aim": {
+            "anyOf": [
+              {
+                "maximum": 2000.0,
+                "minimum": -2000.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calorie Aim"
+          },
+          "height": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HeightIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sex": {
+            "anyOf": [
+              {
+                "enum": [
+                  "female",
+                  "male"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sex"
+          },
           "time_zone": {
             "anyOf": [
               {
@@ -3785,6 +4203,24 @@
       },
       "ProfileOut": {
         "properties": {
+          "activity_level": {
+            "anyOf": [
+              {
+                "enum": [
+                  "sedentary",
+                  "lightly_active",
+                  "moderately_active",
+                  "very_active",
+                  "extra_active"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activity Level"
+          },
           "agent_mode": {
             "enum": [
               "read_only",
@@ -3792,6 +4228,56 @@
             ],
             "title": "Agent Mode",
             "type": "string"
+          },
+          "birth_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Birth Date"
+          },
+          "calorie_aim": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calorie Aim"
+          },
+          "height_cm": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height Cm"
+          },
+          "sex": {
+            "anyOf": [
+              {
+                "enum": [
+                  "female",
+                  "male"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sex"
           },
           "time_zone": {
             "title": "Time Zone",
@@ -3809,7 +4295,12 @@
         "required": [
           "time_zone",
           "units",
-          "agent_mode"
+          "agent_mode",
+          "birth_date",
+          "sex",
+          "height_cm",
+          "activity_level",
+          "calorie_aim"
         ],
         "title": "ProfileOut",
         "type": "object"
@@ -7225,6 +7716,90 @@
         ]
       }
     },
+    "/api/calorie-target": {
+      "get": {
+        "description": "Today's maintenance calories and suggested target, with each input and step.\n\nAnything missing is named in `missing`, never guessed.",
+        "operationId": "calorie_target_api_calorie_target_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalorieTargetOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Calorie Target",
+        "tags": [
+          "calorie target"
+        ]
+      }
+    },
+    "/api/calorie-target/adopt": {
+      "post": {
+        "description": "Set a calorie habit's target from today to the suggested target.\n\nWorked out again on the server. `409 not_a_calorie_habit` for a habit that\nis not a live day calorie habit of the current season;\n`409 calorie_target_unavailable` without a calorie aim or with an input\nmissing. Again on the same day sets the same target.",
+        "operationId": "adopt_api_calorie_target_adopt_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdoptIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdoptedOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Adopt",
+        "tags": [
+          "calorie target"
+        ]
+      }
+    },
     "/api/conversation": {
       "get": {
         "description": "The latest Turns, oldest first, or those before `before`, and the agent mode.",
@@ -9438,7 +10013,7 @@
     },
     "/api/profile": {
       "get": {
-        "description": "The signed-in User's time zone and units.",
+        "description": "The signed-in User's time zone, units, agent mode and calorie inputs.",
         "operationId": "read_profile_api_profile_get",
         "responses": {
           "200": {
@@ -9468,7 +10043,7 @@
         ]
       },
       "patch": {
-        "description": "Change the time zone, the units or both. No entry's date moves.",
+        "description": "Change the time zone, the units or a calorie input. No entry's date moves.\n\nA field left out keeps its value; null clears a calorie input. A height is\ngiven in cm or in inches (5 ft 11 in is 71 in) and kept in cm exactly.",
         "operationId": "change_profile_api_profile_patch",
         "requestBody": {
           "content": {

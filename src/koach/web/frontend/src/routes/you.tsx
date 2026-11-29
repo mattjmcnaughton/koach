@@ -4,6 +4,7 @@ import { BodyWeightSection } from "@/features/you/BodyWeightSection";
 import { DeleteDataSection } from "@/features/you/DeleteDataSection";
 import { ProcessorsSection } from "@/features/you/ProcessorsSection";
 import { ProfileSection } from "@/features/you/ProfileSection";
+import { CalorieSection } from "@/features/you/calories/CalorieSection";
 import { signOut, signedIn } from "@/lib/session";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
@@ -26,6 +27,7 @@ function You() {
       </header>
       <ProfileSection />
       <BodyWeightSection />
+      <CalorieSection />
       <UsualMealsSection />
       <AgentSection />
       <ProcessorsSection />

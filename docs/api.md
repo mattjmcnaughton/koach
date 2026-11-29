@@ -73,8 +73,8 @@ web (`403 browser_only`), so no agent credential can delete the User.
 
 | Operation | Method and path | Who | Repeat-safe |
 | --------- | --------------- | --- | ----------- |
-| Read the profile | GET `/api/profile` → `{time_zone, units, agent_mode}` | person; agents (`read_profile`) | A read |
-| Change the profile | PATCH `/api/profile` `{time_zone?, units?}` → `{time_zone, units, agent_mode}` | person; agents (`edit_profile`) | Sets the values given; setting them again writes nothing. A zone `zoneinfo` does not know, or units other than `metric` and `us`, is `422 validation_failed`. No entry's date moves |
+| Read the profile | GET `/api/profile` → `{time_zone, units, agent_mode, birth_date, sex, height_cm, activity_level, calorie_aim}` | person; agents (`read_profile`) | A read; each calorie input is `null` until set |
+| Change the profile | PATCH `/api/profile` `{time_zone?, units?, birth_date?, sex?, height?: {value, unit: cm\|in}, activity_level?, calorie_aim?}` → the profile | person; agents (`edit_profile`) | Sets the values given; setting them again writes nothing. `null` clears a calorie input (T44). A zone `zoneinfo` does not know, units other than `metric` and `us`, sex other than `female` and `male`, an unknown activity level, a birth date not before today, a height not above 0 and below 300 cm, or an aim outside −2,000 to 2,000 is `422 validation_failed`. A height in inches is kept in cm exactly (71 in is 180.34 cm). No entry's date moves |
 | Delete all my data | POST `/api/delete-all-my-data` → `{logout_url}` | person only (`PERSON_ONLY`) | Removes the User and, by cascade, every row of theirs, the audit log and every Sign-in; then the browser goes to `logout_url`. Again: `401 not_signed_in`, nothing changes |
 
 ## Model key (T19a)
@@ -451,6 +451,21 @@ replaced?", and only the person's tap (PUT outcome `replaced` with the session's
 | Remove a plan item | DELETE `/api/plan-items/{id}` → `204` | person; agents (`remove_plan_item`) | Soft delete; again changes nothing. `409 plan_item_recorded` with an outcome |
 | Record an outcome | PUT `/api/plan-items/{id}/outcome` `{outcome, reason?, entry_id?}` | person; agents (`record_outcome`) | The same outcome again changes nothing; another replaces it. Two at once leave one current outcome |
 | Clear an outcome | DELETE `/api/plan-items/{id}/outcome` | person; agents (`clear_outcome`) | Again changes nothing |
+
+## Calorie target (T44)
+
+Maintenance calories and the suggested calorie target, worked out on every read
+from the profile and the latest weigh-in, never stored (R2 TDD 5.1, D28). Resting
+energy is Mifflin–St Jeor; maintenance is it × the activity factor, rounded to 50
+kcal halves up; the target is maintenance + the calorie aim, rounded to 50 again.
+A missing input is named in `missing` with its line ("A weight is needed"), and
+nothing it needs is estimated. `estimated` marks a result read from an estimated
+weigh-in.
+
+| Operation | Method and path | Who | Repeat-safe |
+| --------- | --------------- | --- | ----------- |
+| Read the calculation | GET `/api/calorie-target` → `{inputs, missing, resting_kcal, maintenance_exact_kcal, maintenance_kcal, target_kcal, estimated, habits}` | person; agents (`read_calorie_target`) | A read; `habits` are the current season's live day habits that sum calories, each with its target in force today |
+| Adopt the target | POST `/api/calorie-target/adopt` `{habit_id}` → `{target, calorie_target}` | person; agents (`adopt_calorie_target`) | Worked out again on the server; sets the habit's target from today, keeping the direction and tolerance in force, or "about" ± 150 kcal with none (Q6 default). Again the same day sets the same row and writes nothing. `409 not_a_calorie_habit` for any other habit; `409 calorie_target_unavailable` without a calorie aim or with an input missing |
 
 ## Endpoints
 
