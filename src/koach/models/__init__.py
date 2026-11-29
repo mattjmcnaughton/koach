@@ -10,6 +10,7 @@ from koach.models import (  # noqa: F401
     profiles,
     seasons,
     sign_ins,
+    templates,
     training,
     users,
 )

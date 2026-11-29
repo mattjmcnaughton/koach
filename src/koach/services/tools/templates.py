@@ -1,0 +1,287 @@
+"""Catalog tools for workout templates (T14, ADR 0008).
+
+One tool per API operation, each calling the service that operation calls, so
+an agent can do with templates whatever the person can. Writes go through
+`call_tool`, so the agent mode applies (Read only refuses them) and the audit
+log names the agent. A create takes its ID from the Turn and position, so a
+repeated call creates once (constitution 3.4).
+
+Templates hold intentions, not measurements, so they carry no estimate marks.
+Replies are metric: loads in kg, distances in metres, times in seconds. A
+template's name, which the person wrote, reaches the model as `UntrustedText`
+(constitution 4.3). A tool call's `result` keeps references only.
+"""
+
+from decimal import Decimal
+from uuid import UUID
+
+from pydantic import BaseModel, Field
+
+from koach.domain.set_targets import LoadKind
+from koach.domain.training import ActivityType, SetType
+from koach.services import templates
+from koach.services.tools import (
+    CatalogTool,
+    ToolCallContext,
+    ToolInput,
+    ToolInputError,
+    ToolOutcome,
+    UntrustedText,
+)
+from koach.services.tools.training import DistanceArg, LoadArg
+
+# --- shared shapes ------------------------------------------------------------
+
+
+class SetTargetArg(ToolInput):
+    """One intended set. Give reps, a time or a distance, as the exercise is
+    measured: exact reps as reps_min = reps_max, a range as reps_min < reps_max,
+    or amrap for as many as possible."""
+
+    set_type: SetType = "working"
+    reps_min: int | None = Field(default=None, ge=1, le=1000)
+    reps_max: int | None = Field(default=None, ge=1, le=1000)
+    amrap: bool = False
+    duration_seconds: int | None = Field(default=None, ge=1, le=86_400)
+    distance: DistanceArg | None = None
+    load: LoadArg | None = None
+    rest_seconds: int | None = Field(default=None, ge=0, le=86_400)
+
+
+class ExerciseTargetsArg(ToolInput):
+    exercise_id: UUID
+    sets: list[SetTargetArg] = Field(min_length=1, max_length=30)
+
+
+def _exercises(given: list[ExerciseTargetsArg]) -> list[templates.ExerciseTargets]:
+    return [
+        templates.ExerciseTargets(
+            e.exercise_id,
+            [
+                templates.target_in(
+                    set_type=s.set_type,
+                    reps_min=s.reps_min,
+                    reps_max=s.reps_max,
+                    amrap=s.amrap,
+                    duration_seconds=s.duration_seconds,
+                    distance=None
+                    if s.distance is None
+                    else (s.distance.value, s.distance.unit),
+                    load=None if s.load is None else (s.load.value, s.load.unit),
+                    rest_seconds=s.rest_seconds,
+                )
+                for s in e.sets
+            ],
+        )
+        for e in given
+    ]
+
+
+class SetTargetReply(BaseModel):
+    set_type: SetType
+    reps_min: int | None
+    reps_max: int | None
+    amrap: bool
+    duration_seconds: int | None
+    distance_m: Decimal | None
+    load_kind: LoadKind | None
+    load_kg: Decimal | None
+    rest_seconds: int | None
+
+
+class ExerciseTargetsReply(BaseModel):
+    exercise_id: UUID
+    sets: list[SetTargetReply]
+
+
+class TemplateReply(BaseModel):
+    id: UUID
+    name: UntrustedText
+    activity_type: ActivityType
+    exercises: list[ExerciseTargetsReply]
+
+
+def _template(found: templates.Template) -> TemplateReply:
+    return TemplateReply(
+        id=found.template.id,
+        name=found.template.name,
+        activity_type=found.template.activity_type,
+        exercises=[
+            ExerciseTargetsReply(
+                exercise_id=e.row.exercise_id,
+                sets=[
+                    SetTargetReply.model_validate(s, from_attributes=True)
+                    for s in e.sets
+                ],
+            )
+            for e in found.exercises
+        ],
+    )
+
+
+def _written(found: templates.Template) -> ToolOutcome:
+    return ToolOutcome(
+        reply=_template(found), result={"template_id": str(found.template.id)}
+    )
+
+
+# --- reads ----------------------------------------------------------------------
+
+
+class ListTemplatesIn(ToolInput):
+    pass
+
+
+class TemplatesReply(BaseModel):
+    templates: list[TemplateReply]
+
+
+async def _list_templates(context: ToolCallContext, _: ListTemplatesIn) -> ToolOutcome:
+    found = await templates.list_templates(context.sessions, context.actor.user_id)
+    return ToolOutcome(
+        reply=TemplatesReply(templates=[_template(t) for t in found]),
+        result={"read": "templates"},
+    )
+
+
+class ReadTemplateIn(ToolInput):
+    template_id: UUID
+
+
+async def _read_template(context: ToolCallContext, body: ReadTemplateIn) -> ToolOutcome:
+    found = await templates.get_template(
+        context.sessions, context.actor.user_id, body.template_id
+    )
+    return ToolOutcome(
+        reply=_template(found),
+        result={"read": "template", "template_id": str(body.template_id)},
+    )
+
+
+# --- writes ---------------------------------------------------------------------
+
+
+class CreateTemplateIn(ToolInput):
+    name: str = Field(min_length=1, max_length=80)
+    activity_type: ActivityType
+    exercises: list[ExerciseTargetsArg] = Field(default_factory=list, max_length=50)
+
+
+async def _create_template(
+    context: ToolCallContext, body: CreateTemplateIn
+) -> ToolOutcome:
+    return _written(
+        await templates.create_template(
+            context.sessions,
+            context.actor,
+            template_id=context.derived_id(),
+            name=body.name,
+            activity_type=body.activity_type,
+            exercises=_exercises(body.exercises),
+        )
+    )
+
+
+class EditTemplateIn(ToolInput):
+    """Set what is given; `exercises`, when given, replaces the whole list."""
+
+    template_id: UUID
+    name: str | None = Field(default=None, min_length=1, max_length=80)
+    activity_type: ActivityType | None = None
+    exercises: list[ExerciseTargetsArg] | None = Field(default=None, max_length=50)
+
+
+async def _edit_template(context: ToolCallContext, body: EditTemplateIn) -> ToolOutcome:
+    for name in ("name", "activity_type", "exercises"):
+        if name in body.model_fields_set and getattr(body, name) is None:
+            raise ToolInputError(f"{name} can't be null.")
+    return _written(
+        await templates.edit_template(
+            context.sessions,
+            context.actor,
+            body.template_id,
+            name=body.name,
+            activity_type=body.activity_type,
+            exercises=None if body.exercises is None else _exercises(body.exercises),
+        )
+    )
+
+
+class RemoveTemplateIn(ToolInput):
+    template_id: UUID
+
+
+class RemovedReply(BaseModel):
+    template_id: UUID
+    removed: bool
+
+
+async def _remove_template(
+    context: ToolCallContext, body: RemoveTemplateIn
+) -> ToolOutcome:
+    await templates.remove_template(context.sessions, context.actor, body.template_id)
+    return ToolOutcome(
+        reply=RemovedReply(template_id=body.template_id, removed=True),
+        result={"removed": str(body.template_id), "kind": "template"},
+    )
+
+
+TEMPLATE_TOOLS: tuple[CatalogTool, ...] = (
+    CatalogTool(
+        name="list_templates",
+        description=(
+            "The person's workout templates, each with its exercises and set "
+            "targets in order. Loads in kg, distances in metres, times in seconds."
+        ),
+        operation="GET /api/templates",
+        input=ListTemplatesIn,
+        run=_list_templates,
+        writes=False,
+    ),
+    CatalogTool(
+        name="read_template",
+        description="One workout template with its exercises and set targets.",
+        operation="GET /api/templates/{template_id}",
+        input=ReadTemplateIn,
+        run=_read_template,
+        writes=False,
+    ),
+    CatalogTool(
+        name="create_template",
+        description=(
+            "Create a workout template as the person asked: a name, an activity "
+            "type and, for strength work, its exercises in order, each with its "
+            "set targets. Use exercise IDs from list_exercises. Percentage loads "
+            "aren't available yet: give the load itself."
+        ),
+        operation="POST /api/templates",
+        input=CreateTemplateIn,
+        run=_create_template,
+        writes=True,
+        creates=True,
+    ),
+    CatalogTool(
+        name="edit_template",
+        description=(
+            "Change a workout template as the person asked. `exercises` replaces "
+            "the whole list of exercises and set targets, so send all of them. "
+            "Workouts already planned from it keep their own copy."
+        ),
+        operation="PATCH /api/templates/{template_id}",
+        input=EditTemplateIn,
+        run=_edit_template,
+        writes=True,
+    ),
+    CatalogTool(
+        name="remove_template",
+        description=(
+            "Remove a workout template the person asked you to remove. Workouts "
+            "already planned from it keep their copy."
+        ),
+        operation="DELETE /api/templates/{template_id}",
+        input=RemoveTemplateIn,
+        run=_remove_template,
+        writes=True,
+        deletes=True,
+    ),
+)

@@ -259,6 +259,22 @@ async def test_delete_all_my_data_removes_everything_of_that_user_only(
             },
         )
         assert trained.status_code == 200, trained.text
+        # A workout template with an exercise and a set target (T14).
+        template = await browser.koach.post(
+            "/api/templates",
+            json={
+                "id": str(uuid4()),
+                "name": "Strength A",
+                "activity_type": "strength",
+                "exercises": [
+                    {
+                        "exercise_id": library[0]["id"],
+                        "sets": [{"reps_min": 5, "reps_max": 5}],
+                    }
+                ],
+            },
+        )
+        assert template.status_code == 200, template.text
     tables = await _user_tables(owner_engine)
     assert {
         "agent_instructions",
@@ -280,6 +296,7 @@ async def test_delete_all_my_data_removes_everything_of_that_user_only(
         "profiles",
         "recorded_sets",
         "seasons",
+        "set_targets",
         "sign_ins",
         "systems",
         "test_day_totals",
@@ -288,6 +305,8 @@ async def test_delete_all_my_data_removes_everything_of_that_user_only(
         "turns",
         "usual_meal_portions",
         "usual_meals",
+        "workout_exercises",
+        "workout_templates",
     } <= set(tables)
     ada_before = await _counts(owner_engine, ada_id)
     assert all(ada_before[t] > 0 for t in ada_before), ada_before
