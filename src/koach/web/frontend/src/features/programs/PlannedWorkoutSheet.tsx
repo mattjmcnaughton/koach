@@ -138,6 +138,7 @@ function Editor({
           done.current = true;
         }}
         onClose={() => (done.current ? onClose() : setLater(null))}
+        nothingLeft="Nothing left to change: each of these workouts has an outcome now, so its plan stays as it was."
       />
     );
   }

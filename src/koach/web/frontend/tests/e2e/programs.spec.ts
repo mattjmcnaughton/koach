@@ -191,5 +191,35 @@ test("A program starts from its sheet, marks Week, and changes this and later we
   await expect.poll(() => read(plus(nextMonday, 7))).toBe(4);
   expect(await read(plus(nextMonday, 21))).toBe(4);
   expect(await read(plus(nextMonday, 14))).toBe(3);
+
+  // Week 4 alone, and it gains an outcome before Confirm: the refreshed list is
+  // empty, so the sheet says nothing is left to change and offers only Close.
+  await page.getByRole("button", { name: "Next week" }).click();
+  await page.getByRole("button", { name: "Next week" }).click();
+  await row("Upper A", plus(nextMonday, 21)).click();
+  await page
+    .getByRole("dialog", { name: "Upper A" })
+    .getByRole("button", { name: "Edit workout" })
+    .click();
+  await page
+    .getByRole("dialog", { name: "Edit Upper A" })
+    .getByRole("button", { name: "This and later weeks…" })
+    .click();
+  await expect(listed).toHaveCount(1);
+  const week4 = await page.request.get(
+    `/api/plan-items?from=${plus(nextMonday, 21)}&to=${plus(nextMonday, 21)}`,
+  );
+  await api(page, "put", `/api/plan-items/${(await week4.json()).plan_items[0].id}/outcome`, {
+    outcome: "skipped",
+  });
+  await later.getByRole("button", { name: "Confirm" }).click();
+  await expect(later.getByText(/^Nothing left to change/)).toBeVisible();
+  await expect(later.getByRole("alert")).toContainText("changed since it was listed");
+  await expect(later.getByRole("button", { name: "Confirm" })).toHaveCount(0);
+  await expect(later.getByRole("list", { name: "What will change" })).toHaveCount(0);
+  await shot(page, "program-later-weeks-empty");
+  await later.getByRole("button", { name: "Close" }).click();
+  await expect(later).toBeHidden();
+  expect(await read(plus(nextMonday, 21))).toBe(4);
   await page.close();
 });

@@ -153,6 +153,7 @@ export function Sheet({
   onSubmit,
   onClose,
   remove,
+  closeOnly = false,
   children,
 }: {
   title: string;
@@ -162,6 +163,8 @@ export function Sheet({
   onSubmit: () => void;
   onClose: () => void;
   remove?: { label: string; onClick: () => void };
+  /** Nothing to submit: one Close instead of Cancel and the submit button. */
+  closeOnly?: boolean;
   children: ReactNode;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -205,15 +208,17 @@ export function Sheet({
           )}
           <div className="flex gap-2">
             <button type="button" disabled={busy} onClick={onClose} className={secondaryButton}>
-              Cancel
+              {closeOnly ? "Close" : "Cancel"}
             </button>
-            <button type="submit" disabled={busy} className={primaryButton}>
-              {busy
-                ? "Saving…"
-                : error != null && submitLabel === "Save"
-                  ? "Save again"
-                  : submitLabel}
-            </button>
+            {!closeOnly && (
+              <button type="submit" disabled={busy} className={primaryButton}>
+                {busy
+                  ? "Saving…"
+                  : error != null && submitLabel === "Save"
+                    ? "Save again"
+                    : submitLabel}
+              </button>
+            )}
           </div>
         </div>
       </form>
