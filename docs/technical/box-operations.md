@@ -155,7 +155,10 @@ or with defaults, and remove or rename only after a release no longer uses them.
 
 1. Push to `main` and wait for CI.
 2. As `koach_owner` from an orb, note the UTC time as the restore point, then
-   `uv run alembic upgrade head`.
+   `uv run alembic upgrade head`. Run it only from a clean checkout of the
+   `main` commit CI passed: `alembic upgrade head` applies every migration in
+   the working tree, so from a ticket branch it applies migrations that have
+   not passed the gate or CI.
 3. `amp boxes deploy` (uses the saved target). uvicorn waits up to 30 seconds
    (`--timeout-graceful-shutdown`) for open reply streams; a reply still running
    then is saved as failed, and the person can send it again.
