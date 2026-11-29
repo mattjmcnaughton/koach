@@ -285,8 +285,12 @@ Koach's own agent, reached through the Tell Koach bar in the app.
 _Avoid_: Koach's agent, assistant, sidebar
 
 **External agent**:
-An agent the person connects to Koach from another app, such as Claude, Codex or Amp, through Koach's MCP server. It has the built-in agent's tools and rules, and its name appears on what it records.
+An agent the person connects to Koach from another app, such as Claude, Codex or Amp, through Koach's MCP server, with an API key or, from R3, a connection. It has the built-in agent's tools and rules, and its name appears on what it records and offers.
 _Avoid_: Connected agent, MCP client, integration
+
+**Connection**:
+An app's access to Koach's MCP server through OAuth, such as Claude from claude.ai, approved by the person on Koach's consent page and named there. It acts as an external agent exactly as an API key does, and is disconnected in You. It lasts 90 days from its last use (default (recommendation), awaiting Matt; TDD R3 Q6).
+_Avoid_: OAuth client, integration, token
 
 **Model key**:
 The OpenRouter key a User's agent runs on and is billed to: their own, pasted in You, or one Koach provisions for them with a spend limit. Koach shows only its last four characters.
@@ -309,7 +313,7 @@ A value on an entry that was approximated rather than known, such as an agent's 
 _Avoid_: Guess, approximation
 
 **Offer**:
-Writes an agent has drafted in one turn that wait for the person's yes, shown in the conversation: one change as a card with Yes and Not now, several as a **summary card** that lists each in plain language with one Apply. Applying runs them whole or not at all, checked again at that moment; if any is refused, nothing changes and the offer closes as refused. Not now changes nothing. Only the person applies an offer, never an agent. Anything with a recorded outcome is never part of one. An offer drafted in a reply that then fails is dropped and never shown (default (recommendation), awaiting Matt; TDD R2 Q2).
+Writes an agent has drafted in one turn that wait for the person's yes, shown in the conversation: one change as a card with Yes and Not now, several as a **summary card** that lists each in plain language with one Apply. Applying runs them whole or not at all, checked again at that moment; if any is refused, nothing changes and the offer closes as refused. Not now changes nothing. Only the person applies an offer, never an agent. Anything with a recorded outcome is never part of one. An offer drafted in a reply that then fails is dropped and never shown (default (recommendation), awaiting Matt; TDD R2 Q2). An external agent's offer is made in one call and sits on a turn of its own under its message; revoking the agent closes its open offers (default (recommendation), awaiting Matt; TDD R3 Q3, Q10).
 _Avoid_: Proposal, pending change, draft
 
 **Suggestion**:

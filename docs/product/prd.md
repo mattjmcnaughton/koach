@@ -216,7 +216,10 @@ R2, so R2 should follow R1 closely.
   as a hash. A key works only through the MCP server, so it can do what the agent
   tools do and nothing else; direct API access with a key waits until a script needs
   it. From R3, apps that cannot hold a key, such as claude.ai, connect through
-  OAuth.
+  OAuth: a connection lasts 90 days from its last use (default (recommendation), awaiting Matt; TDD R3 Q6), Koach accepts
+  no dynamic client registration (default (recommendation), awaiting Matt; TDD R3 Q7), and Sign out everywhere ends
+  browser sign-ins only, while connections and keys are revoked one by one in You
+  (default (recommendation), awaiting Matt; TDD R3 Q8).
 - **ACC-8 (R0).** The Home Screen app keeps its own cookies, separate from Safari's,
   so the person signs in once more after adding it. Sign-in completes inside the
   Home Screen app, without escaping to Safari, and lands on Today.
@@ -605,6 +608,7 @@ period by period, and systems give habits a shape.
      R5), or an open day each shown as a positive state;
   4. from R2, while any offer is open, one line, "Koach has an offer", with no
      count (default (recommendation), awaiting Matt; TDD R2 Q15), that opens the conversation at the newest open offer;
+     from R3 it names that offer's agent, such as "Claude has an offer" (default (recommendation), awaiting Matt; TDD R3 Q4);
   5. the remaining habits, one line each, with Yes and No for check-ins;
   6. today's log, newest five with "Show all".
 - **UI-3 (R1).** A planned workout shows a one-line summary, such as
@@ -801,7 +805,9 @@ does, such as `edit_measurement` or `end_goal`.
   applying or declining an offer works in every mode. In R1, before offers exist,
   the choices are Read only and Apply directly. In R2, until offers come to MCP in
   R3, Ask first refuses an external agent's writes and says to make the change in
-  Koach (default (recommendation), awaiting Matt; TDD R2 Q1).
+  Koach (default (recommendation), awaiting Matt; TDD R2 Q1). From R3, in Ask
+  first each write an external agent makes is an offer of one write, and writes
+  that depend on each other come together as one offer (default (recommendation), awaiting Matt; TDD R3 Q1).
 - **AGT-21 (R1).** Agents can do anything the API does, as the agent mode allows,
   as in accanto: every API operation is a tool for the built-in agent and external
   agents alike, except the person-only ones (AGT-22). A test fails when an
@@ -859,16 +865,21 @@ does, such as `edit_measurement` or `end_goal`.
   or Amp, with the same rules as the built-in agent. Each MCP tool and each built-in
   agent tool is the same entry in one tool catalog, calling one service operation.
   From R1 it accepts API keys (ACC-2); from R3 it also accepts OAuth, following
-  aleph's flow, for apps such as claude.ai.
+  aleph's flow, for apps such as claude.ai, with one scope, so the agent mode
+  alone limits what a connection writes (default (recommendation), awaiting Matt; TDD R3 Q9).
 - **PLAT-5 (R1, season setup as one offer in R3).** Through the MCP server, an
   external agent can read data out for the person and, from R1, set up a season
   (goals, systems, habits, exercises, templates) with the same tools as the
   built-in agent, as the agent mode allows (AGT-21). From R3 it can also offer a
-  whole setup as one summary card the person applies in Koach. Its tool calls appear in Koach's conversation
-  (AGT-2).
+  whole setup as one summary card the person applies in Koach, and Koach's MCP
+  instructions ask it to offer a setup that way in Apply directly too (default (recommendation), awaiting Matt; TDD R3 Q11).
+  Its tool calls appear in Koach's conversation (AGT-2).
 - **PLAT-6 (R1).** The person creates and revokes external-agent access in You: an
   API key from R1, and OAuth connections from R3. Each key or connection has a name,
   such as Claude Code, that appears on what that external agent records and offers.
+  A connection's name is the app's, prefilled on the consent page and editable
+  there, and never "Koach" (default (recommendation), awaiting Matt; TDD R3 Q5). Revoking a key or connection closes
+  its open offers (default (recommendation), awaiting Matt; TDD R3 Q10).
 - **PLAT-7 (Later).** A native iOS app using the same API.
 
 ### 7.3 Notifications
@@ -1007,6 +1018,17 @@ screens it adds, on the person's iPhone:
 ## 11. Open questions
 
 ### Settled
+
+On 2026-11-29, with the owner away and overnight work authorized through R4, the
+AI's recommendations for the questions the R3 TDD raised (its Q1 to Q13) became
+defaults R3 builds to, each a **default (recommendation), awaiting Matt** that the
+owner can veto: in Ask first an external agent's write is a one-write offer
+(AGT-20); at most 20 open offers per external agent, each with the agent's own
+message; Today's offer line names the agent (UI-2); a connection's name,
+lifetime, scope and what revoking closes (ACC-2, PLAT-4, PLAT-6); no dynamic
+client registration; consent in Safari rather than the Home Screen app, and
+loopback apps allowed with a warning; and season setups offered as one card
+(PLAT-5).
 
 On 2026-11-29, with the owner away, the Space adopted the AI's recommendations for
 the questions the R2 TDD raised (its Q1 to Q17) as defaults R2 builds to, each a
