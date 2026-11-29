@@ -1,0 +1,722 @@
+"""Seed a synthetic demo User with weeks of data (local development only).
+
+Creates `demo@example.test` in the development Keycloak realm, signs in through
+Keycloak's real form, erases the User's data with Delete all my data, then
+records a season with reach and keep goals, systems, habits, a target change,
+check-ins, and several weeks of steps, sleep, body weight, meals, drinks and
+usual meals through Koach's own API. The conversation history is written to
+the database with past times, so it reads as weeks of real use. Every value is
+made up (constitution 5.6).
+
+    uv run python scripts/seed_demo.py --origin http://127.0.0.1:8765
+
+The server must list demo@example.test on SIGN_UP_ALLOWLIST. Training sessions
+are not seeded until they have a write path (T13).
+"""
+
+import argparse
+import asyncio
+import html
+import random
+import re
+import uuid
+from datetime import UTC, date, datetime, time, timedelta
+from http.cookies import SimpleCookie
+from typing import Any
+from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo
+
+import httpx
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import create_async_engine
+
+PASSWORD = "synthetic-password"
+ZONE = "America/New_York"
+_LOGIN_FORM = re.compile(r'<form id="kc-form-login"[^>]*action="([^"]+)"')
+
+
+class Session:
+    """One browser: Koach's cookies, and Keycloak's held by hand (they are Secure)."""
+
+    def __init__(self, origin: str) -> None:
+        self.origin = origin
+        self.koach = httpx.AsyncClient(
+            base_url=origin, headers={"Origin": origin}, timeout=30
+        )
+        self.kc_cookies: dict[str, str] = {}
+        self.keycloak = httpx.AsyncClient(
+            timeout=30,
+            event_hooks={"request": [self._send], "response": [self._keep]},
+        )
+
+    async def _send(self, request: httpx.Request) -> None:
+        request.headers["Cookie"] = "; ".join(
+            f"{k}={v}" for k, v in self.kc_cookies.items()
+        )
+
+    async def _keep(self, response: httpx.Response) -> None:
+        for header in response.headers.get_list("set-cookie"):
+            for name, morsel in SimpleCookie(header).items():
+                self.kc_cookies[name] = morsel.value
+
+    async def sign_in(self, username: str) -> None:
+        started = await self.koach.post(
+            "/api/auth/start", json={"time_zone": ZONE, "language": "en-US"}
+        )
+        started.raise_for_status()
+        page = await self.keycloak.get(started.json()["url"])
+        if page.status_code == 200:
+            form = _LOGIN_FORM.search(page.text)
+            assert form, page.text[:300]
+            page = await self.keycloak.post(
+                html.unescape(form.group(1)),
+                data={"username": username, "password": PASSWORD},
+            )
+        location = page.headers.get("location", "")
+        assert location.startswith(f"{self.origin}/api/auth/callback?"), location
+        landed = await self.koach.get(location.removeprefix(self.origin))
+        assert landed.headers.get("location") == "/today", landed.text[:300]
+
+    async def call(self, method: str, path: str, body: Any = None) -> Any:
+        response = await self.koach.request(method, path, json=body)
+        if response.is_error:
+            raise RuntimeError(
+                f"{method} {path}: {response.status_code} {response.text}"
+            )
+        return response.json() if response.content else None
+
+    async def close(self) -> None:
+        await self.koach.aclose()
+        await self.keycloak.aclose()
+
+
+async def ensure_keycloak_user(issuer: str, username: str, email: str) -> None:
+    """Add the demo User to the development realm; refuse any other provider."""
+    parts = urlsplit(issuer)
+    if parts.hostname not in ("localhost", "127.0.0.1"):
+        raise SystemExit(f"refusing to add Users to {issuer}: not local Keycloak")
+    base = f"{parts.scheme}://{parts.netloc}"
+    realm = parts.path.rstrip("/").rsplit("/", 1)[-1]
+    async with httpx.AsyncClient(base_url=base, timeout=30) as kc:
+        token = await kc.post(
+            "/realms/master/protocol/openid-connect/token",
+            data={
+                "grant_type": "password",
+                "client_id": "admin-cli",
+                "username": "admin",
+                "password": "admin",
+            },
+        )
+        token.raise_for_status()
+        headers = {"Authorization": f"Bearer {token.json()['access_token']}"}
+        created = await kc.post(
+            f"/admin/realms/{realm}/users",
+            headers=headers,
+            json={
+                "username": username,
+                "email": email,
+                "emailVerified": True,
+                "enabled": True,
+                "firstName": "Demo",
+                "lastName": "Person",
+                "credentials": [
+                    {"type": "password", "value": PASSWORD, "temporary": False}
+                ],
+            },
+        )
+        if created.status_code not in (201, 409):
+            created.raise_for_status()
+
+
+def new_id() -> str:
+    return str(uuid.uuid4())
+
+
+async def seed_season(s: Session, start: date, today: date) -> dict[str, str]:
+    """The season tree; the habit IDs by short name."""
+    season = await s.call(
+        "POST",
+        "/api/seasons",
+        {
+            "id": new_id(),
+            "name": "Autumn rebuild",
+            "starts_on": start.isoformat(),
+            "ends_on": (start + timedelta(days=90)).isoformat(),
+            "current": True,
+        },
+    )
+    habits: dict[str, str] = {}
+
+    async def goal(
+        body: dict[str, Any], system: str, when_where: str
+    ) -> tuple[str, str]:
+        system_id = new_id()
+        added = await s.call(
+            "POST",
+            "/api/goals",
+            {
+                "id": new_id(),
+                "season_id": season["id"],
+                "started_on": start.isoformat(),
+                "first_system": {
+                    "id": system_id,
+                    "title": system,
+                    "when_where": when_where,
+                },
+                **body,
+            },
+        )
+        return added["goal"]["id"], system_id
+
+    async def habit(name: str, system_id: str, **body: Any) -> None:
+        habit_id = new_id()
+        await s.call(
+            "POST",
+            "/api/habits",
+            {
+                "id": habit_id,
+                "system_id": system_id,
+                "started_on": start.isoformat(),
+                **body,
+            },
+        )
+        habits[name] = habit_id
+
+    weight_goal, food = await goal(
+        {
+            "title": "Reach 80 kg",
+            "identity": "I'm someone who fuels well and moves every day.",
+            "kind": "reach",
+            "reads": "body_weight",
+            "direction": "at_most",
+            "threshold": "80",
+            "load_unit": "kg",
+        },
+        "Eat mostly whole foods",
+        "Plan the week's meals on Sunday at the kitchen table",
+    )
+    await habit(
+        "protein",
+        food,
+        title="Protein every day",
+        period="day",
+        measure="amount",
+        matcher="nutrient",
+        nutrient="protein",
+        target={"value": "140", "direction": "at_least"},
+    )
+    await habit(
+        "vegetables",
+        food,
+        title="Vegetables with most meals",
+        cue="Half the plate first",
+        period="week",
+        measure="amount",
+        matcher="food_label",
+        food_label="vegetable",
+        target={"value": "14", "direction": "at_least"},
+    )
+    await habit(
+        "processed",
+        food,
+        title="Few ultra-processed foods",
+        period="week",
+        measure="amount",
+        matcher="food_label",
+        food_label="ultra_processed",
+        target={"value": "4", "direction": "at_most"},
+    )
+    await habit(
+        "meals",
+        food,
+        title="Three meals a day",
+        period="day",
+        measure="count",
+        matcher="meals",
+        target={"value": "3", "direction": "about", "tolerance": "1"},
+    )
+    move = new_id()
+    await s.call(
+        "POST",
+        "/api/systems",
+        {
+            "id": move,
+            "goal_id": weight_goal,
+            "title": "Move every day",
+            "when_where": "A walk after lunch, around the park",
+            "started_on": start.isoformat(),
+        },
+    )
+    await habit(
+        "steps",
+        move,
+        title="Daily steps",
+        period="day",
+        measure="amount",
+        matcher="measurement",
+        measurement_kind="steps",
+        target={"value": "8000", "direction": "at_least"},
+    )
+    # The target went up two weeks ago, so the record shows two targets (D2).
+    raised = (today - timedelta(days=14)).isoformat()
+    await s.call(
+        "PUT",
+        f"/api/habits/{habits['steps']}/targets/{raised}",
+        {"value": "9000", "direction": "at_least"},
+    )
+    await habit(
+        "strength",
+        move,
+        title="Strength sessions",
+        period="week",
+        measure="count",
+        matcher="training",
+        activity_type="strength",
+        target={"value": "3", "direction": "at_least"},
+    )
+
+    _, recover = await goal(
+        {
+            "title": "Resting heart rate 52 to 60",
+            "identity": "I recover as hard as I train.",
+            "kind": "keep",
+            "reads": "goal_values",
+            "direction": "between",
+            "threshold": "52",
+            "threshold_high": "60",
+            "unit": "bpm",
+        },
+        "Sleep and recover",
+        "In bed by 10:30, phone charging in the hall",
+    )
+    await habit(
+        "sleep",
+        recover,
+        title="Sleep 7.5 hours",
+        period="day",
+        measure="amount",
+        matcher="measurement",
+        measurement_kind="sleep",
+        target={"value": "7.5", "direction": "at_least"},
+    )
+    await habit(
+        "screens",
+        recover,
+        title="Screens off by 10pm",
+        cue="When the dishwasher starts",
+        period="day",
+        measure="check_in",
+    )
+    await habit(
+        "stretch",
+        recover,
+        title="Stretch 10 minutes",
+        cue="After brushing teeth",
+        period="day",
+        measure="check_in",
+    )
+
+    _, run = await goal(
+        {
+            "title": "Run 5k under 25 minutes",
+            "kind": "reach",
+            "reads": "goal_values",
+            "direction": "at_most",
+            "threshold": "25",
+            "unit": "min",
+            "end_date": (start + timedelta(days=90)).isoformat(),
+        },
+        "Run three times a week",
+        "Tuesday and Thursday before work, Saturday long run",
+    )
+    await habit(
+        "long_run",
+        run,
+        title="Saturday long run",
+        period="week",
+        measure="check_in",
+    )
+    return habits
+
+
+# (food, amount, calories, protein, carbs, fat, labels)
+Portion = tuple[str, str, int, int, int, int, list[str]]
+BREAKFASTS: list[list[Portion]] = [
+    [
+        ("Rolled oats", "60 g", 230, 8, 40, 4, ["whole_grain"]),
+        ("Blueberries", "1 cup", 85, 1, 21, 0, ["fruit"]),
+        ("Greek yogurt", "170 g", 100, 17, 6, 0, []),
+    ],
+    [
+        ("Eggs, scrambled", "3 eggs", 270, 19, 2, 20, []),
+        ("Whole-wheat toast", "2 slices", 160, 8, 28, 2, ["whole_grain"]),
+        ("Spinach", "1 cup", 10, 1, 1, 0, ["vegetable"]),
+    ],
+    [
+        ("Protein pancakes", "3 small", 320, 24, 38, 7, []),
+        ("Banana", "1 medium", 105, 1, 27, 0, ["fruit"]),
+    ],
+]
+LUNCHES: list[list[Portion]] = [
+    [
+        ("Grilled chicken", "150 g", 250, 46, 0, 6, []),
+        ("Brown rice", "1 cup", 215, 5, 45, 2, ["whole_grain"]),
+        ("Roasted broccoli", "1 cup", 55, 4, 11, 1, ["vegetable"]),
+    ],
+    [
+        ("Lentil soup", "2 cups", 320, 18, 50, 4, ["legume", "vegetable"]),
+        ("Sourdough", "1 slice", 120, 4, 23, 1, []),
+    ],
+    [
+        ("Turkey sandwich", "1", 420, 32, 40, 12, ["whole_grain"]),
+        ("Apple", "1 medium", 95, 0, 25, 0, ["fruit"]),
+    ],
+    [
+        ("Burrito bowl", "1 bowl", 640, 38, 70, 20, ["legume", "vegetable"]),
+    ],
+]
+DINNERS: list[list[Portion]] = [
+    [
+        ("Salmon", "170 g", 350, 38, 0, 20, []),
+        ("Quinoa", "1 cup", 220, 8, 39, 4, ["whole_grain"]),
+        ("Green salad", "2 cups", 40, 2, 7, 0, ["vegetable"]),
+    ],
+    [
+        ("Beef chili", "2 cups", 520, 36, 40, 22, ["legume", "vegetable"]),
+    ],
+    [
+        ("Frozen pizza", "half", 640, 26, 70, 28, ["ultra_processed"]),
+    ],
+    [
+        ("Tofu stir-fry", "1 plate", 430, 26, 35, 18, ["vegetable"]),
+        ("Jasmine rice", "1 cup", 205, 4, 45, 0, []),
+    ],
+]
+SNACKS: list[list[Portion]] = [
+    [("Protein bar", "1 bar", 210, 20, 23, 7, ["ultra_processed"])],
+    [("Almonds", "30 g", 170, 6, 6, 15, [])],
+    [("Cottage cheese", "1 cup", 180, 25, 8, 5, [])],
+]
+USUAL_MEALS: list[tuple[str, list[str], list[Portion]]] = [
+    ("Overnight oats", ["oats", "overnight"], BREAKFASTS[0]),
+    ("Chicken rice bowl", ["chicken bowl", "rice bowl"], LUNCHES[0]),
+]
+
+
+def portions(items: list[Portion]) -> list[dict[str, Any]]:
+    return [
+        {
+            "food": food,
+            "amount": amount,
+            "calories": cal,
+            "protein": p,
+            "carbs": c,
+            "fat": f,
+            "labels": labels,
+        }
+        for food, amount, cal, p, c, f, labels in items
+    ]
+
+
+async def seed_log(
+    s: Session, rng: random.Random, start: date, today: date, habits: dict[str, str]
+) -> int:
+    usual: dict[str, str] = {}
+    for name, words, items in USUAL_MEALS:
+        made = await s.call(
+            "POST",
+            "/api/usual-meals",
+            {"id": new_id(), "name": name, "words": words, "portions": portions(items)},
+        )
+        usual[name] = made["id"]
+
+    count = 0
+    days = (today - start).days
+    for offset in range(days + 1):
+        day = start + timedelta(days=offset)
+        weekend = day.weekday() >= 5
+        is_today = day == today
+
+        async def entry(
+            path: str, body: dict[str, Any], at: time | None, day: date = day
+        ) -> None:
+            nonlocal count
+            payload = {"id": new_id(), "local_date": day.isoformat(), **body}
+            if at is not None:
+                payload["local_time"] = at.isoformat(timespec="minutes")
+            await s.call("POST", path, payload)
+            count += 1
+
+        # Day totals; today's steps and sleep are left for the tour to record.
+        if not is_today and rng.random() > 0.05:
+            steps = (
+                rng.randint(9_000, 15_000) if weekend else rng.randint(4_500, 11_500)
+            )
+            await entry(
+                "/api/measurements",
+                {"kind": "steps", "value": {"value": str(steps), "unit": "count"}},
+                None,
+            )
+        if not is_today and rng.random() > 0.08:
+            sleep = round(rng.uniform(6.0, 8.6), 1)
+            await entry(
+                "/api/measurements",
+                {"kind": "sleep", "value": {"value": str(sleep), "unit": "h"}},
+                None,
+            )
+        # Body weight trends from about 84 kg toward the 80 kg goal.
+        if offset % 2 == 0 or rng.random() < 0.3:
+            weight = 84.2 - offset * 0.07 + rng.uniform(-0.5, 0.5)
+            await entry(
+                "/api/measurements",
+                {
+                    "kind": "body_weight",
+                    "value": {"value": f"{weight:.1f}", "unit": "kg"},
+                },
+                time(7, rng.randint(0, 40)),
+            )
+
+        if is_today:
+            # Only breakfast and a coffee so far today.
+            await entry(
+                "/api/meals", {"usual_meal_id": usual["Overnight oats"]}, time(7, 45)
+            )
+            await entry(
+                "/api/drinks",
+                {
+                    "what": "Coffee",
+                    "volume": {"value": "240", "unit": "ml"},
+                    "calories": 5,
+                },
+                time(8, 0),
+            )
+            break
+
+        if rng.random() < 0.4:
+            await entry(
+                "/api/meals", {"usual_meal_id": usual["Overnight oats"]}, time(7, 30)
+            )
+        else:
+            await entry(
+                "/api/meals",
+                {"portions": portions(rng.choice(BREAKFASTS))},
+                time(7, rng.randint(15, 59)),
+            )
+        if not weekend and rng.random() < 0.35:
+            await entry(
+                "/api/meals",
+                {"usual_meal_id": usual["Chicken rice bowl"]},
+                time(12, 30),
+            )
+        else:
+            await entry(
+                "/api/meals",
+                {"portions": portions(rng.choice(LUNCHES))},
+                time(12, rng.randint(0, 59)),
+            )
+        if rng.random() < 0.08:
+            # A meal remembered only roughly: a description and totals, no portions.
+            await entry(
+                "/api/meals",
+                {
+                    "description": "Dinner out with friends: pasta and a side salad",
+                    "totals": {"calories": 900, "protein": 30},
+                },
+                time(19, 30),
+            )
+        else:
+            await entry(
+                "/api/meals",
+                {"portions": portions(rng.choice(DINNERS))},
+                time(18, rng.randint(15, 59)),
+            )
+        if rng.random() < 0.5:
+            await entry(
+                "/api/meals",
+                {"portions": portions(rng.choice(SNACKS))},
+                time(15, rng.randint(0, 59)),
+            )
+
+        await entry(
+            "/api/drinks",
+            {"what": "Coffee", "volume": {"value": "240", "unit": "ml"}, "calories": 5},
+            time(7, 50),
+        )
+        for hour in rng.sample([10, 13, 16, 20], k=rng.randint(2, 4)):
+            await entry(
+                "/api/drinks",
+                {
+                    "what": "Water",
+                    "volume": {"value": "500", "unit": "ml"},
+                    "calories": 0,
+                },
+                time(hour, 0),
+            )
+        if weekend and rng.random() < 0.5:
+            await entry(
+                "/api/drinks",
+                {
+                    "what": "IPA",
+                    "volume": {"value": "12", "unit": "fl_oz"},
+                    "calories": 200,
+                },
+                time(20, 30),
+            )
+
+        for name, chance in (("screens", 0.65), ("stretch", 0.75)):
+            if rng.random() < 0.9:
+                await s.call(
+                    "PUT",
+                    f"/api/habits/{habits[name]}/check-ins/{day.isoformat()}",
+                    {"id": new_id(), "answer": rng.random() < chance},
+                )
+        if day.weekday() == 5:
+            await s.call(
+                "PUT",
+                f"/api/habits/{habits['long_run']}/check-ins/{day.isoformat()}",
+                {"id": new_id(), "answer": rng.random() < 0.8},
+            )
+    return count
+
+
+CONVERSATION = [
+    (
+        35,
+        "I want to get back to around 80 kg by the new year without feeling "
+        "hungry all the time.",
+        "That's a good season goal. I've drafted it as a reach goal on body weight, "
+        "with protein and vegetables as the habits that keep you full. Want me to add "
+        "a daily step target too?",
+    ),
+    (
+        34,
+        "Yes, 8000 steps a day to start.",
+        "Added: Daily steps, at least 8000 a day, under Move every day.",
+    ),
+    (
+        21,
+        "How did last week go?",
+        "Steps beat 8000 on five of seven days and protein averaged about 130 g, a bit "
+        "under 140. Sleep was the weak spot: under 7 hours three nights.",
+    ),
+    (
+        14,
+        "Let's bump steps to 9000 from today.",
+        "Done. Your steps target is now at least 9000 a day from today; earlier days "
+        "still read against 8000.",
+    ),
+    (
+        6,
+        "Had a big dinner out with friends, pasta and a salad. Not sure of the "
+        "numbers.",
+        "I recorded it as a dinner with an estimated 900 kcal and 30 g protein. "
+        "Edit it any time if you remember more.",
+    ),
+    (
+        2,
+        "Weight is trending down nicely. Anything I should change?",
+        "You're down about 2.5 kg this season. The one pattern I see is frozen pizza "
+        "on busy nights; a usual meal you can log in one tap might make the easy "
+        "choice the better one.",
+    ),
+]
+
+
+async def seed_conversation(database_url: str, user_id: str, now: datetime) -> None:
+    """Weeks of Turns, written as the person and Koach's agent, at past times."""
+    engine = create_async_engine(database_url)
+    try:
+        async with engine.begin() as conn:
+            for days_ago, said, reply in CONVERSATION:
+                at = now - timedelta(days=days_ago, hours=3)
+                person_id = uuid.uuid4()
+                for author, turn_id, words, reply_to, when, source, interface in (
+                    ("person", person_id, said, None, at, "person", "web"),
+                    (
+                        "agent",
+                        uuid.uuid4(),
+                        reply,
+                        person_id,
+                        at + timedelta(seconds=8),
+                        "agent",
+                        "agent",
+                    ),
+                ):
+                    await conn.execute(
+                        text(
+                            "SELECT set_config('koach.user_id', :u, true),"
+                            " set_config('koach.source', :s, true),"
+                            " set_config('koach.interface', :i, true),"
+                            " set_config('koach.agent_id', :a, true)"
+                        ),
+                        {
+                            "u": user_id,
+                            "s": source,
+                            "i": interface,
+                            "a": "koach" if author == "agent" else "",
+                        },
+                    )
+                    await conn.execute(
+                        text(
+                            "INSERT INTO turns (id, user_id, author, agent_id,"
+                            " reply_to, text, status, started_at) VALUES (:id,"
+                            " :user_id, :author, :agent_id, :reply_to, :text,"
+                            " 'done', :at)"
+                        ),
+                        {
+                            "id": turn_id,
+                            "user_id": user_id,
+                            "author": author,
+                            "agent_id": "koach" if author == "agent" else None,
+                            "reply_to": reply_to,
+                            "text": words,
+                            "at": when,
+                        },
+                    )
+    finally:
+        await engine.dispose()
+
+
+async def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--origin", default="http://127.0.0.1:8765")
+    parser.add_argument("--issuer", default="http://localhost:8180/realms/koach")
+    parser.add_argument("--username", default="demo")
+    parser.add_argument("--weeks", type=int, default=6)
+    parser.add_argument(
+        "--database-url",
+        default="postgresql+asyncpg://postgres:postgres@localhost:5432/koach",
+        help="A role that may write turns, for the conversation history",
+    )
+    args = parser.parse_args()
+    email = f"{args.username}@example.test"
+    await ensure_keycloak_user(args.issuer, args.username, email)
+
+    # Erase what an earlier run seeded, then sign in again as a new User.
+    first = Session(args.origin)
+    await first.sign_in(args.username)
+    await first.call("POST", "/api/delete-all-my-data")
+    await first.close()
+
+    s = Session(args.origin)
+    try:
+        await s.sign_in(args.username)
+        me = await s.call("GET", "/api/auth/me")
+        await s.call("PATCH", "/api/profile", {"time_zone": ZONE, "units": "metric"})
+        now = datetime.now(UTC)
+        today = now.astimezone(ZoneInfo(ZONE)).date()
+        start = today - timedelta(weeks=args.weeks)
+        rng = random.Random(7)
+        habits = await seed_season(s, start, today)
+        entries = await seed_log(s, rng, start, today, habits)
+        await seed_conversation(args.database_url, me["user_id"], now)
+        print(
+            f"Seeded {email}: 1 season, 3 goals, {len(habits)} habits, "
+            f"{entries} entries, {len(CONVERSATION) * 2} Turns."
+        )
+    finally:
+        await s.close()
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
