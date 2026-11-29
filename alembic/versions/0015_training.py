@@ -12,7 +12,7 @@ which already allows `training_session`; nothing else that exists changes.
 case-insensitive, among live rows, and `seed_key` is unique per User, so a
 later seed adds none twice. Every existing User gets the seed list in their
 units here, audited as their own write; new Users get it when they are
-created (services/training.py).
+created (services/auth.py, `ensure_user`).
 
 `training_sessions` is the child of `entries` for a training session, keyed by
 the entry's ID and following its User and date, as `measurements` does.
@@ -212,8 +212,9 @@ def upgrade() -> None:
         ),
         (
             "recorded_sets",
-            "position, exercise_id, set_type, reps, duration_seconds, distance_m,"
-            " load_kg, effort, deleted_at",
+            # Sets are replaced, never edited in place: an edit soft-deletes
+            # them and inserts the new list.
+            "deleted_at",
         ),
     ):
         op.execute(f"REVOKE UPDATE, DELETE, TRUNCATE ON {table} FROM koach_app")

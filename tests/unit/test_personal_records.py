@@ -96,3 +96,14 @@ def test_a_plank_counts_seconds_and_a_tie_keeps_the_first_date():
     records = personal_records("time", "bodyweight_plus", sets)
     assert records.longest == LongestRecord(D(45), MON)
     assert records.load_for == [LoadForRecord(D(30), D(10), FRI)]
+
+
+def test_a_session_with_a_missed_rep_has_no_set_record():
+    # A failed attempt at 0 reps beside a set of 5: never "2 × 0".
+    sets = [
+        _set("a", MON, reps=0, load_kg=D(100)),
+        _set("a", MON, reps=5, load_kg=D(100)),
+    ]
+    records = personal_records("reps", "total", sets)
+    assert records.sets == []
+    assert [r.reps for r in records.reps] == [1, 3, 5]

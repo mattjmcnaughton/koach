@@ -133,9 +133,10 @@ def _marks(marked: Collection[str]) -> Collection[str]:
 
 
 def _may_change(actor: Actor, entry: Entry) -> None:
-    # Training sessions follow the owner's parity decision (2026-11-29): an
-    # agent may change any of them. Other kinds keep the rule until their
-    # tickets adopt it.
+    # Training sessions: an agent may change one the person recorded, as T13's
+    # proof requires under D22 (approved 2026-11-29). D22's line dropping
+    # "an agent changes only what it recorded" still awaits the owner; T28
+    # settles it for every kind. Other kinds keep the rule until then.
     if actor.source == "person" or entry.kind == "training_session":
         return
     if entry.source != actor.source or entry.agent_id != actor.agent_id:

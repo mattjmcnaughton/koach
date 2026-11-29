@@ -22,7 +22,8 @@ Rules the database can't check, because they read another row (TDD 5.6):
 
 Agents may record, edit and delete any of the person's sessions and edit the
 library, as the person can, through the tool catalog (services/tools/training.py,
-the owner's parity decision of 2026-11-29). The agent mode still applies, in the
+D22 and T13's proof; D22's line that agents may change what the person recorded
+still awaits the owner). The agent mode still applies, in the
 catalog, and every write keeps the agent as its source.
 Estimated one-rep max and personal records are derived on read (1.6).
 """
@@ -69,12 +70,12 @@ from koach.repositories.training import (
     RecordedSetRepository,
     TrainingSessionRepository,
 )
-from koach.seeds.exercises import seed_unit
 from koach.services.unit_of_work import Actor, unit_of_work
 
 # Distances with a heaviest-load record for US units: 25, 50, 75 and 100 yd.
-_YARD = Decimal("0.9144")
-US_DISTANCES_M: tuple[Decimal, ...] = tuple(_YARD * n for n in (25, 50, 75, 100))
+US_DISTANCES_M: tuple[Decimal, ...] = tuple(
+    metres(Decimal(n), "yd") for n in (25, 50, 75, 100)
+)
 
 
 @dataclass(frozen=True)
@@ -160,11 +161,6 @@ def set_in(
 
 
 # ---- Exercises ----
-
-
-async def seed_library(session: AsyncSession, user_id: UUID, units: str) -> None:
-    """Copy the seed list into the User's library; inside the creating write."""
-    await ExerciseRepository(session, user_id).seed(seed_unit(units))
 
 
 async def list_exercises(
