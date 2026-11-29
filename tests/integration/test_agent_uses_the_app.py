@@ -51,6 +51,8 @@ ROOT = Path(__file__).resolve().parents[2]
 WEDNESDAY = "2026-12-02"
 LAST_WEDNESDAY = "2026-11-25"
 MONDAY, TUESDAY = "2026-12-07", "2026-12-08"
+# Nothing is planned on it, so setting it off removes nothing.
+OFF_DAY = "2026-12-09"
 SUNDAY = "2026-11-29"
 # What an external agent is offered over MCP.
 OFFERED = {tool.name for tool in offered(CATALOG)}
@@ -305,6 +307,7 @@ def _stages() -> list[Callable[[Ids], list[Step]]]:
             ),
             ("plan_rest", {"local_date": TUESDAY}, ("rest", ("id",))),
             ("list_plan_items", {"start": MONDAY, "end": TUESDAY}),
+            ("preview_off_day", {"on_date": OFF_DAY}),
         ]
 
     def change(ids: Ids) -> list[Step]:
@@ -339,6 +342,9 @@ def _stages() -> list[Callable[[Ids], list[Step]]]:
                 {"plan_item_id": ids["plan"], "outcome": "skipped", "reason": "Travel"},
             ),
             ("record_outcome", {"plan_item_id": ids["rest"], "outcome": "done"}),
+            # The person takes Wed 9 Dec off; its preview listed nothing.
+            ("set_off_day", {"on_date": OFF_DAY, "remove_plan_item_ids": []}),
+            ("read_off_days", {"start": MONDAY, "end": OFF_DAY}),
         ]
 
     def tidy(ids: Ids) -> list[Step]:
@@ -353,6 +359,7 @@ def _stages() -> list[Callable[[Ids], list[Step]]]:
             ("remove_template", {"template_id": ids["template"]}),
             ("delete_entry", {"entry_id": ids["meal"]}),
             ("delete_usual_meal", {"usual_meal_id": ids["usual"]}),
+            ("clear_off_day", {"on_date": OFF_DAY}),
         ]
 
     return [setup, season, build, change, tidy]
@@ -532,6 +539,18 @@ async def test_the_agent_uses_the_app_then_read_only_refuses_every_write(
     assert monday["workout"]["name"] == "Lower A"
     assert monday["outcome"]["outcome"] == "skipped"
     assert monday["outcome"]["reason"] == "Travel"
+    # Wed 9 Dec was an off day, set then cleared.
+    off = {
+        args.get("on_date") or args.get("start"): reply
+        for (name, args), reply in zip(calls, replies, strict=True)
+        if name in ("set_off_day", "read_off_days")
+    }
+    assert off[OFF_DAY]["on_date"] == OFF_DAY
+    assert [o["on_date"] for o in off[MONDAY]["off_days"]] == [OFF_DAY]
+    span = {"from": MONDAY, "to": OFF_DAY}
+    assert (await browser.koach.get("/api/off-days", params=span)).json() == {
+        "off_days": []
+    }
 
     # Every call shows as a tool call at its Turn: the built-in agent's, one
     # Turn per stage in order, or the key's with its name.

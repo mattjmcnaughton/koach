@@ -3,19 +3,20 @@
 Pure, with no database (constitution 3.2). Progress is computed on read and
 never stored (1.6). In order:
 
-1. A check-in reads the period's answer, or not answered (SEA-5).
-2. Otherwise the entries dated in the period that the habit's matcher accepts.
+1. A day habit on an off day reads off and is not judged (PLAN-9, 7.1 step 1).
+2. A check-in reads the period's answer, or not answered (SEA-5).
+3. Otherwise the entries dated in the period that the habit's matcher accepts.
    A count is how many there are, 0 with none (SEA-6).
-3. An amount is the sum of their known values: not recorded with none known
+4. An amount is the sum of their known values: not recorded with none known
    (SEA-6), estimated when any summed value is one (LOG-3), and incomplete when
    a matching entry lacks the value. A week of a day total (steps, sleep) is
-   also incomplete for each day so far without one. Unknown is never 0 (1.1).
-4. The result is read against the target in force on the period's last day.
-5. An incomplete amount is judged only where the gap cannot change the verdict
+   also incomplete for each day so far without one, other than an off day.
+   Unknown is never 0 (1.1). Week habits count entries recorded on off days,
+   against an unchanged target (PLAN-9).
+5. The result is read against the target in force on the period's last day.
+6. An incomplete amount is judged only where the gap cannot change the verdict
    (D12): every value is zero or more, so the true total is at least the known
    sum. It is green only once it meets an at-least target.
-
-Off days (step 1 of 7.1) arrive in R2 with PLAN-9.
 """
 
 from collections import Counter
@@ -44,6 +45,7 @@ State = Literal[
     "reached",  # green: an at-least target met, or a check-in answered Yes
     "on_target",  # green: within an at-most limit or an about band
     "over",  # honey: over an at-most limit or above an about band
+    "off",  # faint: a day habit on an off day, not judged (PLAN-9)
 ]
 # What lacks the value that makes an amount incomplete (9: "1 meal without portions").
 Gap = Literal["portion", "meal", "drink", "day"]
@@ -114,6 +116,8 @@ class Log:
     meals: Sequence[MealFact] = ()
     drinks: Sequence[DrinkFact] = ()
     day_totals: Sequence[DayTotalFact] = ()
+    # The User's off days over those dates (PLAN-9).
+    off_days: Collection[date] = frozenset()
 
 
 # --- the reading --------------------------------------------------------------
@@ -223,10 +227,11 @@ def _day_total(
     for fact in by_day.values():
         total.add(fact.value, "value" in fact.estimated, "day")
     if rule.period == "week":
-        # A week's day so far without one is a gap (7.1 step 5).
+        # A week's day so far without one is a gap, unless it is off (7.1 step 5).
         day = first
         while day <= min(last, today):
-            total.gaps["day"] += day not in by_day
+            if day not in by_day and day not in log.off_days:
+                total.gaps["day"] += 1
             day += timedelta(days=1)
 
 
@@ -293,6 +298,8 @@ def habit_progress(
 
     `target` is the one in force on `last`; `answer` the period's check-in.
     """
+    if rule.period == "day" and first in log.off_days:
+        return Reading("off")
     over = last < today
     if rule.measure == "check_in":
         if answer is None:

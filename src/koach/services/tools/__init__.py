@@ -168,6 +168,7 @@ from koach.services.tools.calorie_target import CALORIE_TARGET_TOOLS  # noqa: E4
 from koach.services.tools.entries import ENTRY_TOOLS  # noqa: E402
 from koach.services.tools.food import FOOD_TOOLS  # noqa: E402
 from koach.services.tools.goals import GOAL_TOOLS  # noqa: E402
+from koach.services.tools.off_days import OFF_DAY_TOOLS  # noqa: E402
 from koach.services.tools.plans import PLAN_TOOLS  # noqa: E402
 from koach.services.tools.profile import PROFILE_TOOLS  # noqa: E402
 from koach.services.tools.progress import PROGRESS_TOOLS  # noqa: E402
@@ -189,6 +190,7 @@ CATALOG: dict[str, CatalogTool] = {
         *TEMPLATE_TOOLS,
         *PLAN_TOOLS,
         *CALORIE_TARGET_TOOLS,
+        *OFF_DAY_TOOLS,
     )
 }
 

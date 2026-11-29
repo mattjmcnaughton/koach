@@ -23,6 +23,7 @@ from koach.routers import (
     goals,
     health,
     model_keys,
+    off_days,
     plans,
     profile,
     progress,
@@ -84,6 +85,7 @@ def create_app() -> FastAPI:
     app.include_router(templates.router)
     app.include_router(plans.router)
     app.include_router(calorie_target.router)
+    app.include_router(off_days.router)
 
     # Mount frontend static files (only serves if dist/ exists)
     mount_frontend(app)

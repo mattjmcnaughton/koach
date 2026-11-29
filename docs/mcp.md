@@ -116,6 +116,10 @@ one through the conversation and through `/mcp`.
 | `remove_plan_item` | `DELETE /api/plan-items/{plan_item_id}` | write, destructive |
 | `record_outcome` | `PUT /api/plan-items/{plan_item_id}/outcome` | write |
 | `clear_outcome` | `DELETE /api/plan-items/{plan_item_id}/outcome` | write, destructive |
+| `read_off_days` | `GET /api/off-days` | read |
+| `preview_off_day` | `GET /api/off-days/{on_date}/preview` | read |
+| `set_off_day` | `PUT /api/off-days/{on_date}` | write, destructive |
+| `clear_off_day` | `DELETE /api/off-days/{on_date}` | write, destructive |
 
 ## After deploy (owner)
 

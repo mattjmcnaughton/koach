@@ -79,6 +79,19 @@ describe("compactProgress (UI-4, TDD 7.1)", () => {
   });
 });
 
+describe("an off day (PLAN-9)", () => {
+  it("reads Off in faint for any day habit, a check-in too, and is not judged", () => {
+    const checkIn = habit({ measure: "check_in", matcher: null, measurement_kind: null });
+    const off = reading({ state: "off" });
+    expect(compactProgress(checkIn, off, null)).toBe("Off");
+    expect(compactProgress(calories, off, target("2200", "about", "150"))).toBe("Off");
+    expect(progressTone(off)).toBe("text-faint");
+    expect(progressSentence(calories, off, target("2200", "about", "150"))).toBe(
+      "Off day, not judged",
+    );
+  });
+});
+
 describe("progressTone", () => {
   it("is never pine for an incomplete total in progress, and honey when over", () => {
     expect(progressTone(reading({ state: "in_progress", incomplete: true }))).toBe("text-ink");

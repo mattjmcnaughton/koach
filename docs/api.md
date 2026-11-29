@@ -467,6 +467,31 @@ weigh-in.
 | Read the calculation | GET `/api/calorie-target` → `{inputs, missing, resting_kcal, maintenance_exact_kcal, maintenance_kcal, target_kcal, estimated, habits}` | person; agents (`read_calorie_target`) | A read; `habits` are the current season's live day habits that sum calories, each with its target in force today |
 | Adopt the target | POST `/api/calorie-target/adopt` `{habit_id}` → `{target, calorie_target}` | person; agents (`adopt_calorie_target`) | Worked out again on the server; sets the habit's target from today, keeping the direction and tolerance in force, or "about" ± 150 kcal with none (Q6 default). Again the same day sets the same row and writes nothing. `409 not_a_calorie_habit` for any other habit; `409 calorie_target_unavailable` without a calorie aim or with an input missing |
 
+## Off days (T42)
+
+An off day is a local date the person sets aside from the season (PLAN-8 to
+PLAN-10, TDD R2 5.2). Day habits read `off` in `/api/progress` and are not
+judged, and their recent record marks the date `off`; week habits count
+entries recorded on it against an unchanged target, and a week of a day total
+has no gap for it. Nothing can be planned on an off day: planning a workout or
+rest on it, or moving a workout to it, is `409 off_day`.
+
+Setting one on a date with plans is a confirmation (TDD R2 5.7): the preview
+lists the date's unrecorded plan items, planned rest included, and returns
+their IDs as `basis`; the set sends that back as `remove_plan_item_ids`, and
+removes them with the off day in one transaction. Plan items with outcomes
+stay. When the date's unrecorded plan items are no longer exactly those, the
+set is `409 changed_since_listed`, with the current IDs as `details` (field
+`basis`), and nothing changes. Setting an off day and planning on its date at
+once never both succeed (an advisory lock per User and date, D26).
+
+| Operation | Method and path | Who | Repeat-safety |
+|---|---|---|---|
+| Read off days | GET `/api/off-days?from&to` → `{off_days}` | person; agents (`read_off_days`) | A read, by date, at most a year |
+| Preview an off day | GET `/api/off-days/{date}/preview` → `{on_date, off_day, lines, count, basis}` | person; agents (`preview_off_day`) | A read; `off_day` is set when the date already is one |
+| Set an off day | PUT `/api/off-days/{date}` `{remove_plan_item_ids}` | person; agents (`set_off_day`) | A date already off returns that off day and removes nothing; two at once leave one |
+| Clear an off day | DELETE `/api/off-days/{date}` → `204` | person; agents (`clear_off_day`) | Again changes nothing; nothing removed comes back |
+
 ## Endpoints
 
 Add API endpoint documentation here as you build out the service.

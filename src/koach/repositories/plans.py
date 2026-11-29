@@ -11,6 +11,16 @@ from koach.models.entries import Entry
 from koach.models.plans import Outcome, PlanItem, PlannedWorkout
 from koach.repositories.base import UserRepository
 
+# By date, rest first, then by time and when made: the preview of an off day
+# and its confirm list a date's plan items in this one order.
+_ORDER = (
+    PlanItem.local_date,
+    case((PlanItem.kind == "rest", 0), else_=1),
+    PlanItem.local_time.nulls_last(),
+    PlanItem.created_at,
+    PlanItem.id,
+)
+
 
 class PlanItemRepository(UserRepository[PlanItem]):
     model = PlanItem
@@ -42,13 +52,23 @@ class PlanItemRepository(UserRepository[PlanItem]):
             await self.session.scalars(
                 self.select()
                 .where(PlanItem.local_date.between(start, end))
-                .order_by(
-                    PlanItem.local_date,
-                    case((PlanItem.kind == "rest", 0), else_=1),
-                    PlanItem.local_time.nulls_last(),
-                    PlanItem.created_at,
-                    PlanItem.id,
-                )
+                .order_by(*_ORDER)
+            )
+        ).all()
+
+    async def on_locked(self, day: date) -> Sequence[PlanItem]:
+        """Live plan items dated `day`, each held FOR UPDATE, in the order read.
+
+        Read their outcomes after this returns: an outcome write takes the
+        plan item's lock first, so none can change until the transaction ends.
+        """
+        return (
+            await self.session.scalars(
+                self.select()
+                .where(PlanItem.local_date == day)
+                .order_by(*_ORDER)
+                .with_for_update()
+                .execution_options(populate_existing=True)
             )
         ).all()
 

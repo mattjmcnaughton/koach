@@ -12,6 +12,7 @@ function MarkView({ mark }: { mark: Mark | null }) {
         <span className="size-2.5 rounded-full border-[1.5px] border-muted" />
       )}
       {mark === "not_recorded" && <span className="size-1 rounded-full bg-edge" />}
+      {mark === "off" && <span className="h-[1.5px] w-2 rounded-full bg-edge" />}
     </span>
   );
 }
