@@ -152,22 +152,24 @@ would break a rule.
 
 ## 4. Agents
 
-**4.1 Agents record directly only what the User explicitly asks, and only as
-the agent mode allows.** At the User's explicit request, an agent may record
-entries and goal values, record the outcome that links an entry to the plan item
-it fulfils (a request to record a training session covers marking done the
-planned workout of the same activity type it fulfils that day), answer
-check-ins, correct or delete entries it recorded, replace a day's total, such as
-steps, with a value the User states, and create or update a usual meal.
-Everything else is an offer: changes to plans, programs, habit targets, the
-season or the profile; changes to or deletion of entries the User recorded; and
-anything the agent originates. The agent mode narrows this further: in Ask first
-every agent write is an offer, and in Read only every agent write is refused. No
-agent may change the agent mode or delete the User.
-_Why:_ recording stays fast, while the User confirms the changes that cost most
-if wrong, and can make agents wait for a yes or only read.
-_Check:_ services enforce this by credential and agent mode, with a test for
-each write an agent credential is refused and for each mode.
+**4.1 Agents can do what the API does, at the User's request and as the agent
+mode allows.** Every API operation is an agent tool, except the person-only
+operations: the agent mode, API keys, the model key, signing in and out, Delete
+all my data, access requests, the conversation's own routes, writing the agent's
+Instructions and skills, and applying or declining an offer. At the User's
+request an agent may record, change or delete anything else, whoever recorded
+it, including plans, habit targets, the season, goals, systems, habits, usual
+meals and the profile's units and time zone (a request to record a training
+session still covers marking done the planned workout it fulfils that day).
+Anything the agent originates is an offer (2.1). The agent mode decides the
+rest: in Apply directly a requested write runs at once, in Ask first every
+agent write is an offer, and in Read only every agent write is refused.
+_Why:_ the User can do everything through an agent that they can do by hand, as
+in accanto, while the settings that govern agents, and the text they follow,
+stay the User's alone.
+_Check:_ a test fails when an API operation has neither a tool nor a place on
+the person-only list; each person-only operation refuses every agent credential;
+each agent write is tested in each mode.
 
 **4.2 Tool calls are visible in the conversation.** Every tool call appears in the
 conversation, linked to what it read, recorded or offered.
@@ -414,3 +416,10 @@ that keep the meaning can be made directly.
   Fly. The principles keep their meaning.
 - 2026-11-28 (later): By the owner's decision, 8.2 keeps conversation text out of
   model traces, as accanto does. It had allowed traces to contain it.
+- 2026-11-29: By the owner's decision, following accanto, 4.1 lets agents do
+  anything the API does, as the agent mode allows, instead of only recording
+  (ADR 0008). Changes to plans, targets, the season and the profile no longer
+  wait for offers in Apply directly. Agents may change what the User recorded;
+  this reading of the owner's decision awaits the owner's confirmation. The
+  person-only operations, including Instructions and skills, are listed in 4.1.
+  Anything an agent originates is still an offer (2.1).

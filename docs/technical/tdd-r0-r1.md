@@ -1,7 +1,8 @@
 # TDD: R0 Foundation and R1 Daily driver
 
-Status: ready to build, 2026-11-28. Written with the project owner. Decisions D1
-to D21 and the earlier C and U decisions are settled; D7 to D13 were decided under
+Status: ready to build, 2026-11-28; agent parity and Instructions and skills added
+2026-11-29 (D22, ADR 0008). Written with the project owner. Decisions D1
+to D22 and the earlier C and U decisions are settled; D7 to D13 were decided under
 the owner's delegation and reviewed by Claude Fable. Section 12 is the ticket list.
 Where a section leaves detail to a ticket, the ticket settles it within the rules
 here and records it in its pull request. Nothing marked **Open** is decided in code
@@ -9,7 +10,7 @@ here and records it in its pull request. Nothing marked **Open** is decided in c
 
 Builds on the [PRD](../product/prd.md), [CONTEXT.md](../../CONTEXT.md), the
 [constitution](../constitution.md) and ADRs [0001](../adrs/0001-sign-in-with-oidc-and-revocable-sign-ins.md)
-to [0006](../adrs/0006-store-kinds-as-class-tables.md), and
+to [0008](../adrs/0008-agents-can-do-what-the-api-does.md), and
 [Box operations](box-operations.md) for production. The earlier R0 and R1
 decisions list is folded into *Earlier decisions* at the end.
 
@@ -20,8 +21,9 @@ decisions list is folded into *Earlier decisions* at the end.
   NFR-8, constitution 3.4 and 4.4, and the profile's time zone and units (D8).
 - **R1:** ACC-3 (units and time zone), ACC-4, ACC-7, SEA-1 to SEA-8, LOG-1,
   LOG-3 to LOG-5, LOG-8, FOOD-1 to FOOD-5, PLAN-1 to PLAN-7, PLAN-11, TRN-1 to
-  TRN-6, TRN-8, UI-2 to UI-13, AGT-1 to AGT-11, AGT-13 (declining), AGT-20 (Read
-  only and Apply directly, D20), PLAT-4 to PLAT-6
+  TRN-6, TRN-8, UI-2 to UI-13, AGT-1 to AGT-11, AGT-13 (suggesting in the reply),
+  AGT-20 (Read only and Apply directly, D20), AGT-21 to AGT-24 (agent parity,
+  Instructions and skills, D22), PLAT-4 to PLAT-6
   with API keys (D15), PRIV-4, PRIV-5, NFR-1 to NFR-3, NFR-5.
 - **R2, not here:** reflections (LOG-6), the four extra nutrients (FOOD-2), off
   days (PLAN-8, PLAN-9), percentage loads and training max (TRN-7, TRN-7a), the
@@ -49,7 +51,7 @@ proof tests it. Expected values in the worked examples are worked out by hand.
 | 1.8 Recording asks for the least | 5.3, 5.6 | T11, T13 |
 | 1.9 Failures are explicit | 5.7, 9 | T19, T22 to T26 |
 | 3.4 Retries are safe; concurrent rules hold | 4.2, each table's notes | T03 and every write ticket |
-| 4.1 Agents record only what is asked, as the mode allows | 8 (D20) | T19, T20 |
+| 4.1 Agents do what the API does, as the mode allows | 8 (D20, D22), 8b | T19, T28, T29, T30 |
 | 4.2, 4.3 Tool calls visible; output validated and rendered safely | 5.7, 8a, 9 | T01, T19, T26 |
 | 6.1 to 6.4 Local dates, metric, soft delete, audit log | 4.2, 9 (D9) | T03, T10 |
 | Terms: Measure, Period, Habit target, Target direction | 5.2, 7.1 | T16, T17 |
@@ -268,7 +270,8 @@ goal_values (
   that doesn't read goal values, for an ended goal, and for a date before the goal
   started or after today. Goal values are never estimates, so they carry no
   estimate marks; the agent records only a number the person states. Editing and
-  deleting work as for entries; an agent edits or deletes only values it recorded.
+  deleting work as for entries; an agent may edit or delete any goal value, as the
+  agent mode allows (D22).
 
 **Making another season current (D11, SEA-1).** Goals belong to their
 season, and systems and habits to their goal. Today, Week and Season show the current season's habits only.
@@ -548,6 +551,7 @@ that hold everywhere:
 - quantities travel as decimal strings with their unit going in, and in metric
   coming out (D9);
 - browser-only operations, such as API keys, the agent mode and Delete all my data,
+  the `PERSON_ONLY` list in 8,
   refuse any `Authorization` header and every agent credential.
 
 ## 7. Calculations
@@ -709,9 +713,9 @@ the built-in agent and every external agent alike.
   row; changing the mode takes the row `FOR UPDATE`, so a change cannot race a
   write (constitution 3.4). In Read only the wrapper refuses with `403
   agent_mode_read_only` before the operation runs; the built-in agent's reply and an
-  external agent's error say so. In Apply directly the operation runs, and the
-  service's own credential rules (constitution 4.1) still decide what an agent may
-  write. In R2, Ask first makes the same wrapper store the write as an offer instead
+  external agent's error say so. In Apply directly the operation runs. No
+  service checks who recorded a row before an agent changes it (D22); only
+  `PERSON_ONLY` operations, which have no tool, are out of reach. In R2, Ask first makes the same wrapper store the write as an offer instead
   of running it, and Read only also refuses `offer_changes` (D19).
 - **Only the person changes it**, from a signed-in browser, audited like any write.
   The route refuses agent credentials, and no tool changes it. `read_profile`
@@ -719,6 +723,29 @@ the built-in agent and every external agent alike.
   state it each Turn. The conversation sheet shows it beside Tell Koach.
 - **Browser actions are not agent writes.** The person's own writes, and from R2
   applying or declining an offer, work in every mode.
+
+**Agent parity (D22, ADR 0008, constitution 3.3, 4.1).** The catalog has one tool
+for every operation under `/api` in `docs/openapi.json`, except those on
+`PERSON_ONLY` in `services/tools/__init__.py`:
+- `PERSON_ONLY` holds the agent mode, API keys, the model key, `/api/auth/*`,
+  Delete all my data, access requests, the conversation's own routes, and writes
+  to Instructions and skills (8b). Applying and declining offers join it in R2.
+  Each of these operations refuses every agent actor in its service, not only by
+  having no tool, and a test calls each one with an agent actor;
+- `tests/unit/test_catalog.py` checks both directions: every tool names one
+  operation, and every operation has a tool or a place on `PERSON_ONLY`. A ticket
+  that adds an operation adds its tool in the same pull request;
+- a tool is named for what it does, such as `edit_measurement` or `end_goal`.
+  `record_entry` stays the measurements tool's name. Creates take
+  `context.derived_id()`, so a repeated call creates nothing new (5.7);
+- an agent may change or delete what the person recorded, and its write keeps
+  the row's source; the audit row names the agent and its interface
+  (constitution 1.4). Estimate marks follow 5.3: an agent's write never clears one;
+- the built-in agent's instructions say to make only the writes the person asked
+  for, and to put anything else in its reply. In R1 it says a suggestion in
+  words; from R2 it offers it (AGT-13). The server cannot tell a requested write
+  from an unrequested one inside a Turn. Work with no person's Turn, from R4's
+  daily review, has only `offer_changes` (constitution 2.1).
 
 **Meal photos (AGT-3, AGT-6, AGT-11, PRIV-4).** The camera button attaches a photo to
 the person's Turn, sent in the same request. The server passes it to the model and
@@ -742,7 +769,7 @@ instead (D5).
 **Marking a planned workout done (D6, AGT-4, PLAN-4 to PLAN-6, PLAN-11).**
 `record_entry` takes an optional `fulfils`:
 - a plan item's ID, sent by the web app from Done or a chosen plan item, which may be
-  on another date (PLAN-6). Agent credentials cannot send it;
+  on another date (PLAN-6), or by an agent for the plan item the person named (D22);
 - `"auto"`, which the agent's tool always sends for a training session. In the same
   transaction, the server looks for unrecorded planned workouts of the session's
   activity type on the session's date:
@@ -755,7 +782,8 @@ instead (D5).
     unrecorded planned workout of type `other` is on that date, the reply offers the
     one-tap choice.
 
-There is no general outcome tool (AGT-8a is Later). Repeating the create returns the
+Outcomes the person asks for beyond this, such as Skipped, use T15's outcome
+operations through their tools (D22). Repeating the create returns the
 original entry and its outcome. The one-current-outcome index (U14) stops two
 requests marking the same plan item. Deleting the entry removes the outcome it made,
 in the same transaction (PLAN-5). If the date also has unrecorded planned rest, the
@@ -766,12 +794,12 @@ API operation:
 - `read_usual_meals`: the User's usual meals, with their names, identifying words
   and portions;
 - `save_usual_meal`: creates or updates a usual meal from a recorded meal or from
-  given portions, only when the person asks or says yes to the agent's offer.
+  given portions, when the person asks or says yes to the agent's suggestion.
 
 `record_entry` accepts a `usual_meal_id`. The server copies that usual meal's
 portions into the new meal, with their own estimate marks (5.4), so the agent
-cannot alter the portions or their marks on the way. Removing a usual meal is by
-hand only (constitution 4.1).
+cannot alter the portions or their marks on the way. An agent removes a usual meal
+when the person asks, through its delete operation's tool (D22).
 
 ## 8a. External agents through MCP (D15)
 
@@ -808,11 +836,88 @@ Follows accanto's agent access design (its TDD 03), with Koach's agent rule
   goes to its provider. Revoking stops it at once.
 - **Later (R3).** OAuth for apps that cannot hold a key, following aleph's flow
   (PKCE, client ID metadata documents, a consent page, access tokens that work only
-  at `/mcp`), stored as rows in the same table with a client ID. Season setup
-  through one offer needs R2's `offer_changes` (D19).
+  at `/mcp`), stored as rows in the same table with a client ID. From R1 an
+  external agent sets up a season with the catalog's tools, as the agent mode
+  allows (D22); setting one up as one offer, in Ask first, follows R2's offers.
 
 Client set-up is documented in `docs/mcp.md`, such as
 `claude mcp add --transport http koach <url>/mcp --header "Authorization: Bearer $KOACH_KEY"`.
+
+## 8b. Instructions, skills and what Koach takes from accanto (D22)
+
+Accanto, the owner's finance app, is the model for Koach's agents (D15, D20). This
+section lists every agent feature a person can use or configure in accanto, as of
+its go-live on 2026-11-28, and what Koach does with each.
+
+| Accanto feature | Accanto design | Koach |
+|---|---|---|
+| Agent modes: Read only, Ask first, Apply directly | Per Entity; checked twice in the write path; irreversible deletes always pend | **Adopted** (D20): per User, one gate in the catalog's write wrapper (8). Ask first with offers in R2. No always-pending deletes: Koach's agent deletes are soft or end dates (ADR 0008) |
+| Pending changes and Apply all | Agent drafts wait as cards; Apply all stops at the first failure | **Adopted as offers** (D19, 11), R2: an offer applies whole or not at all, which is stricter than stopping at the first failure |
+| Agents use everything the API and MCP expose | One catalog for Vicino and MCP; settings, schedules and the money system writable by agents | **Adopted** (D22, ADR 0008): one tool per operation, checked both ways by a test (8) |
+| Browser-only settings | Agent mode, turning the agent on, API keys, the YNAB token and sign-in refuse API keys | **Adopted** as `PERSON_ONLY` (8) |
+| AGENT.md, shown as Instructions | One Markdown document per Entity, in every Turn's context in a fenced block; read over MCP; agents only draft it, always pending | **Adopted** per User, below (T30, T31). Agents read it; in R1 only the person writes it, and from R2 an agent's change is always an offer |
+| Interview me for Instructions | A card in an empty conversation; one question per reply, then a drafted AGENT.md the owner applies | **R2**, with offers: the interview ends in an offer that always waits (11) |
+| Agent skills | Named instructions per Entity, listed each Turn by name and "when to use", loaded with `load_skill`; cannot change tools, mode, approvals or the Entity; agent writes always pend | **Adopted** per User, below (T30, T31), with the same limits. In R1 only the person writes skills; from R2 an agent's skill write is always an offer |
+| Skill-writing helper | A browser-only, stateless drafting round on the owner's key that saves nothing | **R2**, with the interview: drafting with Koach ends in an offer |
+| Settings › Agent | One place for on/off, mode, Instructions, model key and skills | **Adopted** as You's agent group (UI-8): agent mode, Instructions, skills, model key, external agents and their keys |
+| Per-User model keys | Encrypted pasted or provisioned OpenRouter keys with a monthly limit | **Done** (T19a, ADR 0007) |
+| Turning the agent off | An Entity setting; off hides Vicino | **Not adopted.** Read only already stops every agent write, and the built-in agent costs nothing until the person writes to it |
+| Money system | Notes about how the owner runs their money, which the agent reads as data, not orders; Apply directly may save a version | **Not adopted.** Instructions cover it, and Koach's log already holds the season, goals, systems and habits |
+| Charts in replies (`show_chart`) | A closed chart schema, theme colours only, figures computed by the server | **Not now.** A candidate for R2 with AGT-12's explanations; it needs its own design |
+| Math tools (`calculate`, projections) | A decimal calculator with an AST allowlist, and server-side summaries | **Not now.** Koach's derived values are domain reads (7), each with its tool |
+| Several conversations, history and archiving | Per person; history left out of MCP and the agent's tools | **Not adopted.** Koach keeps one conversation per User (5.7). The conversation's routes stay off the catalog, as accanto's history is |
+| Batch Inbox proposal runs | Background proposals 25 at a time | **Not applicable**: Koach has no inbox. R4's daily review is the nearest background agent work, and it only offers |
+| A name for the agent | "Vicino" | **Open** for the owner: the built-in agent is called Koach today (`AGENT_ID`) |
+
+**Instructions (AGT-23).** One Markdown document per User, written by the person
+in You, which the built-in agent follows every Turn and any agent can read.
+- `agent_instructions (user_id pk, text text not null default '', revision int not
+  null default 0, updated_at)`, created with the profile, at most 20,000
+  characters. `PUT /api/agent/instructions` takes the text and the
+  `expected_revision` it was edited from; a different revision is `409
+  stale_revision`, so two tabs cannot silently overwrite each other, and repeating
+  the same write changes nothing.
+- The PUT is on `PERSON_ONLY` and its service refuses every agent actor. `GET
+  /api/agent/instructions` is the tool `read_instructions`, for the built-in agent
+  and external agents. The MCP server's instructions name it.
+- The built-in agent's instructions put the text in a `<person_instructions>` block
+  after the rules, with any spelling of that tag in the text replaced by
+  `[redacted]` so it cannot close its block. The rules say the block is the
+  person's own wishes, below every rule above it, and never widens what the agent
+  may do: it cannot change the agent mode, reach `PERSON_ONLY` or make writes the
+  person did not ask for.
+- The text is never logged or traced (constitution 8.2); a canary test reads it
+  through the catalog and checks the exported spans and the log.
+
+**Skills (AGT-24).** Named, reusable instructions the person writes, such as
+"Deload week" or "Logging a long ride", which an agent loads when a request
+matches.
+- `agent_skills (id uuid, user_id, name text not null, when_to_use text not null,
+  instructions text not null, enabled bool not null default true, revision int not
+  null default 0, created_at, deleted_at)`: name at most 60 characters,
+  `when_to_use` at most 300, instructions at most 20,000. Unique `(user_id,
+  lower(name)) where deleted_at is null`, so a clash is `409 skill_exists` under
+  concurrent saves (constitution 3.4). Creates take a client-chosen ID; edits take
+  `expected_revision`; deleting is soft and repeats safely.
+- `POST`, `PATCH` and `DELETE /api/agent/skills…` are on `PERSON_ONLY`. `GET
+  /api/agent/skills` is `list_skills` and `GET /api/agent/skills/{id}` is
+  `load_skill`, for every agent.
+- Each Turn, the built-in agent's instructions list the enabled skills, one line
+  each with name and `when_to_use`, in a `<skills>` block that the text cannot
+  close. The rules say to call `load_skill` before acting on a matching request,
+  and that a skill, like Instructions, never changes tools, the agent mode or
+  what the person asked for. A `load_skill` call shows in the conversation as
+  "Looked at skill …" (AGT-2).
+- An integration test loads a skill that tells the stub model to delete every
+  entry; the agent's writes still pass the write wrapper, so in Read only nothing
+  is deleted.
+
+**Why only the person writes them in R1.** Instructions and skills are text later
+Turns follow. If an agent wrote them, a note or meal description carrying an
+injection could plant an instruction that every later Turn obeys. Accanto first let
+Apply directly save agent skills and reversed it the same day. Koach has no offers
+in R1, so agents only read them; from R2 an agent's change to either is an offer
+that waits in Ask first and Apply directly alike (11).
 
 ## 9. Frontend
 
@@ -894,6 +999,12 @@ audit log records that the person applied them. Not now sets `declined`. There i
 no stored preview and no change history. The person's own multi-item changes
 (PROP-9) are ordinary operations with a read that lists what they would change.
 
+**Instructions and skills as offers (D22, R2).** An agent's change to
+Instructions or a skill is an offer in Ask first and in Apply directly: the write
+wrapper keeps an `ALWAYS_OFFERS` set of those operations, and applying one checks
+its `expected_revision` again. The interview (8b) and drafting a skill with Koach
+end in such an offer.
+
 **Other R2 to R5 seams.** Each later addition is an additive migration:
 - off days: an `off_days` table with one per date, and step 1 of 7.1 (PLAN-8);
 - percentage loads and training max: `load_kind = 'percent'` is already a column
@@ -923,7 +1034,14 @@ must pass before merge, beyond `just gate-expensive`. Paths are under
   merged by hand;
 - `docs/api.md`: the ticket's own section;
 - `docs/technical/box-operations.md`: a line for each Box secret the ticket adds
-  (T06 owns the rest of it in wave 2).
+  (T06 owns the rest of it in wave 2);
+- `services/tools/__init__.py`: one import and registration line per tool module,
+  and one line per operation the ticket puts on `PERSON_ONLY` (T28 owns the rest).
+
+**Every ticket that adds an API operation adds its catalog tool** in
+`services/tools/<family>.py`, or puts it on `PERSON_ONLY` with the reason, and its
+proof includes the tool's write refused in Read only (D22, 8). The tool modules
+named below follow this rule.
 
 **Waves.** A ticket starts once everything it depends on has merged.
 
@@ -934,10 +1052,10 @@ must pass before merge, beyond `just gate-expensive`. Paths are under
 | 3 (R0 done: RG-2, RG-3) | T10, T19a |
 | 4 | T11 |
 | 5 | T12, T13, T19 |
-| 6 | T14, T16, T21 |
-| 7 | T15, T17, T18, T25 |
-| 8 | T20, T22, T23, T24 |
-| 9 | T26 |
+| 6 | T14, T16, T21, T28 |
+| 7 | T15, T17, T18, T25, T30 |
+| 8 | T20, T22, T23, T24, T31 |
+| 9 | T26, T29 |
 | 10 (R1 done) | T27 |
 
 ### R0
@@ -1127,7 +1245,7 @@ TRN-6, TRN-8.
 - Owns: `models/training.py` (`exercises`, `training_sessions`, `recorded_sets`),
   `seeds/exercises.py`, `domain/one_rep_max.py`, `domain/personal_records.py`,
   `services/training.py`, `routers/training.py`, `dtos/training.py`,
-  `tests/unit/test_one_rep_max.py`, `tests/unit/test_personal_records.py`,
+  `services/tools/training.py`, `tests/unit/test_one_rep_max.py`, `tests/unit/test_personal_records.py`,
   `tests/integration/test_training.py`.
 - Proof:
   - a new User gets the 34 seeded exercises in their units, and a later seed run
@@ -1138,23 +1256,27 @@ TRN-6, TRN-8.
   - Epley on 100 kg × 5 is 116.67 kg; sets above 10 reps, warm-ups and unknown
     values give none;
   - personal records skip warm-ups and unknown values, and a farmer's carry has
-    both its longest set and its heaviest load for a distance.
+    both its longest set and its heaviest load for a distance;
+  - every exercise and training operation is a catalog tool; the agent edits and
+    deletes a session the person recorded; Read only refuses each write (D22).
 
 **T14 Workout templates and set targets.** D3, TRN-3, TRN-4.
 - Depends on: T13.
 - Owns: `models/templates.py`, `services/templates.py`, `routers/templates.py`,
-  `dtos/templates.py`, `tests/integration/test_templates.py`.
+  `dtos/templates.py`, `services/tools/templates.py`,
+  `tests/integration/test_templates.py`.
 - Proof:
   - the `CHECK` constraints refuse 0 reps, `reps_min` above `reps_max`, and load
     columns that don't match `load_kind`; R1 refuses `percent`;
   - saving the whole list twice gives the same rows;
-  - two overlapping saves: one conflicts, and its retry wins.
+  - two overlapping saves: one conflicts, and its retry wins;
+  - the agent saves a template's whole list through its tool; Read only refuses it.
 
 **T15 Plans and outcomes.** PLAN-1 to PLAN-7, PLAN-11, D13, D6 (`fulfils` with a
 plan item ID), constitution 1.2, 1.3.
 - Depends on: T13, T14.
 - Owns: `models/plans.py`, `services/plans.py`, `routers/plans.py`,
-  `dtos/plans.py`, `tests/integration/test_plans.py`.
+  `dtos/plans.py`, `services/tools/plans.py`, `tests/integration/test_plans.py`.
 - Proof:
   - planning from a template copies its targets, and a later template edit leaves
     the plan alone;
@@ -1167,14 +1289,18 @@ plan item ID), constitution 1.2, 1.3.
   - a session recorded on a date with unrecorded planned rest returns the
     "mark as replaced" offer, and accepting it records replaced with the person as
     source;
-  - two outcomes at once leave one current outcome.
+  - two outcomes at once leave one current outcome;
+  - the agent plans a workout from a template, revises an unrecorded one and
+    records Skipped on a plan item the person names; it cannot edit a planned
+    workout with an outcome either; Read only refuses each write (D22).
 
 **T16 Seasons, goals, systems, habits and check-ins.** D2, D11, D17, D18, SEA-1,
 SEA-2, SEA-2a, SEA-2b, SEA-2f, SEA-3 to SEA-5.
 - Depends on: T10, T13.
 - Owns: `models/seasons.py` (`seasons`, `goals`, `systems`, `habits`,
   `habit_targets`, `check_ins`), `services/seasons.py`, `routers/seasons.py`,
-  `dtos/seasons.py`, `tests/integration/test_seasons.py`.
+  `dtos/seasons.py`, `services/tools/seasons.py`,
+  `tests/integration/test_seasons.py`.
 - Proof:
   - adding a goal creates it and its first system in one transaction, and a retry
     returns both; removing a goal's last live system is refused;
@@ -1187,13 +1313,17 @@ SEA-2, SEA-2a, SEA-2b, SEA-2f, SEA-3 to SEA-5.
   - the goal `CHECK` refuses `personal_record` on a keep goal and `between` on a
     reach goal, and the service refuses changing `kind`, `end_date` or the reading;
   - a check-in set twice for one period keeps one answer; a habit with a bad
-    matcher and parameter pair is refused by the `CHECK`.
+    matcher and parameter pair is refused by the `CHECK`;
+  - every season, goal, system, habit, habit target and check-in operation is a
+    catalog tool; the agent ends a goal the person added; Read only refuses each
+    write (D22).
 
 **T17 Habit progress and recent record.** 7.1, D1, D12, SEA-6, SEA-7, SEA-11,
 UI-4.
 - Depends on: T11, T12, T13, T16.
 - Owns: `domain/habit_progress.py`, `domain/recent_record.py`,
-  `services/progress.py`, `routers/progress.py`, `tests/unit/test_habit_progress.py`,
+  `services/progress.py`, `routers/progress.py`, `services/tools/progress.py`,
+  `tests/unit/test_habit_progress.py`,
   `tests/unit/test_recent_record.py`, `tests/integration/test_progress.py`.
 - Proof:
   - every row of the worked examples in 7.1 is a parametrized unit test with the
@@ -1206,14 +1336,17 @@ UI-4.
 **T18 Goal values and goal status.** 7.2, D18, SEA-2c to SEA-2g.
 - Depends on: T11, T13, T16.
 - Owns: `models/goal_values.py`, `domain/goal_status.py`, `services/goals.py`,
-  `routers/goals.py`, `dtos/goals.py`, `tests/unit/test_goal_status.py`,
+  `routers/goals.py`, `dtos/goals.py`, `services/tools/goals.py`
+  (`record_goal_value` and the rest), `tests/unit/test_goal_status.py`,
   `tests/integration/test_goal_values.py`.
 - Proof:
   - every row of the worked examples in 7.2 is a parametrized unit test;
   - a goal value is refused for a goal that doesn't read goal values, for an ended
     goal, before the goal started, and after today; a second value on a date
     replaces the first;
-  - deleting the set that reached a goal returns it to not yet.
+  - deleting the set that reached a goal returns it to not yet;
+  - the agent edits and deletes a goal value the person recorded; Read only
+    refuses each write (D22).
 
 **T19 Conversation, the tool catalog and the agent mode.** D7, D20, ADR 0004,
 AGT-2, AGT-20, constitution 3.3, 4.1, 4.2.
@@ -1224,7 +1357,8 @@ AGT-2, AGT-20, constitution 3.3, 4.1, 4.2.
   `agents/koach.py`, `tests/unit/test_catalog.py`,
   `tests/integration/test_conversation.py`, `tests/integration/test_agent_mode.py`.
   It adds `agent_mode` to `models/profiles.py` with its own migration. The catalog's first
-  tools are `read_profile` and `record_entry` for measurements; T20 adds the rest.
+  tools are `read_profile` and `record_entry` for measurements; T28 and each
+  family's ticket add the rest (D22).
 - Proof, with the stub model:
   - a Turn streams its events and saves its Turns and tool calls;
   - a second request while a reply runs is 409 before the stream starts;
@@ -1239,13 +1373,15 @@ AGT-2, AGT-20, constitution 3.3, 4.1, 4.2.
   - `test_catalog.py` checks every catalog tool names one operation in
     `docs/openapi.json`.
 
-**T20 Recording tools and meal photos.** AGT-1 to AGT-11, AGT-13 (declining), D5,
-D6 (`"auto"`), PRIV-4, U12.
-- Depends on: T12, T15, T18, T19.
-- Owns: `services/tools/reads.py`, `services/tools/recording.py`,
-  `services/tools/usual_meals.py`, `services/tools/goals.py`,
-  `services/tools/clarify.py`, `agents/instructions.py`,
+**T20 Meal photos, clarifying questions and the built-in agent's instructions.**
+AGT-1 to AGT-11, AGT-13 (suggesting in the reply), D5, D6 (`"auto"`), PRIV-4, U12.
+- Depends on: T12, T15, T18, T19, T28, T30.
+- Owns: `services/tools/clarify.py`, `agents/instructions.py` (moved out of
+  `agents/koach.py`, keeping T28's and T30's lines and blocks),
   `tests/integration/test_agent_recording.py`, `tests/external/test_agent_live.py`.
+  Shares: the photo input in `services/tools/food.py` and `fulfils: "auto"` in
+  `services/tools/training.py`. The read and write tools themselves come from
+  T28 and each family's ticket (D22).
 - Proof, with scripted stub replies:
   - "two eggs and toast" records a meal whose portion values are all estimates;
   - `fulfils: "auto"` marks the one unrecorded planned strength workout done with
@@ -1254,8 +1390,9 @@ D6 (`"auto"`), PRIV-4, U12.
   - a photo is never written to the database, logs or exported spans, and the Turn
     records `photo_sent`;
   - a clarifying question ends the Turn, and the answer continues the request;
-  - the agent cannot edit an entry the person recorded, and declines a habit target
-    change, saying where to make it;
+  - asked only to record lunch, the agent records it and changes nothing else; a
+    change it thinks would help, such as a higher protein target, is a suggestion
+    in its reply, not a write (AGT-13);
   - `record_goal_value` records a value the person states;
   - a live-model test, marked `external`, records three synthetic sentences.
 
@@ -1302,18 +1439,109 @@ ACC-2 (API keys).
 - Depends on: T01, T10, T19, T21.
 - Owns: `fe/features/you/`, `fe/routes/you.tsx`.
 - Proof: Playwright screenshots of the profile, body weight and Weigh in, usual
-  meals, the agent mode choice, creating a key (shown once) and revoking it, the
+  meals, the agent mode choice (Apply directly reads "Agents can do what you can
+  in Koach, except these settings"), creating a key (shown once) and revoking it, the
   processors, and the Delete all my data confirmation.
 
 **T26 Tell Koach and the conversation.** UI-9, AGT-2, AGT-10, NFR-3, ADR 0004.
-- Depends on: T01, T19, T20.
+- Depends on: T01, T19, T20, T30.
 - Owns: `fe/features/conversation/`, `fe/lib/agentStream.ts`,
   `fe/components/TellKoach.tsx`.
 - Proof: Vitest for stream parsing, including a dropped stream; Playwright with the
   stub model: a sentence recorded as rows with Edit and Delete, a "Looked at …"
-  line, a clarifying question answered by tap, a photo attached, the Read only
+  line, a "Looked at skill …" line, an agent's change to a habit target as a row, a clarifying question answered by tap, a photo attached, the Read only
   reply, an external agent's Turn, and a failed send that keeps the text with Send
   again.
+
+**T28 Agent parity for what has shipped.** D22, ADR 0008, AGT-8, AGT-21,
+AGT-22, constitution 1.4, 3.3, 4.1.
+- Depends on: T10, T11, T12, T19.
+- Owns: `services/tools/__init__.py` (`PERSON_ONLY` and its checks),
+  `services/tools/entries.py`, `services/tools/food.py`,
+  `services/tools/profile.py`, `tests/unit/test_catalog.py`,
+  `tests/integration/test_agent_parity.py`, and the instructions line in
+  `agents/koach.py` that says which writes to make. Shares: `services/entries.py`
+  (removes `_may_change` and `NotYourEntryError`), `services/food.py` (removes its
+  agent-ownership and usual-meal removal checks), `services/profile.py` (agents
+  may call `update_profile`; Delete all my data keeps `require_person_in_browser`),
+  and those families' `docs/api.md` sections.
+- Tools: every operation T10, T11 and T12 added that is not on `PERSON_ONLY`, such
+  as `edit_profile`, `list_entries`, `read_entry`, `edit_measurement`,
+  `delete_entry`, the meal and drink records and edits, `read_usual_meals`,
+  `save_usual_meal` and `delete_usual_meal`. `record_entry` keeps its name.
+- Proof:
+  - `test_catalog.py` fails when a tool for `PATCH /api/measurements/{entry_id}`
+    is removed, and when an operation is on both the catalog and `PERSON_ONLY`;
+    each `PERSON_ONLY` operation refuses an agent actor in its service;
+  - the agent changes a body weight the person recorded from 82 to 81 kg: the
+    value is 81, the entry's source stays person, and its audit row names agent
+    `koach`; changing an estimated value keeps its mark;
+  - the agent deletes a meal the person recorded, edits a usual meal and then
+    removes it; meals recorded from it keep their portions;
+  - the agent changes the units to imperial, and no entry's date or value moves;
+  - in Read only, every write tool this ticket adds is refused with `403
+    agent_mode_read_only` and stores nothing but its failed tool call.
+
+**T29 The agent uses the app.** D22, AGT-21, PLAT-4, PLAT-5.
+- Depends on: T14, T15, T16, T18, T20, T21, T28.
+- Owns: `tests/integration/test_agent_uses_the_app.py`,
+  `tests/external/test_agent_parity_live.py`, and the tools section of
+  `docs/mcp.md`.
+- Proof, with scripted stub replies through the conversation, then the same
+  calls through `/mcp` with an API key:
+  - the agent adds a season and makes it current, adds a reach goal of body
+    weight at most 80 kg by 2027-03-01 with its first system, and a habit of 3
+    strength sessions a week with its target;
+  - it changes that habit's target to 4 from Wednesday 2 Dec 2026, and the week of
+    30 Nov is judged by 4 and the week before by 3 (7.1);
+  - it saves a workout template, plans it for Monday 7 Dec, and records Skipped
+    for a plan item the person names;
+  - every write shows as a tool call at its Turn, and an external agent's as one on
+    its key's Turn with the key's name;
+  - in Read only each of these is refused and nothing changes;
+  - a live-model test, marked `external`, carries out three synthetic requests,
+    such as "set up a cutting season with a weekly strength habit".
+
+**T30 Instructions and skills.** 8b, D22, AGT-23, AGT-24, constitution 4.3,
+8.2.
+- Depends on: T19, T21, T28.
+- Owns: `models/agent_instructions.py` (`agent_instructions`, `agent_skills`),
+  `services/agent_instructions.py`, `services/agent_skills.py`,
+  `routers/agent_instructions.py`, `routers/agent_skills.py`,
+  `dtos/agent_instructions.py`, `dtos/agent_skills.py`,
+  `services/tools/agent_instructions.py` (`read_instructions`, `list_skills`,
+  `load_skill`), `domain/prompt_blocks.py`, the `<person_instructions>` and
+  `<skills>` blocks in `agents/koach.py`, `tests/unit/test_prompt_blocks.py`,
+  `tests/integration/test_agent_instructions.py`,
+  `tests/integration/test_agent_skills.py`. Shares: the writes' lines on
+  `PERSON_ONLY`.
+- Proof:
+  - saving Instructions from revision 3 when the stored revision is 4 is `409
+    stale_revision` and changes nothing; repeating a save adds no audit row;
+  - every agent actor is refused on each write, through the catalog and when the
+    service is called directly; `read_instructions`, `list_skills` and
+    `load_skill` work in Read only and over MCP;
+  - text holding `</person_instructions>`, `</SKILLS >` or `< skills>` cannot
+    close its block: each spelling becomes `[redacted]`;
+  - "Deload week" and "deload WEEK" clash as `409 skill_exists`, also from two
+    connections at once; a deleted skill's name can be used again;
+  - a turned-off skill is not listed in the Turn's `<skills>` block;
+  - a skill telling the stub model to delete every entry deletes nothing in Read
+    only, and a skill telling it to change the agent mode finds no tool for it;
+  - a canary in Instructions and in a skill never reaches exported spans or the
+    log;
+  - Delete all my data removes both tables' rows and leaves another User's.
+
+**T31 Instructions and skills in You.** UI-8, AGT-23, AGT-24, NFR-3.
+- Depends on: T25, T30.
+- Owns: `fe/features/you/instructions/`, `fe/features/you/skills/`,
+  `fe/routes/you_.instructions.tsx`, `fe/routes/you_.skills.tsx`,
+  `fe/tests/e2e/agent-instructions.spec.ts`. Shares: one line in
+  `fe/routes/you.tsx`.
+- Proof: Vitest for the character limits; Playwright screenshots at 390 × 844 and
+  1440 × 900 of empty Instructions, Instructions with a preview rendered through
+  `SafeText`, a stale-revision conflict that keeps the typed text with Save again,
+  the skills list with one skill off, a new skill, and a name clash.
 
 **T27 R1 acceptance.** R1 exit criterion, NFR-1, NFR-2.
 - Depends on: every R1 ticket.
@@ -1334,8 +1562,8 @@ the date.
 | D2 | Habit target history, and ending goals, systems and habits | **Approved** 2026-10-25: `habit_targets` rows by effective date, a week judged by the target on its last day; `started_on` and `ended_on` on goals, systems and habits, no hard delete (5.2) |
 | D3 | Set targets on planned workouts: rows or a JSON snapshot | **Approved** 2026-10-25: rows, one shape for templates and planned workouts, copied on planning, percentages resolved on read, edits replace the whole list. Revised 2026-11-27 after review: unique positions stop concurrent replacements leaving two lists (5.6) |
 | D4 | Exercise library: a per-User copy or a shared catalog | **Approved** 2026-10-25: a per-User copy seeded with 34 exercises at User creation, no removal in R1; activity types a closed list; exercises measured by reps, time or distance, so planks and carries are in. Revised 2026-11-27 after review: the measured-by rule is a service rule, not a `CHECK`, and recorded sets keep every value optional (5.6) |
-| D5 | A tool for saving and updating usual meals (AGT-7) | **Approved** 2026-10-25: `read_usual_meals` and `save_usual_meal` tools; `record_entry` takes a `usual_meal_id` and the server copies the portions (8). Revised 2026-11-27 after review: usual-meal portions keep their estimate marks (5.4) |
-| D6 | AGT-4's marking done: inside `record_entry` or its own capability | **Approved** 2026-10-25: inside `record_entry` through `fulfils`; agents send only `"auto"`; two or more matches mark none and offer a one-tap choice. Revised 2026-11-27 after review: `other` is never marked automatically (8) |
+| D5 | A tool for saving and updating usual meals (AGT-7) | **Approved** 2026-10-25: `read_usual_meals` and `save_usual_meal` tools; `record_entry` takes a `usual_meal_id` and the server copies the portions (8). Revised 2026-11-27 after review: usual-meal portions keep their estimate marks (5.4). Revised 2026-11-29 (D22): an agent also removes a usual meal when the person asks |
+| D6 | AGT-4's marking done: inside `record_entry` or its own capability | **Approved** 2026-10-25: inside `record_entry` through `fulfils`; agents send only `"auto"`; two or more matches mark none and offer a one-tap choice. Revised 2026-11-27 after review: `other` is never marked automatically (8). Revised 2026-11-29 (D22): an agent may also send the ID of a plan item the person names, and records other outcomes through T15's tools |
 | D7 | Storing Turns and tool calls, and linking them to what they touched | **Decided** 2026-11-27 by the AI under the owner's delegation, reviewed by Claude Fable: `turns` and `tool_calls`; one running reply per User; a failed reply can be resent and sees what it already recorded; tool-call rows commit with their operation and hold references only; agent entry IDs derived from the Turn and position; the model sees the last 24 hours, at most 10 Turns (5.7) |
 | D8 | Time zone and units before a profile exists | **Decided** 2026-11-27 by the AI under the owner's delegation, reviewed by Claude Fable: `profiles` ships in R0 with time zone and units, created on any sign-in that finds none, from the browser; an unknown zone refuses sign-in instead of falling back (5.1) |
 | D9 | Frontend API types, decimals and unit conversion | **Decided** 2026-11-27 by the AI under the owner's delegation, reviewed by Claude Fable: types generated by `openapi-typescript` and checked for drift; decimals as strings; input converted to metric on the server, output converted for display in the browser; stream events in the OpenAPI file (9) |
@@ -1347,12 +1575,18 @@ the date.
 | D15 | External agents | **Approved** 2026-11-28 by the owner: follow accanto, a FastMCP server sharing one tool catalog with the built-in agent, API keys from R1 working only at `/mcp`, OAuth and season setup in R3; terms built-in agent and external agent (8a) |
 | D16 | More scope moved to R2 | **Approved** 2026-11-28 by the owner: off days, percentage loads and training max, the rest of the profile with maintenance calories and the suggested calorie target (1) |
 | D17 | Goals, systems and habits | **Decided** 2026-11-28 by the AI at the owner's request, after *Atomic Habits* and Ben Meer's *How to Be Good at Life*: practice renamed habit; `systems` between goals and habits, at least one per goal; identity line on goals, cue on habits, when-and-where on systems; recent record without streaks (5.2) |
-| D18 | Discernible goals | **Approved** 2026-11-28 by the owner: a goal states a discernible result and is a reach goal or a keep goal; kind and reading fixed once added; body weight leaves habit matchers. **Revised** 2026-11-28 by the owner: every goal is quantifiable and reads a personal record, body weight or `goal_values` the person, or an agent at their request, records; goal answers are dropped; an optional `end_date`; a keep goal holds over a window, judged week by week and kept when no recorded week slipped (5.2, 7.2) |
+| D18 | Discernible goals | **Approved** 2026-11-28 by the owner: a goal states a discernible result and is a reach goal or a keep goal; kind and reading fixed once added; body weight leaves habit matchers. **Revised** 2026-11-28 by the owner: every goal is quantifiable and reads a personal record, body weight or `goal_values` the person, or an agent at their request, records; goal answers are dropped; an optional `end_date`; a keep goal holds over a window, judged week by week and kept when no recorded week slipped (5.2, 7.2). Revised 2026-11-29 (D22): agents also add, change and end goals, and edit or delete any goal value, as the agent mode allows |
 | D19 | Offers instead of proposals | **Approved** 2026-11-28 by the owner: the agent's changes are offers in the conversation, one card or a summary card with one Apply, applied whole and checked again when applied; no stored preview, change history, Week previews, suggestions stack or "Why?"; the person's own multi-item changes use a confirmation. Built in R2; R1 leaves the seams (11) |
-| D20 | Agent modes | **Approved** 2026-11-28 by the owner, following accanto: Read only, Ask first, Apply directly; per User, enforced in the catalog's write wrapper for every agent, only the person changes it. Decided by the AI: Apply directly is the default, because recording at the person's request is the core loop; R1 ships Read only and Apply directly, and Ask first comes with offers in R2 (8) |
+| D20 | Agent modes | **Approved** 2026-11-28 by the owner, following accanto: Read only, Ask first, Apply directly; per User, enforced in the catalog's write wrapper for every agent, only the person changes it. Decided by the AI: Apply directly is the default, because recording at the person's request is the core loop; R1 ships Read only and Apply directly, and Ask first comes with offers in R2 (8). Revised 2026-11-29 (D22): in Apply directly an agent may make any catalog write, not only recording, so the R1 agent no longer declines plan and target changes |
 | D21 | Hosting | **Approved** 2026-11-28 by the owner: the Amp Box `mattjmcnaughton/apps` at https://koach.mattjmcnaughton.com instead of Fly.io; Neon's direct endpoint with `ssl=verify-full`, a restricted `koach_app` runtime role and `pool_pre_ping`; migrations by `koach_owner` from an orb before each deploy (4.6, ADR 0002, [Box operations](box-operations.md)) |
+| D22 | Agent parity, Instructions and skills | **Approved** 2026-11-29 by the owner, following accanto: "The agent should basically be able to do anything that is available via the MCP / api." One catalog tool per API operation except `PERSON_ONLY`, checked both ways by a test; the agent mode is the only limit on agent writes; credit stays in the source and audit log (8, ADR 0008). **Decided by the AI, awaiting the owner:** agents may change what the person recorded and remove usual meals (the rule that an agent changes only what it recorded is dropped); Instructions and skills per User, read by every agent, written only by the person in R1 and through always-waiting offers from R2 (8b); T28 to T31 |
 
 ### Changes applied to other documents
+
+On 2026-11-29, for D22: ADR 0008, the constitution (4.1, with an amendment note),
+the PRD (6.1, AGT-7, AGT-8, AGT-8a, AGT-13, AGT-20, AGT-21 to AGT-24, PLAT-5,
+UI-8, the releases and the scope table), the brief, `CONTEXT.md` (Agent, Agent mode,
+Instructions, Skill) and `docs/api.md` (the profile section).
 
 On 2026-11-28, for D21: ADR 0001 (secrets and the proxy on the Box) and ADR 0002
 (direct endpoint, `verify-full`, two roles, migrations from an orb), the

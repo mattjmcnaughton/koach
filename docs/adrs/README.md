@@ -14,3 +14,4 @@ edited to change its meaning.
 | [0005](0005-shared-write-path.md) | One write path: trigger-written audit log, soft delete, repeat-safe writes | Accepted 2026-10-23 |
 | [0006](0006-store-kinds-as-class-tables.md) | Store entry kinds and plan item kinds as class tables | Accepted 2026-10-23 |
 | [0007](0007-per-user-model-keys.md) | Bill each User's model calls to their own OpenRouter key, provisioned with a limit or pasted | Accepted 2026-11-28 |
+| [0008](0008-agents-can-do-what-the-api-does.md) | Agents can do what the API does, as the agent mode allows; only `PERSON_ONLY` operations, including Instructions and skills, need the person | Accepted 2026-11-29; two parts await the owner |

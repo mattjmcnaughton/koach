@@ -20,8 +20,9 @@ bad night, a better offer to ride with friends) decides what happens, and Koach
 records that honestly instead of pretending the plan was followed.
 
 Koach is designed from the start to be operated by an AI agent as well as by
-hand. The agent records what the person asks it to and offers anything else in
-the conversation for the person to confirm. In the first version it records entries
+hand. The agent can do anything the person can do in the app, when they ask,
+and offers anything it starts on its own in the conversation for the person to
+confirm. In the first version it records entries
 from a sentence or a meal photo, offers program and target changes, suggests
 progressions and plan changes on its own, and explains the numbers behind them. The
 person chooses how far agents write: read only, ask first, or apply directly. Everything it does

@@ -65,6 +65,8 @@ Browser only, like the sign-in routes: a Sign-in cookie, no `Authorization` head
 (`403 browser_session_required`), Koach's own `Origin` and JSON bodies. The services
 also refuse any actor that is not the person on the web (`403 browser_only`), so no
 agent credential can change the profile or delete the User (constitution 4.1).
+From T28 (ADR 0008), `PATCH /api/profile` is also the agent tool `edit_profile`;
+Delete all my data stays person-only.
 
 | Operation | Method and path | Who | Repeat-safe |
 | --------- | --------------- | --- | ----------- |
