@@ -40,6 +40,81 @@ header.
 Browsers are refused (any `Origin` header is `403`), and every response is
 `Cache-Control: no-store`.
 
+## Tools
+
+One tool per API operation (ADR 0008). The kind is the tool's MCP annotation:
+a read has `readOnlyHint`, and in Read only every write is refused. A
+destructive write is a soft delete, kept with its audit rows. Every tool here
+is checked by `tests/integration/test_agent_uses_the_app.py`, which calls each
+one through the conversation and through `/mcp`.
+
+| Tool | API operation | Kind |
+|---|---|---|
+| `read_profile` | `GET /api/profile` | read |
+| `edit_profile` | `PATCH /api/profile` | write |
+| `list_entries` | `GET /api/entries` | read |
+| `read_entry` | `GET /api/entries/{entry_id}` | read |
+| `record_entry` | `POST /api/measurements` | write |
+| `edit_measurement` | `PATCH /api/measurements/{entry_id}` | write |
+| `delete_entry` | `DELETE /api/entries/{entry_id}` | write, destructive |
+| `record_meal` | `POST /api/meals` | write |
+| `edit_meal` | `PATCH /api/meals/{entry_id}` | write |
+| `record_drink` | `POST /api/drinks` | write |
+| `edit_drink` | `PATCH /api/drinks/{entry_id}` | write |
+| `read_usual_meals` | `GET /api/usual-meals` | read |
+| `read_usual_meal` | `GET /api/usual-meals/{usual_meal_id}` | read |
+| `save_usual_meal` | `POST /api/usual-meals` | write |
+| `edit_usual_meal` | `PATCH /api/usual-meals/{usual_meal_id}` | write |
+| `delete_usual_meal` | `DELETE /api/usual-meals/{usual_meal_id}` | write, destructive |
+| `read_seasons` | `GET /api/seasons` | read |
+| `read_current_season` | `GET /api/seasons/current` | read |
+| `read_season` | `GET /api/seasons/{season_id}` | read |
+| `create_season` | `POST /api/seasons` | write |
+| `edit_season` | `PATCH /api/seasons/{season_id}` | write |
+| `make_season_current` | `POST /api/seasons/{season_id}/make-current` | write |
+| `add_goal` | `POST /api/goals` | write |
+| `edit_goal` | `PATCH /api/goals/{goal_id}` | write |
+| `remove_goal` | `DELETE /api/goals/{goal_id}` | write |
+| `add_system` | `POST /api/systems` | write |
+| `edit_system` | `PATCH /api/systems/{system_id}` | write |
+| `remove_system` | `DELETE /api/systems/{system_id}` | write |
+| `add_habit` | `POST /api/habits` | write |
+| `edit_habit` | `PATCH /api/habits/{habit_id}` | write |
+| `remove_habit` | `DELETE /api/habits/{habit_id}` | write |
+| `set_habit_target` | `PUT /api/habits/{habit_id}/targets/{effective_from}` | write |
+| `answer_check_in` | `PUT /api/habits/{habit_id}/check-ins/{day}` | write |
+| `clear_check_in` | `DELETE /api/habits/{habit_id}/check-ins/{day}` | write |
+| `read_progress` | `GET /api/progress` | read |
+| `read_instructions` | `GET /api/agent/instructions` | read |
+| `list_skills` | `GET /api/agent/skills` | read |
+| `load_skill` | `GET /api/agent/skills/{skill_id}` | read |
+| `read_goal_status` | `GET /api/goal-status` | read |
+| `read_goal_values` | `GET /api/goals/{goal_id}/values` | read |
+| `record_goal_value` | `POST /api/goal-values` | write |
+| `edit_goal_value` | `PATCH /api/goal-values/{value_id}` | write |
+| `delete_goal_value` | `DELETE /api/goal-values/{value_id}` | write, destructive |
+| `list_exercises` | `GET /api/exercises` | read |
+| `add_exercise` | `POST /api/exercises` | write |
+| `edit_exercise` | `PATCH /api/exercises/{exercise_id}` | write |
+| `read_exercise_records` | `GET /api/exercises/{exercise_id}/records` | read |
+| `list_training_sessions` | `GET /api/training-sessions` | read |
+| `read_training_session` | `GET /api/training-sessions/{entry_id}` | read |
+| `record_training_session` | `POST /api/training-sessions` | write |
+| `edit_training_session` | `PATCH /api/training-sessions/{entry_id}` | write |
+| `list_templates` | `GET /api/templates` | read |
+| `read_template` | `GET /api/templates/{template_id}` | read |
+| `create_template` | `POST /api/templates` | write |
+| `edit_template` | `PATCH /api/templates/{template_id}` | write |
+| `remove_template` | `DELETE /api/templates/{template_id}` | write, destructive |
+| `list_plan_items` | `GET /api/plan-items` | read |
+| `read_plan_item` | `GET /api/plan-items/{plan_item_id}` | read |
+| `plan_workout` | `POST /api/planned-workouts` | write |
+| `revise_planned_workout` | `PATCH /api/planned-workouts/{plan_item_id}` | write |
+| `plan_rest` | `POST /api/planned-rest` | write |
+| `remove_plan_item` | `DELETE /api/plan-items/{plan_item_id}` | write, destructive |
+| `record_outcome` | `PUT /api/plan-items/{plan_item_id}/outcome` | write |
+| `clear_outcome` | `DELETE /api/plan-items/{plan_item_id}/outcome` | write, destructive |
+
 ## After deploy (owner)
 
 Connect Claude Code with the line above, call `read_profile`, record a
