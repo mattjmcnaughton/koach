@@ -5,7 +5,9 @@ built-in agent, through `POST /api/conversation/turns` on the scripted stub
 model (one Turn per stage, since a stage's calls need the IDs the stage before
 returned), and as an external agent, through `/mcp` with an API key. Each path
 then switches to Read only and repeats every write, and each is refused with
-nothing changed. No path offers a `PERSON_ONLY` operation.
+nothing changed. No path offers a `PERSON_ONLY` operation. `offer_changes` is
+not offered over MCP until R3 (TDD R2 8), so on both paths the built-in agent
+makes the offer the tour then reads.
 
 The clock reads 12:00 in New York on Wed 2 Dec 2026, so the week of 30 Nov runs
 Mon 30 Nov to Sun 6 Dec. A ticket that adds a tool adds its step to the tour
@@ -329,7 +331,27 @@ def _stages() -> list[Callable[[Ids], list[Step]]]:
             ("delete_usual_meal", {"usual_meal_id": ids["usual"]}),
         ]
 
-    return [setup, season, build, change, tidy]
+    def offer(ids: Ids) -> list[Step]:
+        return [
+            (
+                "offer_changes",
+                {
+                    "title": "A rest day before Monday",
+                    "writes": [
+                        {"tool": "plan_rest", "arguments": {"local_date": "2026-12-06"}}
+                    ],
+                },
+                ("offer", ("offer_id",)),
+            ),
+        ]
+
+    def offers(ids: Ids) -> list[Step]:
+        return [
+            ("read_offers", {"status": "open"}),
+            ("read_offer", {"offer_id": ids["offer"]}),
+        ]
+
+    return [setup, season, build, change, tidy, offer, offers]
 
 
 def _at(reply: Any, path: tuple[str, ...]) -> str:
@@ -342,14 +364,20 @@ def _at(reply: Any, path: tuple[str, ...]) -> str:
 Run = Callable[[list[Call]], Awaitable[list[tuple[str, dict[str, Any]]]]]
 
 
-async def _tour(run: Run, ids: Ids) -> tuple[list[list[Call]], list[dict[str, Any]]]:
-    """Run every stage; returns each stage's calls, and every reply in order."""
+async def _tour(
+    run: Run, ids: Ids, offering: Run | None = None
+) -> tuple[list[list[Call]], list[dict[str, Any]]]:
+    """Run every stage; returns each stage's calls, and every reply in order.
+
+    A stage that offers runs on `offering`, the built-in agent, when given.
+    """
     stages: list[list[Call]] = []
     replies: list[dict[str, Any]] = []
     for stage in _stages():
         steps = stage(ids)
         made: list[Call] = [(name, args) for name, args, *_ in steps]
-        done = await run(made)
+        offers = offering is not None and any(n not in OFFERED for n, _ in made)
+        done = await (offering if offers and offering else run)(made)
         for (name, _, *keeps), (status, reply) in zip(steps, done, strict=True):
             assert status == "done", (name, reply)
             for kept, path in keeps:
@@ -442,8 +470,8 @@ async def test_the_tour_calls_every_catalog_tool():
     ids: Ids = defaultdict(lambda: str(uuid4()))
     toured = {step[0] for stage in _stages() for step in stage(ids)}
     assert toured == set(CATALOG)
-    # Over MCP the external agent has all of them too.
-    assert set(CATALOG) == OFFERED
+    # Over MCP the external agent has all of them but offering, until R3.
+    assert set(CATALOG) - OFFERED == {"offer_changes"}
 
 
 @pytest.mark.parametrize("path", ["conversation", "mcp"])
@@ -452,8 +480,9 @@ async def test_the_agent_uses_the_app_then_read_only_refuses_every_write(
 ):
     browser, ids = await _signed_in(browsers)
     key = None
+    offering = _conversation(browser, monkeypatch)
     if path == "conversation":
-        run = _conversation(browser, monkeypatch)
+        run = offering
     else:
         created = await browser.koach.post(
             "/api/api-keys", json={"id": str(uuid4()), "name": "Claude Code"}
@@ -461,7 +490,7 @@ async def test_the_agent_uses_the_app_then_read_only_refuses_every_write(
         key = created.json()
         run = _mcp(agents(key["key"]))
 
-    stages, replies = await _tour(run, ids)
+    stages, replies = await _tour(run, ids, offering)
     calls = [call for stage in stages for call in stage]
 
     # The person's app shows what the agent did.
@@ -488,6 +517,14 @@ async def test_the_agent_uses_the_app_then_read_only_refuses_every_write(
     on_wednesday, week_before = progress[WEDNESDAY], progress[LAST_WEDNESDAY]
     assert _target(on_wednesday, ids["habit"]) == ("2026-11-30", "4")
     assert _target(week_before, ids["habit"]) == ("2026-11-23", "3")
+    # The offer waits for the person: Sunday's rest is not planned.
+    [waiting] = (await browser.koach.get("/api/offers")).json()["offers"]
+    assert (waiting["id"], waiting["status"]) == (ids["offer"], "open")
+    assert waiting["counts"] == [{"noun": "rest day", "count": 1}]
+    sunday = await browser.koach.get(
+        "/api/plan-items", params={"from": "2026-12-06", "to": "2026-12-06"}
+    )
+    assert sunday.json()["plan_items"] == []
     weight = (await browser.koach.get(f"/api/entries/{ids['weight']}")).json()
     assert weight["measurement"]["value"] == "81"
     assert weight["source"] == "agent"
@@ -521,14 +558,18 @@ async def test_the_agent_uses_the_app_then_read_only_refuses_every_write(
         shown = [c for t in agent_turns for c in t["tool_calls"]]
         shown.sort(key=lambda c: c["position"])
         assert [(c["tool"], c["status"]) for c in shown] == [
-            (name, "done") for name, _ in calls
+            (name, "done") for name, _ in calls if name in OFFERED
         ]
 
     # In Read only, each write is refused and nothing changes.
     mode = await browser.koach.put("/api/agent-mode", json={"agent_mode": "read_only"})
     assert mode.status_code == 200
     before = await _scalar(owner_engine, WRITTEN)
-    writes = [(name, args) for name, args in calls if CATALOG[name].writes]
+    writes = [
+        (name, args)
+        for name, args in calls
+        if CATALOG[name].writes and (key is None or name in OFFERED)
+    ]
     refused = []
     for start in range(0, len(writes), MAX_TOOL_CALLS):  # one Turn's worth
         refused += await run(writes[start : start + MAX_TOOL_CALLS])

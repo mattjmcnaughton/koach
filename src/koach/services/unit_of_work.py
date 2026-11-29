@@ -30,7 +30,8 @@ _SET_ACTOR = text(
     " set_config('koach.source', :source, true),"
     " set_config('koach.agent_id', :agent_id, true),"
     " set_config('koach.interface', :interface, true),"
-    " set_config('koach.request_id', :request_id, true)"
+    " set_config('koach.request_id', :request_id, true),"
+    " set_config('koach.offer_id', :offer_id, true)"
 )
 
 
@@ -43,10 +44,15 @@ class Actor:
     interface: Interface
     agent_id: str | None = None
     request_id: str | None = None
+    # Set only while the person applies an agent's offer (TDD R2 6.4): the
+    # writes keep the agent as source, and their audit rows name the offer.
+    offer_id: UUID | None = None
 
     def __post_init__(self) -> None:
         if (self.source == "agent") != bool(self.agent_id):
             raise ValueError("agent_id is set exactly when the source is an agent")
+        if self.offer_id is not None and self.source != "agent":
+            raise ValueError("offer_id is set only on the offering agent's actor")
 
 
 @asynccontextmanager
@@ -69,6 +75,7 @@ async def unit_of_work(
                         "agent_id": actor.agent_id or "",
                         "interface": actor.interface,
                         "request_id": actor.request_id or "",
+                        "offer_id": str(actor.offer_id or ""),
                     },
                 )
                 yield session

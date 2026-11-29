@@ -267,6 +267,7 @@ async def test_a_turn_streams_its_events_and_saves_turns_and_tool_calls(
         "status": "done",
         "entry_id": None,
         "skill_id": None,
+        "offer_id": None,
         "question": None,
         "options": None,
     }
@@ -323,8 +324,10 @@ async def test_a_turn_streams_its_events_and_saves_turns_and_tool_calls(
             "skill_id": None,
             "question": None,
             "options": None,
+            "offer_id": None,
         }
     ]
+    assert read["turns"][1]["offer"] is None
 
 
 async def test_a_second_turn_while_a_reply_runs_is_409_before_the_stream(
@@ -401,6 +404,7 @@ async def test_resending_a_done_turn_returns_it_without_running_koach(
         "type": "done",
         "turn_id": first[0]["agent_turn_id"],
         "text": "Hello.",
+        "offer_id": None,
     }
     assert len(seen) == 1
     assert len(await _turns(owner_engine, user_id)) == 2
@@ -888,6 +892,7 @@ async def test_koach_records_a_measurement_linked_to_its_tool_call(
         "status": "done",
         "entry_id": str(uuid5(agent_turn, "0")),
         "skill_id": None,
+        "offer_id": None,
         "question": None,
         "options": None,
     }

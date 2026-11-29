@@ -126,8 +126,8 @@ estimate mark (1.5).
 ## Agent mode and the conversation (T19)
 
 Browser only, with the sign-in rules above. The agent mode (D20) is the User's
-and governs Koach and every external agent: `read_only` or `apply_directly`
-(the default); R2 adds `ask_first`. Only the person reads it here and changes
+and governs Koach and every external agent: `read_only`, `ask_first` (T40) or
+`apply_directly` (the default). Only the person reads it here and changes
 it: the services refuse any agent actor (`403 browser_only`), and no tool changes
 it; agents read it in `read_profile`. Reading the conversation and sending a Turn
 are the person's too: their services refuse any agent actor the same way.
@@ -143,8 +143,8 @@ Refusals come before the stream, as ordinary errors: `409 reply_running` while a
 reply of this User runs, `503 agent_busy` when the Box already runs its limit of
 replies, `409 model_key_required` without a model key. `before` must carry its
 time zone, such as `2026-11-29T10:00:00Z`. The stream sends
-`started`, then `tool_call` and `text` events, then exactly one `done` or
-`error`, with a heartbeat comment every 15 seconds. The reply runs on its own:
+`started`, then `tool_call`, `offer` and `text` events, then exactly one `done`
+(with the Turn's `offer_id` when it drafted one) or `error`, with a heartbeat comment every 15 seconds. The reply runs on its own:
 closing the stream stops nothing, and the saved reply is read back with GET.
 
 Every agent write goes through the tool catalog's wrapper: in Read only it is
@@ -451,6 +451,34 @@ replaced?", and only the person's tap (PUT outcome `replaced` with the session's
 | Remove a plan item | DELETE `/api/plan-items/{id}` → `204` | person; agents (`remove_plan_item`) | Soft delete; again changes nothing. `409 plan_item_recorded` with an outcome |
 | Record an outcome | PUT `/api/plan-items/{id}/outcome` `{outcome, reason?, entry_id?}` | person; agents (`record_outcome`) | The same outcome again changes nothing; another replaces it. Two at once leave one current outcome |
 | Clear an outcome | DELETE `/api/plan-items/{id}/outcome` | person; agents (`clear_outcome`) | Again changes nothing |
+
+## Offers (T40)
+
+An offer is an agent Turn's writes waiting for the person (TDD R2 6, ADR 0009).
+In Ask first every agent write is drafted into its Turn's one offer instead of
+run; in Apply directly an agent offers what it starts on its own with
+`offer_changes`. Read only refuses both. Drafting stores only the offer and the
+tool call: each write's tool, validated input and the ID it would create, and
+a line the server writes in the person's terms ("Steps today: 8,000"); the
+model gives only the title. A write is drafted after a rolled-back dry run on
+top of the offer's earlier writes, and never if it touches a plan item with an
+outcome (`409 offer_touches_recorded_outcome`). An offer holds at most 50
+writes (`409 offer_too_large`). It is `drafting` while its Turn runs, `open`
+when the Turn is done, and `dropped`, never shown, when the Turn fails.
+
+Each tool call that drafted carries `offer_id`, its reply is `{offered: true,
+offer_id, position, line, created_id}`, and the conversation shows the offer at
+its Turn (`turns[].offer`). In Ask first an external agent's write is `403
+agent_mode_ask_first_mcp` until offers come to MCP in R3, and `offer_changes`
+is not offered over MCP.
+
+| Operation | Method and path | Who (tool) | Repeat-safe |
+| --------- | --------------- | ---------- | ----------- |
+| Read offers | GET `/api/offers?status=&limit=` → `{offers}` | person; agents (`read_offers`) | A read, newest first: `open`, `applied`, `declined` or `refused`, each with its `lines`, `counts` by noun, title and Turn. Never a dropped or drafting one |
+| Read an offer | GET `/api/offers/{id}` | person; agents (`read_offer`) | A read; a dropped one or another User's is `404` |
+| Offer changes | POST `/api/offers` `{title?, writes: [{tool, arguments}]}` | agents only (`offer_changes`, `AGENT_ONLY`) | Drafts into the Turn's offer; a refused write drafts nothing from the call. There is no line field. The person's browser gets `403 agents_only`: they make the change directly |
+| Apply | POST `/api/offers/{id}/apply` → `{offer, replace_rest_offer}` | person, browser only | Every write, in one transaction, as the offering agent with the offer on the audit rows; any refusal applies none and marks it `refused` with `refused_position`, `refused_code` and `refused_line`. Again, or at once from two devices, returns it applied, once. Declined or refused is `409 offer_closed`. Works in every agent mode |
+| Not now | POST `/api/offers/{id}/decline` | person, browser only | Changes only the offer; again returns it. Applied or refused is `409 offer_closed` |
 
 ## Endpoints
 

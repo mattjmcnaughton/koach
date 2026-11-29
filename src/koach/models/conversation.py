@@ -61,4 +61,8 @@ class ToolCall(UserOwned, Base):
     reply: Mapped[dict[str, Any] | str | None] = mapped_column(JSONB)
     entry_id: Mapped[UUID | None] = mapped_column()
     usual_meal_id: Mapped[UUID | None] = mapped_column()
+    # The offer this call drafted into (TDD R2 6.1).
+    offer_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("offers.id", ondelete="CASCADE")
+    )
     status: Mapped[ToolCallStatus] = mapped_column(Text)

@@ -9,10 +9,15 @@ operation; `tests/unit/test_catalog.py` checks it against `docs/openapi.json`.
 - a **read** runs, then its tool call is saved as `done`;
 - a **write** runs in one transaction with its tool call's row, so an entry
   and the record of the call that made it commit together or not at all. In
-  that transaction it first reads the agent mode `FOR SHARE`; in Read only it
-  is refused with `403 agent_mode_read_only` before the operation runs. The
-  operation receives a sessionmaker that joins this transaction, so a service
-  operation that opens its own `unit_of_work` commits with the tool call;
+  that transaction it first reads the agent mode `FOR SHARE` and decides
+  (TDD R2 6.2): in Read only it is refused with `403 agent_mode_read_only`
+  before the operation runs; in Ask first, and for a tool on `ALWAYS_OFFERS`,
+  it is drafted into the Turn's offer instead of run (`services.offers`), and
+  an external agent's write is refused with `403 agent_mode_ask_first_mcp`
+  until offers come to MCP in R3 (Q1 default, awaiting Matt); otherwise it
+  runs. `offer_changes` always drafts. The operation receives a sessionmaker
+  that joins this transaction, so a service operation that opens its own
+  `unit_of_work` commits with the tool call;
 - a call that fails saves its tool call as `failed`, in its own transaction;
 - running the same Turn's call at the same position again returns the saved
   result and runs nothing, so an agent-created ID derived from the Turn and
@@ -41,7 +46,11 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from koach.errors import AppError
 from koach.models.conversation import ToolCall
 from koach.repositories.base import ConflictError
-from koach.services.agent_mode import AgentModeReadOnlyError, mode_for_write
+from koach.services.agent_mode import (
+    AgentModeAskFirstMCPError,
+    AgentModeReadOnlyError,
+    mode_for_write,
+)
 from koach.services.unit_of_work import Actor, unit_of_work
 
 log = structlog.get_logger(__name__)
@@ -109,6 +118,8 @@ class ToolOutcome:
     result: dict[str, Any]
     entry_id: UUID | None = None
     usual_meal_id: UUID | None = None
+    # The offer the call drafted into, when it drafted (TDD R2 6.1).
+    offer_id: UUID | None = None
 
 
 @dataclass(frozen=True)
@@ -136,6 +147,7 @@ class ToolCallResult:
     reply: dict[str, Any]
     result: dict[str, Any]
     entry_id: UUID | None = None
+    offer_id: UUID | None = None
 
 
 class ToolInputError(AppError):
@@ -160,6 +172,7 @@ from koach.services.tools.agent_instructions import (  # noqa: E402
 from koach.services.tools.entries import ENTRY_TOOLS  # noqa: E402
 from koach.services.tools.food import FOOD_TOOLS  # noqa: E402
 from koach.services.tools.goals import GOAL_TOOLS  # noqa: E402
+from koach.services.tools.offers import OFFER_CHANGES, OFFER_TOOLS  # noqa: E402
 from koach.services.tools.plans import PLAN_TOOLS  # noqa: E402
 from koach.services.tools.profile import PROFILE_TOOLS  # noqa: E402
 from koach.services.tools.progress import PROGRESS_TOOLS  # noqa: E402
@@ -180,8 +193,29 @@ CATALOG: dict[str, CatalogTool] = {
         *TRAINING_TOOLS,
         *TEMPLATE_TOOLS,
         *PLAN_TOOLS,
+        *OFFER_TOOLS,
     )
 }
+
+# After the catalog's tool modules: drafting runs their tools (TDD R2 6.3).
+from koach.services import offers as offer_service  # noqa: E402
+
+AGENT_ONLY: dict[str, str] = {
+    # An offer is how an agent asks; the person makes the change directly
+    # instead (T40, D25).
+    "POST /api/offers": "offer",
+}
+"""Operations only agents reach: the mirror of `PERSON_ONLY` (D25).
+
+Each has a catalog tool, and its service refuses any other actor.
+`tests/unit/test_catalog.py` checks it.
+"""
+
+ALWAYS_OFFERS: frozenset[str] = frozenset()
+"""Write tools drafted in Ask first and Apply directly alike (TDD R2 6.6).
+
+T52 puts the Instructions and skill tools here; Read only refuses them.
+"""
 
 PERSON_ONLY: dict[str, str] = {
     # Sign-in and the session: they need the person's browser (T04).
@@ -213,6 +247,9 @@ PERSON_ONLY: dict[str, str] = {
     "POST /api/agent/skills": "agent instructions",
     "PATCH /api/agent/skills/{skill_id}": "agent instructions",
     "DELETE /api/agent/skills/{skill_id}": "agent instructions",
+    # Applying an agent's offer is the person's (constitution 2.2, AGT-22).
+    "POST /api/offers/{offer_id}/apply": "offer decision",
+    "POST /api/offers/{offer_id}/decline": "offer decision",
 }
 """Operations no agent reaches, in any mode, and why (ADR 0008, TDD 8).
 
@@ -258,6 +295,7 @@ def _from_row(row: ToolCall) -> ToolCallResult:
         reply=result,
         result=result,
         entry_id=row.entry_id,
+        offer_id=row.offer_id,
     )
 
 
@@ -272,6 +310,7 @@ def saved_row(
     entry_id: UUID | None = None,
     usual_meal_id: UUID | None = None,
     reply: dict[str, Any] | str | None = None,
+    offer_id: UUID | None = None,
 ) -> ToolCall:
     """A tool call's row, with the ID its Turn and position derive (5.7)."""
     return ToolCall(
@@ -286,6 +325,7 @@ def saved_row(
         usual_meal_id=usual_meal_id,
         status=status,
         reply=reply,
+        offer_id=offer_id,
     )
 
 
@@ -346,6 +386,7 @@ async def call_tool(
                 tool,
                 parsed,
                 stored_arguments,
+                catalog,
                 client_id,
             )
         return await _read(
@@ -402,24 +443,37 @@ async def _write(
     tool: CatalogTool,
     parsed: ToolInput,
     arguments: dict[str, Any],
+    catalog: dict[str, CatalogTool],
     client_id: UUID | None = None,
 ) -> ToolCallResult:
     async with unit_of_work(actor, sessions) as session:
         # The mode first: held FOR SHARE, so a change waits for this write.
-        if await mode_for_write(session, actor.user_id) == "read_only":
+        mode = await mode_for_write(session, actor.user_id)
+        if mode == "read_only":
             raise AgentModeReadOnlyError()
         if (
             saved := await _saved(session, actor.user_id, turn_id, position)
         ) is not None:
             return _from_row(saved)
+        drafts = tool.name != OFFER_CHANGES and (
+            mode == "ask_first" or tool.name in ALWAYS_OFFERS
+        )
+        # Offering through MCP comes in R3 (Q1 default): nothing drafts there.
+        if actor.interface == "mcp" and (mode == "ask_first" or drafts):
+            raise AgentModeAskFirstMCPError()
         joined = async_sessionmaker(
             bind=await session.connection(),
             join_transaction_mode="create_savepoint",
             expire_on_commit=False,
         )
-        outcome = await tool.run(
-            ToolCallContext(joined, actor, turn_id, position, client_id), parsed
-        )
+        context = ToolCallContext(joined, actor, turn_id, position, client_id)
+        if drafts:
+            drafted = await offer_service.draft(
+                joined, actor, turn_id, tool, parsed, context.derived_id(), catalog
+            )
+            outcome = offered(drafted)
+        else:
+            outcome = await tool.run(context, parsed)
         session.add(
             saved_row(
                 actor,
@@ -431,6 +485,7 @@ async def _write(
                 outcome.result,
                 outcome.entry_id,
                 outcome.usual_meal_id,
+                offer_id=outcome.offer_id,
             )
         )
     return _done(position, tool.name, outcome)
@@ -444,4 +499,37 @@ def _done(position: int, name: str, outcome: ToolOutcome) -> ToolCallResult:
         reply=outcome.reply.model_dump(mode="json"),
         result=outcome.result,
         entry_id=outcome.entry_id,
+        offer_id=outcome.offer_id,
+    )
+
+
+class OfferedReply(BaseModel):
+    """A drafted write's reply: what it will do once the person applies it."""
+
+    offered: Literal[True] = True
+    offer_id: UUID
+    position: int
+    # The server's line; names in it are the person's words.
+    line: UntrustedText
+    created_id: UUID | None
+
+
+def offered(drafted: "offer_service.Drafted") -> ToolOutcome:
+    """A drafted write's outcome: nothing is recorded until it is applied."""
+    refs: dict[str, Any] = {
+        "offered": True,
+        "offer_id": str(drafted.offer_id),
+        "position": drafted.position,
+    }
+    if drafted.created_id is not None:
+        refs["created_id"] = str(drafted.created_id)
+    return ToolOutcome(
+        reply=OfferedReply(
+            offer_id=drafted.offer_id,
+            position=drafted.position,
+            line=drafted.line,
+            created_id=drafted.created_id,
+        ),
+        result=refs,
+        offer_id=drafted.offer_id,
     )

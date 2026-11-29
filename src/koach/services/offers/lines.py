@@ -1,0 +1,808 @@
+"""The server's line for each catalog write, as an offer's card shows it (D23).
+
+One function per write tool, `(context, input) -> OfferedLine`: what applying
+that write would do, in the person's terms and units, with the current names
+of what it touches ("Upper A on Mon 7 Dec", "Protein target: at least 140 g
+a day from today, instead of 120 g"). The model never writes a line, so a
+misled model cannot label one write as another (constitution 4.3). Each line
+is written once, when the write is drafted, from the names then (TDD R2 6.8).
+
+A line also says what the write touches: a `noun` for the card's count, the
+plan items it changes or fulfils, which applying checks for outcomes
+(PROP-4), and its dates. `tests/unit/test_catalog.py` fails when a write tool
+has no line here; a ticket that adds a write tool adds its function.
+
+Lines are plain text: the card renders them as text, and the model receives
+them as `untrusted_text`, since names in them are the person's words.
+"""
+
+from collections.abc import Awaitable, Callable, Iterable
+from dataclasses import dataclass
+from datetime import date, timedelta
+from decimal import Decimal
+from typing import Any
+from uuid import UUID
+
+from pydantic import BaseModel
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from koach.domain.units import from_metric
+from koach.models.base import UserOwned
+from koach.models.entries import Entry, Measurement
+from koach.models.food import Drink, Meal, UsualMeal
+from koach.models.goal_values import GoalValue
+from koach.models.plans import PlanItem, PlannedWorkout
+from koach.models.profiles import Units
+from koach.models.seasons import Goal, Habit, HabitTarget, Season, System
+from koach.models.templates import WorkoutTemplate
+from koach.models.training import Exercise, TrainingSession
+
+
+@dataclass(frozen=True)
+class OfferedLine:
+    text: str
+    # What it touches, for the card's count: "workout", "habit target", ...
+    noun: str
+    plan_item_ids: tuple[UUID, ...] = ()
+    dates: tuple[date, ...] = ()
+
+
+@dataclass(frozen=True)
+class LineContext:
+    """Reads for the names a line needs, and the person's today and units."""
+
+    session: AsyncSession
+    user_id: UUID
+    today: date
+    units: Units = "metric"
+
+    async def row[T: UserOwned](self, model: type[T], row_id: UUID | None) -> T | None:
+        """One of the person's rows, deleted or not, so a line can still name it."""
+        if row_id is None:
+            return None
+        return await self.session.scalar(
+            select(model).where(model.id == row_id, model.user_id == self.user_id)
+        )
+
+    def day(self, value: date) -> str:
+        return day_phrase(value, self.today)
+
+
+# --- wording ------------------------------------------------------------------
+
+
+def day_phrase(value: date, today: date) -> str:
+    """A day as a line says it: "today", "tomorrow", or "on Mon 7 Dec"."""
+    relative = {
+        today: "today",
+        today - timedelta(days=1): "yesterday",
+        today + timedelta(days=1): "tomorrow",
+    }
+    if value in relative:
+        return relative[value]
+    shown = f"{value:%a} {value.day} {value:%b}"
+    if value.year != today.year:
+        shown += f" {value.year}"
+    return f"on {shown}"
+
+
+def number(value: Decimal | int) -> str:
+    """8000 is "8,000"; 7.50 is "7.5"."""
+    exact = Decimal(value).normalize()
+    if exact == exact.to_integral_value():
+        return f"{int(exact):,}"
+    return format(exact, "f")
+
+
+def _capital(text: str) -> str:
+    return text[:1].upper() + text[1:]
+
+
+def quoted(text: str) -> str:
+    """Words the person or an agent wrote, set apart from the server's own.
+
+    A name such as "Rest day tomorrow" then reads as a name, never as a change
+    the line describes (constitution 4.3).
+    """
+    return f"\u201c{text}\u201d"
+
+
+def _named(name: str | None, fallback: str) -> str:
+    """A row's name in quotes, or what to call it without one."""
+    return quoted(name) if name else fallback
+
+
+# Fields whose values are free text, quoted when a change line shows them.
+_FREE_TEXT = frozenset(
+    {"name", "title", "identity", "cue", "when_where", "description", "what", "note"}
+)
+
+
+def _set(body: BaseModel, exclude: Iterable[str] = ()) -> list[str]:
+    """The fields a change gives, in the order its input declares them."""
+    skip = set(exclude)
+    return [
+        name
+        for name in type(body).model_fields
+        if name in body.model_fields_set and name not in skip
+    ]
+
+
+_FIELD_WORDS = {
+    "local_date": "date",
+    "local_time": "time",
+    "starts_on": "start",
+    "ends_on": "end",
+    "when_where": "when and where",
+    "time_zone": "time zone",
+    "activity_type": "activity",
+    "duration_seconds": "duration",
+    "load_convention": "load",
+    "measured_by": "measured by",
+    "system_id": "system",
+    "on_date": "date",
+}
+
+
+def _value(context: LineContext, value: Any) -> str:
+    if value is None:
+        return "none"
+    if isinstance(value, date):
+        return context.day(value).removeprefix("on ")
+    if isinstance(value, bool):
+        return "yes" if value else "no"
+    if isinstance(value, Decimal | int):
+        return number(value)
+    if isinstance(value, BaseModel):
+        given = value.model_dump()
+        if set(given) == {"value", "unit"}:
+            return f"{number(given['value'])} {given['unit']}"
+        return "new values"
+    if isinstance(value, list):
+        return "a new list"
+    return str(value).replace("_", " ")
+
+
+def _changes(context: LineContext, body: BaseModel, *, exclude: Iterable[str]) -> str:
+    """ "name to Upper B, date to Tue 8 Dec", or "no change"."""
+    parts = []
+    for name in _set(body, exclude):
+        if name == "estimated" or name.endswith("_estimated"):
+            continue
+        words = _FIELD_WORDS.get(name, name.replace("_", " "))
+        value = getattr(body, name)
+        shown = (
+            quoted(value)
+            if name in _FREE_TEXT and isinstance(value, str)
+            else _value(context, value)
+        )
+        parts.append(f"{words} to {shown}")
+    return ", ".join(parts) or "no change"
+
+
+# --- profile ------------------------------------------------------------------
+
+
+async def _edit_profile(context: LineContext, body: Any) -> OfferedLine:
+    return OfferedLine(
+        f"Profile: {_changes(context, body, exclude=())}", "profile setting"
+    )
+
+
+# --- entries ------------------------------------------------------------------
+
+_KINDS = {"steps": "Steps", "sleep": "Sleep", "body_weight": "Body weight"}
+_UNITS = {"count": "", "h": " h", "kg": " kg", "lb": " lb"}
+
+
+def _estimate(marked: bool) -> str:
+    return " (estimate)" if marked else ""
+
+
+async def _record_entry(context: LineContext, body: Any) -> OfferedLine:
+    value = (
+        "unknown"
+        if body.value is None
+        else f"{number(body.value)}{_UNITS[body.unit]}{_estimate(body.estimated)}"
+    )
+    return OfferedLine(
+        f"{_KINDS[body.kind]} {context.day(body.local_date)}: {value}",
+        "measurement",
+        dates=(body.local_date,),
+    )
+
+
+def _metric_value(context: LineContext, kind: str, value: Decimal | None) -> str:
+    if value is None:
+        return "unknown"
+    if kind == "body_weight":
+        unit = "lb" if context.units == "us" else "kg"
+        return f"{number(from_metric(value, unit).quantize(Decimal('0.1')))} {unit}"
+    return f"{number(value)}{' h' if kind == 'sleep' else ''}"
+
+
+async def _entry_named(context: LineContext, entry_id: UUID) -> tuple[str, date | None]:
+    """What an entry is called on a line, and its date."""
+    entry = await context.row(Entry, entry_id)
+    if entry is None:
+        return "an entry", None
+    when = context.day(entry.local_date)
+    if entry.kind == "measurement":
+        measurement = await context.row(Measurement, entry_id)
+        kind = measurement.kind if measurement else "steps"
+        return f"{_KINDS[kind].lower()} {when}", entry.local_date
+    if entry.kind == "meal":
+        meal = await context.row(Meal, entry_id)
+        what = _named(meal.description if meal else None, "meal")
+        return f"{what} {when}", entry.local_date
+    if entry.kind == "drink":
+        drink = await context.row(Drink, entry_id)
+        what = _named(drink.what if drink else None, "drink")
+        return f"{what} {when}", entry.local_date
+    session = await context.row(TrainingSession, entry_id)
+    activity = session.activity_type if session else "training"
+    return f"{activity} session {when}", entry.local_date
+
+
+async def _edit_measurement(context: LineContext, body: Any) -> OfferedLine:
+    measurement = await context.row(Measurement, body.entry_id)
+    named, on = await _entry_named(context, body.entry_id)
+    parts = []
+    if "value" in body.model_fields_set:
+        new = (
+            "unknown"
+            if body.value is None
+            else f"{number(body.value.value)}{_UNITS[body.value.unit]}"
+        )
+        before = (
+            ""
+            if measurement is None
+            else ", instead of "
+            + _metric_value(context, measurement.kind, measurement.value)
+        )
+        parts.append(f"{new}{_estimate(body.estimated)}{before}")
+    others = _changes(context, body, exclude=("entry_id", "value"))
+    if others != "no change" or not parts:
+        parts.append(others)
+    return OfferedLine(
+        f"{_capital(named)}: {', '.join(parts)}",
+        "measurement",
+        dates=tuple(d for d in (on, body.local_date) if d),
+    )
+
+
+async def _delete_entry(context: LineContext, body: Any) -> OfferedLine:
+    named, on = await _entry_named(context, body.entry_id)
+    return OfferedLine(f"Delete {named}", "deletion", dates=(on,) if on else ())
+
+
+# --- food ---------------------------------------------------------------------
+
+
+def _foods(portions: list[Any]) -> str:
+    names = [quoted(p.food) for p in portions if getattr(p, "food", None)]
+    return ", ".join(names)
+
+
+def _calories(portions: list[Any], totals: Any) -> str:
+    if portions:
+        known = [p.calories for p in portions if getattr(p, "calories", None)]
+        if not known or len(known) != len(portions):
+            return ""
+        return f", {number(sum(known, Decimal(0)))} kcal"
+    if totals is not None and totals.calories is not None:
+        return f", {number(totals.calories)} kcal"
+    return ""
+
+
+async def _record_meal(context: LineContext, body: Any) -> OfferedLine:
+    if body.usual_meal_id is not None:
+        usual = await context.row(UsualMeal, body.usual_meal_id)
+        what = f"your usual meal {_named(usual.name if usual else None, '')}".strip()
+    else:
+        what = (
+            (quoted(body.description) if body.description else None)
+            or _foods(body.portions)
+            or "a meal"
+        )
+    return OfferedLine(
+        f"Meal {context.day(body.local_date)}: {what}"
+        f"{_calories(body.portions, body.totals)}",
+        "meal",
+        dates=(body.local_date,),
+    )
+
+
+async def _edit_meal(context: LineContext, body: Any) -> OfferedLine:
+    named, on = await _entry_named(context, body.entry_id)
+    changes = _changes(context, body, exclude=("entry_id",))
+    return OfferedLine(
+        f"Change {named}: {changes}",
+        "meal",
+        dates=tuple(d for d in (on, body.local_date) if d),
+    )
+
+
+async def _record_drink(context: LineContext, body: Any) -> OfferedLine:
+    parts = [quoted(body.what) if body.what else "a drink"]
+    if body.volume is not None:
+        parts.append(
+            f"{number(body.volume.value)} {body.volume.unit}".replace("_", " ")
+        )
+    if body.calories is not None:
+        parts.append(f"{number(body.calories)} kcal")
+    return OfferedLine(
+        f"Drink {context.day(body.local_date)}: {', '.join(parts)}",
+        "drink",
+        dates=(body.local_date,),
+    )
+
+
+async def _edit_drink(context: LineContext, body: Any) -> OfferedLine:
+    named, on = await _entry_named(context, body.entry_id)
+    return OfferedLine(
+        f"Change {named}: {_changes(context, body, exclude=('entry_id',))}",
+        "drink",
+        dates=tuple(d for d in (on, body.local_date) if d),
+    )
+
+
+async def _save_usual_meal(context: LineContext, body: Any) -> OfferedLine:
+    foods = _foods(body.portions)
+    return OfferedLine(
+        f"Usual meal {quoted(body.name)}" + (f" ({foods})" if foods else ""),
+        "usual meal",
+    )
+
+
+async def _usual_named(context: LineContext, usual_meal_id: UUID) -> str:
+    usual = await context.row(UsualMeal, usual_meal_id)
+    return _named(usual.name if usual else None, "a usual meal")
+
+
+async def _edit_usual_meal(context: LineContext, body: Any) -> OfferedLine:
+    named = await _usual_named(context, body.usual_meal_id)
+    changes = _changes(context, body, exclude=("usual_meal_id",))
+    return OfferedLine(f"Change usual meal {named}: {changes}", "usual meal")
+
+
+async def _delete_usual_meal(context: LineContext, body: Any) -> OfferedLine:
+    named = await _usual_named(context, body.usual_meal_id)
+    return OfferedLine(f"Remove usual meal {named}", "usual meal")
+
+
+# --- seasons, goals, systems, habits ------------------------------------------
+
+
+async def _create_season(context: LineContext, body: Any) -> OfferedLine:
+    span = f"from {_value(context, body.starts_on)}"
+    if body.ends_on is not None:
+        span += f" to {_value(context, body.ends_on)}"
+    current = ", as the current season" if body.current else ""
+    return OfferedLine(f"Season {quoted(body.name)}, {span}{current}", "season")
+
+
+async def _season_named(context: LineContext, season_id: UUID) -> str:
+    season = await context.row(Season, season_id)
+    return _named(season.name if season else None, "a season")
+
+
+async def _edit_season(context: LineContext, body: Any) -> OfferedLine:
+    named = await _season_named(context, body.season_id)
+    changes = _changes(context, body, exclude=("season_id",))
+    return OfferedLine(f"Change season {named}: {changes}", "season")
+
+
+async def _make_season_current(context: LineContext, body: Any) -> OfferedLine:
+    named = await _season_named(context, body.season_id)
+    return OfferedLine(f"Make {named} the current season", "season")
+
+
+async def _goal_named(context: LineContext, goal_id: UUID) -> str:
+    goal = await context.row(Goal, goal_id)
+    return _named(goal.title if goal else None, "a goal")
+
+
+async def _add_goal(context: LineContext, body: Any) -> OfferedLine:
+    season = await _season_named(context, body.season_id)
+    return OfferedLine(
+        f"Goal {quoted(body.title)} in {season}, with the system "
+        f"{quoted(body.first_system.title)}",
+        "goal",
+    )
+
+
+async def _edit_goal(context: LineContext, body: Any) -> OfferedLine:
+    named = await _goal_named(context, body.goal_id)
+    changes = _changes(context, body, exclude=("goal_id",))
+    return OfferedLine(f"Change goal {named}: {changes}", "goal")
+
+
+async def _remove_goal(context: LineContext, body: Any) -> OfferedLine:
+    named = await _goal_named(context, body.goal_id)
+    return OfferedLine(f"End goal {named} from today", "goal")
+
+
+async def _system_named(context: LineContext, system_id: UUID) -> str:
+    system = await context.row(System, system_id)
+    return _named(system.title if system else None, "a system")
+
+
+async def _add_system(context: LineContext, body: Any) -> OfferedLine:
+    goal = await _goal_named(context, body.goal_id)
+    return OfferedLine(f"System {quoted(body.title)} for {goal}", "system")
+
+
+async def _edit_system(context: LineContext, body: Any) -> OfferedLine:
+    named = await _system_named(context, body.system_id)
+    changes = _changes(context, body, exclude=("system_id",))
+    return OfferedLine(f"Change system {named}: {changes}", "system")
+
+
+async def _remove_system(context: LineContext, body: Any) -> OfferedLine:
+    named = await _system_named(context, body.system_id)
+    return OfferedLine(f"End system {named} from today", "system")
+
+
+_NUTRIENT_UNITS = {"calories": "kcal", "protein": "g", "carbs": "g", "fat": "g"}
+_DIRECTIONS = {"at_least": "at least", "at_most": "at most", "about": "about"}
+
+
+def _unit(nutrient: str | None, measurement_kind: str | None, measure: str) -> str:
+    """What a habit's target counts in, with its leading space."""
+    if nutrient is not None:
+        return f" {_NUTRIENT_UNITS[nutrient]}"
+    if measurement_kind == "sleep":
+        return " h"
+    if measurement_kind == "steps":
+        return " steps"
+    return " times" if measure == "count" else ""
+
+
+def _target(
+    value: Decimal | None,
+    direction: str | None,
+    tolerance: Decimal | None,
+    unit: str,
+    period: str,
+) -> str:
+    if value is None:
+        return "no target"
+    words = _DIRECTIONS.get(direction or "at_least", "at least")
+    spread = f" ± {number(tolerance)}" if tolerance is not None else ""
+    return f"{words} {number(value)}{spread}{unit} a {period}"
+
+
+async def _habit_named(
+    context: LineContext, habit_id: UUID
+) -> tuple[str, Habit | None]:
+    habit = await context.row(Habit, habit_id)
+    return _named(habit.title if habit else None, "a habit"), habit
+
+
+async def _add_habit(context: LineContext, body: Any) -> OfferedLine:
+    system = await _system_named(context, body.system_id)
+    line = f"Habit {quoted(body.title)} in {system}"
+    if body.target is not None and body.target.value is not None:
+        unit = _unit(body.nutrient, body.measurement_kind, body.measure)
+        line += ", " + _target(
+            body.target.value,
+            body.target.direction,
+            body.target.tolerance,
+            unit,
+            body.period,
+        )
+    return OfferedLine(line, "habit")
+
+
+async def _edit_habit(context: LineContext, body: Any) -> OfferedLine:
+    named, _ = await _habit_named(context, body.habit_id)
+    parts = []
+    for name in _set(body, ("habit_id",)):
+        if name == "system_id":
+            parts.append(f"system to {await _system_named(context, body.system_id)}")
+        else:
+            value = getattr(body, name)
+            shown = (
+                quoted(value)
+                if name in _FREE_TEXT and value
+                else _value(context, value)
+            )
+            parts.append(f"{name} to {shown}")
+    return OfferedLine(
+        f"Change habit {named}: {', '.join(parts) or 'no change'}", "habit"
+    )
+
+
+async def _remove_habit(context: LineContext, body: Any) -> OfferedLine:
+    named, _ = await _habit_named(context, body.habit_id)
+    return OfferedLine(f"End habit {named} from today", "habit")
+
+
+async def _set_habit_target(context: LineContext, body: Any) -> OfferedLine:
+    named, habit = await _habit_named(context, body.habit_id)
+    period = habit.period if habit else "day"
+    unit = (
+        ""
+        if habit is None
+        else _unit(habit.nutrient, habit.measurement_kind, habit.measure)
+    )
+    in_force = await context.session.scalar(
+        select(HabitTarget)
+        .where(
+            HabitTarget.user_id == context.user_id,
+            HabitTarget.habit_id == body.habit_id,
+            HabitTarget.effective_from <= body.effective_from,
+            HabitTarget.deleted_at.is_(None),
+        )
+        .order_by(HabitTarget.effective_from.desc())
+        .limit(1)
+    )
+    new = _target(body.value, body.direction, body.tolerance, unit, period)
+    from_day = context.day(body.effective_from).replace("on ", "")
+    line = f"{named} target: {new} from {from_day}"
+    if in_force is not None:
+        old = _target(
+            in_force.value, in_force.direction, in_force.tolerance, unit, period
+        )
+        line += f", instead of {old.removesuffix(f' a {period}')}"
+    return OfferedLine(line, "habit target", dates=(body.effective_from,))
+
+
+async def _answer_check_in(context: LineContext, body: Any) -> OfferedLine:
+    named, _ = await _habit_named(context, body.habit_id)
+    answer = "yes" if body.answer else "no"
+    return OfferedLine(
+        f"{named} {context.day(body.day)}: {answer}", "check-in", dates=(body.day,)
+    )
+
+
+async def _clear_check_in(context: LineContext, body: Any) -> OfferedLine:
+    named, _ = await _habit_named(context, body.habit_id)
+    return OfferedLine(
+        f"Clear the {named} check-in {context.day(body.day)}",
+        "check-in",
+        dates=(body.day,),
+    )
+
+
+# --- goal values --------------------------------------------------------------
+
+
+async def _goal_value_line(
+    context: LineContext, goal_id: UUID | None, value: Decimal | None
+) -> tuple[str, str]:
+    goal = await context.row(Goal, goal_id)
+    unit = f" {goal.unit}" if goal and goal.unit else ""
+    named = _named(goal.title if goal else None, "a goal")
+    return named, "unknown" if value is None else f"{number(value)}{unit}"
+
+
+async def _record_goal_value(context: LineContext, body: Any) -> OfferedLine:
+    named, value = await _goal_value_line(context, body.goal_id, body.value)
+    return OfferedLine(
+        f"{named}: {value} {context.day(body.on_date)}",
+        "goal value",
+        dates=(body.on_date,),
+    )
+
+
+async def _edit_goal_value(context: LineContext, body: Any) -> OfferedLine:
+    row = await context.row(GoalValue, body.value_id)
+    named, _ = await _goal_value_line(context, row.goal_id if row else None, None)
+    when = "" if row is None else f" {context.day(row.on_date)}"
+    changes = _changes(context, body, exclude=("value_id",))
+    return OfferedLine(f"Change the {named} value{when}: {changes}", "goal value")
+
+
+async def _delete_goal_value(context: LineContext, body: Any) -> OfferedLine:
+    row = await context.row(GoalValue, body.value_id)
+    named, value = await _goal_value_line(
+        context, row.goal_id if row else None, row.value if row else None
+    )
+    when = "" if row is None else f" {context.day(row.on_date)}"
+    return OfferedLine(f"Delete the {named} value {value}{when}", "goal value")
+
+
+# --- exercises and training ---------------------------------------------------
+
+
+async def _exercise_named(context: LineContext, exercise_id: UUID) -> str:
+    exercise = await context.row(Exercise, exercise_id)
+    return _named(exercise.name if exercise else None, "an exercise")
+
+
+async def _add_exercise(context: LineContext, body: Any) -> OfferedLine:
+    return OfferedLine(f"Exercise {quoted(body.name)}, in {body.unit}", "exercise")
+
+
+async def _edit_exercise(context: LineContext, body: Any) -> OfferedLine:
+    named = await _exercise_named(context, body.exercise_id)
+    changes = _changes(context, body, exclude=("exercise_id",))
+    return OfferedLine(f"Change exercise {named}: {changes}", "exercise")
+
+
+async def _plan_item_named(
+    context: LineContext, plan_item_id: UUID
+) -> tuple[str, date | None]:
+    item = await context.row(PlanItem, plan_item_id)
+    if item is None:
+        return "a plan item", None
+    if item.kind == "rest":
+        return f"planned rest {context.day(item.local_date)}", item.local_date
+    workout = await context.row(PlannedWorkout, plan_item_id)
+    name = _named(workout.name if workout else None, "a planned workout")
+    return f"{name} {context.day(item.local_date)}", item.local_date
+
+
+async def _record_training_session(context: LineContext, body: Any) -> OfferedLine:
+    line = f"{_capital(body.activity_type)} session {context.day(body.local_date)}"
+    if body.sets:
+        line += f", {len(body.sets)} set{'s' if len(body.sets) != 1 else ''}"
+    fulfils: tuple[UUID, ...] = ()
+    if isinstance(body.fulfils, UUID):
+        item = await context.row(PlanItem, body.fulfils)
+        workout = await context.row(PlannedWorkout, body.fulfils)
+        name = _named(workout.name if workout else None, "a planned workout")
+        how = body.fulfils_outcome.replace("_", " ")
+        when = (
+            ""
+            if item is None or item.local_date == body.local_date
+            else f" {context.day(item.local_date)}"
+        )
+        line += f", marks {name}{when} {how}"
+        fulfils = (body.fulfils,)
+    return OfferedLine(line, "session", fulfils, (body.local_date,))
+
+
+async def _edit_training_session(context: LineContext, body: Any) -> OfferedLine:
+    named, on = await _entry_named(context, body.entry_id)
+    changes = _changes(context, body, exclude=("entry_id",))
+    return OfferedLine(
+        f"Change {named}: {changes}",
+        "session",
+        dates=tuple(d for d in (on, body.local_date) if d),
+    )
+
+
+# --- templates and plans ------------------------------------------------------
+
+
+def _exercise_count(exercises: list[Any] | None) -> str:
+    if not exercises:
+        return ""
+    count = len(exercises)
+    return f", {count} exercise{'s' if count != 1 else ''}"
+
+
+async def _create_template(context: LineContext, body: Any) -> OfferedLine:
+    return OfferedLine(
+        f"Template {quoted(body.name)}{_exercise_count(body.exercises)}", "template"
+    )
+
+
+async def _template_named(context: LineContext, template_id: UUID | None) -> str:
+    template = await context.row(WorkoutTemplate, template_id)
+    return _named(template.name if template else None, "a template")
+
+
+async def _edit_template(context: LineContext, body: Any) -> OfferedLine:
+    named = await _template_named(context, body.template_id)
+    changes = _changes(context, body, exclude=("template_id",))
+    return OfferedLine(f"Change template {named}: {changes}", "template")
+
+
+async def _remove_template(context: LineContext, body: Any) -> OfferedLine:
+    named = await _template_named(context, body.template_id)
+    return OfferedLine(f"Remove template {named}", "template")
+
+
+async def _plan_workout(context: LineContext, body: Any) -> OfferedLine:
+    name = (
+        quoted(body.name)
+        if body.name
+        else await _template_named(context, body.template_id)
+    )
+    return OfferedLine(
+        f"{name} {context.day(body.local_date)}{_exercise_count(body.exercises)}",
+        "workout",
+        dates=(body.local_date,),
+    )
+
+
+async def _revise_planned_workout(context: LineContext, body: Any) -> OfferedLine:
+    named, on = await _plan_item_named(context, body.plan_item_id)
+    changes = _changes(context, body, exclude=("plan_item_id",))
+    return OfferedLine(
+        f"Change {named}: {changes}",
+        "workout",
+        (body.plan_item_id,),
+        tuple(d for d in (on, body.local_date) if d),
+    )
+
+
+async def _plan_rest(context: LineContext, body: Any) -> OfferedLine:
+    return OfferedLine(
+        f"Rest day {context.day(body.local_date)}",
+        "rest day",
+        dates=(body.local_date,),
+    )
+
+
+async def _remove_plan_item(context: LineContext, body: Any) -> OfferedLine:
+    named, on = await _plan_item_named(context, body.plan_item_id)
+    return OfferedLine(
+        f"Remove {named}", "plan item", (body.plan_item_id,), (on,) if on else ()
+    )
+
+
+async def _record_outcome(context: LineContext, body: Any) -> OfferedLine:
+    named, on = await _plan_item_named(context, body.plan_item_id)
+    outcome = body.outcome.replace("_", " ")
+    reason = f" ({quoted(body.reason)})" if body.reason else ""
+    return OfferedLine(
+        f"{_capital(named)}: {outcome}{reason}",
+        "outcome",
+        (body.plan_item_id,),
+        (on,) if on else (),
+    )
+
+
+async def _clear_outcome(context: LineContext, body: Any) -> OfferedLine:
+    named, on = await _plan_item_named(context, body.plan_item_id)
+    return OfferedLine(
+        f"Clear the outcome of {named}",
+        "outcome",
+        (body.plan_item_id,),
+        (on,) if on else (),
+    )
+
+
+LineFunction = Callable[[LineContext, Any], Awaitable[OfferedLine]]
+
+LINES: dict[str, LineFunction] = {
+    "edit_profile": _edit_profile,
+    "record_entry": _record_entry,
+    "edit_measurement": _edit_measurement,
+    "delete_entry": _delete_entry,
+    "record_meal": _record_meal,
+    "edit_meal": _edit_meal,
+    "record_drink": _record_drink,
+    "edit_drink": _edit_drink,
+    "save_usual_meal": _save_usual_meal,
+    "edit_usual_meal": _edit_usual_meal,
+    "delete_usual_meal": _delete_usual_meal,
+    "create_season": _create_season,
+    "edit_season": _edit_season,
+    "make_season_current": _make_season_current,
+    "add_goal": _add_goal,
+    "edit_goal": _edit_goal,
+    "remove_goal": _remove_goal,
+    "add_system": _add_system,
+    "edit_system": _edit_system,
+    "remove_system": _remove_system,
+    "add_habit": _add_habit,
+    "edit_habit": _edit_habit,
+    "remove_habit": _remove_habit,
+    "set_habit_target": _set_habit_target,
+    "answer_check_in": _answer_check_in,
+    "clear_check_in": _clear_check_in,
+    "record_goal_value": _record_goal_value,
+    "edit_goal_value": _edit_goal_value,
+    "delete_goal_value": _delete_goal_value,
+    "add_exercise": _add_exercise,
+    "edit_exercise": _edit_exercise,
+    "record_training_session": _record_training_session,
+    "edit_training_session": _edit_training_session,
+    "create_template": _create_template,
+    "edit_template": _edit_template,
+    "remove_template": _remove_template,
+    "plan_workout": _plan_workout,
+    "revise_planned_workout": _revise_planned_workout,
+    "plan_rest": _plan_rest,
+    "remove_plan_item": _remove_plan_item,
+    "record_outcome": _record_outcome,
+    "clear_outcome": _clear_outcome,
+}
+"""Every catalog write tool's line function, by tool name."""

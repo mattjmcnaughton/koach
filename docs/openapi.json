@@ -40,6 +40,7 @@
           "agent_mode": {
             "enum": [
               "read_only",
+              "ask_first",
               "apply_directly"
             ],
             "title": "Agent Mode",
@@ -57,6 +58,7 @@
           "agent_mode": {
             "enum": [
               "read_only",
+              "ask_first",
               "apply_directly"
             ],
             "title": "Agent Mode",
@@ -159,6 +161,31 @@
         "title": "ApiKeysOut",
         "type": "object"
       },
+      "AppliedOut": {
+        "description": "The offer as it stands, and any one-tap prompt its writes would show.",
+        "properties": {
+          "offer": {
+            "$ref": "#/components/schemas/OfferOut"
+          },
+          "replace_rest_offer": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replace Rest Offer"
+          }
+        },
+        "required": [
+          "offer"
+        ],
+        "title": "AppliedOut",
+        "type": "object"
+      },
       "CheckInIn": {
         "additionalProperties": false,
         "properties": {
@@ -238,6 +265,7 @@
           "agent_mode": {
             "enum": [
               "read_only",
+              "ask_first",
               "apply_directly"
             ],
             "title": "Agent Mode",
@@ -406,6 +434,18 @@
       "DoneEvent": {
         "description": "Terminal: the reply is saved as `done`.",
         "properties": {
+          "offer_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offer Id"
+          },
           "text": {
             "title": "Text",
             "type": "string"
@@ -2953,6 +2993,286 @@
         "title": "Nutrients",
         "type": "object"
       },
+      "OfferCountOut": {
+        "description": "How many changes of one kind, as the card's count reads: \"6 workouts\".",
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "noun": {
+            "title": "Noun",
+            "type": "string"
+          }
+        },
+        "required": [
+          "noun",
+          "count"
+        ],
+        "title": "OfferCountOut",
+        "type": "object"
+      },
+      "OfferEvent": {
+        "description": "A drafted write joined the Turn's offer; it opens when the Turn is done.",
+        "properties": {
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/OfferEventLine"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "offer_id": {
+            "format": "uuid",
+            "title": "Offer Id",
+            "type": "string"
+          },
+          "type": {
+            "const": "offer",
+            "default": "offer",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "offer_id",
+          "lines"
+        ],
+        "title": "OfferEvent",
+        "type": "object"
+      },
+      "OfferEventLine": {
+        "properties": {
+          "line": {
+            "title": "Line",
+            "type": "string"
+          },
+          "position": {
+            "title": "Position",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "position",
+          "line"
+        ],
+        "title": "OfferEventLine",
+        "type": "object"
+      },
+      "OfferIn": {
+        "additionalProperties": false,
+        "description": "An agent's offer: `offer_changes`. There is no line field (D23).",
+        "properties": {
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "writes": {
+            "items": {
+              "$ref": "#/components/schemas/OfferedWriteIn"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Writes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "writes"
+        ],
+        "title": "OfferIn",
+        "type": "object"
+      },
+      "OfferLineOut": {
+        "properties": {
+          "line": {
+            "title": "Line",
+            "type": "string"
+          },
+          "noun": {
+            "title": "Noun",
+            "type": "string"
+          },
+          "position": {
+            "title": "Position",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "position",
+          "line",
+          "noun"
+        ],
+        "title": "OfferLineOut",
+        "type": "object"
+      },
+      "OfferOut": {
+        "properties": {
+          "agent_id": {
+            "title": "Agent Id",
+            "type": "string"
+          },
+          "counts": {
+            "items": {
+              "$ref": "#/components/schemas/OfferCountOut"
+            },
+            "title": "Counts",
+            "type": "array"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/OfferLineOut"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "refused_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refused Code"
+          },
+          "refused_line": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refused Line"
+          },
+          "refused_position": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refused Position"
+          },
+          "status": {
+            "enum": [
+              "drafting",
+              "open",
+              "applied",
+              "declined",
+              "refused",
+              "dropped"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "turn_id": {
+            "format": "uuid",
+            "title": "Turn Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "turn_id",
+          "agent_id",
+          "title",
+          "status",
+          "lines",
+          "counts",
+          "refused_position",
+          "refused_code",
+          "refused_line",
+          "decided_at",
+          "created_at"
+        ],
+        "title": "OfferOut",
+        "type": "object"
+      },
+      "OfferedWriteIn": {
+        "additionalProperties": false,
+        "properties": {
+          "arguments": {
+            "additionalProperties": true,
+            "title": "Arguments",
+            "type": "object"
+          },
+          "tool": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Tool",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tool"
+        ],
+        "title": "OfferedWriteIn",
+        "type": "object"
+      },
+      "OffersOut": {
+        "properties": {
+          "offers": {
+            "items": {
+              "$ref": "#/components/schemas/OfferOut"
+            },
+            "title": "Offers",
+            "type": "array"
+          }
+        },
+        "required": [
+          "offers"
+        ],
+        "title": "OffersOut",
+        "type": "object"
+      },
       "OutcomeIn": {
         "additionalProperties": false,
         "description": "An outcome; `entry_id` names a training session already in the log.",
@@ -3788,6 +4108,7 @@
           "agent_mode": {
             "enum": [
               "read_only",
+              "ask_first",
               "apply_directly"
             ],
             "title": "Agent Mode",
@@ -4908,6 +5229,7 @@
           "mapping": {
             "done": "#/components/schemas/DoneEvent",
             "error": "#/components/schemas/ErrorEvent",
+            "offer": "#/components/schemas/OfferEvent",
             "started": "#/components/schemas/StartedEvent",
             "text": "#/components/schemas/TextEvent",
             "tool_call": "#/components/schemas/ToolCallEvent"
@@ -4920,6 +5242,9 @@
           },
           {
             "$ref": "#/components/schemas/ToolCallEvent"
+          },
+          {
+            "$ref": "#/components/schemas/OfferEvent"
           },
           {
             "$ref": "#/components/schemas/TextEvent"
@@ -5408,6 +5733,18 @@
             ],
             "title": "Entry Id"
           },
+          "offer_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offer Id"
+          },
           "options": {
             "anyOf": [
               {
@@ -5491,6 +5828,18 @@
               }
             ],
             "title": "Entry Id"
+          },
+          "offer_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offer Id"
           },
           "options": {
             "anyOf": [
@@ -6115,6 +6464,16 @@
             "format": "uuid",
             "title": "Id",
             "type": "string"
+          },
+          "offer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OfferOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "photo_sent": {
             "title": "Photo Sent",
@@ -7322,7 +7681,7 @@
                 }
               }
             },
-            "description": "Server-sent events: `started`, then `tool_call` and `text`, then one `done` or `error`. Comments are heartbeats."
+            "description": "Server-sent events: `started`, then `tool_call`, `offer` and `text`, then one `done` or `error`. Comments are heartbeats."
           },
           "422": {
             "content": {
@@ -8987,6 +9346,296 @@
         "summary": "Put Model Key",
         "tags": [
           "model key"
+        ]
+      }
+    },
+    "/api/offers": {
+      "get": {
+        "description": "Offers newest first, with their lines; `status=open&limit=1` for Today's line.",
+        "operationId": "list_offers_api_offers_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "open",
+                    "applied",
+                    "declined",
+                    "refused"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OffersOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List Offers",
+        "tags": [
+          "offers"
+        ]
+      },
+      "post": {
+        "description": "Agents only (`offer_changes`): the person makes a change directly instead.\n\nAlways 403 `agents_only` here.",
+        "operationId": "offer_changes_api_offers_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OfferIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfferOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Offer Changes",
+        "tags": [
+          "offers"
+        ]
+      }
+    },
+    "/api/offers/{offer_id}": {
+      "get": {
+        "description": "One offer, with its lines, counts and status.",
+        "operationId": "read_offer_api_offers__offer_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "offer_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Offer Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfferOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Read Offer",
+        "tags": [
+          "offers"
+        ]
+      }
+    },
+    "/api/offers/{offer_id}/apply": {
+      "post": {
+        "description": "Apply an open offer whole, or not at all; applying again returns it.\n\nA declined or refused offer is 409 `offer_closed`. A refused write marks the\noffer refused with that line, and nothing changes.",
+        "operationId": "apply_offer_api_offers__offer_id__apply_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "offer_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Offer Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppliedOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Apply Offer",
+        "tags": [
+          "offers"
+        ]
+      }
+    },
+    "/api/offers/{offer_id}/decline": {
+      "post": {
+        "description": "Not now: nothing changes but the offer. An applied or refused one is 409.",
+        "operationId": "decline_offer_api_offers__offer_id__decline_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "offer_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Offer Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfferOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Decline Offer",
+        "tags": [
+          "offers"
         ]
       }
     },

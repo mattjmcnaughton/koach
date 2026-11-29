@@ -794,6 +794,95 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/offers": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Offers
+     * @description Offers newest first, with their lines; `status=open&limit=1` for Today's line.
+     */
+    get: operations["list_offers_api_offers_get"];
+    put?: never;
+    /**
+     * Offer Changes
+     * @description Agents only (`offer_changes`): the person makes a change directly instead.
+     *
+     *     Always 403 `agents_only` here.
+     */
+    post: operations["offer_changes_api_offers_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/offers/{offer_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read Offer
+     * @description One offer, with its lines, counts and status.
+     */
+    get: operations["read_offer_api_offers__offer_id__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/offers/{offer_id}/apply": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Apply Offer
+     * @description Apply an open offer whole, or not at all; applying again returns it.
+     *
+     *     A declined or refused offer is 409 `offer_closed`. A refused write marks the
+     *     offer refused with that line, and nothing changes.
+     */
+    post: operations["apply_offer_api_offers__offer_id__apply_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/offers/{offer_id}/decline": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Decline Offer
+     * @description Not now: nothing changes but the offer. An applied or refused one is 409.
+     */
+    post: operations["decline_offer_api_offers__offer_id__decline_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/plan-items": {
     parameters: {
       query?: never;
@@ -1314,7 +1403,7 @@ export interface components {
        * Agent Mode
        * @enum {string}
        */
-      agent_mode: "read_only" | "apply_directly";
+      agent_mode: "read_only" | "ask_first" | "apply_directly";
     };
     /** AgentModeOut */
     AgentModeOut: {
@@ -1322,7 +1411,7 @@ export interface components {
        * Agent Mode
        * @enum {string}
        */
-      agent_mode: "read_only" | "apply_directly";
+      agent_mode: "read_only" | "ask_first" | "apply_directly";
     };
     /**
      * ApiKeyIn
@@ -1360,6 +1449,15 @@ export interface components {
     ApiKeysOut: {
       /** Keys */
       keys: components["schemas"]["ApiKeyOut"][];
+    };
+    /**
+     * AppliedOut
+     * @description The offer as it stands, and any one-tap prompt its writes would show.
+     */
+    AppliedOut: {
+      offer: components["schemas"]["OfferOut"];
+      /** Replace Rest Offer */
+      replace_rest_offer?: string | null;
     };
     /** CheckInIn */
     CheckInIn: {
@@ -1407,7 +1505,7 @@ export interface components {
        * Agent Mode
        * @enum {string}
        */
-      agent_mode: "read_only" | "apply_directly";
+      agent_mode: "read_only" | "ask_first" | "apply_directly";
       /** Turns */
       turns: components["schemas"]["TurnOut"][];
     };
@@ -1472,6 +1570,8 @@ export interface components {
      * @description Terminal: the reply is saved as `done`.
      */
     DoneEvent: {
+      /** Offer Id */
+      offer_id?: string | null;
       /** Text */
       text: string;
       /**
@@ -2330,6 +2430,113 @@ export interface components {
       protein?: number | string | null;
     };
     /**
+     * OfferCountOut
+     * @description How many changes of one kind, as the card's count reads: "6 workouts".
+     */
+    OfferCountOut: {
+      /** Count */
+      count: number;
+      /** Noun */
+      noun: string;
+    };
+    /**
+     * OfferEvent
+     * @description A drafted write joined the Turn's offer; it opens when the Turn is done.
+     */
+    OfferEvent: {
+      /** Lines */
+      lines: components["schemas"]["OfferEventLine"][];
+      /**
+       * Offer Id
+       * Format: uuid
+       */
+      offer_id: string;
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: "offer";
+    };
+    /** OfferEventLine */
+    OfferEventLine: {
+      /** Line */
+      line: string;
+      /** Position */
+      position: number;
+    };
+    /**
+     * OfferIn
+     * @description An agent's offer: `offer_changes`. There is no line field (D23).
+     */
+    OfferIn: {
+      /** Title */
+      title?: string | null;
+      /** Writes */
+      writes: components["schemas"]["OfferedWriteIn"][];
+    };
+    /** OfferLineOut */
+    OfferLineOut: {
+      /** Line */
+      line: string;
+      /** Noun */
+      noun: string;
+      /** Position */
+      position: number;
+    };
+    /** OfferOut */
+    OfferOut: {
+      /** Agent Id */
+      agent_id: string;
+      /** Counts */
+      counts: components["schemas"]["OfferCountOut"][];
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Decided At */
+      decided_at: string | null;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Lines */
+      lines: components["schemas"]["OfferLineOut"][];
+      /** Refused Code */
+      refused_code: string | null;
+      /** Refused Line */
+      refused_line: string | null;
+      /** Refused Position */
+      refused_position: number | null;
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: "drafting" | "open" | "applied" | "declined" | "refused" | "dropped";
+      /** Title */
+      title: string | null;
+      /**
+       * Turn Id
+       * Format: uuid
+       */
+      turn_id: string;
+    };
+    /** OfferedWriteIn */
+    OfferedWriteIn: {
+      /** Arguments */
+      arguments?: {
+        [key: string]: unknown;
+      };
+      /** Tool */
+      tool: string;
+    };
+    /** OffersOut */
+    OffersOut: {
+      /** Offers */
+      offers: components["schemas"]["OfferOut"][];
+    };
+    /**
      * OutcomeIn
      * @description An outcome; `entry_id` names a training session already in the log.
      */
@@ -2556,7 +2763,7 @@ export interface components {
        * Agent Mode
        * @enum {string}
        */
-      agent_mode: "read_only" | "apply_directly";
+      agent_mode: "read_only" | "ask_first" | "apply_directly";
       /** Time Zone */
       time_zone: string;
       /**
@@ -2982,6 +3189,7 @@ export interface components {
     StreamEventOut:
       | components["schemas"]["StartedEvent"]
       | components["schemas"]["ToolCallEvent"]
+      | components["schemas"]["OfferEvent"]
       | components["schemas"]["TextEvent"]
       | components["schemas"]["DoneEvent"]
       | components["schemas"]["ErrorEvent"];
@@ -3150,6 +3358,8 @@ export interface components {
     ToolCallEvent: {
       /** Entry Id */
       entry_id: string | null;
+      /** Offer Id */
+      offer_id?: string | null;
       /** Options */
       options?: string[] | null;
       /** Position */
@@ -3178,6 +3388,8 @@ export interface components {
     ToolCallOut: {
       /** Entry Id */
       entry_id: string | null;
+      /** Offer Id */
+      offer_id?: string | null;
       /** Options */
       options?: string[] | null;
       /** Position */
@@ -3354,6 +3566,7 @@ export interface components {
        * Format: uuid
        */
       id: string;
+      offer?: components["schemas"]["OfferOut"] | null;
       /** Photo Sent */
       photo_sent: boolean;
       /** Reply To */
@@ -4158,7 +4371,7 @@ export interface operations {
       };
     };
     responses: {
-      /** @description Server-sent events: `started`, then `tool_call` and `text`, then one `done` or `error`. Comments are heartbeats. */
+      /** @description Server-sent events: `started`, then `tool_call`, `offer` and `text`, then one `done` or `error`. Comments are heartbeats. */
       200: {
         headers: {
           [name: string]: unknown;
@@ -5409,6 +5622,209 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["ModelKeyOut"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  list_offers_api_offers_get: {
+    parameters: {
+      query?: {
+        status?: ("open" | "applied" | "declined" | "refused") | null;
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OffersOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  offer_changes_api_offers_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["OfferIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OfferOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  read_offer_api_offers__offer_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        offer_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OfferOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  apply_offer_api_offers__offer_id__apply_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        offer_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AppliedOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  decline_offer_api_offers__offer_id__decline_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        offer_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OfferOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
       /** @description Error */

@@ -35,7 +35,8 @@ PATH = "/mcp"
 
 # Tools the MCP server does not offer: an external agent asks in its own app
 # (AGT-2a).
-NOT_OVER_MCP = frozenset({"ask_clarifying_question"})
+# Offering through MCP comes in R3 (TDD R2 8, Q1 default, awaiting Matt).
+NOT_OVER_MCP = frozenset({"ask_clarifying_question", "offer_changes"})
 
 INSTRUCTIONS = """\
 Koach is the person's health companion: their log of meals, drinks, training \
@@ -64,6 +65,10 @@ _MESSAGES = {
     "agent_mode_read_only": (
         "The person's agent mode is Read only, so agents can read but not record."
         " They can change it in You in Koach."
+    ),
+    "agent_mode_ask_first_mcp": (
+        "Ask first: make this change in Koach. The person's agent mode is Ask"
+        " first, and agents outside Koach can't offer changes yet."
     ),
     "not_found": "Nothing with that ID exists.",
     "conflict": (

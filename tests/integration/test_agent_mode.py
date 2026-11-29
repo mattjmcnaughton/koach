@@ -77,10 +77,12 @@ async def test_apply_directly_is_the_default_and_the_person_changes_it(
     # Setting the same mode again writes nothing.
     await ada.koach.put("/api/agent-mode", json={"agent_mode": "read_only"})
     assert await _scalar(owner_engine, audited) == before
-    # Ask first comes in R2, and nothing else is a mode.
-    for refused in ("ask_first", "anything"):
-        response = await ada.koach.put("/api/agent-mode", json={"agent_mode": refused})
-        assert response.status_code == 422, refused
+    # Ask first is the third mode (T40); nothing else is one.
+    asked = await ada.koach.put("/api/agent-mode", json={"agent_mode": "ask_first"})
+    assert asked.json() == {"agent_mode": "ask_first"}
+    assert (await ada.koach.get("/api/profile")).json()["agent_mode"] == "ask_first"
+    response = await ada.koach.put("/api/agent-mode", json={"agent_mode": "anything"})
+    assert response.status_code == 422
 
 
 async def test_an_agent_credential_cannot_change_the_mode(browsers, sessions):

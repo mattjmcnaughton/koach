@@ -195,6 +195,25 @@ async def test_delete_all_my_data_removes_everything_of_that_user_only(
                 ),
                 {"id": uuid4(), "u": user_id, "r": reply},
             )
+            # An offer the reply drafted, with its one write (T40).
+            offer = uuid4()
+            await session.execute(
+                text(
+                    "INSERT INTO offers (id, user_id, turn_id, agent_id, interface,"
+                    " kind, status) VALUES (:o, :u, :r, 'koach', 'agent',"
+                    " 'requested', 'open')"
+                ),
+                {"o": offer, "u": user_id, "r": reply},
+            )
+            await session.execute(
+                text(
+                    "INSERT INTO offer_writes (id, user_id, offer_id, position, tool,"
+                    " input, line, noun) VALUES (:id, :u, :o, 1, 'plan_rest',"
+                    " '{\"local_date\": \"2026-12-01\"}', 'Rest day on Tue 1 Dec',"
+                    " 'rest day')"
+                ),
+                {"id": uuid4(), "u": user_id, "o": offer},
+            )
         # An entry and its measurement (T11), recorded as the person would.
         recorded = await browser.koach.post(
             "/api/measurements",
@@ -312,6 +331,8 @@ async def test_delete_all_my_data_removes_everything_of_that_user_only(
         "exercises",
         "measurements",
         "model_keys",
+        "offer_writes",
+        "offers",
         "outcomes",
         "plan_items",
         "planned_workouts",
