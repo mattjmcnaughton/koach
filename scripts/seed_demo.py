@@ -7,8 +7,8 @@ personal record), systems, habits, a target change, check-ins, goal values,
 strength sessions with sets, runs and walks, a workout template, Instructions
 and skills, and several weeks of steps, sleep, body weight, meals, drinks and
 usual meals through Koach's own API. The conversation history is written to the
-database with past times, so it reads as weeks of real use. Every value is made
-up (constitution 5.6).
+database with past times, so it reads as weeks of real use, ending in Ask first
+with one open offer. Every value is made up (constitution 5.6).
 
     uv run python scripts/seed_demo.py --origin http://127.0.0.1:8765
 
@@ -18,6 +18,7 @@ The server must list demo@example.test on SIGN_UP_ALLOWLIST.
 import argparse
 import asyncio
 import html
+import json
 import random
 import re
 import uuid
@@ -950,6 +951,104 @@ async def seed_conversation(database_url: str, user_id: str, now: datetime) -> N
         await engine.dispose()
 
 
+async def seed_offer(database_url: str, user_id: str, now: datetime) -> None:
+    """A recent exchange in Ask first: Koach's reply drafted one open offer (T40).
+
+    Written as the server would draft it: the write's tool and input, the line
+    `services/offers/lines.py` writes for it, and the tool call that drafted it.
+    """
+    tomorrow = now.astimezone(ZoneInfo(ZONE)).date() + timedelta(days=1)
+    person_id, reply_id = uuid.uuid4(), uuid.uuid4()
+    offer_id = uuid.uuid5(reply_id, "offer")
+    at = now - timedelta(minutes=20)
+    engine = create_async_engine(database_url)
+    actor = (
+        "SELECT set_config('koach.user_id', :u, true),"
+        " set_config('koach.source', :s, true),"
+        " set_config('koach.interface', :s2, true),"
+        " set_config('koach.agent_id', :a, true)"
+    )
+    try:
+        async with engine.begin() as conn:
+            await conn.execute(
+                text(actor), {"u": user_id, "s": "person", "s2": "web", "a": ""}
+            )
+            await conn.execute(
+                text(
+                    "INSERT INTO turns (id, user_id, author, text, status,"
+                    " started_at) VALUES (:id, :u, 'person', :t, 'done', :at)"
+                ),
+                {
+                    "id": person_id,
+                    "u": user_id,
+                    "t": "I'm wiped. Rest tomorrow?",
+                    "at": at,
+                },
+            )
+            await conn.execute(
+                text(actor), {"u": user_id, "s": "agent", "s2": "agent", "a": "koach"}
+            )
+            await conn.execute(
+                text(
+                    "INSERT INTO turns (id, user_id, author, agent_id, reply_to, text,"
+                    " status, started_at) VALUES (:id, :u, 'agent', 'koach', :p, :t,"
+                    " 'done', :at)"
+                ),
+                {
+                    "id": reply_id,
+                    "u": user_id,
+                    "p": person_id,
+                    "t": "Here's what I'd record: a rest day tomorrow. Apply it if"
+                    " it suits you.",
+                    "at": at + timedelta(seconds=6),
+                },
+            )
+            await conn.execute(
+                text(
+                    "INSERT INTO offers (id, user_id, turn_id, agent_id, interface,"
+                    " kind, status) VALUES (:o, :u, :r, 'koach', 'agent', 'requested',"
+                    " 'open')"
+                ),
+                {"o": offer_id, "u": user_id, "r": reply_id},
+            )
+            await conn.execute(
+                text(
+                    "INSERT INTO offer_writes (id, user_id, offer_id, position, tool,"
+                    " input, created_id, line, noun, dates) VALUES (:id, :u, :o, 1,"
+                    " 'plan_rest', CAST(:input AS jsonb), :created, 'Rest day"
+                    " tomorrow', 'rest day', ARRAY[CAST(:day AS date)])"
+                ),
+                {
+                    "id": uuid.uuid5(offer_id, "1"),
+                    "u": user_id,
+                    "o": offer_id,
+                    "input": f'{{"local_date": "{tomorrow.isoformat()}"}}',
+                    "created": uuid.uuid5(reply_id, "0"),
+                    "day": tomorrow,
+                },
+            )
+            await conn.execute(
+                text(
+                    "INSERT INTO tool_calls (id, user_id, turn_id, position, tool,"
+                    " arguments, result, status, offer_id) VALUES (:id, :u, :r, 0,"
+                    " 'plan_rest', CAST(:args AS jsonb), CAST(:result AS jsonb),"
+                    " 'done', :o)"
+                ),
+                {
+                    "id": uuid.uuid5(reply_id, "tool-call/0"),
+                    "u": user_id,
+                    "r": reply_id,
+                    "args": f'{{"local_date": "{tomorrow.isoformat()}"}}',
+                    "result": json.dumps(
+                        {"offered": True, "offer_id": str(offer_id), "position": 1}
+                    ),
+                    "o": offer_id,
+                },
+            )
+    finally:
+        await engine.dispose()
+
+
 async def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--origin", default="http://127.0.0.1:8765")
@@ -986,11 +1085,13 @@ async def main() -> None:
         sessions = await seed_training(s, start, today)
         skills = await seed_instructions(s)
         await seed_conversation(args.database_url, me["user_id"], now)
+        await seed_offer(args.database_url, me["user_id"], now)
+        await s.call("PUT", "/api/agent-mode", {"agent_mode": "ask_first"})
         print(
             f"Seeded {email}: 2 seasons, 5 goals, {len(habits)} habits, "
             f"{entries} entries, {values} goal values, {sessions} training "
             f"sessions, {skills} skills, "
-            f"{len(CONVERSATION) * 2} Turns."
+            f"{len(CONVERSATION) * 2 + 2} Turns, 1 open offer, in Ask first."
         )
     finally:
         await s.close()
