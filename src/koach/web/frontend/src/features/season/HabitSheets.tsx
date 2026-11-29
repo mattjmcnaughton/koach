@@ -1,0 +1,384 @@
+import { apiFetch } from "@/lib/api";
+import type { components } from "@/lib/api.gen";
+import { useState } from "react";
+import type { Habit, Target } from "./format";
+import { Choice, Field, Sheet, blankToNull, decimal, inputClass, useSave } from "./ui";
+
+type HabitIn = components["schemas"]["HabitIn"];
+
+type Tracks =
+  | "check_in"
+  | "training"
+  | "meals"
+  | "calories"
+  | "protein"
+  | "carbs"
+  | "fat"
+  | "food_label"
+  | "steps"
+  | "sleep";
+
+const TRACKS: [Tracks, string][] = [
+  ["check_in", "Yes or no (a check-in)"],
+  ["training", "Training sessions"],
+  ["meals", "Meals"],
+  ["calories", "Calories"],
+  ["protein", "Protein"],
+  ["carbs", "Carbs"],
+  ["fat", "Fat"],
+  ["food_label", "Portions with a food label"],
+  ["steps", "Steps"],
+  ["sleep", "Sleep"],
+];
+
+function measureOf(
+  tracks: Tracks,
+  activity: NonNullable<HabitIn["activity_type"]> | "",
+  label: NonNullable<HabitIn["food_label"]>,
+): Pick<
+  HabitIn,
+  "measure" | "matcher" | "activity_type" | "nutrient" | "food_label" | "measurement_kind"
+> {
+  switch (tracks) {
+    case "check_in":
+      return { measure: "check_in" };
+    case "training":
+      return {
+        measure: "count",
+        matcher: "training",
+        activity_type: activity || null,
+      };
+    case "meals":
+      return { measure: "count", matcher: "meals" };
+    case "steps":
+    case "sleep":
+      return { measure: "amount", matcher: "measurement", measurement_kind: tracks };
+    case "food_label":
+      return {
+        measure: "amount",
+        matcher: "food_label",
+        food_label: label,
+      };
+    default:
+      return { measure: "amount", matcher: "nutrient", nutrient: tracks };
+  }
+}
+
+type Direction = "none" | "at_least" | "at_most" | "about";
+
+function TargetFields({
+  direction,
+  setDirection,
+  value,
+  setValue,
+  tolerance,
+  setTolerance,
+}: {
+  direction: Direction;
+  setDirection: (d: Direction) => void;
+  value: string;
+  setValue: (v: string) => void;
+  tolerance: string;
+  setTolerance: (v: string) => void;
+}) {
+  return (
+    <>
+      <Choice
+        legend="Target"
+        columns={4}
+        value={direction}
+        options={[
+          ["none", "None"],
+          ["at_least", "At least"],
+          ["at_most", "At most"],
+          ["about", "About"],
+        ]}
+        onChange={setDirection}
+      />
+      {direction !== "none" && (
+        <div className={`grid gap-3 ${direction === "about" ? "grid-cols-2" : "grid-cols-1"}`}>
+          <Field label="Target number">
+            {(fid) => (
+              <input
+                id={fid}
+                inputMode="decimal"
+                value={value}
+                onChange={(e) => setValue(e.target.value)}
+                className={`${inputClass} tabular-nums`}
+              />
+            )}
+          </Field>
+          {direction === "about" && (
+            <Field label="Give or take">
+              {(fid) => (
+                <input
+                  id={fid}
+                  inputMode="decimal"
+                  value={tolerance}
+                  onChange={(e) => setTolerance(e.target.value)}
+                  className={`${inputClass} tabular-nums`}
+                />
+              )}
+            </Field>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
+function targetBody(direction: Direction, value: string, tolerance: string) {
+  if (direction === "none") return {};
+  return {
+    value: decimal(value),
+    direction,
+    tolerance: direction === "about" ? decimal(tolerance) : null,
+  };
+}
+
+export function AddHabitSheet({ systemId, onClose }: { systemId: string; onClose: () => void }) {
+  const [id] = useState(() => crypto.randomUUID());
+  const [title, setTitle] = useState("");
+  const [cue, setCue] = useState("");
+  const [period, setPeriod] = useState<HabitIn["period"]>("day");
+  const [tracks, setTracks] = useState<Tracks>("steps");
+  const [activity, setActivity] = useState<NonNullable<HabitIn["activity_type"]> | "">("");
+  const [label, setLabel] = useState<NonNullable<HabitIn["food_label"]>>("vegetable");
+  const [direction, setDirection] = useState<Direction>("at_least");
+  const [value, setValue] = useState("");
+  const [tolerance, setTolerance] = useState("");
+  const save = useSave(
+    () =>
+      apiFetch("/api/habits", {
+        method: "post",
+        body: {
+          id,
+          system_id: systemId,
+          title,
+          cue: blankToNull(cue),
+          period,
+          ...measureOf(tracks, activity, label),
+          target:
+            tracks === "check_in" || direction === "none"
+              ? null
+              : targetBody(direction, value, tolerance),
+        },
+      }),
+    onClose,
+  );
+  return (
+    <Sheet
+      title="Add habit"
+      busy={save.isPending}
+      error={save.error}
+      submitLabel="Add habit"
+      onSubmit={() => save.mutate()}
+      onClose={onClose}
+    >
+      <Field label="Habit">
+        {(fid) => (
+          <input
+            id={fid}
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            className={inputClass}
+            placeholder="8,000 steps"
+          />
+        )}
+      </Field>
+      <Field label="Cue (optional)" hint="When, where or after what it happens.">
+        {(fid) => (
+          <input
+            id={fid}
+            value={cue}
+            onChange={(e) => setCue(e.target.value)}
+            className={inputClass}
+            placeholder="after my morning coffee"
+          />
+        )}
+      </Field>
+      <Choice
+        legend="Each"
+        value={period}
+        options={[
+          ["day", "Day"],
+          ["week", "Week"],
+        ]}
+        onChange={setPeriod}
+      />
+      <Field label="What it tracks">
+        {(fid) => (
+          <select
+            id={fid}
+            value={tracks}
+            onChange={(e) => setTracks(e.target.value as Tracks)}
+            className={inputClass}
+          >
+            {TRACKS.map(([choice, text]) => (
+              <option key={choice} value={choice}>
+                {text}
+              </option>
+            ))}
+          </select>
+        )}
+      </Field>
+      {tracks === "training" && (
+        <Field label="Activity">
+          {(fid) => (
+            <select
+              id={fid}
+              value={activity}
+              onChange={(e) => setActivity(e.target.value as typeof activity)}
+              className={inputClass}
+            >
+              <option value="">Any training</option>
+              {["strength", "ride", "run", "walk", "ruck", "other"].map((a) => (
+                <option key={a} value={a}>
+                  {a.charAt(0).toUpperCase() + a.slice(1)}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
+      )}
+      {tracks === "food_label" && (
+        <Field label="Food label">
+          {(fid) => (
+            <select
+              id={fid}
+              value={label}
+              onChange={(e) => setLabel(e.target.value as typeof label)}
+              className={inputClass}
+            >
+              {[
+                ["vegetable", "Vegetable"],
+                ["fruit", "Fruit"],
+                ["whole_grain", "Whole grain"],
+                ["legume", "Legume"],
+                ["ultra_processed", "Ultra-processed"],
+              ].map(([v, t]) => (
+                <option key={v} value={v}>
+                  {t}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
+      )}
+      {tracks !== "check_in" && (
+        <TargetFields
+          direction={direction}
+          setDirection={setDirection}
+          value={value}
+          setValue={setValue}
+          tolerance={tolerance}
+          setTolerance={setTolerance}
+        />
+      )}
+    </Sheet>
+  );
+}
+
+export function EditHabitSheet({
+  habit,
+  target,
+  today,
+  onClose,
+}: {
+  habit: Habit;
+  target: Target | null;
+  today: string;
+  onClose: () => void;
+}) {
+  const [title, setTitle] = useState(habit.title);
+  const [cue, setCue] = useState(habit.cue ?? "");
+  const initialDirection: Direction = target?.direction ?? "none";
+  const [direction, setDirection] = useState<Direction>(initialDirection);
+  const [targetTouched, setTargetTouched] = useState(false);
+  const touched =
+    <T,>(set: (value: T) => void) =>
+    (value: T) => {
+      setTargetTouched(true);
+      set(value);
+    };
+  const [value, setValue] = useState(target?.value ? String(Number(target.value)) : "");
+  const [tolerance, setTolerance] = useState(
+    target?.tolerance ? String(Number(target.tolerance)) : "",
+  );
+  const [removing, setRemoving] = useState(false);
+  const save = useSave(async () => {
+    if (removing)
+      return apiFetch("/api/habits/{habit_id}", {
+        method: "delete",
+        params: { habit_id: habit.id },
+      });
+    await apiFetch("/api/habits/{habit_id}", {
+      method: "patch",
+      params: { habit_id: habit.id },
+      body: { title, cue: blankToNull(cue) },
+    });
+    // Only a target the person touched is set, from today.
+    if (habit.measure !== "check_in" && targetTouched) {
+      await apiFetch("/api/habits/{habit_id}/targets/{effective_from}", {
+        method: "put",
+        params: { habit_id: habit.id, effective_from: today },
+        body: targetBody(direction, value, tolerance),
+      });
+    }
+  }, onClose);
+  return (
+    <Sheet
+      title={removing ? "Remove this habit?" : "Edit habit"}
+      busy={save.isPending}
+      error={save.error}
+      submitLabel={removing ? "Remove habit" : "Save"}
+      onSubmit={() => save.mutate()}
+      onClose={removing ? () => setRemoving(false) : onClose}
+      remove={removing ? undefined : { label: "Remove habit", onClick: () => setRemoving(true) }}
+    >
+      {removing ? (
+        <p className="text-sm">It ends today. Earlier days and weeks still show it.</p>
+      ) : (
+        <>
+          <Field label="Habit">
+            {(fid) => (
+              <input
+                id={fid}
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                className={inputClass}
+              />
+            )}
+          </Field>
+          <Field label="Cue (optional)">
+            {(fid) => (
+              <input
+                id={fid}
+                value={cue}
+                onChange={(e) => setCue(e.target.value)}
+                className={inputClass}
+              />
+            )}
+          </Field>
+          {habit.measure !== "check_in" && (
+            <>
+              <TargetFields
+                direction={direction}
+                setDirection={touched(setDirection)}
+                value={value}
+                setValue={touched(setValue)}
+                tolerance={tolerance}
+                setTolerance={touched(setTolerance)}
+              />
+              <p className="text-xs text-muted">
+                {habit.period === "week"
+                  ? "A new target applies from today, so to this week. Earlier weeks keep theirs."
+                  : "A new target applies from today. Earlier days keep theirs."}
+              </p>
+            </>
+          )}
+        </>
+      )}
+    </Sheet>
+  );
+}

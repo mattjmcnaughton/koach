@@ -5,6 +5,7 @@ from koach.models import (  # noqa: F401
     food,
     model_keys,
     profiles,
+    seasons,
     sign_ins,
     users,
 )

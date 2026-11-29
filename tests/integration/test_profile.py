@@ -225,17 +225,25 @@ async def test_delete_all_my_data_removes_everything_of_that_user_only(
             "/api/drinks", json={"id": str(uuid4()), "local_date": "2026-11-29"}
         )
         assert drink.status_code == 200, drink.text
+        # A season with a goal, its system, a habit, its target and a check-in (T16).
+        await _season_with_a_check_in(browser)
     tables = await _user_tables(owner_engine)
     assert {
         "audit_log",
+        "check_ins",
         "drinks",
         "entries",
+        "goals",
+        "habit_targets",
+        "habits",
         "meals",
         "measurements",
         "model_keys",
         "portions",
         "profiles",
+        "seasons",
         "sign_ins",
+        "systems",
         "test_day_totals",
         "tool_calls",
         "turns",
@@ -266,3 +274,61 @@ async def test_delete_all_my_data_removes_everything_of_that_user_only(
 
 def _person(user_id: UUID) -> Actor:
     return Actor(user_id=user_id, source="person", interface="web")
+
+
+async def _season_with_a_check_in(browser) -> None:
+    async def post(path: str, body: dict, method: str = "post") -> dict:
+        response = await getattr(browser.koach, method)(path, json=body)
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    season = await post(
+        "/api/seasons",
+        {
+            "id": str(uuid4()),
+            "name": "Winter",
+            "starts_on": "2026-11-02",
+            "current": True,
+        },
+    )
+    goal = await post(
+        "/api/goals",
+        {
+            "id": str(uuid4()),
+            "season_id": season["id"],
+            "title": "Waist 86 cm",
+            "started_on": "2026-11-02",
+            "kind": "keep",
+            "reads": "goal_values",
+            "unit": "cm",
+            "direction": "at_most",
+            "threshold": "86",
+            "first_system": {"id": str(uuid4()), "title": "Weekday eating"},
+        },
+    )
+    for habit in (
+        {"measure": "check_in", "title": "Alcohol-free"},
+        {
+            "measure": "amount",
+            "matcher": "measurement",
+            "measurement_kind": "steps",
+            "title": "Steps",
+            "target": {"value": "8000", "direction": "at_least"},
+        },
+    ):
+        added = await post(
+            "/api/habits",
+            {
+                "id": str(uuid4()),
+                "system_id": goal["system"]["id"],
+                "started_on": "2026-11-02",
+                "period": "day",
+                **habit,
+            },
+        )
+        if habit["measure"] == "check_in":
+            await post(
+                f"/api/habits/{added['habit']['id']}/check-ins/2026-11-03",
+                {"id": str(uuid4()), "answer": True},
+                method="put",
+            )
