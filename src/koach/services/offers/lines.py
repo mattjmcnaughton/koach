@@ -27,19 +27,19 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from koach.domain.units import from_metric
+from koach.domain.units import Units, from_metric
 from koach.models.base import UserOwned
 from koach.models.entries import Entry, Measurement
 from koach.models.food import Drink, Meal, UsualMeal
 from koach.models.goal_values import GoalValue
 from koach.models.plans import PlanItem, PlannedWorkout
-from koach.models.profiles import Units
 from koach.models.programs import Program
 from koach.models.reflections import RATINGS
 from koach.models.seasons import Goal, Habit, HabitTarget, Season, System
 from koach.models.templates import WorkoutTemplate
 from koach.models.training import Exercise, TrainingSession
 from koach.models.training_maxes import TrainingMax
+from koach.services import weather
 from koach.services.calorie_target import DEFAULT_TOLERANCE, calorie_target_view
 
 
@@ -191,9 +191,22 @@ def _changes(context: LineContext, body: BaseModel, *, exclude: Iterable[str]) -
 
 
 async def _edit_profile(context: LineContext, body: Any) -> OfferedLine:
-    return OfferedLine(
-        f"Profile: {_changes(context, body, exclude=())}", "profile setting"
-    )
+    others = _set(body, exclude=("home_place",))
+    if "home_place" not in body.model_fields_set:
+        return OfferedLine(
+            f"Profile: {_changes(context, body, exclude=())}", "profile setting"
+        )
+    # The provider's name and area, as applying would store them (R4 TDD 6.5).
+    change = body.home_place_change()
+    if change is None:
+        home = "remove home city"
+    else:
+        # Quoted: GeoNames' words, not a change the line describes (4.3).
+        home = "set home city to " + quoted((await weather.find_place(*change)).label)
+    if not others:
+        return OfferedLine(_capital(home), "profile setting")
+    rest = _changes(context, body, exclude=("home_place",))
+    return OfferedLine(f"Profile: {rest}; {home}", "profile setting")
 
 
 # --- entries ------------------------------------------------------------------

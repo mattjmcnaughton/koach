@@ -1109,6 +1109,29 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/places": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Search Places
+     * @description Up to 5 places matching `q` (2 to 60 characters), each `{id, name, area}`.
+     *
+     *     Set one as the home city with `PATCH /api/profile {home_place: {id, name}}`.
+     *     `502 weather_unavailable` when the provider cannot be reached.
+     */
+    get: operations["search_places_api_places_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/plan-items": {
     parameters: {
       query?: never;
@@ -1267,7 +1290,7 @@ export interface paths {
     };
     /**
      * Read Profile
-     * @description The signed-in User's time zone, units, agent mode and calorie inputs.
+     * @description The signed-in User's time zone, units, agent mode, calorie inputs, home city.
      */
     get: operations["read_profile_api_profile_get"];
     put?: never;
@@ -1277,10 +1300,13 @@ export interface paths {
     head?: never;
     /**
      * Change Profile
-     * @description Change the time zone, the units or a calorie input. No entry's date moves.
+     * @description Change the time zone, the units, a calorie input or the home city.
      *
-     *     A field left out keeps its value; null clears a calorie input. A height is
-     *     given in cm or in inches (5 ft 11 in is 71 in) and kept in cm exactly.
+     *     A field left out keeps its value; null clears a calorie input or the home
+     *     city. A height is given in cm or in inches (5 ft 11 in is 71 in) and kept
+     *     in cm exactly. The home city is `{id, name}` of a `GET /api/places` result;
+     *     the server searches `name` again and keeps that result's coordinates,
+     *     rounded to 0.01°. No entry's date moves.
      */
     patch: operations["change_profile_api_profile_patch"];
     trace?: never;
@@ -1714,6 +1740,30 @@ export interface paths {
     patch: operations["edit_usual_meal_api_usual_meals__usual_meal_id__patch"];
     trace?: never;
   };
+  "/api/weather": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read Weather
+     * @description The next `days` days (1 to 7) from today, in the person's units.
+     *
+     *     A day or value the provider left out is `null`, never 0. `409
+     *     home_location_needed` without a home city; `502 weather_unavailable` with
+     *     the provider down and no forecast cached in the last 12 hours.
+     */
+    get: operations["read_weather_api_weather_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/healthz": {
     parameters: {
       query?: never;
@@ -1871,6 +1921,13 @@ export interface components {
     ApproveIn: {
       /** Name */
       name: string;
+    };
+    /** AttributionOut */
+    AttributionOut: {
+      /** Text */
+      text: string;
+      /** Url */
+      url: string;
     };
     /**
      * CalorieHabitOut
@@ -2054,6 +2111,30 @@ export interface components {
      */
     CurrentSeasonOut: {
       current: components["schemas"]["SeasonTreeOut"] | null;
+    };
+    /** DayOut */
+    DayOut: {
+      /**
+       * Date
+       * Format: date
+       */
+      date: string;
+      /** Gusts */
+      gusts: number | null;
+      /** High */
+      high: number | null;
+      /** Hours */
+      hours: components["schemas"]["HourOut"][];
+      /** Low */
+      low: number | null;
+      /** Rain */
+      rain: number | null;
+      /** Rain Chance */
+      rain_chance: number | null;
+      /** Summary */
+      summary: string | null;
+      /** Wind */
+      wind: number | null;
     };
     /** DayValueOut */
     DayValueOut: {
@@ -2322,6 +2403,23 @@ export interface components {
       title: string;
       /** When Where */
       when_where?: string | null;
+    };
+    /**
+     * ForecastOut
+     * @description The forecast at the home city: shown with its attribution (CC BY 4.0).
+     */
+    ForecastOut: {
+      attribution: components["schemas"]["AttributionOut"];
+      /** Days */
+      days: components["schemas"]["DayOut"][];
+      /**
+       * Fetched At
+       * Format: date-time
+       */
+      fetched_at: string;
+      /** Place */
+      place: string;
+      units: components["schemas"]["UnitsOut"];
     };
     /** GoalAddedOut */
     GoalAddedOut: {
@@ -2748,6 +2846,30 @@ export interface components {
       unit: "cm" | "in";
       /** Value */
       value: number | string;
+    };
+    /**
+     * HomePlaceIn
+     * @description A place a search returned: its ID and the name searched for it.
+     *
+     *     The server searches `name` again and takes its coordinates from the result
+     *     with this ID, so no client sends coordinates (D42).
+     */
+    HomePlaceIn: {
+      /** Id */
+      id: number;
+      /** Name */
+      name: string;
+    };
+    /** HourOut */
+    HourOut: {
+      /** Rain Chance */
+      rain_chance: number | null;
+      /** Summary */
+      summary: string | null;
+      /** Temperature */
+      temperature: number | null;
+      /** Time */
+      time: string;
     };
     /**
      * InstructionsIn
@@ -3282,6 +3404,23 @@ export interface components {
        */
       source: "person" | "agent" | "device";
     };
+    /**
+     * PlaceOut
+     * @description A place: the provider's ID, its name, and its admin area and country.
+     */
+    PlaceOut: {
+      /** Area */
+      area: string;
+      /** Id */
+      id: number;
+      /** Name */
+      name: string;
+    };
+    /** PlacesOut */
+    PlacesOut: {
+      /** Places */
+      places: components["schemas"]["PlaceOut"][];
+    };
     /** PlanItemOut */
     PlanItemOut: {
       /**
@@ -3482,7 +3621,7 @@ export interface components {
      * @description The fields to change; a field left out keeps its value.
      *
      *     Null keeps the time zone and the units, which are never absent; it clears
-     *     a calorie input, such as the calorie aim.
+     *     a calorie input, such as the calorie aim, and the home place.
      */
     ProfileIn: {
       /** Activity Level */
@@ -3494,6 +3633,7 @@ export interface components {
       /** Calorie Aim */
       calorie_aim?: number | null;
       height?: components["schemas"]["HeightIn"] | null;
+      home_place?: components["schemas"]["HomePlaceIn"] | null;
       /** Sex */
       sex?: ("female" | "male") | null;
       /** Time Zone */
@@ -3518,6 +3658,7 @@ export interface components {
       calorie_aim: number | null;
       /** Height Cm */
       height_cm: string | null;
+      home_place: components["schemas"]["PlaceOut"] | null;
       /** Sex */
       sex: ("female" | "male") | null;
       /** Time Zone */
@@ -4653,6 +4794,15 @@ export interface components {
       text: string | null;
       /** Tool Calls */
       tool_calls: components["schemas"]["ToolCallOut"][];
+    };
+    /** UnitsOut */
+    UnitsOut: {
+      /** Rain */
+      rain: string;
+      /** Temperature */
+      temperature: string;
+      /** Wind */
+      wind: string;
     };
     /** UsualMealEdit */
     UsualMealEdit: {
@@ -7388,6 +7538,46 @@ export interface operations {
       };
     };
   };
+  search_places_api_places_get: {
+    parameters: {
+      query: {
+        q: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PlacesOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
   read_plan_items_api_plan_items_get: {
     parameters: {
       query: {
@@ -9174,6 +9364,46 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["UsualMealOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  read_weather_api_weather_get: {
+    parameters: {
+      query?: {
+        days?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ForecastOut"];
         };
       };
       /** @description Validation Error */

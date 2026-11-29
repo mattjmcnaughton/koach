@@ -12,6 +12,7 @@ from collections.abc import AsyncIterator
 from pathlib import Path
 from uuid import uuid4
 
+import httpx
 import pytest
 import sqlalchemy as sa
 from alembic.config import Config
@@ -23,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 from alembic import command, op
 from koach.migrations import create_user_table
+from koach.services import weather
 
 ADMIN_URL = make_url(
     os.environ.get(
@@ -131,3 +133,18 @@ async def app_engine(database: str) -> AsyncIterator[AsyncEngine]:
     )
     yield engine
     await engine.dispose()
+
+
+@pytest.fixture(autouse=True)
+def _no_real_weather(monkeypatch):
+    """No test reaches Open-Meteo by accident; one that needs weather installs
+    `test_weather.FakeOpenMeteo` over this (constitution 5.6)."""
+
+    def refuse(request: httpx.Request) -> httpx.Response:
+        raise AssertionError(
+            f"a test called the real weather provider: {request.url.host}"
+        )
+
+    monkeypatch.setattr(
+        weather, "provider", weather.OpenMeteo(httpx.MockTransport(refuse))
+    )

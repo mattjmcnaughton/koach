@@ -705,7 +705,7 @@ async def test_a_later_turn_replays_what_an_earlier_read_returned(
         "time_zone": "America/New_York",
         "units": "us",
         "agent_mode": "apply_directly",
-        **test_auth.NO_CALORIE_INPUTS,
+        **test_auth.UNSET_PROFILE_FIELDS,
     }
     assert replayed["read_at"].endswith("UTC; may be out of date")
     assert "shortened_for_replay" not in replayed

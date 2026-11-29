@@ -27,6 +27,7 @@ app = tour.app
 browsers = tour.browsers
 sessions = tour.sessions
 _wednesday = tour._wednesday
+_open_meteo = tour._open_meteo
 
 pytestmark = pytest.mark.anyio
 

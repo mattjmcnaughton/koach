@@ -8,6 +8,7 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 
 from koach.domain.calories import ActivityLevel, Sex
+from koach.dtos.weather import PlaceOut
 from koach.models.profiles import AgentMode
 
 
@@ -23,6 +24,8 @@ class ProfileOut(BaseModel):
     height_cm: Decimal | None
     activity_level: ActivityLevel | None
     calorie_aim: int | None
+    # The home city forecasts are read for (R4 TDD 6.2), null until set.
+    home_place: PlaceOut | None
 
 
 class MeOut(BaseModel):

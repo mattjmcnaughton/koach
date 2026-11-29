@@ -1,4 +1,5 @@
-"""Profile DTOs: the time zone and units (D8), and the calorie inputs (ACC-3).
+"""Profile DTOs: the time zone and units (D8), the calorie inputs (ACC-3), and
+the home city (R4 TDD 6.2).
 
 `ProfileOut` is the one in `dtos/auth.py`, which `/api/auth/me` also returns;
 `profile_out` builds it for every route and tool that returns the profile.
@@ -12,9 +13,10 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from koach.domain.calories import ActivityLevel, Sex
 from koach.domain.dates import time_zones
-from koach.domain.units import to_metric
+from koach.domain.units import Units, to_metric
 from koach.dtos.auth import ProfileOut
-from koach.models.profiles import Profile, Units
+from koach.dtos.weather import HomePlaceIn, place_out
+from koach.models.profiles import Profile
 
 # The calorie inputs: null in a change clears one.
 CALORIE_INPUTS = ("birth_date", "sex", "height", "activity_level", "calorie_aim")
@@ -45,7 +47,7 @@ class ProfileIn(BaseModel):
     """The fields to change; a field left out keeps its value.
 
     Null keeps the time zone and the units, which are never absent; it clears
-    a calorie input, such as the calorie aim.
+    a calorie input, such as the calorie aim, and the home place.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -58,6 +60,8 @@ class ProfileIn(BaseModel):
     activity_level: ActivityLevel | None = None
     # kcal a day, signed: -500 eats 500 under maintenance.
     calorie_aim: Annotated[int | None, Field(ge=-2000, le=2000)] = None
+    # A place `GET /api/places` returned; never coordinates (D42).
+    home_place: HomePlaceIn | None = None
 
     @field_validator("time_zone")
     @classmethod
@@ -78,6 +82,14 @@ class ProfileIn(BaseModel):
             changes["height_cm"] = None if self.height is None else self.height.cm()
         return changes
 
+    def home_place_change(self) -> tuple[int, str] | None | Literal["keep"]:
+        """The place to set as `(id, name)`, None to clear it, or "keep"."""
+        if "home_place" not in self.model_fields_set:
+            return "keep"
+        if self.home_place is None:
+            return None
+        return self.home_place.id, self.home_place.name
+
 
 def profile_out(profile: Profile) -> ProfileOut:
     return ProfileOut(
@@ -89,4 +101,5 @@ def profile_out(profile: Profile) -> ProfileOut:
         height_cm=profile.height_cm,
         activity_level=profile.activity_level,
         calorie_aim=profile.calorie_aim,
+        home_place=None if (place := profile.home_place) is None else place_out(place),
     )

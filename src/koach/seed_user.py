@@ -23,7 +23,7 @@ from typing import get_args
 
 from koach.config import settings
 from koach.db import async_session, engine
-from koach.models.profiles import Units
+from koach.domain.units import Units
 from koach.services.auth import ensure_user, time_zones
 from koach.services.openrouter import OpenRouterKeys
 

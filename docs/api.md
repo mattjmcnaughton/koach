@@ -73,8 +73,8 @@ web (`403 browser_only`), so no agent credential can delete the User.
 
 | Operation | Method and path | Who | Repeat-safe |
 | --------- | --------------- | --- | ----------- |
-| Read the profile | GET `/api/profile` → `{time_zone, units, agent_mode, birth_date, sex, height_cm, activity_level, calorie_aim}` | person; agents (`read_profile`) | A read; each calorie input is `null` until set |
-| Change the profile | PATCH `/api/profile` `{time_zone?, units?, birth_date?, sex?, height?: {value, unit: cm\|in}, activity_level?, calorie_aim?}` → the profile | person; agents (`edit_profile`) | Sets the values given; setting them again writes nothing. `null` clears a calorie input (T44). A zone `zoneinfo` does not know, units other than `metric` and `us`, sex other than `female` and `male`, an unknown activity level, a birth date not before today, a height not above 0 and below 300 cm, or an aim outside −2,000 to 2,000 is `422 validation_failed`. A height in inches is kept in cm exactly (71 in is 180.34 cm). No entry's date moves |
+| Read the profile | GET `/api/profile` → `{time_zone, units, agent_mode, birth_date, sex, height_cm, activity_level, calorie_aim, home_place}` | person; agents (`read_profile`) | A read; each calorie input is `null` until set, and `home_place` (`{id, name, area}`) too (T63) |
+| Change the profile | PATCH `/api/profile` `{time_zone?, units?, birth_date?, sex?, height?: {value, unit: cm\|in}, activity_level?, calorie_aim?, home_place?: {id, name}}` → the profile | person; agents (`edit_profile`) | Sets the values given; setting them again writes nothing. `null` clears a calorie input (T44) or the home city (T63). `home_place` is a `GET /api/places` result's `id` and the `name` searched: the server searches again and keeps that result's name, area and coordinates rounded to 0.01°, so no client sends coordinates; a name whose search lacks the ID is `422 place_not_found`, and any other field in it `422 validation_failed`. A zone `zoneinfo` does not know, units other than `metric` and `us`, sex other than `female` and `male`, an unknown activity level, a birth date not before today, a height not above 0 and below 300 cm, or an aim outside −2,000 to 2,000 is `422 validation_failed`. A height in inches is kept in cm exactly (71 in is 180.34 cm). No entry's date moves |
 | Delete all my data | POST `/api/delete-all-my-data` → `{logout_url}` | person only (`PERSON_ONLY`) | Removes the User and, by cascade, every row of theirs, the audit log and every Sign-in; then the browser goes to `logout_url`. Again: `401 not_signed_in`, nothing changes |
 
 ## Model key (T19a)
@@ -552,6 +552,20 @@ weigh-in.
 | --------- | --------------- | --- | ----------- |
 | Read the calculation | GET `/api/calorie-target` → `{inputs, missing, resting_kcal, maintenance_exact_kcal, maintenance_kcal, target_kcal, estimated, habits}` | person; agents (`read_calorie_target`) | A read; `habits` are the current season's live day habits that sum calories, each with its target in force today |
 | Adopt the target | POST `/api/calorie-target/adopt` `{habit_id}` → `{target, calorie_target}` | person; agents (`adopt_calorie_target`) | Worked out again on the server; sets the habit's target from today, keeping the direction and tolerance in force, or "about" ± 150 kcal with none (Q6 default). Again the same day sets the same row and writes nothing. `409 not_a_calorie_habit` for any other habit; `409 calorie_target_unavailable` without a calorie aim or with an input missing |
+
+## Home city and the forecast (T63)
+
+From Open-Meteo, called only from the server (R4 TDD 6, ADR 0013): a search
+sends the text typed; a forecast sends the home city's coordinates, rounded to
+0.01°, and the profile's time zone, and nothing else. The home city is set on
+the profile (`PATCH /api/profile {home_place}`). Forecasts are cached by place
+for 3 hours, shared between Users in one city, and hold no User ID. Show
+`attribution` wherever a forecast shows (CC BY 4.0).
+
+| Operation | Method and path | Who | Repeat-safe |
+| --------- | --------------- | --- | ----------- |
+| Search places | GET `/api/places?q=` → `{places: [{id, name, area}]}` | person; agents (`search_places`) | A read; `q` is 2 to 60 characters; at most 5 places; `502 weather_unavailable` when the provider cannot be reached |
+| Read the forecast | GET `/api/weather?days=` → `{place, fetched_at, attribution, days, units}` | person; agents (`read_weather`) | A read; `days` 1 to 7 (default 7) from today in the profile's time zone, each `{date, summary, high, low, rain, rain_chance, wind, gusts, hours: [{time, rain_chance, temperature, summary}]}` in the person's units (`units`: °C, mm, km/h or °F, in, mph). A day or value the provider left out is `null`, never 0. `409 home_location_needed` without a home city; `502 weather_unavailable` with the provider down, a timeout or an unreadable reply, unless a forecast younger than 12 hours is cached, which is served instead |
 
 ## Off days (T42)
 
