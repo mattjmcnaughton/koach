@@ -46,6 +46,15 @@ describe("viewCalls", () => {
     expect(rows).toEqual([expect.objectContaining({ kind: "refused" })]);
   });
 
+  it("shows writes drafted into an offer as one offered row, never as done", () => {
+    const { rows } = viewCalls([
+      call(0, "plan_rest", { offer_id: "o1" }),
+      call(1, "record_entry", { offer_id: "o1", entry_id: null }),
+      call(2, "plan_rest", { offer_id: "o1", status: "failed" }),
+    ]);
+    expect(rows).toEqual([expect.objectContaining({ kind: "offered", offerId: "o1" })]);
+  });
+
   it("names a read twice only once, and names an unknown read from its tool", () => {
     const { reads } = viewCalls([
       call(0, "list_entries"),

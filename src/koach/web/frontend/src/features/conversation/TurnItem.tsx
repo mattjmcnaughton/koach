@@ -125,6 +125,12 @@ export function ToolCalls({
               <span className="line-through">{row.sentence}</span> · Not done
             </p>
           );
+        if (row.kind === "offered")
+          return (
+            <p key={row.call.position} className="text-xs font-semibold text-plum">
+              Offered a change · Nothing changes until you apply it
+            </p>
+          );
         if (row.kind === "change") {
           const place = changePlace(row.call.tool);
           return (
