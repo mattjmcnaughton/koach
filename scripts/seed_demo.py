@@ -4,11 +4,12 @@ Creates `demo@example.test` in the development Keycloak realm, signs in through
 Keycloak's real form, erases the User's data with Delete all my data, then
 records an earlier season and a current one with reach and keep goals (one a
 personal record), systems, habits, a target change, check-ins, goal values,
-strength sessions with sets, runs and walks, a workout template, Instructions
-and skills, an off day two days ago, and several weeks of steps, sleep, body
-weight, meals, drinks and usual meals through Koach's own API. The conversation
-history is written to the database with past times, so it reads as weeks of
-real use. Every value is made up (constitution 5.6).
+strength sessions with sets, runs and walks, a workout template, training
+maxes and percentage workouts, Instructions and skills, an off day two days
+ago, and several weeks of steps, sleep, body weight, meals, drinks and usual
+meals through Koach's own API. The conversation history is written to the
+database with past times, so it reads as weeks of real use. Every value is made
+up (constitution 5.6).
 
     uv run python scripts/seed_demo.py --origin http://127.0.0.1:8765
 
@@ -644,7 +645,51 @@ async def seed_training(s: Session, start: date, today: date) -> int:
             ],
         },
     )
+    await seed_training_maxes(s, by_name, start, today)
     return count
+
+
+async def seed_training_maxes(
+    s: Session, by_name: dict[str, str], start: date, today: date
+) -> None:
+    """A squat training max raised once (TRN-7a), and a week of percentage
+    workouts: squat reads it, deadlift reads its estimate, bench has neither."""
+    squat = by_name["Back squat"]
+    for day, kg in ((start, "105"), (today - timedelta(days=7), "110")):
+        await s.call(
+            "PUT",
+            f"/api/exercises/{squat}/training-maxes/{day.isoformat()}",
+            {"load": {"value": kg, "unit": "kg"}},
+        )
+
+    def fives(name: str, percent: str) -> dict:
+        sets = [{"reps_min": 5, "reps_max": 5, "load_percent": percent}] * 3
+        return {"exercise_id": by_name[name], "sets": sets}
+
+    template = await s.call(
+        "POST",
+        "/api/templates",
+        {
+            "id": new_id(),
+            "name": "Percent day",
+            "activity_type": "strength",
+            "exercises": [
+                fives("Back squat", "75"),
+                fives("Deadlift", "80"),
+                fives("Bench press", "70"),
+            ],
+        },
+    )
+    for ahead in (1, 3, 5):
+        await s.call(
+            "POST",
+            "/api/planned-workouts",
+            {
+                "id": new_id(),
+                "local_date": (today + timedelta(days=ahead)).isoformat(),
+                "template_id": template["id"],
+            },
+        )
 
 
 async def seed_instructions(s: Session) -> int:

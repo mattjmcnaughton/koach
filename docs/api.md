@@ -384,8 +384,11 @@ measured, an optional `load` and optional `rest_seconds`:
 - a time exercise states `duration_seconds`, a distance exercise `distance`
   (`{value, unit}`, out as `distance_m`).
 A load goes in as `{value, unit}` and comes out as `load_kind: "absolute"` with
-`load_kg`; no load is `load_kind: null`. `load_percent` is R2's (TRN-7) and is
-refused in R1. A target that doesn't fit its exercise is `422 validation_failed`
+`load_kg`; no load is `load_kind: null`. A percentage goes in as `load_percent`
+(above 0, at most 100; T47, TRN-7) and comes out as `load_kind: "percent"` with
+`resolved` (see Training maxes below); `load` and `load_percent` together, a
+percentage on an exercise not measured by reps, or one on a bodyweight-plus
+exercise, is `422` (Q16 default, awaiting Matt). A target that doesn't fit its exercise is `422 validation_failed`
 naming `exercises.<i>.sets.<j>`; an exercise not in the library names
 `exercises.<i>.exercise_id`.
 
@@ -399,6 +402,32 @@ template never changes a workout already planned from it (TRN-4).
 | Create a template | POST `/api/templates` `{id, name, activity_type, exercises?}` | person; agents (`create_template`) | Client-chosen `id`: repeating returns the original, different input or targets is `409 conflict` |
 | Edit a template | PATCH `/api/templates/{id}` `{name?, activity_type?, exercises?}` | person; agents (`edit_template`) | Sets what is given. `exercises` is the whole list and replaces it; the same list again changes no row. Of two overlapping saves the later is `409 conflict`, and its retry replaces the list again |
 | Remove a template | DELETE `/api/templates/{id}` → `204` | person; agents (`remove_template`) | Soft delete; again changes nothing |
+
+## Training maxes and percentage loads (T47)
+
+The same sign-in rules as above; every operation is a catalog tool (ADR 0008),
+and in Read only each write tool is refused with `403 agent_mode_read_only`. A
+training max is the person's own number for an exercise measured by reps, from
+a date, in kg exactly; never an estimate, so it has no estimate mark
+(constitution 1.6). An agent sets one only at the person's request. Another
+User's exercise, or one not measured by reps, is `404` or `422`. Once an
+exercise has a training max, its `measured_by` is fixed (`409
+exercise_measured_by_fixed`).
+
+Every read of a template or plan item resolves each percentage set target into
+`resolved: {basis, basis_kg, load_kg}`, exact, in kg (TRN-7): for a workout
+dated `d`, the training max latest on or before `d`; else the best estimated
+one-rep max from working sets on the 56 days before `min(d, today)`; else every
+field `null` ("75% of 1RM, no recent sets"). A template resolves as of today.
+Nothing resolved is stored, so a later training max never changes an earlier
+workout (1.7). The browser rounds for display to 5 lb or 2.5 kg (Q7 default,
+awaiting Matt).
+
+| Operation | Method and path | Who (tool) | Repeat-safe |
+| --------- | --------------- | ---------- | ----------- |
+| Read training maxes | GET `/api/exercises/{id}/training-maxes` → `{exercise_id, training_maxes}` | person; agents (`read_training_maxes`) | A read, by date |
+| Set a training max | PUT `/api/exercises/{id}/training-maxes/{effective_from}` `{load}` | person; agents (`set_training_max`) | Replaces that date's; the same value again writes nothing and adds no audit row |
+| Clear a training max | DELETE `/api/exercises/{id}/training-maxes/{effective_from}` → `204` | person; agents (`clear_training_max`) | Soft delete; again changes nothing |
 
 ## Today (T22)
 

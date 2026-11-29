@@ -17,25 +17,28 @@ later save still wins (D3). The template row is updated only after the list,
 so the overlap is caught there.
 
 Rules the database can't check, because they read the exercise (TDD 5.6):
-each set target states the amount its exercise is measured by, and R1 refuses
-percentage loads (`domain/set_targets.py`). A save share-locks the exercises it
-names, and `edit_exercise` update-locks one, so `measured_by` can't change
-under a save; once a live set target names an exercise, its `measured_by` is
-fixed (services/training.py).
+each set target states the amount its exercise is measured by, and a
+percentage load is only for an exercise measured by reps that is not
+bodyweight plus added (`domain/set_targets.py`, T47). A save share-locks
+the exercises it names, and `edit_exercise` update-locks one, so
+`measured_by` can't change under a save; once a live set target names an
+exercise, its `measured_by` is fixed (services/training.py).
 
 Agents create, change and remove templates as the person can, through the
 tool catalog (services/tools/templates.py, ADR 0008); the agent mode applies
 there.
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import date
 from decimal import Decimal
 from uuid import UUID, uuid4
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from koach.domain.set_targets import SetTarget, problem
+from koach.domain.percent_load import PercentLoad
+from koach.domain.set_targets import LoadKind, SetTarget, problem
 from koach.domain.training import (
     ActivityType,
     DistanceUnit,
@@ -53,6 +56,7 @@ from koach.repositories.templates import (
 )
 from koach.repositories.training import ExerciseRepository
 from koach.services.training import kilograms
+from koach.services.training_maxes import DatedTarget, resolve_loads
 from koach.services.unit_of_work import Actor, unit_of_work
 
 
@@ -74,6 +78,25 @@ class SavedExercise:
 class Template:
     template: WorkoutTemplate
     exercises: list[SavedExercise]
+    # Each percentage target's load as of today, by set target ID (TRN-7).
+    loads: Mapping[UUID, PercentLoad]
+
+
+def targets_on(saved: Sequence[SavedExercise], on: date | None) -> list[DatedTarget]:
+    """A list's set targets with their exercise and date, for `resolve_loads`."""
+    return [DatedTarget(e.row.exercise_id, s, on) for e in saved for s in e.sets]
+
+
+async def _read(
+    session: AsyncSession, user_id: UUID, templates: Sequence[WorkoutTemplate]
+) -> list[Template]:
+    lists = await template_lists(session, user_id, [t.id for t in templates])
+    loads = await resolve_loads(
+        session,
+        user_id,
+        [target for t in templates for target in targets_on(lists[t.id], None)],
+    )
+    return [Template(t, lists[t.id], loads) for t in templates]
 
 
 def workout_name(name: str) -> str:
@@ -91,12 +114,20 @@ def target_in(
     duration_seconds: int | None = None,
     distance: tuple[Decimal, DistanceUnit] | None = None,
     load: tuple[Decimal, LoadUnit] | None = None,
+    load_percent: Decimal | None = None,
     rest_seconds: int | None = None,
 ) -> SetTarget:
     """A set target as typed, with its units, in metric (D9); API and tools.
 
-    Only absolute loads in R1; R2 (TRN-7) adds a percentage here.
+    A load is absolute, with its unit, or a percentage (TRN-7), not both.
     """
+    if load is not None and load_percent is not None:
+        raise InvalidFieldError("load_percent", "give a load or a percentage, not both")
+    load_kind: LoadKind | None = None
+    if load is not None:
+        load_kind = "absolute"
+    elif load_percent is not None:
+        load_kind = "percent"
     return SetTarget(
         set_type=set_type,
         reps_min=reps_min,
@@ -104,8 +135,9 @@ def target_in(
         amrap=amrap,
         duration_seconds=duration_seconds,
         distance_m=None if distance is None else metres(*distance),
-        load_kind=None if load is None else "absolute",
+        load_kind=load_kind,
         load_kg=None if load is None else kilograms(*load),
+        load_percent=load_percent,
         rest_seconds=rest_seconds,
     )
 
@@ -158,7 +190,9 @@ async def check_list(
                 f"exercises.{i}.exercise_id", "not an exercise in your library"
             )
         for j, target in enumerate(item.sets):
-            if (why := problem(exercise.measured_by, target)) is not None:
+            if (
+                why := problem(exercise.measured_by, exercise.load_convention, target)
+            ) is not None:
                 raise InvalidFieldError(
                     f"exercises.{i}.sets.{j}", f"{exercise.name}: {why}"
                 )
@@ -246,8 +280,7 @@ async def list_templates(
     """The User's live templates by name, each with its exercises and sets."""
     async with sessions() as session:
         templates = await TemplateRepository(session, user_id).all()
-        lists = await template_lists(session, user_id, [t.id for t in templates])
-    return [Template(t, lists[t.id]) for t in templates]
+        return await _read(session, user_id, templates)
 
 
 async def get_template(
@@ -257,8 +290,7 @@ async def get_template(
         template = await TemplateRepository(session, user_id).get(template_id)
         if template is None:
             raise NotFoundError()
-        lists = await template_lists(session, user_id, [template_id])
-    return Template(template, lists[template_id])
+        return (await _read(session, user_id, [template]))[0]
 
 
 async def create_template(
@@ -285,7 +317,7 @@ async def create_template(
         ]
         if repeat is not None and not same_list(found, exercises):
             raise ConflictError(f"{template_id} already exists with other targets")
-    return Template(template, found)
+        return (await _read(session, actor.user_id, [template]))[0]
 
 
 async def edit_template(
@@ -329,10 +361,7 @@ async def edit_template(
             changes["activity_type"] = activity_type
         if changes:
             await templates.update(template_id, **changes)
-        found = (await template_lists(session, actor.user_id, [template_id]))[
-            template_id
-        ]
-    return Template(template, found)
+        return (await _read(session, actor.user_id, [template]))[0]
 
 
 async def remove_template(

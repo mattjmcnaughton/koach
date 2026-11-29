@@ -694,9 +694,7 @@ async def test_the_agent_plans_revises_and_records_what_the_person_names(
     assert planned.reply["workout"]["exercises"] == [
         {
             "exercise_id": e["exercise_id"],
-            "sets": [
-                {k: v for k, v in s.items() if k != "load_percent"} for s in e["sets"]
-            ],
+            "sets": e["sets"],
         }
         for e in template["exercises"]
     ]

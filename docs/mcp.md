@@ -120,6 +120,9 @@ one through the conversation and through `/mcp`.
 | `preview_off_day` | `GET /api/off-days/{on_date}/preview` | read |
 | `set_off_day` | `PUT /api/off-days/{on_date}` | write, destructive |
 | `clear_off_day` | `DELETE /api/off-days/{on_date}` | write, destructive |
+| `read_training_maxes` | `GET /api/exercises/{exercise_id}/training-maxes` | read |
+| `set_training_max` | `PUT /api/exercises/{exercise_id}/training-maxes/{effective_from}` | write |
+| `clear_training_max` | `DELETE /api/exercises/{exercise_id}/training-maxes/{effective_from}` | write, destructive |
 
 ## After deploy (owner)
 

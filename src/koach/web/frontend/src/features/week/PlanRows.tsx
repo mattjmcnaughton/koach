@@ -160,7 +160,7 @@ export function PlanRow({
           >
             {title}
           </span>
-          <span className={`block truncate text-xs ${rest ? "text-sky" : "text-muted"}`}>
+          <span className={`line-clamp-2 text-xs ${rest ? "text-sky" : "text-muted"}`}>
             {planDetail(item, sessions, library)}
           </span>
         </span>

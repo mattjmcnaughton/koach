@@ -306,6 +306,15 @@ def _stages() -> list[Callable[[Ids], list[Step]]]:
                 ("plan", ("id",)),
             ),
             ("plan_rest", {"local_date": TUESDAY}, ("rest", ("id",))),
+            # The person states their training max: the agent sets that number.
+            (
+                "set_training_max",
+                {
+                    "exercise_id": squat,
+                    "effective_from": SUNDAY,
+                    "load": {"value": "140", "unit": "kg"},
+                },
+            ),
             ("list_plan_items", {"start": MONDAY, "end": TUESDAY}),
             ("preview_off_day", {"on_date": OFF_DAY}),
         ]
@@ -332,6 +341,7 @@ def _stages() -> list[Callable[[Ids], list[Step]]]:
             ("read_progress", {"on": WEDNESDAY}),
             ("read_progress", {"on": LAST_WEDNESDAY}),
             ("read_plan_item", {"plan_item_id": ids["plan"]}),
+            ("read_training_maxes", {"exercise_id": ids["exercise"]}),
             (
                 "revise_planned_workout",
                 {"plan_item_id": ids["plan"], "local_time": "07:00"},
@@ -357,6 +367,10 @@ def _stages() -> list[Callable[[Ids], list[Step]]]:
             ("remove_system", {"system_id": ids["waist_system"]}),
             ("remove_goal", {"goal_id": ids["waist_goal"]}),
             ("remove_template", {"template_id": ids["template"]}),
+            (
+                "clear_training_max",
+                {"exercise_id": ids["exercise"], "effective_from": SUNDAY},
+            ),
             ("delete_entry", {"entry_id": ids["meal"]}),
             ("delete_usual_meal", {"usual_meal_id": ids["usual"]}),
             ("clear_off_day", {"on_date": OFF_DAY}),

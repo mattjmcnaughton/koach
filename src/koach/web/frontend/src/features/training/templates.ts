@@ -23,6 +23,14 @@ export type TargetDraft = {
 
 export type TemplateExerciseDraft = { key: string; exerciseId: string; sets: TargetDraft[] };
 
+/**
+ * Whether a set target on `exercise` may load a percentage (TRN-7): it needs a
+ * one-rep max, so reps only, and not bodyweight plus added (Q16 default).
+ */
+export function takesPercent(exercise: Exercise): boolean {
+  return exercise.measured_by === "reps" && exercise.load_convention !== "bodyweight_plus";
+}
+
 export function emptyTarget(type: TargetDraft["type"] = "working"): TargetDraft {
   return { key: crypto.randomUUID(), type, amount: "", load: "", rest: "" };
 }
@@ -90,8 +98,18 @@ export function exercisesIn(
         else row.distance = { value: amount as string, unit: "m" };
       }
       const load = typed(set.load);
-      if (load !== null) {
-        if (!(Number(load) >= 0)) return `${where}: the load is 0 or more.`;
+      const percent = load?.match(/^(\d+(?:\.\d+)?)\s*%$/);
+      if (percent) {
+        // A percentage of the training max, or the estimated one-rep max (TRN-7).
+        if (!takesPercent(exercise))
+          return `${where}: a percentage is only for a reps exercise with a one-rep max.`;
+        if (!/^\d+(\.\d{1,4})?$/.test(percent[1]))
+          return `${where}: a percentage has at most 4 decimal places.`;
+        const n = Number(percent[1]);
+        if (!(n > 0 && n <= 100)) return `${where}: a percentage is above 0 and at most 100.`;
+        row.load_percent = percent[1];
+      } else if (load !== null) {
+        if (!(Number(load) >= 0)) return `${where}: the load is 0 or more, or a percentage.`;
         row.load =
           set.savedLoad?.text === set.load && set.savedLoad.unit === exercise.unit
             ? { value: set.savedLoad.kg, unit: "kg" }
@@ -126,7 +144,12 @@ export function templateDrafts(
             : s.distance_m != null
               ? String(Number(s.distance_m))
               : repsText(s);
-        const load = s.load_kg == null ? "" : displayLoad(s.load_kg, exercise?.unit ?? "kg");
+        const load =
+          s.load_percent != null
+            ? `${Number(s.load_percent)}%`
+            : s.load_kg == null
+              ? ""
+              : displayLoad(s.load_kg, exercise?.unit ?? "kg");
         return {
           key: crypto.randomUUID(),
           type: s.set_type,
@@ -134,13 +157,33 @@ export function templateDrafts(
           load,
           rest: s.rest_seconds == null ? "" : String(s.rest_seconds),
           savedLoad:
-            s.load_kg == null
+            s.load_kg == null || s.load_percent != null
               ? undefined
               : { text: load, kg: s.load_kg, unit: exercise?.unit ?? "kg" },
         };
       }),
     };
   });
+}
+
+/** A load rounded for display to the nearest 5 lb or 2.5 kg (Q7 default, awaiting Matt). */
+function roughLoad(kg: string, unit: Exercise["unit"]): string {
+  const step = unit === "lb" ? 5 : 2.5;
+  return String(Math.round(Number(displayLoad(kg, unit)) / step) * step);
+}
+
+/**
+ * A percentage target's load as read (TRN-7): "75% of training max 215 lb ≈ 160 lb",
+ * "80% of 1RM 121 kg ≈ 97.5 kg", or "75% of 1RM, no recent sets" when nothing is known.
+ */
+export function percentLine(target: SetTargetOut, unit: Exercise["unit"]): string {
+  const pct = `${Number(target.load_percent)}%`;
+  const r = target.resolved;
+  if (!r?.basis || r.basis_kg == null || r.load_kg == null) return `${pct} of 1RM, no recent sets`;
+  const basis = r.basis === "training_max" ? "training max" : "1RM";
+  // The basis to a tenth: an estimate kept to 0.01 kg reads 247.5 lb, not 247.49.
+  const shown = Math.round(Number(displayLoad(r.basis_kg, unit)) * 10) / 10;
+  return `${pct} of ${basis} ${shown} ${unit} ≈ ${roughLoad(r.load_kg, unit)} ${unit}`;
 }
 
 /** One target's amount as read: "5", "8–12", "AMRAP", "45 s", "40 m". */
@@ -167,9 +210,13 @@ export function templateSummary(
   if (exercise && working.length) {
     const amounts = new Set(working.map(amountLine));
     const loads = new Set(working.map((s) => s.load_kg));
+    const percents = new Set(working.map((s) => s.load_percent));
     let line = `${exercise.name} ${working.length}×${amounts.size === 1 ? [...amounts][0] : "…"}`;
     const [load] = loads;
-    if (loads.size === 1 && load != null) {
+    const [percent] = percents;
+    if (percents.size === 1 && percent != null) {
+      line += ` @ ${percentLine(working[0], exercise.unit)}`;
+    } else if (loads.size === 1 && load != null) {
       line +=
         exercise.load_convention === "bodyweight_plus" && !Number(load)
           ? " @ bodyweight"

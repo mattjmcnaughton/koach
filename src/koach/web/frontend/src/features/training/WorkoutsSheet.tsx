@@ -17,6 +17,7 @@ import {
   emptyTarget,
   exercisesIn,
   repeatTarget,
+  takesPercent,
   templateDrafts,
   templateSummary,
 } from "./templates";
@@ -302,7 +303,8 @@ function TargetsBlock({
       <p className="mt-1 text-xs text-muted">
         {measured[0].toUpperCase() + measured.slice(1)}, load in {unit}
         {exercise?.load_convention === "per_hand" && " per hand"}
-        {exercise?.load_convention === "bodyweight_plus" && " added"}, rest in seconds
+        {exercise?.load_convention === "bodyweight_plus" && " added"}
+        {exercise && takesPercent(exercise) && " or % of training max"}, rest in seconds
       </p>
       <ol className="mt-2 space-y-2">
         {draft.sets.map((set) => {

@@ -24,9 +24,9 @@ from koach.dtos.plans import (
     PlannedWorkoutIn,
     PlannedWorkoutOut,
 )
-from koach.dtos.templates import SetTargetOut, WorkoutExerciseOut
+from koach.dtos.templates import WorkoutExerciseOut
 from koach.middleware import request_id
-from koach.routers.templates import exercises_in
+from koach.routers.templates import exercises_in, set_target_out
 from koach.services import plans
 from koach.services.auth import CurrentUser
 from koach.services.unit_of_work import Actor
@@ -63,10 +63,7 @@ def plan_item_out(found: plans.Plan) -> PlanItemOut:
             exercises=[
                 WorkoutExerciseOut(
                     exercise_id=e.row.exercise_id,
-                    sets=[
-                        SetTargetOut.model_validate(s, from_attributes=True)
-                        for s in e.sets
-                    ],
+                    sets=[set_target_out(s, found.loads) for s in e.sets],
                 )
                 for e in found.exercises
             ],

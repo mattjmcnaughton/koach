@@ -514,6 +514,50 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/exercises/{exercise_id}/training-maxes": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read Training Maxes
+     * @description The exercise's training maxes, by date; each applies until a later one.
+     */
+    get: operations["read_training_maxes_api_exercises__exercise_id__training_maxes_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/exercises/{exercise_id}/training-maxes/{effective_from}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Set Training Max
+     * @description Set the training max from a date; again replaces that date's.
+     */
+    put: operations["set_training_max_api_exercises__exercise_id__training_maxes__effective_from__put"];
+    post?: never;
+    /**
+     * Clear Training Max
+     * @description Remove the date's training max; again changes nothing.
+     */
+    delete: operations["clear_training_max_api_exercises__exercise_id__training_maxes__effective_from__delete"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/goal-status": {
     parameters: {
       query?: never;
@@ -3003,6 +3047,18 @@ export interface components {
       set_type: "warm_up" | "working";
     };
     /**
+     * ResolvedLoadOut
+     * @description What a percentage resolves to; every field `null` when it is unknown.
+     */
+    ResolvedLoadOut: {
+      /** Basis */
+      basis: ("training_max" | "estimated_one_rep_max") | null;
+      /** Basis Kg */
+      basis_kg: string | null;
+      /** Load Kg */
+      load_kg: string | null;
+    };
+    /**
      * SeasonEdit
      * @description The fields to set; a field left out keeps its value.
      */
@@ -3090,6 +3146,8 @@ export interface components {
       /** Duration Seconds */
       duration_seconds?: number | null;
       load?: components["schemas"]["LoadIn"] | null;
+      /** Load Percent */
+      load_percent?: number | string | null;
       /** Reps Max */
       reps_max?: number | null;
       /** Reps Min */
@@ -3121,6 +3179,7 @@ export interface components {
       reps_max: number | null;
       /** Reps Min */
       reps_min: number | null;
+      resolved?: components["schemas"]["ResolvedLoadOut"] | null;
       /** Rest Seconds */
       rest_seconds: number | null;
       /**
@@ -3517,6 +3576,40 @@ export interface components {
       incomplete: string[];
       /** Protein */
       protein: string | null;
+    };
+    /** TrainingMaxIn */
+    TrainingMaxIn: {
+      load: components["schemas"]["LoadIn"];
+    };
+    /** TrainingMaxOut */
+    TrainingMaxOut: {
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /**
+       * Effective From
+       * Format: date
+       */
+      effective_from: string;
+      /**
+       * Exercise Id
+       * Format: uuid
+       */
+      exercise_id: string;
+      /** Load Kg */
+      load_kg: string;
+    };
+    /** TrainingMaxesOut */
+    TrainingMaxesOut: {
+      /**
+       * Exercise Id
+       * Format: uuid
+       */
+      exercise_id: string;
+      /** Training Maxes */
+      training_maxes: components["schemas"]["TrainingMaxOut"][];
     };
     /**
      * TrainingSessionEdit
@@ -4932,6 +5025,130 @@ export interface operations {
         content: {
           "application/json": components["schemas"]["ExerciseRecordsOut"];
         };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  read_training_maxes_api_exercises__exercise_id__training_maxes_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        exercise_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TrainingMaxesOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  set_training_max_api_exercises__exercise_id__training_maxes__effective_from__put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        exercise_id: string;
+        effective_from: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["TrainingMaxIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TrainingMaxOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  clear_training_max_api_exercises__exercise_id__training_maxes__effective_from__delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        exercise_id: string;
+        effective_from: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       /** @description Validation Error */
       422: {

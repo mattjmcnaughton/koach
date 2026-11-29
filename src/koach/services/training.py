@@ -16,10 +16,10 @@ Repeat-safe (constitution 3.4):
 
 Rules the database can't check, because they read another row (TDD 5.6):
 - a recorded set refuses a field its exercise is not measured by;
-- `measured_by` cannot change once the exercise has a recorded set or a set
-  target (T14), or a goal reads it. A write that relies on it share-locks
-  the exercise and a change update-locks it, so the rule holds under
-  concurrent writes.
+- `measured_by` cannot change once the exercise has a recorded set, a set
+  target (T14) or a training max (T47), or a goal reads it. A write that
+  relies on it share-locks the exercise and a change update-locks it, so the
+  rule holds under concurrent writes.
 
 Agents may record, edit and delete any of the person's sessions and edit the
 library, as the person can, through the tool catalog (services/tools/training.py,
@@ -58,7 +58,7 @@ from koach.domain.training import (
     refused_fields,
 )
 from koach.domain.units import to_metric
-from koach.errors import AppError, ErrorDetail, NotFoundError
+from koach.errors import AppError, ErrorDetail, InvalidFieldError, NotFoundError
 from koach.models.entries import Entry
 from koach.models.training import (
     SESSION_ESTIMABLE,
@@ -75,6 +75,7 @@ from koach.repositories.training import (
     RecordedSetRepository,
     TrainingSessionRepository,
 )
+from koach.repositories.training_maxes import TrainingMaxRepository
 from koach.services import outcomes
 from koach.services.unit_of_work import Actor, unit_of_work
 
@@ -131,8 +132,8 @@ class MeasuredByFixedError(AppError):
 
     def __init__(self) -> None:
         super().__init__(
-            "This exercise has recorded sets, is in a workout, or a goal reads it,"
-            " so how it is measured can't change."
+            "This exercise has recorded sets, a training max, is in a workout,"
+            " or a goal reads it, so how it is measured can't change."
         )
 
 
@@ -239,10 +240,27 @@ async def edit_exercise(
                 or await WorkoutExerciseRepository(
                     session, actor.user_id
                 ).names_exercise(exercise_id)
+                or await TrainingMaxRepository(session, actor.user_id).of_exercise(
+                    exercise_id
+                )
             ):
                 raise MeasuredByFixedError()
             changes["measured_by"] = measured_by
         if load_convention is not None:
+            # A percentage needs an estimated one-rep max, which bodyweight
+            # plus added has none of (TRN-6, Q16 default): refused on save and
+            # here alike. Saves share-lock the exercise this has update-locked.
+            if (
+                load_convention == "bodyweight_plus"
+                and exercise.load_convention != "bodyweight_plus"
+                and await WorkoutExerciseRepository(
+                    session, actor.user_id
+                ).names_exercise(exercise_id, percent=True)
+            ):
+                raise InvalidFieldError(
+                    "load_convention",
+                    "a workout gives it a percentage load; change that load first",
+                )
             changes["load_convention"] = load_convention
         if unit is not None:
             changes["unit"] = unit

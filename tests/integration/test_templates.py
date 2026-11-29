@@ -141,8 +141,6 @@ async def test_a_target_must_fit_how_its_exercise_is_measured(browsers):
         (squat, {"reps_min": 8, "reps_max": 5}),
         (squat, {"reps_min": 5}),  # neither exact nor a range
         (squat, {"amrap": True, "reps_max": 5}),
-        # R1 refuses percentage loads (TRN-7 is R2's).
-        (squat, {"reps_min": 5, "reps_max": 5, "load_percent": "75"}),
         (str(uuid4()), {"reps_min": 5, "reps_max": 5}),
     ):
         refused = await _create(
