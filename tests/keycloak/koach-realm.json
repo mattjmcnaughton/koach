@@ -297,6 +297,36 @@
           "temporary": false
         }
       ]
+    },
+    {
+      "username": "week-phone",
+      "email": "week-phone@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Wren",
+      "lastName": "Synthetic",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "synthetic-password",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "week-desktop",
+      "email": "week-desktop@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Wren",
+      "lastName": "Synthetic",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "synthetic-password",
+          "temporary": false
+        }
+      ]
     }
   ]
 }

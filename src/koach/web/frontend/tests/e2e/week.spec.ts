@@ -1,0 +1,339 @@
+import { type Browser, type Page, expect, test } from "@playwright/test";
+import { signInAs } from "./keycloak";
+
+// Week and Earlier (T23, UI-5, UI-6) from a log recorded through the API, with
+// synthetic data only. Plan items and planned rest join when T15 lands, and
+// the Training filter with T13 (features/week/plans.ts and log.ts).
+
+const zone = "America/New_York";
+const DAY = 86_400_000;
+
+// Dates in the profile's zone, as Koach reads them (constitution 6.1).
+const today = new Intl.DateTimeFormat("en-CA", { timeZone: zone }).format(new Date());
+const plus = (iso: string, days: number) =>
+  new Date(Date.parse(`${iso}T00:00:00Z`) + days * DAY).toISOString().slice(0, 10);
+const monday = plus(today, -((new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7));
+
+async function newPage(browser: Browser) {
+  return browser.newPage({
+    storageState: { cookies: [], origins: [] },
+    timezoneId: zone,
+    locale: "en-US",
+  });
+}
+
+// Each run starts its synthetic User from nothing, as season.spec.ts does.
+async function freshUser(browser: Browser): Promise<Page> {
+  const user = `week-${test.info().project.name}`;
+  const first = await newPage(browser);
+  await signInAs(first, user);
+  await expect(first).toHaveURL(/\/today$/);
+  const origin = new URL(first.url()).origin;
+  const erased = await first.request.post("/api/delete-all-my-data", {
+    headers: { Origin: origin },
+  });
+  expect(erased.ok()).toBe(true);
+  await first.close();
+  const page = await newPage(browser);
+  await signInAs(page, user);
+  await expect(page).toHaveURL(/\/today$/);
+  return page;
+}
+
+async function api(page: Page, method: "post" | "patch", path: string, data: object) {
+  const origin = new URL(page.url()).origin;
+  const response = await page.request[method](path, { data, headers: { Origin: origin } });
+  expect(response.ok(), await response.text()).toBe(true);
+  return response.json();
+}
+
+async function shot(page: Page, name: string) {
+  await page.evaluate(() => document.fonts.ready);
+  await page.screenshot({
+    path: test.info().outputPath(`${test.info().project.name}-${name}.png`),
+    animations: "disabled",
+  });
+}
+
+async function seed(page: Page) {
+  await api(page, "patch", "/api/profile", { time_zone: zone, units: "us" });
+  const season = await api(page, "post", "/api/seasons", {
+    id: crypto.randomUUID(),
+    name: "Winter strength",
+    starts_on: plus(monday, -42),
+    current: true,
+  });
+  const goal = await api(page, "post", "/api/goals", {
+    id: crypto.randomUUID(),
+    season_id: season.id,
+    title: "Body weight 170 to 176 lb",
+    started_on: plus(monday, -42),
+    kind: "keep",
+    reads: "body_weight",
+    direction: "between",
+    threshold: "170",
+    threshold_high: "176",
+    load_unit: "lb",
+    first_system: { id: crypto.randomUUID(), title: "Weekday eating" },
+  });
+  const habit = (fields: object) =>
+    api(page, "post", "/api/habits", {
+      id: crypto.randomUUID(),
+      system_id: goal.system.id,
+      started_on: plus(monday, -42),
+      ...fields,
+    });
+  await habit({
+    title: "Home-cooked meals",
+    period: "week",
+    measure: "count",
+    matcher: "meals",
+    target: { value: "10", direction: "at_least" },
+  });
+  await habit({
+    title: "Ultra-processed",
+    period: "week",
+    measure: "amount",
+    matcher: "food_label",
+    food_label: "ultra_processed",
+    target: { value: "3", direction: "at_most" },
+  });
+  await habit({
+    title: "56,000 steps",
+    period: "week",
+    measure: "amount",
+    matcher: "measurement",
+    measurement_kind: "steps",
+    target: { value: "56000", direction: "at_least" },
+  });
+  await habit({ title: "Alcohol-free week", period: "week", measure: "check_in" });
+  // A day habit stays on Today, not in the week.
+  await habit({
+    title: "8,000 steps",
+    period: "day",
+    measure: "amount",
+    matcher: "measurement",
+    measurement_kind: "steps",
+  });
+
+  const meal = (date: string, time: string, description: string, portions: object[]) =>
+    api(page, "post", "/api/meals", {
+      id: crypto.randomUUID(),
+      local_date: date,
+      local_time: time,
+      description,
+      portions,
+    });
+  const day = async (date: string, n: number) => {
+    await meal(date, "07:40", "Oats and blueberries", [
+      { food: "Oats", calories: "300", protein: "10", labels: ["whole_grain"] },
+      { food: "Blueberries", calories: "60", labels: ["fruit"] },
+    ]);
+    await meal(date, "12:30", n % 2 ? "Lentil soup and crisps" : "Lentil soup", [
+      { food: "Lentil soup", calories: "420", protein: "24", labels: ["legume", "vegetable"] },
+      ...(n % 2 ? [{ food: "Crisps", calories: "160", labels: ["ultra_processed"] }] : []),
+    ]);
+    if (n % 3 === 0) {
+      await api(page, "post", "/api/drinks", {
+        id: crypto.randomUUID(),
+        local_date: date,
+        what: "Sparkling water",
+        volume: { value: "12", unit: "fl_oz" },
+      });
+    }
+    await api(page, "post", "/api/measurements", {
+      id: crypto.randomUUID(),
+      kind: "steps",
+      local_date: date,
+      value: { value: String(6200 + n * 900), unit: "count" },
+    });
+    if (n % 2 === 0) {
+      await meal(date, "19:15", "Salmon, rice and greens", [
+        { food: "Salmon", calories: "380", protein: "34" },
+        { food: "Rice", calories: "240", labels: ["whole_grain"] },
+        { food: "Greens", calories: "40", labels: ["vegetable"] },
+      ]);
+      await api(page, "post", "/api/measurements", {
+        id: crypto.randomUUID(),
+        kind: "body_weight",
+        local_date: date,
+        local_time: "06:55",
+        value: { value: (174.2 - n * 0.2).toFixed(1), unit: "lb" },
+      });
+    }
+  };
+  // This week up to today, leaving its second day open; the three weeks before
+  // every other day; nothing four weeks back; one drink five weeks back.
+  for (let i = 0; plus(monday, i) <= today && i < 7; i++)
+    if (i !== 1) await day(plus(monday, i), i);
+  for (let w = 1; w <= 3; w++) {
+    for (let i = 0; i < 7; i += 2) await day(plus(monday, -7 * w + i), i + w);
+  }
+  await api(page, "post", "/api/drinks", {
+    id: crypto.randomUUID(),
+    local_date: plus(monday, -35 + 3),
+    what: "Hot chocolate",
+    calories: "220",
+  });
+}
+
+test("Week and Earlier: the week's days and habits, then the log a week at a time", async ({
+  browser,
+}) => {
+  const page = await freshUser(browser);
+  await seed(page);
+  const phone = test.info().project.name === "phone";
+
+  // Requests per screen: a fixed set of reads, and one range read per week
+  // Earlier loads, never one per day or entry (no N+1 on Neon).
+  const reads: string[] = [];
+  const weeksRead: string[] = [];
+  let inFlight = 0;
+  page.on("request", (r) => {
+    const url = new URL(r.url());
+    if (!url.pathname.startsWith("/api/")) return;
+    inFlight += 1;
+    reads.push(`${r.method()} ${url.pathname}`);
+    if (url.pathname === "/api/entries") weeksRead.push(url.searchParams.get("from") ?? "");
+  });
+  const done = () => {
+    inFlight -= 1;
+  };
+  page.on("requestfinished", (r) => new URL(r.url()).pathname.startsWith("/api/") && done());
+  page.on("requestfailed", (r) => new URL(r.url()).pathname.startsWith("/api/") && done());
+  // Polls until nothing is in flight and no read started since the last poll.
+  const quiet = async () => {
+    let last = -1;
+    await expect(() => {
+      const now = reads.length;
+      const still = inFlight === 0 && now === last;
+      last = now;
+      expect(still).toBe(true);
+    }).toPass({ intervals: [400] });
+  };
+  const earlierWeeks = page.locator("[data-earlier-week]");
+  // Every read since the screen opened, after its first three, is an entries
+  // read of a week not read before, and each one since `from` added a week.
+  const oneReadPerWeek = async (from: number, weeksBefore: number) => {
+    expect(reads.length).toBe(3 + weeksRead.length);
+    expect(new Set(weeksRead).size, weeksRead.join(" ")).toBe(weeksRead.length);
+    expect(weeksRead.length - from).toBe((await earlierWeeks.count()) - weeksBefore);
+  };
+
+  await page.getByRole("link", { name: "Week" }).first().click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Week");
+  await expect(page.getByText(/^This week · /)).toBeVisible();
+  const habits = page.getByRole("region", { name: "This week's habits" });
+  await expect(habits.getByRole("listitem")).toHaveCount(4);
+  await expect(habits).not.toContainText("8,000 steps");
+  await expect(habits.getByRole("listitem").filter({ hasText: "Alcohol-free week" })).toContainText(
+    "—",
+  );
+  const days = page.getByRole("region", { name: /^Days, / });
+  await expect(days.getByRole("listitem")).toHaveCount(7);
+  // Nothing is planned until T15, so every day reads as open.
+  await expect(days.getByText("Open", { exact: true })).toHaveCount(7);
+  await expect(days.getByText("Today", { exact: true })).toBeVisible();
+  await expect(earlierWeeks.first()).toBeAttached();
+  await quiet();
+  expect([...new Set(reads)].sort()).toEqual(
+    [
+      "GET /api/entries",
+      "GET /api/profile",
+      "GET /api/progress",
+      "GET /api/seasons/current",
+    ].sort(),
+  );
+  // The week's own read, and one per Earlier week shown.
+  expect(weeksRead).toContain(monday);
+  await oneReadPerWeek(1, 0);
+  // On a phone Earlier starts below the fold, so it has read one week.
+  if (phone) expect(await earlierWeeks.count()).toBe(1);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await shot(page, "week");
+
+  // A day's log opens in place; its "+" offers what can be added to it.
+  const first = days.getByRole("listitem").first();
+  await first.getByRole("button", { name: /in log$/ }).click();
+  await expect(first.getByRole("button", { name: /^Oats/ })).toBeVisible();
+  await first.getByRole("button", { name: /^Add to / }).click();
+  await expect(first.getByRole("button", { name: "Measurement" })).toBeVisible();
+  await shot(page, "week-day-open");
+  await first.getByRole("button", { name: /^Add to / }).click();
+
+  // Earlier loads the week before on scroll, one range read each, and stops
+  // by itself after a week with nothing recorded.
+  const earlier = page.getByRole("region", { name: "Earlier" });
+  let mark = weeksRead.length;
+  let weeksBefore = await earlierWeeks.count();
+  await expect(async () => {
+    await page.mouse.wheel(0, 4000);
+    await expect(earlier.getByText(/^Nothing recorded /)).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await quiet();
+  await expect(earlierWeeks).toHaveCount(4);
+  await oneReadPerWeek(mark, weeksBefore);
+  await expect(earlier.getByText(/^Nothing recorded /)).toContainText(
+    new Date(`${plus(monday, -28)}T12:00:00Z`).toLocaleDateString("en-US", {
+      timeZone: "UTC",
+      month: "short",
+      day: "numeric",
+    }),
+  );
+  await shot(page, "earlier-stopped");
+
+  // Look further back finds the drink five weeks ago.
+  await earlier.getByRole("button", { name: "Look further back" }).click();
+  await expect(earlier.getByRole("button", { name: /^Hot chocolate/ })).toBeVisible();
+
+  // Each filter shows only its kind, from the weeks loaded. A filter reads
+  // nothing itself; a shorter list may bring the foot into view and load a week.
+  await page.evaluate(() =>
+    document.getElementById("earlier-title")?.scrollIntoView({ block: "start" }),
+  );
+  await quiet();
+  mark = weeksRead.length;
+  weeksBefore = await earlierWeeks.count();
+  const filters = earlier.getByRole("group", { name: "Filter Earlier" });
+  await expect(filters.getByRole("button")).toHaveText([
+    "Everything",
+    "Meals",
+    "Drinks",
+    "Measurements",
+  ]);
+  await shot(page, "earlier-everything");
+  for (const [label, shows, hides] of [
+    ["Meals", /^Lentil soup/, /^Steps/],
+    ["Drinks", /^Sparkling water/, /^Oats/],
+    ["Measurements", /^Body weight/, /^Sparkling water/],
+  ] as const) {
+    await filters.getByRole("button", { name: label }).click();
+    await expect(filters.getByRole("button", { name: label })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(earlier.getByRole("button", { name: shows }).first()).toBeVisible();
+    await expect(earlier.getByRole("button", { name: hides })).toHaveCount(0);
+    await page.evaluate(() =>
+      document.getElementById("earlier-title")?.scrollIntoView({ block: "start" }),
+    );
+    await shot(page, `earlier-${label.toLowerCase()}`);
+  }
+  await quiet();
+  await oneReadPerWeek(mark, weeksBefore);
+  // A filter stops after a week with nothing it shows, so it never reads back
+  // through the whole log: the oldest weeks here hold one drink and nothing else.
+  expect(weeksRead.length - mark).toBeLessThanOrEqual(1);
+  await expect(earlier.getByText(/^No measurements /)).toBeVisible();
+
+  // The week before: its habits are "Week habits", with their own progress.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.getByRole("button", { name: "Previous week" }).click();
+  await expect(page.getByText(/^This week · /)).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Week habits" })).toBeVisible();
+  await expect(days.getByRole("button", { name: /in log$/ })).toHaveCount(4);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await shot(page, "week-before");
+  await page.getByRole("button", { name: "This week" }).click();
+  await expect(page.getByText(/^This week · /)).toBeVisible();
+});

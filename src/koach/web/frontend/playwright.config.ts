@@ -71,6 +71,8 @@ export default defineConfig({
           "goals-desktop@example.test",
           "talk-phone@example.test",
           "talk-desktop@example.test",
+          "week-phone@example.test",
+          "week-desktop@example.test",
         ].join(","),
       // Never mint a real OpenRouter key from a test run (ADR 0007).
       OPENROUTER_MANAGEMENT_KEY: "",
