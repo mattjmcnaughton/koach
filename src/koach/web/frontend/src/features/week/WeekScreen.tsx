@@ -339,6 +339,7 @@ function DayRow({
                 ["workout", "Workout"],
                 ["meal", "Meal"],
                 ["drink", "Drink"],
+                ["reflection", "Reflection"],
                 ["measurement", "Measurement"],
               ] as const)
             : []

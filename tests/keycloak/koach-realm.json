@@ -659,6 +659,36 @@
       ]
     },
     {
+      "username": "reflect-phone",
+      "email": "reflect-phone@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Rhea",
+      "lastName": "Synthetic",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "synthetic-password",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "reflect-desktop",
+      "email": "reflect-desktop@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Rhea",
+      "lastName": "Synthetic",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "synthetic-password",
+          "temporary": false
+        }
+      ]
+    },
+    {
       "username": "connect-phone",
       "email": "connect-phone@example.test",
       "emailVerified": true,

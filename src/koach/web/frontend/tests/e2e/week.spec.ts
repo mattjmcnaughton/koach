@@ -357,6 +357,7 @@ test("Week and Earlier: the week's days and habits, then the log a week at a tim
     "Training",
     "Meals",
     "Drinks",
+    "Reflections",
     "Measurements",
     "Plans",
   ]);

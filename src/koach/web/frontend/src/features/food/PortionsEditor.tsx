@@ -7,7 +7,7 @@ type Props = {
   onChange: (portions: PortionDraft[]) => void;
 };
 
-// Each portion's food, amount in words, four nutrients and food labels (FOOD-2),
+// Each portion's food, amount in words, eight nutrients and food labels (FOOD-2),
 // editable by hand. A value saved as an estimate shows ≈ until the person changes it.
 export function PortionsEditor({ portions, onChange }: Props) {
   const update = (id: string, change: (draft: PortionDraft) => PortionDraft) =>
@@ -55,12 +55,12 @@ export function PortionsEditor({ portions, onChange }: Props) {
               className={inputClass}
             />
             <div className="grid grid-cols-4 gap-2">
-              {NUTRIENTS.map(({ id, label }) => (
-                <label key={id} className="block">
-                  <span className="mb-0.5 block text-2xs font-semibold text-muted">
+              {NUTRIENTS.map(({ id, label, unit, short }) => (
+                <label key={id} className="block min-w-0">
+                  <span className="mb-0.5 block truncate text-2xs font-semibold text-muted">
                     {stillEstimated(draft, id) && <span className="text-plum">≈ </span>}
-                    {label}
-                    {id === "calories" ? "" : " (g)"}
+                    {short ?? label}
+                    {unit === "kcal" ? "" : ` (${unit})`}
                   </span>
                   <input
                     inputMode="decimal"

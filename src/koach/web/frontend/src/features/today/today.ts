@@ -54,12 +54,16 @@ export function ringFill(reading: Reading, target: Target | null): number | null
 export type Chip =
   | { id: "steps"; entry: Entry | undefined }
   | { id: "breakfast"; meal: UsualMeal }
-  | { id: "weigh" };
+  | { id: "weigh" }
+  | { id: "reflect" };
 
 // The morning, for the chips; meals timed before its end are breakfast, as the
 // server's usual breakfast counts them (BREAKFAST_BEFORE).
 const MORNING = { from: 5, until: 11 };
 const BREAKFAST_BEFORE = `${MORNING.until}:00`;
+// The evening, for "How was today?": from 18:00 until midnight (TDD R2 Q13,
+// default awaiting Matt).
+const EVENING_FROM = 18;
 
 /** The hour on the clock in the profile's time zone (constitution 6.1). */
 export function hourIn(timeZone: string, now = new Date()): number {
@@ -85,10 +89,11 @@ export function timeIn(timeZone: string, now = new Date()): string {
  * The chips for this hour and today's log: steps at any time, opening today's
  * entry once there is one; then in the morning the usual breakfast until a
  * breakfast is recorded, and Weigh in until a body weight is. A breakfast is a
- * meal today timed before 11:00, or untimed. On an off day the chips that ask
- * for something don't appear (PLAN-9, UI-10): Weigh in, and "How was today?"
- * once reflections join (R2); steps and the usual breakfast record what the
- * person did, which an off day still takes.
+ * meal today timed before 11:00, or untimed. In the evening, "How was today?"
+ * until a reflection is recorded today. On an off day the chips that ask for
+ * something don't appear (PLAN-9, UI-10): Weigh in and "How was today?"; steps
+ * and the usual breakfast record what the person did, which an off day still
+ * takes.
  */
 export function quickChips({
   hour,
@@ -105,6 +110,10 @@ export function quickChips({
 }): Chip[] {
   const steps = today.find((e) => e.measurement?.kind === "steps");
   const chips: Chip[] = [{ id: "steps", entry: steps }];
+  if (hour >= EVENING_FROM) {
+    if (!offDay && !today.some((e) => e.kind === "reflection")) chips.push({ id: "reflect" });
+    return chips;
+  }
   const morning = hour >= MORNING.from && hour < MORNING.until;
   if (!morning) return chips;
   const breakfast = usualMeals.find((m) => m.id === usualBreakfastId);

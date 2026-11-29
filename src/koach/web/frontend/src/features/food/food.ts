@@ -10,14 +10,39 @@ export type Totals = components["schemas"]["TotalsOut"];
 export type UsualMeal = components["schemas"]["UsualMealOut"];
 export type FoodLabel = PortionOut["labels"][number];
 export type Units = ApiResult<"/api/profile">["units"];
-export type Nutrient = "calories" | "protein" | "carbs" | "fat";
+export type Nutrient =
+  | "calories"
+  | "protein"
+  | "carbs"
+  | "fat"
+  | "fibre_g"
+  | "sugar_g"
+  | "saturated_fat_g"
+  | "sodium_mg";
 
-export const NUTRIENTS: { id: Nutrient; label: string }[] = [
-  { id: "calories", label: "Calories" },
-  { id: "protein", label: "Protein" },
-  { id: "carbs", label: "Carbs" },
-  { id: "fat", label: "Fat" },
+// The eight nutrients of a portion (FOOD-2), in the PRD's order, each with the
+// unit it is typed and read in: kcal, grams, and milligrams for sodium. The
+// last four join in R2.
+export const NUTRIENTS: {
+  id: Nutrient;
+  label: string;
+  unit: "kcal" | "g" | "mg";
+  /** The label above a quarter-width field on a phone. */
+  short?: string;
+}[] = [
+  { id: "calories", label: "Calories", unit: "kcal" },
+  { id: "protein", label: "Protein", unit: "g" },
+  { id: "carbs", label: "Carbs", unit: "g" },
+  { id: "fat", label: "Fat", unit: "g" },
+  { id: "fibre_g", label: "Fibre", unit: "g" },
+  { id: "sugar_g", label: "Sugar", unit: "g" },
+  { id: "saturated_fat_g", label: "Saturated fat", unit: "g", short: "Sat. fat" },
+  { id: "sodium_mg", label: "Sodium", unit: "mg" },
 ];
+
+/** No nutrient known: every field of a draft blank, unknown and never 0 (1.1). */
+export const blankNutrients = (): Record<Nutrient, string> =>
+  Object.fromEntries(NUTRIENTS.map(({ id }) => [id, ""])) as Record<Nutrient, string>;
 
 export const FOOD_LABELS: { id: FoodLabel; label: string }[] = [
   { id: "vegetable", label: "Vegetable" },
@@ -50,7 +75,8 @@ export function nutrientText(totals: Totals, nutrient: Nutrient): string | null 
   if (value == null) return null;
   const approx = totals.estimated.includes(nutrient) ? "≈ " : "";
   const plus = totals.incomplete.includes(nutrient) ? "+" : "";
-  const unit = nutrient === "calories" ? " kcal" : ` g ${nutrient}`;
+  const { label, unit: u } = NUTRIENTS.find((n) => n.id === nutrient) ?? NUTRIENTS[0];
+  const unit = u === "kcal" ? " kcal" : ` ${u} ${label.toLowerCase()}`;
   return `${approx}${number(value)}${plus}${unit}`;
 }
 

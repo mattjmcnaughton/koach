@@ -1,6 +1,7 @@
 import { DrinkSheet } from "@/features/food/DrinkSheet";
 import { MealSheet } from "@/features/food/MealSheet";
 import { foodRow } from "@/features/food/food";
+import { ReflectionSheet } from "@/features/reflections/ReflectionSheet";
 import { reflectionRow } from "@/features/reflections/reflections";
 import { TrainingSheet } from "@/features/training/TrainingSheet";
 import { type Session, activityLabel, sessionDetail } from "@/features/training/training";
@@ -16,7 +17,7 @@ import { type Entry, type Units, formatValue, kindLabels } from "./measurements"
 // to record, or planning on a date.
 export type Open =
   | { entry: Entry; session?: Session }
-  | { kind: "meal" | "drink" | "measurement" | "workout"; date: string }
+  | { kind: "meal" | "drink" | "measurement" | "workout" | "reflection"; date: string }
   | { plan: PlanItem }
   | { planning: string }
   | null;
@@ -129,7 +130,7 @@ export function EntryRows({
   );
 }
 
-/** The sheet for what is open: the food, measurement and training sheets. */
+/** The sheet for what is open: the food, measurement, reflection and training sheets. */
 export function EntrySheet({
   open,
   units,
@@ -162,6 +163,15 @@ export function EntrySheet({
         />
       );
     }
+    if (entry.reflection) {
+      return (
+        <ReflectionSheet
+          date={date}
+          entry={{ ...entry, reflection: entry.reflection }}
+          onClose={onClose}
+        />
+      );
+    }
     if (entry.measurement) {
       return (
         <MeasurementSheet
@@ -179,5 +189,6 @@ export function EntrySheet({
   if (open.kind === "drink") return <DrinkSheet date={open.date} units={units} onClose={onClose} />;
   if (open.kind === "workout")
     return <TrainingSheet date={open.date} units={units} onClose={onClose} />;
+  if (open.kind === "reflection") return <ReflectionSheet date={open.date} onClose={onClose} />;
   return <MeasurementSheet date={open.date} units={units} onClose={onClose} />;
 }

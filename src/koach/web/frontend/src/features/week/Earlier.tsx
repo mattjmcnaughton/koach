@@ -64,7 +64,7 @@ export function Earlier({
         className="-mx-1 flex min-w-0 gap-1.5 overflow-x-auto px-1 pb-1"
         aria-label="Filter Earlier"
       >
-        {FILTERS.filter((f) => f.ready).map((f) => (
+        {FILTERS.map((f) => (
           <button
             key={f.id}
             type="button"

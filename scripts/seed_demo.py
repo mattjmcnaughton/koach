@@ -9,9 +9,10 @@ maxes and percentage workouts, Instructions and skills, an off day two days
 ago, planned rest and an easy run tomorrow (for the off day's confirmation
 sheet), and several weeks of steps, sleep, body weight, meals (with fibre,
 sugar, saturated fat and sodium for some foods), drinks, usual meals and evening
-reflections through Koach's own API. The conversation history is written to the
-database with past times, so it reads as weeks of real use, ending in Ask first
-with one open offer. Every value is made up (constitution 5.6).
+reflections (yesterday's with a long note) through Koach's own API. Koach's
+estimate of one portion's sodium yesterday and the conversation history are
+written to the database with past times, so it reads as weeks of real use,
+ending in Ask first with one open offer. Every value is made up (constitution 5.6).
 
     uv run python scripts/seed_demo.py --origin http://127.0.0.1:8765
 
@@ -560,13 +561,42 @@ NOTES = [
 ]
 
 
+LONG_NOTE = (
+    "Slow start after a short night, but the lunchtime walk by the river helped. "
+    "Legs still heavy from the squats; stretching before bed eased them. Work was "
+    "busy in the afternoon and my shoulders crept up, so I stepped away for ten "
+    "minutes and made tea. Tomorrow: lights out by ten thirty, and an easy run if "
+    "the knee is happy in the morning."
+)
+
+
 async def seed_reflections(s: Session, start: date, today: date) -> int:
-    """Evening reflections on most days but today, which "How was today?" asks for."""
+    """Evening reflections on most days but today, which "How was today?" asks for.
+
+    Yesterday's always has a long note, for the reflection form (T46).
+    """
     rng = random.Random(45)
     count = 0
     day = start
     while day < today:
-        if rng.random() < 0.6:
+        if day == today - timedelta(days=1):
+            await s.call(
+                "POST",
+                "/api/reflections",
+                {
+                    "id": new_id(),
+                    "local_date": day.isoformat(),
+                    "local_time": "21:40",
+                    "energy": 3,
+                    "mood": 4,
+                    "soreness": 3,
+                    "stress": 3,
+                    "sleep_quality": 2,
+                    "note": LONG_NOTE,
+                },
+            )
+            count += 1
+        elif rng.random() < 0.6:
             body: dict[str, Any] = {
                 "id": new_id(),
                 "local_date": day.isoformat(),
@@ -584,6 +614,43 @@ async def seed_reflections(s: Session, start: date, today: date) -> int:
             count += 1
         day += timedelta(days=1)
     return count
+
+
+async def seed_estimate(database_url: str, user_id: str, today: date) -> None:
+    """Koach's estimate on yesterday's lunch: its first portion's sodium (T46).
+
+    An agent's edit marks what it estimated (D10); the person's routes clear
+    marks, so it is written here as Koach, as the conversation is.
+    """
+    yesterday = today - timedelta(days=1)
+    engine = create_async_engine(database_url)
+    try:
+        async with engine.begin() as conn:
+            await conn.execute(
+                text(
+                    "SELECT set_config('koach.user_id', :u, true),"
+                    " set_config('koach.source', 'agent', true),"
+                    " set_config('koach.interface', 'agent', true),"
+                    " set_config('koach.agent_id', 'koach', true)"
+                ),
+                {"u": user_id},
+            )
+            await conn.execute(
+                text(
+                    "UPDATE portions"
+                    " SET estimated = array_append(estimated, 'sodium_mg')"
+                    " WHERE id = (SELECT p.id FROM portions p"
+                    " JOIN meals m ON m.id = p.meal_id"
+                    " JOIN entries e ON e.id = m.id"
+                    " WHERE p.user_id = :u AND m.local_date = :d"
+                    " AND e.local_time >= '12:00' AND e.local_time < '13:00'"
+                    " AND p.sodium_mg IS NOT NULL"
+                    " ORDER BY p.position LIMIT 1)"
+                ),
+                {"u": user_id, "d": yesterday},
+            )
+    finally:
+        await engine.dispose()
 
 
 async def seed_goal_values(
@@ -1392,6 +1459,7 @@ async def main() -> None:
         program = await seed_program(s, today)
         await seed_conversation(args.database_url, me["user_id"], now)
         await seed_offer(args.database_url, me["user_id"], now)
+        await seed_estimate(args.database_url, me["user_id"], today)
         await s.call("PUT", "/api/agent-mode", {"agent_mode": "ask_first"})
         print(
             f"Seeded {email}: 2 seasons, 5 goals, {len(habits)} habits, "

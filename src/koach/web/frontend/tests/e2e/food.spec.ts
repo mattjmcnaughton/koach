@@ -60,7 +60,7 @@ test("Today records meals with portions or totals, drinks and usual meals", asyn
   await sheet.getByLabel("Calories in Rolled oats").fill("150");
   await sheet.getByLabel("Protein in Rolled oats").fill("5");
   await sheet.getByLabel("Carbs in Rolled oats").fill("27");
-  await sheet.getByLabel("Fat in Rolled oats").fill("3");
+  await sheet.getByLabel("Fat in Rolled oats", { exact: true }).fill("3");
   await sheet
     .getByRole("group", { name: "Food labels for Rolled oats" })
     .getByRole("button", { name: "Whole grain" })

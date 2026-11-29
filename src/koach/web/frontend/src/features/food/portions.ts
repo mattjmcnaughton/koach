@@ -1,4 +1,11 @@
-import { FOOD_LABELS, type FoodLabel, NUTRIENTS, type Nutrient, type PortionOut } from "./food";
+import {
+  FOOD_LABELS,
+  type FoodLabel,
+  NUTRIENTS,
+  type Nutrient,
+  type PortionOut,
+  blankNutrients,
+} from "./food";
 
 /** A portion as typed: numbers stay strings so blank stays distinct from 0 (1.1). */
 export type PortionDraft = {
@@ -19,12 +26,10 @@ export function portionDraft(portion: PortionOut): PortionDraft {
     id: portion.id,
     food: portion.food,
     amount: blank(portion.amount),
-    nutrition: {
-      calories: blank(portion.calories),
-      protein: blank(portion.protein),
-      carbs: blank(portion.carbs),
-      fat: blank(portion.fat),
-    },
+    nutrition: Object.fromEntries(NUTRIENTS.map(({ id }) => [id, blank(portion[id])])) as Record<
+      Nutrient,
+      string
+    >,
     labels: [...portion.labels],
     estimated: [...portion.estimated],
     saved: portion,
@@ -36,7 +41,7 @@ export function emptyPortion(): PortionDraft {
     id: crypto.randomUUID(),
     food: "",
     amount: "",
-    nutrition: { calories: "", protein: "", carbs: "", fat: "" },
+    nutrition: blankNutrients(),
     labels: [],
     estimated: [],
   };

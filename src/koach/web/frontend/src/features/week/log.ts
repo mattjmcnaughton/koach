@@ -3,23 +3,31 @@ import type { Entry } from "@/features/log/measurements";
 import { addDays } from "./dates";
 import { type PlanItem, linkedEntries } from "./plans";
 
-export type Filter = "all" | "training" | "meals" | "drinks" | "measurements" | "plans";
+export type Filter =
+  | "all"
+  | "training"
+  | "meals"
+  | "drinks"
+  | "reflections"
+  | "measurements"
+  | "plans";
 
-// Earlier's filters (UI-6), in the PRD's order. Reflections join in R2, by
-// adding a filter with its `ready` set once they land.
-export const FILTERS: { id: Filter; label: string; ready: boolean }[] = [
-  { id: "all", label: "Everything", ready: true },
-  { id: "training", label: "Training", ready: true },
-  { id: "meals", label: "Meals", ready: true },
-  { id: "drinks", label: "Drinks", ready: true },
-  { id: "measurements", label: "Measurements", ready: true },
-  { id: "plans", label: "Plans", ready: true },
+// Earlier's filters (UI-6), with Reflections from R2 beside the other kinds.
+export const FILTERS: { id: Filter; label: string }[] = [
+  { id: "all", label: "Everything" },
+  { id: "training", label: "Training" },
+  { id: "meals", label: "Meals" },
+  { id: "drinks", label: "Drinks" },
+  { id: "reflections", label: "Reflections" },
+  { id: "measurements", label: "Measurements" },
+  { id: "plans", label: "Plans" },
 ];
 
 const KIND: Record<Exclude<Filter, "all" | "plans">, Entry["kind"]> = {
   training: "training_session",
   meals: "meal",
   drinks: "drink",
+  reflections: "reflection",
   measurements: "measurement",
 };
 

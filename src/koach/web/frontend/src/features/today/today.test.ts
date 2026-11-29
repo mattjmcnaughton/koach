@@ -171,6 +171,36 @@ describe("quickChips (UI-10)", () => {
     expect(off(14, []).map((c) => c.id)).toEqual(["steps"]);
   });
 
+  it('offers "How was today?" from 18:00 in the profile\'s zone until midnight', () => {
+    // 22:59 UTC is 17:59 in New York; 23:00 UTC is 18:00, though the device reads 23.
+    expect(ids(at("2026-11-29T22:59:00Z"), [])).toEqual(["steps"]);
+    expect(ids(at("2026-11-29T23:00:00Z"), [])).toEqual(["steps", "reflect"]);
+    expect(ids(at("2026-11-30T04:59:00Z"), [])).toEqual(["steps", "reflect"]);
+    // Midnight starts a new day, with nothing to ask until evening.
+    expect(ids(at("2026-11-30T05:00:00Z"), [])).toEqual(["steps"]);
+  });
+
+  it('drops "How was today?" once a reflection is recorded today, whatever its time', () => {
+    const reflection = (local_time: string | null) => entry({ kind: "reflection", local_time });
+    expect(ids(18, [reflection("21:00:00")])).toEqual(["steps"]);
+    // One recorded this morning counts: the chip asks once a day.
+    expect(ids(20, [reflection("07:10:00")])).toEqual(["steps"]);
+    expect(ids(20, [reflection(null)])).toEqual(["steps"]);
+    // Other entries don't.
+    expect(ids(20, [stepsEntry, meal("19:00:00")])).toEqual(["steps", "reflect"]);
+  });
+
+  it('on an off day never asks "How was today?"', () => {
+    const chips = quickChips({
+      hour: 20,
+      today: [],
+      usualMeals: [bowl, oats],
+      usualBreakfastId: "oats",
+      offDay: true,
+    });
+    expect(chips.map((c) => c.id)).toEqual(["steps"]);
+  });
+
   it("offers no breakfast without a usual breakfast", () => {
     expect(ids(8, [], null)).toEqual(["steps", "weigh"]);
     // One removed since: the ID no longer names a usual meal.

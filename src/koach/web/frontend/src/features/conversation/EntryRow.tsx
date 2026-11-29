@@ -3,6 +3,7 @@ import { MealSheet } from "@/features/food/MealSheet";
 import { foodRow } from "@/features/food/food";
 import { MeasurementSheet } from "@/features/log/MeasurementSheet";
 import { type Entry, type Units, formatValue, kindLabels } from "@/features/log/measurements";
+import { ReflectionSheet } from "@/features/reflections/ReflectionSheet";
 import { reflectionRow } from "@/features/reflections/reflections";
 import { ApiError, apiFetch } from "@/lib/api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -68,21 +69,16 @@ export function EntryRow({
           <span className="text-faint" aria-hidden="true">
             ·
           </span>
-          {/* A reflection's form comes with its screens (T46); until then, delete only. */}
-          {!e.reflection && (
-            <>
-              <button
-                type="button"
-                className={`${link} text-pine-strong`}
-                onClick={() => setEditing(true)}
-              >
-                Edit<span className="sr-only"> {title}</span>
-              </button>
-              <span className="text-faint" aria-hidden="true">
-                ·
-              </span>
-            </>
-          )}
+          <button
+            type="button"
+            className={`${link} text-pine-strong`}
+            onClick={() => setEditing(true)}
+          >
+            Edit<span className="sr-only"> {title}</span>
+          </button>
+          <span className="text-faint" aria-hidden="true">
+            ·
+          </span>
           <button
             type="button"
             className={`${link} text-danger`}
@@ -104,6 +100,12 @@ export function EntryRow({
           <MealSheet
             date={e.local_date}
             entry={{ ...e, meal: e.meal }}
+            onClose={() => setEditing(false)}
+          />
+        ) : e.reflection ? (
+          <ReflectionSheet
+            date={e.local_date}
+            entry={{ ...e, reflection: e.reflection }}
             onClose={() => setEditing(false)}
           />
         ) : e.drink ? (

@@ -33,4 +33,11 @@ describe("portionEdit", () => {
     draft.nutrition.fat = " ";
     expect(portionEdit(draft)).toEqual({ id: saved.id, protein: "30", fat: null });
   });
+
+  it("edits the four R2 nutrients like the rest", () => {
+    const draft = portionDraft({ ...saved, sodium_mg: "420", estimated: ["sodium_mg"] });
+    expect(draft.nutrition.sodium_mg).toBe("420");
+    draft.nutrition.fibre_g = "6";
+    expect(portionEdit(draft)).toEqual({ id: saved.id, fibre_g: "6" });
+  });
 });

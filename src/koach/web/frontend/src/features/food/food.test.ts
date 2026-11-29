@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type Drink, type Meal, drinkDetail, mealDetail } from "./food";
+import { type Drink, type Meal, drinkDetail, mealDetail, nutrientText } from "./food";
 
 const totals = {
   calories: null,
@@ -51,6 +51,24 @@ describe("mealDetail", () => {
   it("leaves out an unknown nutrient rather than showing 0", () => {
     expect(mealDetail(meal({ calories: "800" }))).toBe("800 kcal · totals only");
     expect(mealDetail(meal({}))).toBe("totals only");
+  });
+});
+
+describe("nutrientText", () => {
+  it("names the four R2 nutrients with their units, sodium in mg", () => {
+    const t = {
+      ...totals,
+      fibre_g: "8",
+      sugar_g: "12.5",
+      saturated_fat_g: "3",
+      sodium_mg: "1250",
+      estimated: ["sodium_mg"],
+      incomplete: ["fibre_g"],
+    };
+    expect(nutrientText(t, "fibre_g")).toBe("8+ g fibre");
+    expect(nutrientText(t, "sugar_g")).toBe("12.5 g sugar");
+    expect(nutrientText(t, "saturated_fat_g")).toBe("3 g saturated fat");
+    expect(nutrientText(t, "sodium_mg")).toBe("≈ 1,250 mg sodium");
   });
 });
 

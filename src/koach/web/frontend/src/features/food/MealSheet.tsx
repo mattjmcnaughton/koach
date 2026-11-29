@@ -37,12 +37,13 @@ export function MealSheet({ date, entry, onClose }: Props) {
     meal?.portions.length ? meal.portions.map(portionDraft) : [emptyPortion()],
   );
   const savedTotals = meal && meal.portions.length === 0 ? meal.totals : null;
-  const [totals, setTotals] = useState<Record<Nutrient, string>>({
-    calories: savedTotals?.calories ?? "",
-    protein: savedTotals?.protein ?? "",
-    carbs: savedTotals?.carbs ?? "",
-    fat: savedTotals?.fat ?? "",
-  });
+  const [totals, setTotals] = useState<Record<Nutrient, string>>(
+    () =>
+      Object.fromEntries(NUTRIENTS.map(({ id: n }) => [n, savedTotals?.[n] ?? ""])) as Record<
+        Nutrient,
+        string
+      >,
+  );
   const [remember, setRemember] = useState(false);
 
   const done = async () => {
@@ -80,7 +81,9 @@ export function MealSheet({ date, entry, onClose }: Props) {
         }
         if (byPortions) {
           body.portions = kept.map(portionEdit);
-          if (savedTotals) body.totals = { calories: null, protein: null, carbs: null, fat: null };
+          if (savedTotals) {
+            body.totals = Object.fromEntries(NUTRIENTS.map(({ id: n }) => [n, null]));
+          }
         } else {
           if (meal?.portions.length) body.portions = [];
           const changed = Object.fromEntries(
@@ -219,11 +222,11 @@ export function MealSheet({ date, entry, onClose }: Props) {
         </>
       ) : (
         <div className="grid grid-cols-4 gap-2">
-          {NUTRIENTS.map(({ id: n, label }) => (
+          {NUTRIENTS.map(({ id: n, label, unit, short }) => (
             <Field
               key={n}
               id={`meal-${n}`}
-              label={n === "calories" ? "kcal" : `${label} (g)`}
+              label={unit === "kcal" ? "kcal" : `${short ?? label} (${unit})`}
               estimate={estimated(n)}
             >
               <input
