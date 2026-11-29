@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { AddGoalSheet, EditGoalSheet } from "./GoalSheets";
 import { AddHabitSheet, EditHabitSheet } from "./HabitSheets";
+import { RecordKey, RecordMarks } from "./RecordMarks";
 import { SeasonSheet, SystemSheet } from "./SeasonSheets";
 import {
   type Goal,
@@ -18,7 +19,16 @@ import {
   habitLine,
   shortDate,
 } from "./format";
+import {
+  type HabitProgress,
+  compactProgress,
+  progressSentence,
+  progressTone,
+  recordLabel,
+} from "./progress";
 import { ghostButton, primaryButton, secondaryButton } from "./ui";
+
+type ProgressOf = (habitId: string) => HabitProgress | undefined;
 
 type Open =
   | { kind: "season"; edit: boolean }
@@ -30,8 +40,8 @@ type Open =
 
 // Season (UI-7, SEA-1 to SEA-5): the current season's goals, each goal's
 // systems and each system's habits, with what Koach knows today. Goal status
-// (T18) and each habit's progress and recent record (T17) join this screen
-// with their tickets; it shows only what the person set up and their answers.
+// (T18) joins this screen with its ticket. Each habit shows its progress and
+// recent record (T17, SEA-11), worked out by the server from the log.
 export function SeasonScreen() {
   const profile = useQuery({ queryKey: ["profile"], queryFn: () => apiFetch("/api/profile") });
   const today = profile.data ? todayIn(profile.data.time_zone) : null;
@@ -41,6 +51,12 @@ export function SeasonScreen() {
     queryFn: () => apiFetch("/api/seasons/current", { query: { on: today ?? "" } }),
   });
   const all = useQuery({ queryKey: ["season", "list"], queryFn: () => apiFetch("/api/seasons") });
+  // Under "season", so a check-in or a habit change refreshes it too.
+  const progress = useQuery({
+    queryKey: ["season", "progress", today],
+    enabled: today !== null,
+    queryFn: () => apiFetch("/api/progress", { query: { on: today ?? "" } }),
+  });
   const [open, setOpen] = useState<Open | null>(null);
   const close = () => setOpen(null);
 
@@ -68,6 +84,10 @@ export function SeasonScreen() {
   const units = profile.data.units;
   const tree = current.data.current;
   const others = all.data.seasons.filter((s) => !s.current);
+  // Progress fills in the habit rows; the rest of Season never waits for it.
+  const byHabit = new Map(progress.data?.habits.map((h) => [h.habit_id, h]));
+  const progressOf: ProgressOf = (id) => byHabit.get(id);
+  const anyHabit = byHabit.size > 0;
 
   return (
     <div className="space-y-4">
@@ -89,6 +109,18 @@ export function SeasonScreen() {
               Edit
             </button>
           </section>
+          {progress.isError && (
+            <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">
+              Koach couldn't load your progress.{" "}
+              <button
+                type="button"
+                onClick={() => progress.refetch()}
+                className="inline-flex min-h-11 items-center font-semibold underline underline-offset-2"
+              >
+                Load again
+              </button>
+            </p>
+          )}
           {tree.goals.length === 0 && (
             <section className="rounded-3xl bg-pine-soft p-4">
               <p className="text-sm text-pine-strong">
@@ -97,7 +129,14 @@ export function SeasonScreen() {
             </section>
           )}
           {tree.goals.map((node) => (
-            <GoalCard key={node.goal.id} node={node} units={units} today={today} open={setOpen} />
+            <GoalCard
+              key={node.goal.id}
+              node={node}
+              units={units}
+              today={today}
+              progressOf={progressOf}
+              open={setOpen}
+            />
           ))}
           <button
             type="button"
@@ -123,6 +162,7 @@ export function SeasonScreen() {
         </section>
       )}
 
+      {anyHabit && <RecordKey />}
       {others.length > 0 && <OtherSeasons seasons={others} />}
       {tree && (
         <button
@@ -160,11 +200,13 @@ function GoalCard({
   node,
   units,
   today,
+  progressOf,
   open,
 }: {
   node: GoalNode;
   units: Units;
   today: string;
+  progressOf: ProgressOf;
   open: (o: Open) => void;
 }) {
   const { goal } = node;
@@ -186,6 +228,7 @@ function GoalCard({
           node={system}
           goalId={goal.id}
           today={today}
+          progressOf={progressOf}
           open={open}
         />
       ))}
@@ -204,11 +247,13 @@ function SystemInset({
   node,
   goalId,
   today,
+  progressOf,
   open,
 }: {
   node: SystemNode;
   goalId: string;
   today: string;
+  progressOf: ProgressOf;
   open: (o: Open) => void;
 }) {
   const { system } = node;
@@ -225,7 +270,13 @@ function SystemInset({
       {node.habits.length > 0 && (
         <ul className="mt-2 divide-y divide-line rounded-xl bg-card">
           {node.habits.map((habit) => (
-            <HabitRow key={habit.habit.id} node={habit} today={today} open={open} />
+            <HabitRow
+              key={habit.habit.id}
+              node={habit}
+              today={today}
+              progress={progressOf(habit.habit.id)}
+              open={open}
+            />
           ))}
         </ul>
       )}
@@ -240,11 +291,19 @@ function SystemInset({
   );
 }
 
+// A habit on Season (design.md): title and cue on the left, the compact
+// number and recent record on the right. The sentence is for screen readers.
 function HabitRow({
   node,
   today,
+  progress,
   open,
-}: { node: HabitNode; today: string; open: (o: Open) => void }) {
+}: {
+  node: HabitNode;
+  today: string;
+  progress: HabitProgress | undefined;
+  open: (o: Open) => void;
+}) {
   const { habit, target } = node;
   return (
     <li className="flex items-center gap-2 px-3 py-1">
@@ -259,7 +318,23 @@ function HabitRow({
           {habit.cue ? ` · ${habit.cue}` : ""}
         </span>
       </button>
-      {habit.measure === "check_in" && <Answer node={node} today={today} />}
+      <span className="flex shrink-0 flex-col items-end gap-1 py-1">
+        {habit.measure === "check_in" ? (
+          <Answer node={node} today={today} />
+        ) : (
+          progress && (
+            <span
+              className={`text-sm font-semibold tabular-nums ${progressTone(progress.progress)}`}
+            >
+              <span aria-hidden="true">{compactProgress(habit, progress.progress, target)}</span>
+              <span className="sr-only">{progressSentence(habit, progress.progress, target)}</span>
+            </span>
+          )
+        )}
+        {progress && (
+          <RecordMarks record={progress.record} label={recordLabel(habit, progress.record)} />
+        )}
+      </span>
     </li>
   );
 }

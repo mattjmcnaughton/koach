@@ -12,10 +12,11 @@ and before `ended_on` (D2), so:
 - a week habit added on Wednesday shows from this week.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
-from typing import Literal
+from typing import Literal, Protocol
 from uuid import UUID
 
 from koach.domain.dates import week_of
@@ -37,6 +38,12 @@ HabitMeasurementKind = Literal["steps", "sleep"]
 TargetDirection = Literal["at_least", "at_most", "about"]
 
 Problems = list[tuple[str, str]]
+
+
+class HasEffectiveFrom(Protocol):
+    @property
+    def effective_from(self) -> date: ...
+
 
 # A goal's columns fixed once it is added (SEA-2f); `goal_columns` returns them.
 GOAL_FIXED = (
@@ -63,6 +70,12 @@ def shows_in(
     """Whether something started and ended so shows in the period holding `day`."""
     _, last = period_of(period, day)
     return started_on <= last and (ended_on is None or last < ended_on)
+
+
+def in_force[T: HasEffectiveFrom](rows: Sequence[T], last: date) -> T | None:
+    """The latest of `rows`, oldest first, in force on `last` (D2)."""
+    found = [row for row in rows if row.effective_from <= last]
+    return found[-1] if found else None
 
 
 @dataclass(frozen=True)

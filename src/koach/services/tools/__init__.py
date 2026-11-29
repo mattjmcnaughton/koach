@@ -260,10 +260,12 @@ RECORD_ENTRY = CatalogTool(
 )
 
 # Season tools build on the types above, so they are imported after them.
+from koach.services.tools.progress import PROGRESS_TOOLS  # noqa: E402
 from koach.services.tools.seasons import SEASON_TOOLS  # noqa: E402
 
 CATALOG: dict[str, CatalogTool] = {
-    tool.name: tool for tool in (READ_PROFILE, RECORD_ENTRY, *SEASON_TOOLS)
+    tool.name: tool
+    for tool in (READ_PROFILE, RECORD_ENTRY, *SEASON_TOOLS, *PROGRESS_TOOLS)
 }
 
 PERSON_ONLY: dict[str, str] = {

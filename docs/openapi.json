@@ -1663,6 +1663,55 @@
         "title": "HabitOut",
         "type": "object"
       },
+      "HabitProgressOut": {
+        "properties": {
+          "habit_id": {
+            "format": "uuid",
+            "title": "Habit Id",
+            "type": "string"
+          },
+          "period_end": {
+            "format": "date",
+            "title": "Period End",
+            "type": "string"
+          },
+          "period_start": {
+            "format": "date",
+            "title": "Period Start",
+            "type": "string"
+          },
+          "progress": {
+            "$ref": "#/components/schemas/ReadingOut"
+          },
+          "record": {
+            "items": {
+              "$ref": "#/components/schemas/RecordMarkOut"
+            },
+            "title": "Record",
+            "type": "array"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TargetOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "habit_id",
+          "period_start",
+          "period_end",
+          "target",
+          "progress",
+          "record"
+        ],
+        "title": "HabitProgressOut",
+        "type": "object"
+      },
       "MeOut": {
         "description": "The signed-in User, without provider tokens.",
         "properties": {
@@ -2612,6 +2661,152 @@
           "agent_mode"
         ],
         "title": "ProfileOut",
+        "type": "object"
+      },
+      "ProgressOut": {
+        "description": "The current season's habits for the periods holding `on`.\n\n`season_id` is null, with no habits, when no season is current.",
+        "properties": {
+          "habits": {
+            "items": {
+              "$ref": "#/components/schemas/HabitProgressOut"
+            },
+            "title": "Habits",
+            "type": "array"
+          },
+          "on": {
+            "format": "date",
+            "title": "On",
+            "type": "string"
+          },
+          "season_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Season Id"
+          }
+        },
+        "required": [
+          "season_id",
+          "on",
+          "habits"
+        ],
+        "title": "ProgressOut",
+        "type": "object"
+      },
+      "ReadingOut": {
+        "properties": {
+          "answer": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answer"
+          },
+          "estimated": {
+            "title": "Estimated",
+            "type": "boolean"
+          },
+          "gaps": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "enum": [
+                "portion",
+                "meal",
+                "drink",
+                "day"
+              ]
+            },
+            "title": "Gaps",
+            "type": "object"
+          },
+          "incomplete": {
+            "title": "Incomplete",
+            "type": "boolean"
+          },
+          "state": {
+            "enum": [
+              "not_recorded",
+              "recorded",
+              "in_progress",
+              "not_reached",
+              "reached",
+              "on_target",
+              "over"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "state",
+          "answer",
+          "value",
+          "estimated",
+          "incomplete",
+          "gaps"
+        ],
+        "title": "ReadingOut",
+        "type": "object"
+      },
+      "RecordMarkOut": {
+        "properties": {
+          "mark": {
+            "anyOf": [
+              {
+                "enum": [
+                  "reached",
+                  "recorded",
+                  "not_recorded"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mark"
+          },
+          "period_end": {
+            "format": "date",
+            "title": "Period End",
+            "type": "string"
+          },
+          "period_start": {
+            "format": "date",
+            "title": "Period Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "period_start",
+          "period_end",
+          "mark"
+        ],
+        "title": "RecordMarkOut",
         "type": "object"
       },
       "SeasonEdit": {
@@ -5508,6 +5703,69 @@
         "summary": "Change Profile",
         "tags": [
           "profile"
+        ]
+      }
+    },
+    "/api/progress": {
+      "get": {
+        "description": "Each current-season habit's progress and recent record, for `on`'s periods.",
+        "operationId": "read_progress_api_progress_get",
+        "parameters": [
+          {
+            "description": "A day of the period to show",
+            "in": "query",
+            "name": "on",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A day of the period to show",
+              "title": "On"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProgressOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Read Progress",
+        "tags": [
+          "progress"
         ]
       }
     },

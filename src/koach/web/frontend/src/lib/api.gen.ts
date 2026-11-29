@@ -591,6 +591,26 @@ export interface paths {
     patch: operations["change_profile_api_profile_patch"];
     trace?: never;
   };
+  "/api/progress": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read Progress
+     * @description Each current-season habit's progress and recent record, for `on`'s periods.
+     */
+    get: operations["read_progress_api_progress_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/seasons": {
     parameters: {
       query?: never;
@@ -1380,6 +1400,28 @@ export interface components {
       /** Title */
       title: string;
     };
+    /** HabitProgressOut */
+    HabitProgressOut: {
+      /**
+       * Habit Id
+       * Format: uuid
+       */
+      habit_id: string;
+      /**
+       * Period End
+       * Format: date
+       */
+      period_end: string;
+      /**
+       * Period Start
+       * Format: date
+       */
+      period_start: string;
+      progress: components["schemas"]["ReadingOut"];
+      /** Record */
+      record: components["schemas"]["RecordMarkOut"][];
+      target: components["schemas"]["TargetOut"] | null;
+    };
     /**
      * MeOut
      * @description The signed-in User, without provider tokens.
@@ -1640,6 +1682,65 @@ export interface components {
        * @enum {string}
        */
       units: "metric" | "us";
+    };
+    /**
+     * ProgressOut
+     * @description The current season's habits for the periods holding `on`.
+     *
+     *     `season_id` is null, with no habits, when no season is current.
+     */
+    ProgressOut: {
+      /** Habits */
+      habits: components["schemas"]["HabitProgressOut"][];
+      /**
+       * On
+       * Format: date
+       */
+      on: string;
+      /** Season Id */
+      season_id: string | null;
+    };
+    /** ReadingOut */
+    ReadingOut: {
+      /** Answer */
+      answer: boolean | null;
+      /** Estimated */
+      estimated: boolean;
+      /** Gaps */
+      gaps: {
+        [key: string]: number;
+      };
+      /** Incomplete */
+      incomplete: boolean;
+      /**
+       * State
+       * @enum {string}
+       */
+      state:
+        | "not_recorded"
+        | "recorded"
+        | "in_progress"
+        | "not_reached"
+        | "reached"
+        | "on_target"
+        | "over";
+      /** Value */
+      value: string | null;
+    };
+    /** RecordMarkOut */
+    RecordMarkOut: {
+      /** Mark */
+      mark: ("reached" | "recorded" | "not_recorded") | null;
+      /**
+       * Period End
+       * Format: date
+       */
+      period_end: string;
+      /**
+       * Period Start
+       * Format: date
+       */
+      period_start: string;
     };
     /**
      * SeasonEdit
@@ -3429,6 +3530,47 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["ProfileOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  read_progress_api_progress_get: {
+    parameters: {
+      query?: {
+        /** @description A day of the period to show */
+        on?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProgressOut"];
         };
       };
       /** @description Validation Error */

@@ -207,6 +207,36 @@
           "temporary": false
         }
       ]
+    },
+    {
+      "username": "progress-phone",
+      "email": "progress-phone@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Pia",
+      "lastName": "Synthetic",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "synthetic-password",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "progress-desktop",
+      "email": "progress-desktop@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Pia",
+      "lastName": "Synthetic",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "synthetic-password",
+          "temporary": false
+        }
+      ]
     }
   ]
 }

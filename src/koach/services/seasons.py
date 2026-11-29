@@ -45,6 +45,7 @@ from koach.domain.seasons import (
     HabitMeasure,
     Problems,
     Target,
+    in_force,
     period_of,
     shows_in,
 )
@@ -333,7 +334,7 @@ async def read_current_season(
     """The current season's tree for the periods holding `on`; None without one."""
     async with sessions() as session:
         season = await SeasonRepository(session, user_id).current()
-        return None if season is None else await _tree(session, season, on)
+        return None if season is None else await season_tree(session, season, on)
 
 
 async def read_season(
@@ -345,10 +346,12 @@ async def read_season(
     """A season's tree for the periods holding `on` (today by default)."""
     async with sessions() as session:
         season = _found(await SeasonRepository(session, user_id).get(season_id))
-        return await _tree(session, season, on)
+        return await season_tree(session, season, on)
 
 
-async def _tree(session: AsyncSession, season: Season, on: date | None) -> SeasonView:
+async def season_tree(
+    session: AsyncSession, season: Season, on: date | None
+) -> SeasonView:
     """The goals, systems and habits that show in the periods holding `on`.
 
     Each habit comes with the target in force on its period's last day and its
@@ -373,11 +376,10 @@ async def _tree(session: AsyncSession, season: Season, on: date | None) -> Seaso
     habits_of: dict[UUID, list[HabitView]] = defaultdict(list)
     for habit in shown:
         first, last = periods[habit.id]
-        in_force = [t for t in targets[habit.id] if t.effective_from <= last]
         habits_of[habit.system_id].append(
             HabitView(
                 habit,
-                in_force[-1] if in_force else None,
+                in_force(targets[habit.id], last),
                 answers.get((habit.id, first)),
                 first,
                 last,

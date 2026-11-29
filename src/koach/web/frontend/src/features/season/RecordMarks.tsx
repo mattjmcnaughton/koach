@@ -1,0 +1,51 @@
+import type { RecordMark } from "./progress";
+
+type Mark = NonNullable<RecordMark["mark"]>;
+
+// One quiet mark per period (design.md, Recent record): shape carries the
+// meaning, so colour never has to, and a miss is a hollow ring, never red.
+function MarkView({ mark }: { mark: Mark | null }) {
+  return (
+    <span className="grid size-3 place-items-center" aria-hidden="true">
+      {mark === "reached" && <span className="size-2.5 rounded-full bg-pine" />}
+      {mark === "recorded" && (
+        <span className="size-2.5 rounded-full border-[1.5px] border-muted" />
+      )}
+      {mark === "not_recorded" && <span className="size-1 rounded-full bg-edge" />}
+    </span>
+  );
+}
+
+/** The last 7 days or 4 weeks, oldest first; `label` is the same record in words. */
+export function RecordMarks({ record, label }: { record: RecordMark[]; label: string }) {
+  return (
+    <span role="img" aria-label={label} className="inline-flex items-center gap-[3px]">
+      {record.map((m) => (
+        <MarkView key={m.period_start} mark={m.mark} />
+      ))}
+    </span>
+  );
+}
+
+const KEY: [Mark, string][] = [
+  ["reached", "Reached"],
+  ["recorded", "Recorded, not reached"],
+  ["not_recorded", "Not recorded"],
+];
+
+/** The key to the marks, once at the foot of Season. */
+export function RecordKey() {
+  return (
+    <ul
+      aria-label="Key to the marks"
+      className="flex flex-wrap gap-x-4 gap-y-1 px-1 text-xs text-muted"
+    >
+      {KEY.map(([mark, label]) => (
+        <li key={mark} className="flex items-center gap-1.5">
+          <MarkView mark={mark} />
+          {label}
+        </li>
+      ))}
+    </ul>
+  );
+}

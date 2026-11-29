@@ -1,0 +1,93 @@
+"""The log habit progress reads, one User's, without deleted rows (TDD 7.1).
+
+Each read covers a whole date span in one statement, so working out every
+habit's progress and recent record costs the same few queries however many
+habits and periods there are; on Neon each query is a round trip.
+"""
+
+from collections import defaultdict
+from datetime import date
+from uuid import UUID
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from koach.domain.food import NUTRIENTS
+from koach.domain.habit_progress import (
+    DayTotalFact,
+    DrinkFact,
+    Log,
+    MealFact,
+    PortionFact,
+    TrainingFact,
+)
+from koach.models.entries import DAY_TOTALS, Entry, Measurement
+from koach.models.food import Drink, Meal, Portion
+
+
+def _live(model, user_id: UUID, first: date, last: date):
+    """Rows of `model` whose live entry is dated `first` to `last`."""
+    return (
+        select(model)
+        .join(Entry, (Entry.id == model.id) & (Entry.user_id == model.user_id))
+        .where(
+            model.user_id == user_id,
+            model.deleted_at.is_(None),
+            Entry.deleted_at.is_(None),
+            Entry.local_date.between(first, last),
+        )
+    )
+
+
+def _values(row: object) -> dict:
+    return {name: getattr(row, name) for name in NUTRIENTS}
+
+
+async def log_between(
+    session: AsyncSession, user_id: UUID, first: date, last: date
+) -> Log:
+    meals = (await session.scalars(_live(Meal, user_id, first, last))).all()
+    portions: dict[UUID, list[PortionFact]] = defaultdict(list)
+    if meals:
+        rows = await session.scalars(
+            select(Portion)
+            .where(
+                Portion.user_id == user_id,
+                Portion.deleted_at.is_(None),
+                Portion.meal_id.in_([m.id for m in meals]),
+            )
+            .order_by(Portion.meal_id, Portion.position)
+        )
+        for p in rows:
+            portions[p.meal_id].append(PortionFact(p.labels, _values(p), p.estimated))
+    drinks = (await session.scalars(_live(Drink, user_id, first, last))).all()
+    totals = (
+        await session.scalars(
+            _live(Measurement, user_id, first, last).where(
+                Measurement.kind.in_(DAY_TOTALS)
+            )
+        )
+    ).all()
+    # Activity types live with training sessions (T13); until then unknown.
+    training = (
+        await session.scalars(
+            select(Entry.local_date).where(
+                Entry.user_id == user_id,
+                Entry.deleted_at.is_(None),
+                Entry.kind == "training_session",
+                Entry.local_date.between(first, last),
+            )
+        )
+    ).all()
+    return Log(
+        training=[TrainingFact(day) for day in training],
+        meals=[
+            MealFact(m.local_date, portions[m.id], _values(m), m.estimated)
+            for m in meals
+        ],
+        drinks=[DrinkFact(d.local_date, d.calories, d.estimated) for d in drinks],
+        day_totals=[
+            DayTotalFact(t.local_date, t.kind, t.value, t.estimated)  # type: ignore[arg-type]
+            for t in totals
+        ],
+    )

@@ -242,6 +242,26 @@ period's check-in answer.
 | Answer a check-in | PUT `/api/habits/{id}/check-ins/{day}` `{id, answer}` | `answer_check_in` | One answer per period: again replaces the answer and keeps the first source. A period that hasn't started, or the habit doesn't run in, is `422` |
 | Clear a check-in | DELETE `/api/habits/{id}/check-ins/{day}` → `204` | `clear_check_in` | Unanswered is unknown, never No (SEA-5); again changes nothing |
 
+## Habit progress and recent record (T17)
+
+Read only, worked out from the log on every read and never stored (TDD 7.1,
+constitution 1.6). For each habit of the current season that shows in the
+periods holding `on` (today by default): `progress`, read against the target in
+force on the period's last day, and `record`, one mark per period for the last 7
+days or 4 weeks, oldest first (SEA-11). `value` is a decimal string in metric, or
+`null` when nothing is known, never 0 (1.1). `estimated` marks a sum with an
+estimate in it. `incomplete` means a matching entry lacks the value, and `gaps`
+says what, such as `{"meal": 1}`. `state` carries the colour: `not_recorded`
+grey; `recorded`, `in_progress` and `not_reached` ink; `reached` and `on_target`
+green; `over` honey. A `mark` is `reached`, `recorded` or `not_recorded`, and
+`null` for a period the habit doesn't show in. Training sessions count with their
+activity type once T13 lands; until then a count filtered by type reads not
+recorded. The read takes the same queries for any number of habits.
+
+| Operation | Method and path | Tool | Repeat-safe |
+| --------- | --------------- | ---- | ----------- |
+| Read habit progress | GET `/api/progress?on=` → `{season_id, on, habits}` | `read_progress` | A read; with no current season, `season_id` is `null` and `habits` empty |
+
 ## Endpoints
 
 Add API endpoint documentation here as you build out the service.
