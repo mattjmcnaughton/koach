@@ -155,6 +155,8 @@ def _rep_records(
         if len(values) < 2 or any(v.reps is None or v.load_kg is None for v in values):
             continue
         reps = min(v.reps for v in values if v.reps is not None)
+        if reps < 1:
+            continue  # A missed rep is a failed attempt, not "2 × 0".
         load = min(v.load_kg for v in values if v.load_kg is not None)
         record = SetRecord(len(values), reps, load, session_sets[0].local_date)
         current = schemes.get((record.sets, record.reps))

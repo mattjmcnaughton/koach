@@ -375,9 +375,14 @@ async def ensure_user(
                 index_elements=["user_id"], index_where=Profile.deleted_at.is_(None)
             )
         )
-        # The exercise library starts seeded, in the User's units (D4, TRN-1);
-        # a User who has it gains none twice.
-        await ExerciseRepository(session, user_id).seed(seed_unit(units))
+        # The exercise library starts seeded, in the profile's stored units, not
+        # this browser's (D4, D8, TRN-1); a User who has it gains none twice.
+        stored = await session.scalar(
+            select(Profile.units).where(
+                Profile.user_id == user_id, Profile.deleted_at.is_(None)
+            )
+        )
+        await ExerciseRepository(session, user_id).seed(seed_unit(stored or units))
     # Per-account resources (ADR 0007): a model key for a User who never had
     # one. It calls OpenRouter, so it runs outside any transaction, and a
     # failure never stops the sign-in.

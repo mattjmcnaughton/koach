@@ -353,6 +353,57 @@ async def test_editing_sets_replaces_the_list_and_repeats_safely(
     assert cleared.json()["effort"] is None and len(cleared.json()["sets"]) == 2
 
 
+async def test_a_person_moving_a_session_keeps_the_marks_and_sets_left_alone(
+    browsers, sessions
+):
+    ada, ada_id = await _signed_in(browsers)
+    squat = (await _library(ada))["Back squat"]["id"]
+    turn = await _turn(sessions, ada_id)
+    recorded = await call_tool(
+        sessions,
+        _agent(ada_id),
+        turn,
+        0,
+        "record_training_session",
+        {
+            "local_date": SUNDAY,
+            "activity_type": "strength",
+            "duration_seconds": 2700,
+            "estimated": ["duration_seconds"],
+            "sets": [
+                {
+                    "exercise_id": squat,
+                    "reps": 5,
+                    "load": {"value": "100", "unit": "kg"},
+                }
+            ],
+        },
+    )
+    assert recorded.status == "done", recorded.result
+    path = f"/api/training-sessions/{recorded.entry_id}"
+
+    # The person moves it to Saturday and adds a note; the estimate they left
+    # alone keeps its mark, and its sets stay as they were.
+    moved = await ada.koach.patch(
+        path,
+        json={"local_date": "2026-11-28", "local_time": "07:15:00", "note": "Felt ok"},
+    )
+    assert moved.status_code == 200, moved.text
+    out = (await ada.koach.get(path)).json()
+    assert (out["local_date"], out["local_time"]) == ("2026-11-28", "07:15:00")
+    assert out["note"] == "Felt ok" and out["duration_seconds"] == 2700
+    assert out["estimated"] == ["duration_seconds"]
+    assert [(s["reps"], s["load_kg"]) for s in out["sets"]] == [(5, "100")]
+    day = await ada.koach.get(
+        "/api/entries", params={"from": "2026-11-28", "to": "2026-11-28"}
+    )
+    assert [e["id"] for e in day.json()["entries"]] == [str(recorded.entry_id)]
+
+    # Setting the duration is the person's own value: its mark goes.
+    timed = await ada.koach.patch(path, json={"duration_seconds": 2400})
+    assert timed.json()["estimated"] == []
+
+
 async def test_two_set_replacements_at_once_leave_one_list(browsers):
     ada, _ = await _signed_in(browsers)
     squat = (await _library(ada))["Back squat"]["id"]
@@ -591,6 +642,8 @@ async def test_koach_app_cannot_delete_training_rows_or_change_a_seed_key(
         "DELETE FROM exercises",
         "UPDATE exercises SET seed_key = 'x'",
         "UPDATE training_sessions SET local_date = '2026-01-01'",
+        # Sets are replaced, never rewritten in place.
+        "UPDATE recorded_sets SET load_kg = 1",
     ):
         with pytest.raises(DBAPIError, match="permission denied"):
             async with app_engine.begin() as connection:
