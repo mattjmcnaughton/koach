@@ -17,6 +17,8 @@ export default defineConfig({
     baseURL: origin,
     browserName: "chromium",
     launchOptions: { executablePath: process.env.PLAYWRIGHT_CHROMIUM },
+    // CI uploads these from outputDir when e2e fails (ci.yml).
+    trace: process.env.CI ? "retain-on-failure" : "off",
   },
   // The iPhone is the primary layout; every check also runs in a desktop browser.
   projects: [

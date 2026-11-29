@@ -142,6 +142,15 @@ jobs:
             -c "CREATE DATABASE koach"
           uv run alembic upgrade head
       - run: just test-e2e
+      # Failing tests' traces and error context, without the saved sign-in cookie.
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-failures
+          path: |
+            src/koach/web/frontend/node_modules/.cache/playwright/
+            !src/koach/web/frontend/node_modules/.cache/playwright/signed-in.json
+          retention-days: 7
 
   docker:
     runs-on: ubuntu-latest
