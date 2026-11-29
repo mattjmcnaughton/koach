@@ -5,10 +5,14 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
+from koach.models.profiles import AgentMode
+
 
 class ProfileOut(BaseModel):
     time_zone: str
     units: Literal["metric", "us"]
+    # How far agents may write (D20); changed only through /api/agent-mode.
+    agent_mode: AgentMode
 
 
 class MeOut(BaseModel):

@@ -122,7 +122,11 @@ async def me(user: CurrentUserDep, sessions: Sessions, response: Response) -> Me
     return MeOut(
         user_id=user.user_id,
         email=user.email,
-        profile=ProfileOut(time_zone=profile.time_zone, units=profile.units)
+        profile=ProfileOut(
+            time_zone=profile.time_zone,
+            units=profile.units,
+            agent_mode=profile.agent_mode,
+        )
         if profile
         else None,
     )

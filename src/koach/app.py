@@ -7,7 +7,17 @@ from fastapi import FastAPI
 from koach.errors import install_error_handlers
 from koach.logging import configure_logging
 from koach.middleware import RequestIDMiddleware
-from koach.routers import access_requests, auth, entries, health, model_keys, profile
+from koach.routers import (
+    access_requests,
+    agent_mode,
+    auth,
+    conversation,
+    entries,
+    health,
+    model_keys,
+    profile,
+)
+from koach.services.conversation import shutdown_replies
 from koach.telemetry import configure_telemetry
 from koach.web.serve import mount_frontend
 
@@ -17,6 +27,8 @@ async def lifespan(app: FastAPI):
     """Application lifespan handler."""
     configure_logging()
     yield
+    # Replies still running are saved as failed before the process goes (5.7).
+    await shutdown_replies()
 
 
 def create_app() -> FastAPI:
@@ -38,6 +50,8 @@ def create_app() -> FastAPI:
     app.include_router(profile.router)
     app.include_router(model_keys.router)
     app.include_router(entries.router)
+    app.include_router(agent_mode.router)
+    app.include_router(conversation.router)
 
     # Mount frontend static files (only serves if dist/ exists)
     mount_frontend(app)

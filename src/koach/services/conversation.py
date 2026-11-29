@@ -1,0 +1,582 @@
+"""The conversation: the person's Turns and the built-in agent's replies.
+
+Implements TDD 5.7 and ADR 0004 (as amended 2026-11-29):
+
+- **Starting.** `start_reply` saves the person's Turn and a `running` agent
+  Turn in one transaction, then runs the reply in a task of its own. Every
+  refusal comes before that, as an ordinary error: one reply at a time per
+  User (a partial unique index), the Box's cap on concurrent replies, a
+  missing model key.
+- **The reply outlives the request.** The stream only follows the task, so a
+  phone that drops the connection stops nothing: the reply finishes, saves
+  its text, and the conversation shows it on reload.
+- **Resending** the person's Turn with the same ID returns a `done` reply
+  without running the agent, refuses while one runs, and after a `failed`
+  reply starts a new one that is given the failed reply's tool calls.
+- **Failing.** A reply that errors or passes `REPLY_TIMEOUT` is saved as
+  `failed`. Shutdown cancels the replies still running and saves them as
+  `failed`; uvicorn runs it only once open streams end, so a reply whose
+  stream is still open finishes first unless uvicorn's graceful-shutdown
+  timeout cuts it short. One
+  still `running` past the timeout after a hard crash reads as failed, and the
+  next start marks it so in its own transaction.
+
+The model sees the current Turn and the conversation of the last 24 hours, at
+most `HISTORY_TURNS` Turns (D7). Conversation text never reaches logs or
+traces (constitution 8.2): log lines here carry IDs and error codes only.
+
+pydantic-ai and the agent are imported only when a reply runs, so the app's
+startup path never loads them.
+"""
+
+import asyncio
+import itertools
+import uuid
+from collections.abc import AsyncIterator, Sequence
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING, Any
+from uuid import UUID
+
+import structlog
+from pydantic import SecretStr
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from koach.domain.dates import local_date
+from koach.errors import AppError, NotFoundError
+from koach.models.conversation import ToolCall, Turn, TurnStatus
+from koach.repositories.base import ConflictError
+from koach.repositories.conversation import (
+    ToolCallRepository,
+    TurnRepository,
+    recent,
+)
+from koach.services.model_keys import key_for
+from koach.services.profile import get_profile
+from koach.services.tools import CATALOG, CatalogTool, ToolCallResult, call_tool
+from koach.services.unit_of_work import Actor, unit_of_work
+
+if TYPE_CHECKING:
+    from pydantic_ai.messages import ModelMessage
+    from pydantic_ai.models import Model
+
+log = structlog.get_logger(__name__)
+
+AGENT_ID = "koach"
+REPLY_TIMEOUT = timedelta(seconds=120)
+# A reply still `running` this long after it started died with its process.
+STALE_AFTER = REPLY_TIMEOUT + timedelta(seconds=30)
+HEARTBEAT_SECONDS = 15.0
+# Replies running at once on this process, which is the whole Box.
+MAX_CONCURRENT_REPLIES = 8
+HISTORY_WINDOW = timedelta(hours=24)
+HISTORY_TURNS = 10
+MAX_MODEL_REQUESTS = 10
+MAX_TOOL_CALLS = 20
+
+
+class ReplyRunningError(AppError):
+    status_code = 409
+    code = "reply_running"
+
+    def __init__(self) -> None:
+        super().__init__("Koach is still answering. Wait for that reply first.")
+
+
+class AgentBusyError(AppError):
+    status_code = 503
+    code = "agent_busy"
+
+    def __init__(self) -> None:
+        super().__init__("Koach is busy right now. Send it again in a moment.")
+
+
+class ModelKeyMissingError(AppError):
+    status_code = 409
+    code = "model_key_required"
+
+    def __init__(self) -> None:
+        super().__init__("Add your OpenRouter key in You to use Koach.")
+
+
+# --- the replies running on this process --------------------------------------
+
+
+@dataclass
+class _Reply:
+    """One running reply: the events it has published, for its stream to follow."""
+
+    agent_turn_id: UUID
+    events: list[dict[str, Any]] = field(default_factory=list)
+    finished: bool = False
+    changed: asyncio.Condition = field(default_factory=asyncio.Condition)
+    task: asyncio.Task[None] | None = None
+
+    async def publish(self, event: dict[str, Any], *, final: bool = False) -> None:
+        async with self.changed:
+            self.events.append(event)
+            self.finished = self.finished or final
+            self.changed.notify_all()
+
+
+_running: dict[UUID, _Reply] = {}
+# Slots taken by replies being started, so the cap holds across the awaits
+# between the check and `_running` (constitution 3.4 holds per User through
+# the database; this cap is the Box's own, in memory).
+_starting = 0
+
+
+async def follow(reply: "_Reply") -> AsyncIterator[dict[str, Any] | None]:
+    """The reply's events from the first, then None every heartbeat while idle.
+
+    Stops after the terminal event. Cancelling it, as a dropped connection
+    does, leaves the reply running.
+    """
+    index = 0
+    while True:
+        async with reply.changed:
+            if index >= len(reply.events) and not reply.finished:
+                try:
+                    async with asyncio.timeout(HEARTBEAT_SECONDS):
+                        await reply.changed.wait()
+                except TimeoutError:
+                    pass
+            fresh = reply.events[index:]
+            index = len(reply.events)
+            finished = reply.finished
+        if not fresh and not finished:
+            yield None
+        for event in fresh:
+            yield event
+        if finished:
+            return
+
+
+async def shutdown_replies() -> None:
+    """Cancel every running reply; each saves itself as `failed` first."""
+    tasks = [r.task for r in list(_running.values()) if r.task is not None]
+    for task in tasks:
+        task.cancel()
+    await asyncio.gather(*tasks, return_exceptions=True)
+
+
+# --- reading ------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class TurnView:
+    turn: Turn
+    status: TurnStatus
+    tool_calls: Sequence[ToolCall]
+
+
+def _status(turn: Turn, now: datetime) -> TurnStatus:
+    # A reply that outlived its process reads as failed everywhere (5.7).
+    if turn.status == "running" and turn.started_at < now - STALE_AFTER:
+        return "failed"
+    return turn.status
+
+
+async def _views(
+    session: AsyncSession, user_id: UUID, turns: Sequence[Turn], now: datetime
+) -> list[TurnView]:
+    calls = await ToolCallRepository(session, user_id).for_turns(
+        [t.id for t in turns if t.author == "agent"]
+    )
+    by_turn: dict[UUID, list[ToolCall]] = {}
+    for call in calls:
+        by_turn.setdefault(call.turn_id, []).append(call)
+    return [TurnView(t, _status(t, now), by_turn.get(t.id, [])) for t in turns]
+
+
+async def read_conversation(
+    sessions: async_sessionmaker[AsyncSession],
+    user_id: UUID,
+    *,
+    before: datetime | None = None,
+    limit: int = 50,
+) -> list[TurnView]:
+    """The User's Turns, oldest first: the latest `limit`, or those before `before`."""
+    async with sessions() as session:
+        query = recent(user_id).limit(limit)
+        if before is not None:
+            query = query.where(Turn.started_at < before)
+        turns = list(reversed((await session.scalars(query)).all()))
+        return await _views(session, user_id, turns, datetime.now(UTC))
+
+
+# --- starting -----------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class StartedReply:
+    person_turn_id: UUID
+    agent_turn_id: UUID
+    reply: _Reply
+
+
+@dataclass(frozen=True)
+class SavedReply:
+    """A person's Turn whose reply is already `done`: nothing runs again."""
+
+    person_turn_id: UUID
+    agent: TurnView
+
+
+def _person(user_id: UUID, request_id: str | None) -> Actor:
+    return Actor(
+        user_id=user_id, source="person", interface="web", request_id=request_id
+    )
+
+
+def _agent(user_id: UUID, request_id: str | None) -> Actor:
+    return Actor(
+        user_id=user_id,
+        source="agent",
+        interface="agent",
+        agent_id=AGENT_ID,
+        request_id=request_id,
+    )
+
+
+async def _done_reply(
+    session: AsyncSession, user_id: UUID, person_turn_id: UUID, now: datetime
+) -> SavedReply | None:
+    """The `done` reply to a person's Turn; refuses while a live one runs."""
+    replies = await TurnRepository(session, user_id).replies_to(person_turn_id)
+    for view in await _views(session, user_id, replies, now):
+        if view.status == "done":
+            return SavedReply(person_turn_id, view)
+        if view.status == "running":
+            raise ReplyRunningError()
+    return None
+
+
+def _resolve(key: SecretStr | None) -> "Model":
+    from koach.services.models import ModelKeyRequiredError, resolve_model
+
+    try:
+        return resolve_model("built_in_agent", key)
+    except ModelKeyRequiredError:
+        raise ModelKeyMissingError() from None
+
+
+async def start_reply(
+    sessions: async_sessionmaker[AsyncSession],
+    user_id: UUID,
+    person_turn_id: UUID,
+    text: str,
+    request_id: str | None = None,
+) -> StartedReply | SavedReply:
+    """Save the person's Turn and start Koach's reply to it, or return the saved one.
+
+    Reusing a Turn's ID with other text is a conflict (constitution 3.4).
+    """
+    now = datetime.now(UTC)
+    async with sessions() as session:
+        existing = await TurnRepository(session, user_id).get(person_turn_id)
+        if (
+            existing is not None
+            and existing.author == "person"
+            and (saved := await _done_reply(session, user_id, person_turn_id, now))
+        ):
+            if existing.text != text:
+                raise ConflictError("the Turn was sent with other text")
+            return saved
+
+    global _starting
+    if len(_running) + _starting >= MAX_CONCURRENT_REPLIES:
+        raise AgentBusyError()
+    _starting += 1
+    try:
+        model = _resolve(await key_for(sessions, user_id))
+        agent_turn_id = uuid.uuid4()
+        async with unit_of_work(_person(user_id, request_id), sessions) as session:
+            turns = TurnRepository(session, user_id)
+            # A reply that died with its process no longer blocks this one.
+            await turns.fail_stale(now - STALE_AFTER)
+            await turns.create(
+                person_turn_id,
+                author="person",
+                agent_id=None,
+                reply_to=None,
+                text=text,
+                status="done",
+            )
+            if saved := await _done_reply(session, user_id, person_turn_id, now):
+                return saved
+            if not await turns.start_reply(agent_turn_id, person_turn_id, AGENT_ID):
+                raise ReplyRunningError()
+        reply = _Reply(agent_turn_id)
+        _running[agent_turn_id] = reply
+    finally:
+        _starting -= 1
+    reply.task = asyncio.create_task(
+        _run(reply, sessions, user_id, person_turn_id, model, request_id)
+    )
+    return StartedReply(person_turn_id, agent_turn_id, reply)
+
+
+# --- running ------------------------------------------------------------------
+
+
+async def _finish(
+    sessions: async_sessionmaker[AsyncSession],
+    actor: Actor,
+    turn_id: UUID,
+    status: TurnStatus,
+    text: str | None,
+) -> None:
+    """Write the reply's text and status once, when it ends."""
+    async with unit_of_work(actor, sessions) as session:
+        await TurnRepository(session, actor.user_id).finish(turn_id, status, text)
+
+
+async def _run(
+    reply: _Reply,
+    sessions: async_sessionmaker[AsyncSession],
+    user_id: UUID,
+    person_turn_id: UUID,
+    model: "Model",
+    request_id: str | None,
+) -> None:
+    actor = _agent(user_id, request_id)
+    turn_id = reply.agent_turn_id
+    text: str | None = None
+    failure: str | None = None
+    try:
+        try:
+            async with asyncio.timeout(REPLY_TIMEOUT.total_seconds()):
+                text = await _converse(reply, sessions, actor, person_turn_id, model)
+        except asyncio.CancelledError:
+            # Shutdown: save the reply as failed before the process goes.
+            failure = "reply_interrupted"
+            raise
+        except TimeoutError:
+            failure = "reply_timed_out"
+        except Exception as error:
+            # The type only: a model error's text can quote the conversation.
+            log.warning(
+                "reply_failed", turn_id=str(turn_id), error=type(error).__name__
+            )
+            failure = "reply_failed"
+    finally:
+        try:
+            await _finish(
+                sessions, actor, turn_id, "failed" if failure else "done", text
+            )
+            await reply.publish(
+                _error(failure)
+                if failure
+                else {"type": "done", "turn_id": str(turn_id), "text": text or ""},
+                final=True,
+            )
+        except Exception as error:
+            # Saving the outcome failed too; the Turn reads as failed once stale.
+            log.error(
+                "reply_not_saved", turn_id=str(turn_id), error=type(error).__name__
+            )
+            if not reply.finished:
+                await reply.publish(_error("reply_failed"), final=True)
+        finally:
+            _running.pop(turn_id, None)
+
+
+_ERRORS = {
+    "reply_failed": "Koach couldn't finish that reply. Send it again.",
+    "reply_timed_out": "Koach took too long to answer. Send it again.",
+    "reply_interrupted": "Koach was restarted while answering. Send it again.",
+}
+
+
+def _error(code: str) -> dict[str, Any]:
+    return {"type": "error", "code": code, "message": _ERRORS[code]}
+
+
+def tool_call_event(call: ToolCallResult | ToolCall) -> dict[str, Any]:
+    """A tool call's stream event, as it runs or as it was saved."""
+    return {
+        "type": "tool_call",
+        "position": call.position,
+        "tool": call.tool,
+        "status": call.status,
+        "entry_id": str(call.entry_id) if call.entry_id else None,
+    }
+
+
+async def _converse(
+    reply: _Reply,
+    sessions: async_sessionmaker[AsyncSession],
+    actor: Actor,
+    person_turn_id: UUID,
+    model: "Model",
+) -> str:
+    from pydantic_ai.messages import (
+        PartDeltaEvent,
+        PartStartEvent,
+        TextPart,
+        TextPartDelta,
+    )
+    from pydantic_ai.run import AgentRunResultEvent
+    from pydantic_ai.usage import UsageLimits
+
+    from koach.agents.koach import KoachDeps, koach
+
+    profile = await get_profile(sessions, actor.user_id)
+    async with sessions() as session:
+        history = await history_for(
+            session, actor.user_id, person_turn_id, reply.agent_turn_id
+        )
+    deps = KoachDeps(
+        agent_mode=profile.agent_mode,
+        today=local_date(datetime.now(UTC), profile.time_zone),
+        time_zone=profile.time_zone,
+    )
+    toolset = _toolset(reply, sessions, actor)
+    output = ""
+    async with koach.run_stream_events(
+        None,
+        message_history=history,
+        model=model,
+        deps=deps,
+        toolsets=[toolset],
+        # Bounds a looping or misled model within the whole-reply timeout.
+        usage_limits=UsageLimits(
+            request_limit=MAX_MODEL_REQUESTS, tool_calls_limit=MAX_TOOL_CALLS
+        ),
+    ) as events:
+        async for event in events:
+            delta = None
+            if isinstance(event, PartStartEvent) and isinstance(event.part, TextPart):
+                delta = event.part.content
+            elif isinstance(event, PartDeltaEvent) and isinstance(
+                event.delta, TextPartDelta
+            ):
+                delta = event.delta.content_delta
+            elif isinstance(event, AgentRunResultEvent):
+                output = str(event.result.output)
+            if delta:
+                await reply.publish({"type": "text", "delta": delta})
+    return output
+
+
+def _toolset(
+    reply: _Reply,
+    sessions: async_sessionmaker[AsyncSession],
+    actor: Actor,
+):
+    """The catalog as pydantic-ai tools for one reply, numbered as they are called."""
+    from pydantic_ai.tools import Tool
+    from pydantic_ai.toolsets import FunctionToolset
+
+    positions = itertools.count()
+
+    def wrap(tool: CatalogTool) -> Tool[Any]:
+        async def invoke(**arguments: Any) -> dict[str, Any]:
+            call = await call_tool(
+                sessions,
+                actor,
+                reply.agent_turn_id,
+                next(positions),
+                tool.name,
+                arguments,
+                CATALOG,
+            )
+            await reply.publish(tool_call_event(call))
+            return call.reply
+
+        return Tool.from_schema(
+            invoke,
+            name=tool.name,
+            description=tool.description,
+            json_schema=tool.input.model_json_schema(),
+            # One at a time, so positions follow the order of the calls.
+            sequential=True,
+        )
+
+    return FunctionToolset([wrap(tool) for tool in CATALOG.values()])
+
+
+# --- what the model sees ------------------------------------------------------
+
+
+async def history_for(
+    session: AsyncSession,
+    user_id: UUID,
+    person_turn_id: UUID,
+    agent_turn_id: UUID,
+    now: datetime | None = None,
+) -> list["ModelMessage"]:
+    """The model's messages: recent Turns, then the person's Turn being answered.
+
+    The last 24 hours, at most `HISTORY_TURNS` Turns. After the person's Turn
+    come the tool calls of its failed replies, so the model continues from
+    what they already recorded instead of recording it again.
+    """
+    from pydantic_ai.messages import (
+        ModelRequest,
+        ModelResponse,
+        TextPart,
+        ToolCallPart,
+        ToolReturnPart,
+        UserPromptPart,
+    )
+
+    now = now or datetime.now(UTC)
+    window = (
+        await session.scalars(
+            recent(user_id)
+            .where(Turn.started_at >= now - HISTORY_WINDOW, Turn.id != agent_turn_id)
+            .limit(HISTORY_TURNS + 1)
+        )
+    ).all()
+    current = await TurnRepository(session, user_id).get(person_turn_id)
+    if current is None:
+        raise NotFoundError()
+    attempts = [
+        t
+        for t in await TurnRepository(session, user_id).replies_to(person_turn_id)
+        if t.id != agent_turn_id
+    ]
+    answering = {person_turn_id, *(t.id for t in attempts)}
+    earlier = [t for t in reversed(window) if t.id not in answering]
+    earlier = earlier[-(HISTORY_TURNS - 1) :]
+    views = await _views(session, user_id, [*earlier, current, *attempts], now)
+
+    messages: list[ModelMessage] = []
+    for view in views:
+        turn = view.turn
+        if turn.author == "person":
+            messages.append(ModelRequest(parts=[UserPromptPart(turn.text or "")]))
+            continue
+        calls = [
+            ToolCallPart(
+                c.tool, c.arguments or {}, tool_call_id=f"{turn.id}:{c.position}"
+            )
+            for c in view.tool_calls
+        ]
+        if calls:
+            messages.append(ModelResponse(parts=list(calls)))
+            messages.append(
+                ModelRequest(
+                    parts=[
+                        ToolReturnPart(
+                            c.tool,
+                            {"status": c.status, **(c.result or {})},
+                            tool_call_id=f"{turn.id}:{c.position}",
+                        )
+                        for c in view.tool_calls
+                    ]
+                )
+            )
+        if turn.id in answering:
+            continue
+        if view.status == "done":
+            messages.append(ModelResponse(parts=[TextPart(turn.text or "")]))
+        else:
+            messages.append(
+                ModelResponse(
+                    parts=[TextPart("(That reply failed before it finished.)")]
+                )
+            )
+    return messages

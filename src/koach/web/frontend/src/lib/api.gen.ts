@@ -24,6 +24,32 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/agent-mode": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read Agent Mode
+     * @description How far agents may write: `read_only` or `apply_directly`.
+     */
+    get: operations["read_agent_mode_api_agent_mode_get"];
+    /**
+     * Set Agent Mode
+     * @description Set the agent mode for Koach and every external agent.
+     *
+     *     Waits for an agent write in flight.
+     */
+    put: operations["set_agent_mode_api_agent_mode_put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/auth/me": {
     parameters: {
       query?: never;
@@ -101,6 +127,50 @@ export interface paths {
      *     (ADR 0001). `switch` asks the provider to choose the account again.
      */
     post: operations["start_api_auth_start_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/conversation": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Conversation
+     * @description The latest Turns, oldest first, or those before `before`, and the agent mode.
+     */
+    get: operations["get_conversation_api_conversation_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/conversation/turns": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Send Turn
+     * @description Tell Koach: save the person's Turn and stream Koach's reply.
+     *
+     *     Resending a Turn's ID returns its `done` reply without running Koach
+     *     again, is 409 `reply_running` while it runs, and after a failed reply
+     *     starts a new one. A second Turn while a reply runs is 409 `reply_running`.
+     */
+    post: operations["send_turn_api_conversation_turns_post"];
     delete?: never;
     options?: never;
     head?: never;
@@ -330,6 +400,53 @@ export interface components {
        */
       requested: boolean;
     };
+    /** AgentModeIn */
+    AgentModeIn: {
+      /**
+       * Agent Mode
+       * @enum {string}
+       */
+      agent_mode: "read_only" | "apply_directly";
+    };
+    /** AgentModeOut */
+    AgentModeOut: {
+      /**
+       * Agent Mode
+       * @enum {string}
+       */
+      agent_mode: "read_only" | "apply_directly";
+    };
+    /**
+     * ConversationOut
+     * @description Turns oldest first, and the agent mode shown beside the conversation.
+     */
+    ConversationOut: {
+      /**
+       * Agent Mode
+       * @enum {string}
+       */
+      agent_mode: "read_only" | "apply_directly";
+      /** Turns */
+      turns: components["schemas"]["TurnOut"][];
+    };
+    /**
+     * DoneEvent
+     * @description Terminal: the reply is saved as `done`.
+     */
+    DoneEvent: {
+      /** Text */
+      text: string;
+      /**
+       * Turn Id
+       * Format: uuid
+       */
+      turn_id: string;
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: "done";
+    };
     /** EntriesOut */
     EntriesOut: {
       /** Entries */
@@ -396,6 +513,21 @@ export interface components {
      */
     ErrorEnvelope: {
       error: components["schemas"]["ErrorBody"];
+    };
+    /**
+     * ErrorEvent
+     * @description Terminal: the reply is saved as `failed`; resending the Turn tries again.
+     */
+    ErrorEvent: {
+      /** Code */
+      code: string;
+      /** Message */
+      message: string;
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: "error";
     };
     /**
      * MeOut
@@ -513,6 +645,11 @@ export interface components {
     };
     /** ProfileOut */
     ProfileOut: {
+      /**
+       * Agent Mode
+       * @enum {string}
+       */
+      agent_mode: "read_only" | "apply_directly";
       /** Time Zone */
       time_zone: string;
       /**
@@ -560,6 +697,135 @@ export interface components {
       /** Logout Url */
       logout_url: string | null;
     };
+    /**
+     * StartedEvent
+     * @description First: the saved person's Turn and the agent Turn now running.
+     */
+    StartedEvent: {
+      /**
+       * Agent Turn Id
+       * Format: uuid
+       */
+      agent_turn_id: string;
+      /**
+       * Person Turn Id
+       * Format: uuid
+       */
+      person_turn_id: string;
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: "started";
+    };
+    /**
+     * StreamEventOut
+     * @description One event of the stream, published so its types are generated.
+     */
+    StreamEventOut:
+      | components["schemas"]["StartedEvent"]
+      | components["schemas"]["ToolCallEvent"]
+      | components["schemas"]["TextEvent"]
+      | components["schemas"]["DoneEvent"]
+      | components["schemas"]["ErrorEvent"];
+    /**
+     * TextEvent
+     * @description A piece of the reply text; the pieces join to the saved text.
+     */
+    TextEvent: {
+      /** Delta */
+      delta: string;
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: "text";
+    };
+    /**
+     * ToolCallEvent
+     * @description A tool call as it is saved, for its quiet line (AGT-2).
+     */
+    ToolCallEvent: {
+      /** Entry Id */
+      entry_id: string | null;
+      /** Position */
+      position: number;
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: "done" | "failed";
+      /** Tool */
+      tool: string;
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: "tool_call";
+    };
+    /**
+     * ToolCallOut
+     * @description One tool call, as references: what it read or recorded, never a copy.
+     */
+    ToolCallOut: {
+      /** Entry Id */
+      entry_id: string | null;
+      /** Position */
+      position: number;
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: "done" | "failed";
+      /** Tool */
+      tool: string;
+    };
+    /**
+     * TurnIn
+     * @description The person's Turn, with a client-chosen ID so a resend runs nothing twice.
+     */
+    TurnIn: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Text */
+      text: string;
+    };
+    /** TurnOut */
+    TurnOut: {
+      /** Agent Id */
+      agent_id: string | null;
+      /**
+       * Author
+       * @enum {string}
+       */
+      author: "person" | "agent";
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Photo Sent */
+      photo_sent: boolean;
+      /** Reply To */
+      reply_to: string | null;
+      /**
+       * Started At
+       * Format: date-time
+       */
+      started_at: string;
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: "running" | "done" | "failed";
+      /** Text */
+      text: string | null;
+      /** Tool Calls */
+      tool_calls: components["schemas"]["ToolCallOut"][];
+    };
   };
   responses: never;
   parameters: never;
@@ -589,6 +855,77 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["AccessRequested"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  read_agent_mode_api_agent_mode_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AgentModeOut"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  set_agent_mode_api_agent_mode_put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AgentModeIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AgentModeOut"];
         };
       };
       /** @description Validation Error */
@@ -718,6 +1055,89 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["SignInStartOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  get_conversation_api_conversation_get: {
+    parameters: {
+      query?: {
+        before?: string | null;
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ConversationOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  send_turn_api_conversation_turns_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["TurnIn"];
+      };
+    };
+    responses: {
+      /** @description Server-sent events: `started`, then `tool_call` and `text`, then one `done` or `error`. Comments are heartbeats. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "text/event-stream": components["schemas"]["StreamEventOut"];
         };
       };
       /** @description Validation Error */
