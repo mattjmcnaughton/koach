@@ -2,7 +2,7 @@ import { StreamDropped, type ToolCallEvent, sendTurn } from "@/lib/agentStream";
 import { ApiError, apiFetch } from "@/lib/api";
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useRef, useState } from "react";
-import { AGENT_NAME, replyTo } from "./conversation";
+import { AGENT_ID, AGENT_NAME, type Conversation, type Turn, replyTo } from "./conversation";
 
 export const conversationKey = ["conversation"] as const;
 
@@ -111,6 +111,49 @@ const OUTCOME_MESSAGE: Record<Outcome, string | null> = {
   not_reached: NOT_REACHED,
 };
 
+/**
+ * Put a finished reply in the cached conversation as it streamed, so the
+ * composer frees at once and the Turn never blinks out before the re-read.
+ */
+function remember(
+  queryClient: QueryClient,
+  streamed: { id: string; text: string; agentTurnId: string | null; calls: ToolCallEvent[] },
+  end: { type: "done"; text: string } | { type: "error" },
+) {
+  const { id, text, agentTurnId, calls } = streamed;
+  if (agentTurnId === null) return;
+  queryClient.setQueryData<Conversation>(conversationKey, (data) => {
+    if (!data || data.turns.some((t) => t.id === agentTurnId)) return data;
+    const now = new Date().toISOString();
+    const person: Turn = {
+      id,
+      author: "person",
+      agent_id: null,
+      agent_name: null,
+      reply_to: null,
+      text,
+      photo_sent: false,
+      status: "done",
+      started_at: now,
+      tool_calls: [],
+    };
+    const agent: Turn = {
+      id: agentTurnId,
+      author: "agent",
+      agent_id: AGENT_ID,
+      agent_name: AGENT_NAME,
+      reply_to: id,
+      text: end.type === "done" ? end.text : null,
+      photo_sent: false,
+      status: end.type === "done" ? "done" : "failed",
+      started_at: now,
+      tool_calls: calls.map(({ type: _, ...call }) => call),
+    };
+    const known = data.turns.some((t) => t.id === id);
+    return { ...data, turns: [...data.turns, ...(known ? [] : [person]), agent] };
+  });
+}
+
 /** The conversation, re-read every few seconds while a reply runs that this page isn't following. */
 export function useConversation(following: boolean) {
   return useQuery({
@@ -158,19 +201,31 @@ export function useTellKoach() {
       setFailure(null);
       setDraft((now) => (now.trim() === text ? "" : now));
       setPending({ id, text, agentTurnId: null, calls: [], reply: "", phase: "sending" });
+      // What has streamed, kept here too so it can be remembered when the reply ends.
+      const streamed = {
+        id,
+        text,
+        agentTurnId: null as string | null,
+        calls: [] as ToolCallEvent[],
+      };
       const update = (change: (p: Pending) => Pending) =>
         setPending((p) => (p && p.id === id ? change(p) : p));
       try {
         const end = await sendTurn(
           { id, text },
           {
-            onStarted: (e) =>
-              update((p) => ({ ...p, agentTurnId: e.agent_turn_id, phase: "streaming" })),
-            onToolCall: (e) => update((p) => ({ ...p, calls: [...p.calls, e] })),
+            onStarted: (e) => {
+              streamed.agentTurnId = e.agent_turn_id;
+              update((p) => ({ ...p, agentTurnId: e.agent_turn_id, phase: "streaming" }));
+            },
+            onToolCall: (e) => {
+              streamed.calls = [...streamed.calls, e];
+              update((p) => ({ ...p, calls: [...p.calls, e] }));
+            },
             onText: (delta) => update((p) => ({ ...p, reply: p.reply + delta })),
           },
         );
-        await settle();
+        remember(queryClient, streamed, end);
         if (end.type === "error") fail(end.message);
       } catch (error) {
         const next = classify(error, resend);
@@ -179,14 +234,15 @@ export function useTellKoach() {
         } else {
           update((p) => ({ ...p, phase: "recovering" }));
           const outcome = await recover(queryClient, id, next.recover.sentForSure);
-          await settle();
           const message = OUTCOME_MESSAGE[outcome];
           if (message) fail(message);
         }
       } finally {
+        // Free the composer before the re-read: a send right after a reply is never dropped.
         setPending(null);
         busy.current = false;
       }
+      await settle();
     },
     [failure, queryClient, settle],
   );

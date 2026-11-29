@@ -3,7 +3,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Turn } from "./conversation";
-import { NOT_FINISHED, NOT_REACHED, useTellKoach } from "./useTellKoach";
+import { NOT_FINISHED, NOT_REACHED, useConversation, useTellKoach } from "./useTellKoach";
 
 // The send and recovery paths of Tell Koach against a stubbed server: what the
 // person sees, which Turn ID each send carries, and that typed words survive.
@@ -189,4 +189,42 @@ describe("useTellKoach", () => {
     expect(result.current.failure).toBeNull();
     expect(reads).toBe(3);
   }, 10_000);
+
+  it("takes the next send as soon as a reply ends, while the conversation is still re-read", async () => {
+    // The first read answers; every re-read after it hangs, as on a slow phone.
+    let reads = 0;
+    const posts: string[] = [];
+    vi.stubGlobal("fetch", async (_url: string, init?: RequestInit) => {
+      if (init?.method === "POST") {
+        const { id } = JSON.parse(String(init.body));
+        posts.push(id);
+        return stream(
+          frame({ type: "started", person_turn_id: id, agent_turn_id: `a${posts.length}` }) +
+            frame({ type: "done", turn_id: `a${posts.length}`, text: "Saved." }),
+        );
+      }
+      reads += 1;
+      return reads === 1 ? conversation([]) : new Promise<Response>(() => {});
+    });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+    const { result } = renderHook(
+      () => ({ tell: useTellKoach(), conversation: useConversation(false) }),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.conversation.data).toBeDefined());
+    act(() => {
+      void result.current.tell.send("8200 steps");
+    });
+    await waitFor(() => expect(result.current.tell.pending).toBeNull());
+    expect(reads).toBe(2);
+    // The finished Turns show from what streamed, before the re-read returns.
+    expect(result.current.conversation.data?.turns.map((t) => t.status)).toEqual(["done", "done"]);
+    act(() => {
+      void result.current.tell.send("and coffee");
+    });
+    await waitFor(() => expect(posts).toHaveLength(2));
+  });
 });
