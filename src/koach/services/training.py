@@ -16,7 +16,9 @@ Repeat-safe (constitution 3.4):
 
 Rules the database can't check, because they read another row (TDD 5.6):
 - a recorded set refuses a field its exercise is not measured by;
-- `measured_by` cannot change once the exercise has a recorded set.
+- `measured_by` cannot change once the exercise has a recorded set or a goal
+  reads it. A write that relies on it share-locks the exercise and a change
+  update-locks it, so the rule holds under concurrent writes.
 
 Agents may record, edit and delete any of the person's sessions and edit the
 library, as the person can, through the tool catalog (services/tools/training.py,
@@ -115,7 +117,8 @@ class MeasuredByFixedError(AppError):
 
     def __init__(self) -> None:
         super().__init__(
-            "This exercise has recorded sets, so how it is measured can't change."
+            "This exercise has recorded sets or a goal reads it, so how it is"
+            " measured can't change."
         )
 
 
@@ -211,7 +214,7 @@ async def edit_exercise(
     """Set what is given; None keeps it. Renaming keeps history (TRN-1)."""
     async with unit_of_work(actor, sessions) as session:
         exercises = ExerciseRepository(session, actor.user_id)
-        exercise = await exercises.get(exercise_id)
+        exercise = await exercises.locked(exercise_id, update=True)
         if exercise is None:
             raise NotFoundError()
         changes: dict[str, object] = {}
@@ -221,7 +224,9 @@ async def edit_exercise(
                 raise ExerciseNameTakenError()
             changes["name"] = name.strip()
         if measured_by is not None and measured_by != exercise.measured_by:
-            if await exercises.has_recorded_sets(exercise_id):
+            if await exercises.has_recorded_sets(
+                exercise_id
+            ) or await exercises.has_goals(exercise_id):
                 raise MeasuredByFixedError()
             changes["measured_by"] = measured_by
         if load_convention is not None:
@@ -271,6 +276,7 @@ def _values(row: RecordedSet) -> SetValues:
 
 async def _checked_sets(exercises: ExerciseRepository, sets: Sequence[SetIn]) -> None:
     """Each set names a live exercise of the User and fits how it is measured."""
+    await exercises.lock_shared(sorted({given.exercise_id for given in sets}))
     library = {exercise.id: exercise for exercise in await exercises.library()}
     for position, given in enumerate(sets):
         exercise = library.get(given.exercise_id)

@@ -140,9 +140,16 @@ class GoalReading:
                 found.append(("load_unit", "kg or lb"))
             if self.threshold < 0:
                 found.append(("threshold", "zero or more"))
-        if self.reads != "personal_record" and (
-            self.exercise_id is not None or self.reps is not None
-        ):
+        if self.reads == "personal_record":
+            if self.kind != "reach" or self.direction != "at_least":
+                found.append(("reads", "a personal record is an at-least reach goal"))
+            if self.exercise_id is None:
+                found.append(
+                    ("exercise_id", "a personal-record goal names an exercise")
+                )
+            if self.reps is None or self.reps < 1:
+                found.append(("reps", "a personal-record goal names reps, 1 or more"))
+        elif self.exercise_id is not None or self.reps is not None:
             found.append(("exercise_id", "only personal-record goals name an exercise"))
         if self.end_date is not None and self.end_date < started_on:
             found.append(("end_date", "on or after the day the goal starts"))

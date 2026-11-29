@@ -24,8 +24,9 @@ Rules (D2, D11, D17, D18, SEA-1 to SEA-5), the pure ones in `domain.seasons`:
   after it, until the next one;
 - a period holds one check-in answer; answering again replaces it.
 
-Personal-record goals read recorded sets of an exercise, which T13 adds; until
-then they are refused with `personal_record_unavailable`.
+A personal-record goal reads one of the User's exercises measured by reps
+(T13); the exercise is share-locked while the goal is added, so how it is
+measured can't change under it.
 """
 
 import uuid
@@ -61,6 +62,7 @@ from koach.repositories.seasons import (
     SeasonRepository,
     SystemRepository,
 )
+from koach.repositories.training import ExerciseRepository
 from koach.services.unit_of_work import Actor, unit_of_work
 
 now: Callable[[], datetime] = lambda: datetime.now(UTC)  # noqa: E731
@@ -131,18 +133,6 @@ class CheckInHasNoTargetError(AppError):
 
     def __init__(self) -> None:
         super().__init__("A check-in habit is answered yes or no and has no target.")
-
-
-class PersonalRecordUnavailableError(AppError):
-    """The seam for T13: personal-record goals need the exercise library."""
-
-    status_code = 422
-    code = "personal_record_unavailable"
-
-    def __init__(self) -> None:
-        super().__init__(
-            "Goals that read a personal record arrive with the exercise library."
-        )
 
 
 @dataclass
@@ -403,6 +393,26 @@ async def season_tree(
     )
 
 
+async def _readable_exercise(
+    session: AsyncSession, user_id: UUID, exercise_id: UUID | None
+) -> None:
+    """A personal-record goal reads a live exercise of the User, measured by reps."""
+    if exercise_id is None:
+        return  # the reading's own check names the missing exercise
+    exercise = await ExerciseRepository(session, user_id).locked(exercise_id)
+    if exercise is None:
+        _refuse([("exercise_id", "not an exercise in your library")])
+    elif exercise.measured_by != "reps":
+        _refuse(
+            [
+                (
+                    "exercise_id",
+                    "a personal-record goal reads an exercise measured by reps",
+                )
+            ]
+        )
+
+
 # --- goals --------------------------------------------------------------------
 
 
@@ -425,9 +435,9 @@ async def add_goal(
     Repeating it returns both; the same IDs with different input conflict.
     `started_on` defaults to today.
     """
-    if reading.reads == "personal_record":
-        raise PersonalRecordUnavailableError()
     async with unit_of_work(actor, sessions) as session:
+        if reading.reads == "personal_record":
+            await _readable_exercise(session, actor.user_id, reading.exercise_id)
         season = _found(await SeasonRepository(session, actor.user_id).get(season_id))
         goals = GoalRepository(session, actor.user_id)
         placed = await _placement(goals, actor, goal_id, season, started_on, "season")

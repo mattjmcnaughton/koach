@@ -15,7 +15,7 @@ from typing import Literal
 
 ActivityType = Literal["strength", "ride", "run", "walk", "ruck", "other"]
 LoadConvention = Literal["total", "per_hand", "bodyweight_plus"]
-LoadUnit = Literal["lb", "kg"]
+LoadUnit = Literal["kg", "lb"]
 MeasuredBy = Literal["reps", "time", "distance"]
 SetType = Literal["warm_up", "working"]
 DistanceUnit = Literal["m", "km", "mi", "yd", "ft"]

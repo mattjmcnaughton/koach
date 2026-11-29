@@ -948,8 +948,8 @@
           },
           "unit": {
             "enum": [
-              "lb",
-              "kg"
+              "kg",
+              "lb"
             ],
             "title": "Unit",
             "type": "string"
@@ -999,8 +999,8 @@
           },
           "unit": {
             "enum": [
-              "lb",
-              "kg"
+              "kg",
+              "lb"
             ],
             "title": "Unit",
             "type": "string"
@@ -2323,8 +2323,8 @@
         "properties": {
           "unit": {
             "enum": [
-              "lb",
-              "kg"
+              "kg",
+              "lb"
             ],
             "title": "Unit",
             "type": "string"
