@@ -978,8 +978,9 @@ Constitution 7.2 and 7.4, U18.
 - **Screens** are checked with Playwright at 390 × 844 against the backend with
   synthetic data (constitution 5.6), one screenshot per state the ticket names,
   inspected before merge.
-- **CI** runs `just gate-expensive` on every pull request and on `main`; it is the
-  merge gate.
+- **CI** runs the checks of `just gate-expensive` on every pull request and on
+  `main`, split into parallel jobs (backend, frontend, integration, e2e, Docker
+  build); its `gate` job, their combined result, is the merge gate.
 - **Release gates.** R0 is done when RG-2 and RG-3 pass on the owner's iPhone
   against https://koach.mattjmcnaughton.com and both probes report accurately. R1 is
   done when T27's flow passes and the owner has used Koach daily instead of separate

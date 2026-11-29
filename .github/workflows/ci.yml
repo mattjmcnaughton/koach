@@ -13,10 +13,40 @@ permissions:
 concurrency:
   group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+# The checks of `just gate-expensive`, split into jobs that run in parallel. The
+# `gate` job at the end is their combined result.
 jobs:
-  gate:
+  backend:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.12.3"
+          python-version: "3.12"
+      - uses: extractions/setup-just@v3
+      - run: uv sync --dev --frozen
+      - run: just gate-be
+
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: pnpm/action-setup@v4
+        with:
+          version: "11.21.0"
+      - uses: extractions/setup-just@v3
+      - run: pnpm --dir src/koach/web/frontend install --frozen-lockfile
+      - run: just gate-fe
+
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     services:
       postgres:
         image: postgres:16
@@ -54,6 +84,48 @@ jobs:
       - uses: extractions/setup-just@v3
       - run: uv sync --dev --frozen
       - run: pnpm --dir src/koach/web/frontend install --frozen-lockfile
+      - name: Wait for Keycloak
+        run: |
+          timeout 180 sh -c 'until curl -fs http://localhost:8180/realms/koach/.well-known/openid-configuration > /dev/null; do sleep 2; done' \
+            || (docker logs keycloak; exit 1)
+      - run: just test-integration
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start Keycloak
+        run: |
+          docker run -d --name keycloak -p 8180:8080 \
+            -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD=admin \
+            -v "$PWD/tests/keycloak:/opt/keycloak/data/import:ro" \
+            quay.io/keycloak/keycloak:26.8.2 start-dev --import-realm
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.12.3"
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: pnpm/action-setup@v4
+        with:
+          version: "11.21.0"
+      - uses: extractions/setup-just@v3
+      - run: uv sync --dev --frozen
+      - run: pnpm --dir src/koach/web/frontend install --frozen-lockfile
       - run: pnpm --dir src/koach/web/frontend exec playwright install --with-deps chromium
       - name: Wait for Keycloak
         run: |
@@ -69,5 +141,23 @@ jobs:
             -c "CREATE ROLE koach_app NOSUPERUSER NOCREATEDB NOCREATEROLE" \
             -c "CREATE DATABASE koach"
           uv run alembic upgrade head
-      - run: just gate-expensive
+      - run: just test-e2e
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
       - run: docker build -t koach .
+
+  # The combined result: fails unless every job above succeeded.
+  gate:
+    if: always()
+    needs: [backend, frontend, integration, e2e, docker]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed
+        run: |
+          echo '${{ toJSON(needs) }}'
+          test "${{ !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && !contains(needs.*.result, 'skipped') }}" = true
