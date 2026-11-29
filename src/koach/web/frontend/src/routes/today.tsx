@@ -1,3 +1,4 @@
+import { FoodQuickAdd } from "@/features/food/FoodQuickAdd";
 import { TodayLog } from "@/features/log/TodayLog";
 import { todayIn } from "@/features/log/measurements";
 import { apiFetch } from "@/lib/api";
@@ -27,7 +28,10 @@ function Today() {
         )}
       </header>
       {profile.data && date ? (
-        <TodayLog date={date} units={profile.data.units} />
+        <>
+          <FoodQuickAdd date={date} units={profile.data.units} />
+          <TodayLog date={date} units={profile.data.units} />
+        </>
       ) : profile.isError ? (
         <section role="alert" className="rounded-3xl bg-danger-soft p-4 text-sm text-danger">
           <p>Koach couldn't load today.</p>

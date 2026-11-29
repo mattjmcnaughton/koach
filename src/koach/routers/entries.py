@@ -21,6 +21,7 @@ from koach.dtos.entries import (
     MeasurementOut,
     MeasurementValueIn,
 )
+from koach.dtos.food import DrinkOut, MealOut
 from koach.middleware import request_id
 from koach.services import entries
 from koach.services.auth import CurrentUser
@@ -58,6 +59,10 @@ def _out(recorded: entries.RecordedEntry) -> EntryOut:
             value=measurement.value,
             estimated=list(measurement.estimated),
         ),
+        meal=None
+        if recorded.meal is None
+        else MealOut.of(recorded.meal, recorded.portions),
+        drink=None if recorded.drink is None else DrinkOut.of(recorded.drink),
     )
 
 

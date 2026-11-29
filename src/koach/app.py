@@ -7,7 +7,15 @@ from fastapi import FastAPI
 from koach.errors import install_error_handlers
 from koach.logging import configure_logging
 from koach.middleware import RequestIDMiddleware
-from koach.routers import access_requests, auth, entries, health, model_keys, profile
+from koach.routers import (
+    access_requests,
+    auth,
+    entries,
+    food,
+    health,
+    model_keys,
+    profile,
+)
 from koach.telemetry import configure_telemetry
 from koach.web.serve import mount_frontend
 
@@ -38,6 +46,7 @@ def create_app() -> FastAPI:
     app.include_router(profile.router)
     app.include_router(model_keys.router)
     app.include_router(entries.router)
+    app.include_router(food.router)
 
     # Mount frontend static files (only serves if dist/ exists)
     mount_frontend(app)
