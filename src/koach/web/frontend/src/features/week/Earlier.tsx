@@ -2,11 +2,12 @@ import { EntryRows, type Open } from "@/features/log/EntryRows";
 import type { Units } from "@/features/log/measurements";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
+import { PlanList } from "./PlanRows";
 import { addDays, longDate, weekLabel } from "./dates";
-import { FILTERS, type Filter, readWeek, shownDates } from "./log";
+import { FILTERS, type Filter, readWeek, shownDays } from "./log";
 
 // Earlier (UI-6): the log before the week shown, a week at a time. Each week is
-// two range reads, its entries and its training sessions, loaded as the person
+// three range reads, its entries, training sessions and plan items, loaded as the person
 // scrolls to the foot of the list; the filters only choose what to show from
 // what is loaded. Scrolling stops loading by itself after a week with nothing
 // the filter shows, so a sparse log or filter never reads back in time without
@@ -14,10 +15,12 @@ import { FILTERS, type Filter, readWeek, shownDates } from "./log";
 // a return to Week, only when a save refreshes the log.
 export function Earlier({
   before,
+  today,
   units,
   onOpen,
 }: {
   before: string;
+  today: string;
   units: Units;
   onOpen: (open: Open) => void;
 }) {
@@ -33,7 +36,7 @@ export function Earlier({
   });
   const pages = weeks.data?.pages ?? [];
   const last = pages[pages.length - 1] as (typeof pages)[number] | undefined;
-  const stopped = last !== undefined && shownDates(last.entries, filter).length === 0;
+  const stopped = last !== undefined && shownDays(last.entries, last.plans, filter).length === 0;
   const label = FILTERS.find((f) => f.id === filter)?.label.toLowerCase();
   const foot = useRef<HTMLDivElement>(null);
 
@@ -79,16 +82,27 @@ export function Earlier({
       </fieldset>
       {pages.map((page) => (
         <div key={page.start} data-earlier-week={page.start} className="space-y-3">
-          {shownDates(page.entries, filter).map(([date, entries]) => (
+          {shownDays(page.entries, page.plans, filter).map(({ date, entries, plans }) => (
             <div key={date}>
               <h3 className="mb-1 text-sm font-semibold text-muted">{longDate(date)}</h3>
-              <div className="rounded-3xl bg-card p-2 shadow-soft">
-                <EntryRows
-                  entries={entries}
-                  sessions={page.sessions}
-                  units={units}
-                  onOpen={onOpen}
-                />
+              <div className="space-y-0.5 rounded-3xl bg-card p-2 shadow-soft">
+                {plans.length > 0 && (
+                  <PlanList
+                    date={date}
+                    items={plans}
+                    today={today}
+                    sessions={page.sessions}
+                    onOpen={onOpen}
+                  />
+                )}
+                {entries.length > 0 && (
+                  <EntryRows
+                    entries={entries}
+                    sessions={page.sessions}
+                    units={units}
+                    onOpen={onOpen}
+                  />
+                )}
               </div>
             </div>
           ))}

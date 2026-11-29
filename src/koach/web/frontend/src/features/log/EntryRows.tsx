@@ -3,36 +3,40 @@ import { MealSheet } from "@/features/food/MealSheet";
 import { foodRow } from "@/features/food/food";
 import { TrainingSheet } from "@/features/training/TrainingSheet";
 import { type Session, activityLabel, sessionDetail } from "@/features/training/training";
+import { PlanItemSheet, PlanSheet } from "@/features/week/PlanRows";
+import type { PlanItem } from "@/features/week/plans";
 import { apiFetch } from "@/lib/api";
 import { MeasurementSheet } from "./MeasurementSheet";
 import { type Entry, type Units, formatValue, kindLabels } from "./measurements";
 
 // The one entry row of the log: Today's log, Week and Earlier all list entries
-// with it, and open what is tapped in the same sheets.
-
-// What a row or a "+" opens: an entry to edit (a training session with its
-// sets), or a new one of a kind on a date.
+// with it, and open what is tapped in the same sheets: an entry to edit (a
+// training session with its sets), a new one of a kind on a date, a plan item
+// to record, or planning on a date.
 export type Open =
   | { entry: Entry; session?: Session }
   | { kind: "meal" | "drink" | "measurement" | "workout"; date: string }
+  | { plan: PlanItem }
+  | { planning: string }
   | null;
 
 export type Sessions = Map<string, Session>;
 
 /**
- * The log from `from` to `to`: its entries, and its training sessions' sets
- * joined by entry ID, one range read each, never one per day or entry. Read it
- * under the "entries" key, so a save or an agent's write refreshes it, and one
- * failure fails the whole range.
+ * The log from `from` to `to`: its entries, its training sessions' sets
+ * joined by entry ID, and its plan items with their outcomes, one range read
+ * each, never one per day or entry. Read it under the "entries" key, so a save
+ * or an agent's write refreshes it, and one failure fails the whole range.
  */
 export async function readLog(from: string, to: string) {
   const query = { from, to };
-  const [found, training] = await Promise.all([
+  const [found, training, planned] = await Promise.all([
     apiFetch("/api/entries", { query }),
     apiFetch("/api/training-sessions", { query }),
+    apiFetch("/api/plan-items", { query }),
   ]);
   const sessions: Sessions = new Map(training.training_sessions.map((t) => [t.id, t]));
-  return { entries: found.entries, sessions };
+  return { entries: found.entries, sessions, plans: planned.plan_items };
 }
 
 /**
@@ -135,6 +139,10 @@ export function EntrySheet({
   onClose: () => void;
 }) {
   if (!open) return null;
+  if ("plan" in open) {
+    return <PlanItemSheet key={open.plan.id} item={open.plan} units={units} onClose={onClose} />;
+  }
+  if ("planning" in open) return <PlanSheet date={open.planning} onClose={onClose} />;
   if ("entry" in open) {
     const { entry, session } = open;
     const date = entry.local_date;

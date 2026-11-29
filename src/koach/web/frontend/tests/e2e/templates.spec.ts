@@ -38,9 +38,13 @@ test("Workouts creates a template with set targets, refuses a bad set, and edits
     locale: "en-US",
   });
   await signInFresh(page);
-  const training = page.getByRole("region", { name: "Training" });
-
-  await training.getByRole("button", { name: "Workouts" }).click();
+  // Workouts lives in Week's Training setup, where plans copy their targets from.
+  await expect(
+    page.getByRole("region", { name: "Training" }).getByRole("button", { name: "Workouts" }),
+  ).toHaveCount(0);
+  await page.getByRole("link", { name: "Week" }).first().click();
+  const setup = page.getByRole("region", { name: "Training setup" });
+  await setup.getByRole("button", { name: "Workouts" }).click();
   const list = page.getByRole("dialog", { name: "Your workouts" });
   await expect(list.getByText("No workouts yet.")).toBeVisible();
   await shot(page, "templates-empty");

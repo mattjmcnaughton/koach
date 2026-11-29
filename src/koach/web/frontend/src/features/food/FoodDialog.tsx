@@ -18,6 +18,8 @@ type Props = {
   /** Bottom left: a destructive action, or nothing. */
   danger?: ReactNode;
   submitLabel: string;
+  /** Nothing to submit, such as a picker: one Close in place of Cancel and submit. */
+  closeOnly?: boolean;
   children: ReactNode;
 };
 
@@ -30,6 +32,7 @@ export function FoodDialog({
   onSubmit,
   danger,
   submitLabel,
+  closeOnly = false,
   children,
 }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -59,11 +62,13 @@ export function FoodDialog({
           {danger ?? <span />}
           <div className="flex gap-2">
             <button type="button" disabled={busy} onClick={onClose} className={secondaryButton}>
-              Cancel
+              {closeOnly ? "Close" : "Cancel"}
             </button>
-            <button type="submit" disabled={busy} className={primaryButton}>
-              {submitLabel}
-            </button>
+            {!closeOnly && (
+              <button type="submit" disabled={busy} className={primaryButton}>
+                {submitLabel}
+              </button>
+            )}
           </div>
         </div>
       </form>

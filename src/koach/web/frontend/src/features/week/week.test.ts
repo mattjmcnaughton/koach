@@ -1,7 +1,8 @@
 import type { Entry } from "@/features/log/measurements";
 import { describe, expect, it } from "vitest";
 import { addDays, weekLabel, weekStart } from "./dates";
-import { shownDates } from "./log";
+import { shownDays } from "./log";
+import { type PlanItem, planOffers, plansByDate } from "./plans";
 
 describe("weekStart", () => {
   it("is the Monday of the week, Sunday included in the week before it", () => {
@@ -40,7 +41,39 @@ function entry(kind: Entry["kind"], local_date: string, local_time: string | nul
   };
 }
 
-describe("shownDates", () => {
+function plan(
+  kind: PlanItem["kind"],
+  local_date: string,
+  outcome: PlanItem["outcome"] = null,
+): PlanItem {
+  n += 1;
+  return {
+    id: `00000000-0000-4000-9000-${String(n).padStart(12, "0")}`,
+    kind,
+    local_date,
+    local_time: null,
+    created_at: "2026-11-29T12:00:00Z",
+    workout:
+      kind === "rest"
+        ? null
+        : { name: "Strength A", activity_type: "strength", template_id: null, exercises: [] },
+    outcome,
+  };
+}
+
+function done(entry_id: string, entry_local_date: string): PlanItem["outcome"] {
+  return {
+    outcome: "done",
+    reason: null,
+    entry_id,
+    entry_local_date,
+    source: "person",
+    agent_id: null,
+    recorded_at: "2026-11-29T12:00:00Z",
+  };
+}
+
+describe("shownDays", () => {
   const log = [
     entry("meal", "2026-11-17", "19:00"),
     entry("drink", "2026-11-17"),
@@ -50,10 +83,9 @@ describe("shownDates", () => {
   ];
 
   it("lists newest day first and each day's entries by time, untimed last", () => {
-    const days = shownDates(log, "all");
-    expect(days.map(([date]) => date)).toEqual(["2026-11-19", "2026-11-17", "2026-11-16"]);
-    const [, tuesday] = days[1];
-    expect(tuesday.map((e) => [e.kind, e.local_time])).toEqual([
+    const days = shownDays(log, [], "all");
+    expect(days.map((d) => d.date)).toEqual(["2026-11-19", "2026-11-17", "2026-11-16"]);
+    expect(days[1].entries.map((e) => [e.kind, e.local_time])).toEqual([
       ["meal", "08:00"],
       ["meal", "19:00"],
       ["drink", null],
@@ -61,12 +93,68 @@ describe("shownDates", () => {
   });
 
   it("keeps only the days with something the filter shows", () => {
-    expect(shownDates(log, "drinks").map(([date, es]) => [date, es.length])).toEqual([
+    expect(shownDays(log, [], "drinks").map((d) => [d.date, d.entries.length])).toEqual([
       ["2026-11-17", 1],
       ["2026-11-16", 1],
     ]);
-    expect(shownDates(log, "measurements").map(([date]) => date)).toEqual(["2026-11-19"]);
-    // Plans shows plan items only, never entries.
-    expect(shownDates(log, "plans")).toEqual([]);
+    expect(shownDays(log, [], "measurements").map((d) => d.date)).toEqual(["2026-11-19"]);
+    expect(shownDays(log, [], "plans")).toEqual([]);
+  });
+
+  it("shows plan items under Everything and Plans, on days with nothing logged too", () => {
+    const session = entry("training_session", "2026-11-18");
+    // Done on Wednesday for Monday's plan; rest on a day with nothing logged.
+    const monday = plan("workout", "2026-11-16", done(session.id, "2026-11-18"));
+    const rest = plan("rest", "2026-11-20");
+    const plans = [monday, rest];
+    const all = shownDays([...log, session], plans, "all");
+    // The session an outcome links shows through its plan item, not twice.
+    expect(all.map((d) => [d.date, d.entries.length, d.plans.length])).toEqual([
+      ["2026-11-20", 0, 1],
+      ["2026-11-19", 1, 0],
+      ["2026-11-17", 3, 0],
+      ["2026-11-16", 1, 1],
+    ]);
+    expect(shownDays([...log, session], plans, "plans").map((d) => d.date)).toEqual([
+      "2026-11-20",
+      "2026-11-16",
+    ]);
+    // Training shows sessions, linked or not, and no plan items.
+    const training = shownDays([...log, session], plans, "training");
+    expect(training.map((d) => [d.date, d.entries.length, d.plans.length])).toEqual([
+      ["2026-11-18", 1, 0],
+    ]);
+  });
+});
+
+describe("planOffers", () => {
+  const day = "2026-11-24";
+  const strength = { id: "s1", activity_type: "strength" };
+  const run = { id: "r1", activity_type: "run" };
+
+  it("offers unrecorded rest replaced by a workout no outcome links, and nothing else", () => {
+    const rest = plan("rest", day);
+    expect(planOffers(plansByDate([rest])(day), [run])).toEqual(new Map([[rest.id, "r1"]]));
+    expect(planOffers(plansByDate([rest])(day), []).size).toBe(0);
+    const recorded = plansByDate([{ ...rest, outcome: done("r1", day) }]);
+    expect(planOffers(recorded(day), [run]).size).toBe(0);
+    expect(planOffers(plansByDate([])(day), [run]).size).toBe(0);
+  });
+
+  it("offers each unrecorded planned workout a session of its type to mark done", () => {
+    const a = plan("workout", day);
+    const b = plan("workout", day);
+    const rest = plan("rest", day);
+    const recorded = { ...plan("workout", day), outcome: done("x", day) };
+    const plans = plansByDate([a, b, rest, recorded])(day);
+    // Two matches are a choice: both are offered, and rest is not.
+    expect(planOffers(plans, [run, strength])).toEqual(
+      new Map([
+        [a.id, "s1"],
+        [b.id, "s1"],
+      ]),
+    );
+    // A session of another type matches no planned workout, so rest is offered.
+    expect(planOffers(plans, [run])).toEqual(new Map([[rest.id, "r1"]]));
   });
 });

@@ -10,13 +10,15 @@ import {
   progressTone,
   recordLabel,
 } from "@/features/season/progress";
+import { WorkoutsSheet } from "@/features/training/WorkoutsSheet";
 import { apiFetch } from "@/lib/api";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Earlier } from "./Earlier";
+import { PlanList } from "./PlanRows";
 import { addDays, longDate, weekDays, weekLabel, weekStart, weekdayShort } from "./dates";
 import { byDate, readWeek } from "./log";
-import { type DayPlans, isOpen, usePlans } from "./plans";
+import { type DayPlans, isOpen, linkedEntries, planOffers, plansByDate } from "./plans";
 
 // Week (UI-5): the week's habits, then one card of seven day rows with a
 // single "+" each, then Earlier (UI-6). The screen makes a fixed set of reads
@@ -97,7 +99,9 @@ function WeekBody({ start, today, units }: { start: string; today: string; units
   const end = addDays(start, 6);
   const log = useQuery({ queryKey: ["entries", start, end], queryFn: () => readWeek(start) });
   const sessions: Sessions = log.data?.sessions ?? new Map();
-  const plans = usePlans(start, end);
+  const items = log.data?.plans ?? [];
+  const plans = plansByDate(items);
+  const linked = linkedEntries(items);
   const [open, setOpen] = useState<Open>(null);
   const days = byDate(log.data?.entries ?? []);
 
@@ -127,6 +131,7 @@ function WeekBody({ start, today, units }: { start: string; today: string; units
                 date={date}
                 today={today}
                 plans={plans(date)}
+                linked={linked}
                 entries={log.data ? (days.get(date) ?? []) : null}
                 sessions={sessions}
                 units={units}
@@ -136,19 +141,22 @@ function WeekBody({ start, today, units }: { start: string; today: string; units
           </ul>
         )}
       </section>
-      <Earlier before={start} units={units} onOpen={setOpen} />
+      <TrainingSetup />
+      <Earlier before={start} today={today} units={units} onOpen={setOpen} />
       <EntrySheet open={open} units={units} onClose={() => setOpen(null)} />
     </>
   );
 }
 
-// One day: its date, whether it is open, its training sessions, how much else
-// is in its log (tap to see it), and one "+" for what can be added. Plan items join from T15 (plans.ts);
-// until then a day still to come has nothing to add, so it has no "+".
+// One day: its date, whether it is open, its planned rest and workouts, the
+// training no outcome links, how much else is in its log (tap to see it), and
+// one "+" for what can be added: planning and rest on any day, and the log on
+// days that have come.
 function DayRow({
   date,
   today,
   plans,
+  linked,
   entries,
   sessions,
   units,
@@ -157,6 +165,7 @@ function DayRow({
   date: string;
   today: string;
   plans: DayPlans;
+  linked: Set<string>;
   entries: Entry[] | null;
   sessions: Sessions;
   units: Units;
@@ -167,9 +176,35 @@ function DayRow({
   const isToday = date === today;
   // Training shows on the day itself, as in the prototype; the rest of the
   // log opens from "N in log".
-  const workouts = entries?.filter((e) => e.kind === "training_session") ?? [];
+  // A workout an outcome links shows through its plan item instead.
+  const workouts = entries?.filter((e) => e.kind === "training_session" && !linked.has(e.id)) ?? [];
   const rest = entries?.filter((e) => e.kind !== "training_session") ?? [];
   const count = rest.length;
+  const offers = planOffers(
+    plans,
+    workouts.map((w) => ({ id: w.id, activity_type: sessions.get(w.id)?.activity_type })),
+  );
+  const items = [...(plans.rest ? [plans.rest] : []), ...plans.workouts];
+  const queryClient = useQueryClient();
+  const toggleRest = useMutation({
+    mutationFn: async () => {
+      if (plans.rest) {
+        await apiFetch("/api/plan-items/{plan_item_id}", {
+          method: "delete",
+          params: { plan_item_id: plans.rest.id },
+        });
+      } else {
+        await apiFetch("/api/planned-rest", {
+          method: "post",
+          body: { id: crypto.randomUUID(), local_date: date },
+        });
+      }
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["entries"] });
+      setAdding(false);
+    },
+  });
   return (
     <li className={`px-4 py-1.5 ${isToday ? "bg-pine-soft/45" : ""}`}>
       <div className="flex min-h-11 items-center gap-2">
@@ -197,34 +232,43 @@ function DayRow({
             {count} in log
           </button>
         )}
-        {date <= today && (
-          <button
-            type="button"
-            aria-label={`Add to ${longDate(date)}`}
-            aria-expanded={adding}
-            onClick={() => setAdding(!adding)}
-            className={`-mr-2 inline-flex size-11 items-center justify-center rounded-full transition-colors ${
-              adding
-                ? "bg-pine text-white"
-                : "text-pine-strong [@media(hover:hover)]:hover:bg-pine-soft"
-            }`}
+        <button
+          type="button"
+          aria-label={`Add to ${longDate(date)}`}
+          aria-expanded={adding}
+          onClick={() => setAdding(!adding)}
+          className={`-mr-2 inline-flex size-11 items-center justify-center rounded-full transition-colors ${
+            adding
+              ? "bg-pine text-white"
+              : "text-pine-strong [@media(hover:hover)]:hover:bg-pine-soft"
+          }`}
+        >
+          <svg
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+            className={`size-5 transition-transform ${adding ? "rotate-45" : ""}`}
+            fill="none"
           >
-            <svg
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-              className={`size-5 transition-transform ${adding ? "rotate-45" : ""}`}
-              fill="none"
-            >
-              <path
-                d="M12 5v14M5 12h14"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-              />
-            </svg>
-          </button>
-        )}
+            <path
+              d="M12 5v14M5 12h14"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+            />
+          </svg>
+        </button>
       </div>
+      {items.length > 0 && (
+        <PlanList
+          date={date}
+          items={items}
+          today={today}
+          sessions={sessions}
+          offers={offers}
+          onOpen={onOpen}
+          className="-mx-2 pb-1.5"
+        />
+      )}
       {workouts.length > 0 && (
         <div className="-mx-2 pb-1.5">
           <EntryRows entries={workouts} sessions={sessions} units={units} onOpen={onOpen} />
@@ -237,13 +281,35 @@ function DayRow({
       )}
       {adding && (
         <div className="mb-2 flex flex-wrap gap-2 border-t border-line pt-2">
-          {(
-            [
-              ["workout", "Workout"],
-              ["meal", "Meal"],
-              ["drink", "Drink"],
-              ["measurement", "Measurement"],
-            ] as const
+          <button
+            type="button"
+            onClick={() => {
+              setAdding(false);
+              onOpen({ planning: date });
+            }}
+            className={addClass}
+          >
+            Plan something
+          </button>
+          {!plans.rest?.outcome && (
+            <button
+              type="button"
+              aria-pressed={plans.rest !== null}
+              disabled={toggleRest.isPending}
+              onClick={() => toggleRest.mutate()}
+              className={addClass}
+            >
+              {plans.rest ? "Not a rest day" : "Rest day"}
+            </button>
+          )}
+          {(date <= today
+            ? ([
+                ["workout", "Workout"],
+                ["meal", "Meal"],
+                ["drink", "Drink"],
+                ["measurement", "Measurement"],
+              ] as const)
+            : []
           ).map(([kind, label]) => (
             <button
               key={kind}
@@ -252,14 +318,44 @@ function DayRow({
                 setAdding(false);
                 onOpen({ kind, date });
               }}
-              className="inline-flex min-h-11 items-center rounded-2xl border border-line-strong bg-card px-3 text-sm font-semibold transition-colors [@media(hover:hover)]:hover:bg-cream"
+              className={addClass}
             >
               {label}
             </button>
           ))}
+          {toggleRest.isError && (
+            <p role="alert" className="w-full text-sm text-danger">
+              Koach couldn't change the rest day. Try again.
+            </p>
+          )}
         </div>
       )}
     </li>
+  );
+}
+
+const addClass =
+  "inline-flex min-h-11 items-center rounded-2xl border border-line-strong bg-card px-3 text-sm font-semibold transition-colors disabled:opacity-50 [@media(hover:hover)]:hover:bg-cream";
+
+// Training setup, as in the prototype: the workouts that plans copy their
+// targets from (TRN-3). Programs join in R2.
+function TrainingSetup() {
+  const [open, setOpen] = useState(false);
+  return (
+    <section
+      aria-label="Training setup"
+      className="overflow-hidden rounded-3xl bg-card shadow-soft"
+    >
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="flex min-h-12 w-full items-center gap-3 px-4 text-left text-sm font-semibold transition-colors [@media(hover:hover)]:hover:bg-cream"
+      >
+        <span className="flex-1">Workouts</span>
+        <Chevron />
+      </button>
+      {open && <WorkoutsSheet onClose={() => setOpen(false)} />}
+    </section>
   );
 }
 
