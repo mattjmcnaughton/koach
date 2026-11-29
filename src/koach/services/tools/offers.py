@@ -1,13 +1,18 @@
-"""Offer tools: offer changes, and read the offers already made (T40, TDD R2 6).
+"""Offer tools: offer changes, and read the offers already made (T40, T59).
 
 `offer_changes` (AGT-13) is how an agent offers what it starts on its own:
-`{title, writes: [{tool, arguments}]}`, each a catalog write tool. It drafts
-each in order into the Turn's one offer; if any is refused, the call is
-refused and nothing from it is drafted, since it all runs in the call's one
-transaction. The operation behind it, `POST /api/offers`, is the one
-`AGENT_ONLY` operation (D25). Read only refuses it; it stays off MCP until R3
-(Q1 default, awaiting Matt). The model gives the title only: each line is the
-server's (`services/offers/lines.py`).
+`{title, message, writes: [{tool, arguments}]}`, each a catalog write tool. Its
+writes are checked with one dry run over the whole list, in order (R3 TDD 6.3);
+if any is refused, the call is refused with that write's position and code, and
+nothing from it is drafted, since it all runs in the call's one transaction.
+The operation behind it, `POST /api/offers`, is the one `AGENT_ONLY` operation
+(D25). Read only refuses it. The model gives the title and message only: each
+line is the server's (`services/offers/lines.py`).
+
+The built-in agent's call drafts into its Turn's one offer, which opens when the
+Turn ends. Over MCP the call is the whole offer, on a Turn of its own, with an
+`id` the agent chose and creates carrying theirs (`services/offers/external.py`,
+ADR 0012); this module's `run` is the built-in agent's.
 
 `read_offers` and `read_offer` let an agent see what is already open, so it
 does not offer it again. Applying and declining are the person's alone and
@@ -123,6 +128,9 @@ class OfferChangesIn(ToolInput):
     """What to offer. There is no line: Koach writes each change's line itself."""
 
     title: str | None = Field(default=None, min_length=1, max_length=80)
+    # An external agent's explanation, shown above the card as plain text (R3
+    # Q3). Koach's own agent explains in its reply instead, so it is not stored.
+    message: str | None = Field(default=None, min_length=1, max_length=2000)
     writes: list[OfferedWrite] = Field(min_length=1, max_length=MAX_WRITES)
 
 
@@ -148,19 +156,19 @@ async def _offer_changes(context: ToolCallContext, body: OfferChangesIn) -> Tool
         offers.parse_write(CATALOG, index, write.tool, write.arguments)
         for index, write in enumerate(body.writes)
     ]
-    drafted = [
-        await offers.draft(
-            context.sessions,
-            actor,
-            context.turn_id,
-            tool,
-            write,
+    drafted = await offers.draft(
+        context.sessions,
+        actor,
+        context.turn_id,
+        [
             # Each write's own ID, fixed by this call's place in the Turn.
-            uuid.uuid5(context.turn_id, f"{context.position}/{index}"),
-            CATALOG,
-        )
-        for index, (tool, write) in enumerate(parsed)
-    ]
+            offers.Drafting(
+                tool, write, uuid.uuid5(context.turn_id, f"{context.position}/{index}")
+            )
+            for index, (tool, write) in enumerate(parsed)
+        ],
+        CATALOG,
+    )
     offer_id = drafted[0].offer_id
     if body.title is not None:
         await offers.set_title(context.sessions, context.turn_id, body.title)
@@ -209,19 +217,26 @@ OFFER_TOOLS: tuple[CatalogTool, ...] = (
     CatalogTool(
         name=OFFER_CHANGES,
         description=(
-            "Offer changes the person did not ask for, for them to apply with "
-            "one tap: a short title and the writes, each a write tool's name "
-            "and the arguments you would call it with, in order. Nothing "
-            "changes until the person applies the offer; they apply all of it "
-            "or none. Every change you offer in this reply joins one offer, "
-            "so a later call may name an ID an earlier write creates "
-            "(created_id in its reply). If any write is refused, nothing from "
-            "the call is offered: fix it and call again. Say why in your "
-            "reply, and never say it is applied."
+            "Offer changes for the person to apply in Koach with one tap: a "
+            "short title, a short message saying why (agents outside Koach "
+            "only), and the writes, each a write tool's name and the arguments "
+            "you would call it with, in order. Nothing changes until the "
+            "person applies the offer; they apply all of it or none, and no "
+            "tool can apply it for them: read_offer shows whether they did. "
+            "Koach's own agent: every change you offer in this reply joins "
+            "one offer, so a later call may name an ID an earlier write "
+            "creates (created_id in its reply). Agents outside Koach: the "
+            "call is the whole offer, with an id you choose; each create in "
+            "it takes an id you choose in its arguments, and later writes "
+            "refer to it. If any write is refused, nothing from the call is "
+            "offered, and the error names its position: fix it and call "
+            "again. Never say it is applied."
         ),
         operation="POST /api/offers",
         input=OfferChangesIn,
         run=_offer_changes,
         writes=True,
+        # Over MCP the offer takes an ID the agent chooses (R3 TDD 6.3).
+        creates=True,
     ),
 )

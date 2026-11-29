@@ -46,7 +46,7 @@ from uuid import UUID
 
 import structlog
 from pydantic import SecretStr
-from sqlalchemy import or_
+from sqlalchemy import or_, select
 from sqlalchemy import text as sql
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -255,7 +255,29 @@ async def read_conversation(
     require_person_in_browser(actor)
     user_id = actor.user_id
     async with sessions() as session:
-        query = recent(user_id).limit(limit)
+        # An external agent's hour whose only calls offered is empty: each
+        # offer sits on a Turn of its own (R3 TDD 6.1), so it is left out.
+        has_calls = (
+            select(ToolCall.id)
+            .where(
+                ToolCall.user_id == user_id,
+                ToolCall.turn_id == Turn.id,
+                ToolCall.deleted_at.is_(None),
+            )
+            .exists()
+        )
+        query = (
+            recent(user_id)
+            .where(
+                or_(
+                    Turn.author == "person",
+                    Turn.agent_id == AGENT_ID,
+                    Turn.text.is_not(None),
+                    has_calls,
+                )
+            )
+            .limit(limit)
+        )
         if before is not None:
             query = query.where(Turn.started_at < before)
         turns = list(reversed((await session.scalars(query)).all()))

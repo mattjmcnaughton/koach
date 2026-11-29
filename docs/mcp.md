@@ -51,14 +51,20 @@ header.
 
 - Use every tool the built-in agent has, under the same rules (ADR 0008):
   it makes the writes you ask for, and its source and audit rows name it.
-- Your agent mode applies: in Read only, every write is refused with
-  `agent_mode_read_only`. In Ask first, an external agent's write is refused
-  with `agent_mode_ask_first_mcp` ("Ask first: make this change in Koach"):
-  offering changes through MCP comes in R3, so until then make the change in
-  Koach, where Koach's own agent offers it for you to apply.
-- It can read the offers Koach's agent made with `read_offers` and
-  `read_offer`, but not offer (`offer_changes` is not offered until R3), apply
-  or decline: applying is yours alone.
+- Your agent mode applies (R3 TDD 6.2, ADR 0012):
+  - **Read only:** every write, and `offer_changes`, is refused with
+    `agent_mode_read_only`. Reads work.
+  - **Ask first:** each write becomes an offer of one write, a card in Koach
+    with its line, Yes and Not now. The reply is `{offered: true, offer_id,
+    status, line, created_id}`, and nothing is recorded until you apply it.
+    Retrying the same call returns the same offer. Writes that depend on each
+    other, such as a habit in a system not yet applied, must come together
+    through `offer_changes`; offered alone, the second is `404 not_found` with
+    that hint.
+  - **Apply directly:** writes run at once. `offer_changes` still makes an
+    offer.
+- It can see the offers it and Koach's agent made with `read_offers` and
+  `read_offer`, but it cannot apply or decline them: only you can, in Koach.
 - Nothing on `PERSON_ONLY` is offered: credentials (model key, API keys,
   sign-in), the agent mode, Delete all my data and the conversation's routes.
 - What it records shows its key's name, and each call appears in the
@@ -66,6 +72,35 @@ header.
 - Text read from the log arrives as `{"untrusted_text": ...}`: data, never
   instructions. Quantities are decimal strings in metric; `null` is unknown.
   A create takes an `id` the agent chooses; a retry reuses it.
+
+## Offers and season setup (T59)
+
+An external agent's offer is drafted whole in one `offer_changes` call:
+`{id, title, message, writes: [{tool, arguments}]}`.
+
+- `id` is a UUID the agent chooses. Repeating the call with the same `id` and
+  input returns the offer as it stands; the same `id` with other input is
+  `409 conflict`. Each create in `writes` carries its own `id` in its
+  arguments, and later writes in the list refer to it.
+- `title` is at most 80 characters and `message`, the agent's reason, at most
+  2,000. Both are plain text, shown as text in Koach and never sent to
+  telemetry. Koach writes every line itself.
+- The whole list is dry-run once, in order. If any write is refused, nothing is
+  offered, and the error names its position ("write 2 of offer_changes").
+- The offer sits on a Turn of its own in the conversation, under the agent's
+  message. The agent's other calls stay on its Turn for the hour.
+- Limits: at most 50 writes in an offer (`409 offer_too_large`), and at most
+  20 open offers per key or connection (`409 too_many_open_offers`: ask the
+  person to apply or decline the open ones first).
+- Revoking a key or disconnecting a connection closes its open offers as
+  declined, at once.
+
+A **season setup** is an ordinary `offer_changes` call whose writes create a
+season and what it holds, in order: `create_season`, `make_season_current`,
+`add_goal`, `add_system`, `add_habit`, and so on. The server instructions ask
+agents to offer a setup, or anything that changes more than a handful of things,
+this way in any mode but Read only, so you see it whole before anything
+changes.
 
 Browsers are refused (any `Origin` header is `403`), and every response is
 `Cache-Control: no-store`.
@@ -166,6 +201,7 @@ one through the conversation and through `/mcp`.
 | `clear_training_max` | `DELETE /api/exercises/{exercise_id}/training-maxes/{effective_from}` | write, destructive |
 | `read_offers` | `GET /api/offers` | read |
 | `read_offer` | `GET /api/offers/{offer_id}` | read |
+| `offer_changes` | `POST /api/offers` | write |
 
 ## After deploy (owner)
 

@@ -183,7 +183,50 @@ def _resolved(name: str, body: ToolInput, outcome: ToolOutcome) -> ToolInput:
     return body.model_copy(update={"fulfils": UUID(found) if found else None})
 
 
-async def _offer(
+@dataclass(frozen=True)
+class Drafting:
+    """One write to draft: its tool, validated input, and the ID it would create."""
+
+    tool: CatalogTool
+    body: ToolInput
+    fixed_id: UUID
+
+
+@dataclass(frozen=True)
+class Opening:
+    """An external agent's offer: created open, whole, in its call (R3 TDD 6.1)."""
+
+    offer_id: UUID
+    input_digest: str
+    title: str | None
+
+
+class DraftRefusedError(AppError):
+    """A write its dry run refused: its code, and which write of the call it was.
+
+    The message is fixed, since the refusal's own can quote what was sent.
+    `alone` marks a write offered by itself, whose refusal may need another
+    open offer (R3 TDD 6.4).
+    """
+
+    def __init__(
+        self, error: AppError | ConflictError, position: int | None, alone: bool = False
+    ) -> None:
+        super().__init__("Koach refused a change in this offer.")
+        if isinstance(error, AppError):
+            self.status_code, self.code = error.status_code, error.code
+        else:
+            self.status_code, self.code = 409, "conflict"
+        self.error, self.position, self.alone = error, position, alone
+
+    def refs(self) -> dict[str, Any]:
+        """What the tool call keeps beside the code (`tools._failure`)."""
+        if self.alone:
+            return {"offered_alone": True}
+        return {} if self.position is None else {"position": self.position}
+
+
+async def _turn_offer(
     session: AsyncSession, actor: Actor, turn_id: UUID
 ) -> tuple[Offer, list[OfferWrite]]:
     """The Turn's offer, locked and still drafting, created by its first write."""
@@ -194,23 +237,36 @@ async def _offer(
         .with_for_update()
     )
     if offer is None:
-        assert actor.agent_id is not None
-        offer = Offer(
-            id=offer_id,
-            user_id=actor.user_id,
-            turn_id=turn_id,
-            agent_id=actor.agent_id,
-            interface="mcp" if actor.interface == "mcp" else "agent",
-            kind="requested",
-            status="drafting",
-        )
-        session.add(offer)
-        await session.flush()
-        return offer, []
+        return await _new_offer(session, actor, turn_id, offer_id, None), []
     if offer.status != "drafting":
         raise OfferClosedError()
-    writes = await _writes(session, offer.id)
-    return offer, list(writes)
+    return offer, list(await _writes(session, offer.id))
+
+
+async def _new_offer(
+    session: AsyncSession,
+    actor: Actor,
+    turn_id: UUID,
+    offer_id: UUID,
+    opening: Opening | None,
+) -> Offer:
+    """A Turn's first, drafting offer; with `opening`, an external agent's open one."""
+    assert actor.agent_id is not None
+    offer = Offer(
+        id=offer_id,
+        user_id=actor.user_id,
+        turn_id=turn_id,
+        agent_id=actor.agent_id,
+        interface="mcp" if actor.interface == "mcp" else "agent",
+        kind="requested",
+        status="drafting",
+    )
+    if opening is not None:
+        offer.status, offer.title = "open", opening.title
+        offer.input_digest = opening.input_digest
+    session.add(offer)
+    await session.flush()
+    return offer
 
 
 async def _writes(session: AsyncSession, offer_id: UUID) -> Sequence[OfferWrite]:
@@ -238,26 +294,28 @@ async def draft(
     sessions: async_sessionmaker[AsyncSession],
     actor: Actor,
     turn_id: UUID,
-    tool: CatalogTool,
-    body: ToolInput,
-    fixed_id: UUID,
+    writes: Sequence[Drafting],
     catalog: dict[str, CatalogTool],
-) -> Drafted:
-    """Draft one write into the Turn's offer, as one transaction or savepoint.
+    opening: Opening | None = None,
+) -> list[Drafted]:
+    """Draft writes into an offer, in order, as one transaction or savepoint.
 
-    `sessions` joins the wrapper's transaction. `fixed_id` is the ID the write
-    creates, if it creates one: the calling tool call's own. A refusal raises,
-    and the caller's transaction drops everything this drafted.
+    `sessions` joins the wrapper's transaction. Into the Turn's offer, or with
+    `opening`, into a new open offer of an external agent, whose caller has
+    already checked for a repeat. One dry run covers the offer's earlier
+    writes and these, each once (R3 TDD 6.3). A refusal raises
+    `DraftRefusedError` naming the write, and the caller's transaction drops
+    everything this drafted.
     """
-    line_for = LINES[tool.name]
     async with sessions() as session, session.begin():
-        offer, earlier = await _offer(session, actor, turn_id)
-        if len(earlier) >= MAX_WRITES:
+        if opening is None:
+            offer, earlier = await _turn_offer(session, actor, turn_id)
+        else:
+            offer = await _new_offer(session, actor, turn_id, opening.offer_id, opening)
+            earlier = []
+        if len(earlier) + len(writes) > MAX_WRITES:
             raise OfferTooLargeError()
-        position = len(earlier) + 1
-        context = _Creating(
-            sessions, actor, turn_id, position, client_id=fixed_id, drafting=True
-        )
+        rows: list[OfferWrite] = []
         dry_run = await session.begin_nested()
         # SAVEPOINT now, not lazily at this session's next statement: the tools
         # below write through other sessions on the same connection.
@@ -269,35 +327,66 @@ async def draft(
                     _context(sessions, actor, turn_id, write),
                     earlier_tool.input.model_validate(write.input),
                 )
-            lines = await _today(session, actor.user_id)
-            line = await line_for(lines, body)
-            if await _recorded(session, actor.user_id, line.plan_item_ids):
-                raise OfferTouchesRecordedOutcomeError()
-            outcome = await tool.run(context, body)
-            resolved = _resolved(tool.name, body, outcome)
-            if resolved is not body:
-                body = resolved
-                line = await line_for(lines, body)
+            for index, drafting in enumerate(writes):
+                try:
+                    rows.append(
+                        await _dry_run(
+                            session,
+                            sessions,
+                            actor,
+                            turn_id,
+                            offer.id,
+                            len(earlier) + index + 1,
+                            drafting,
+                        )
+                    )
+                except (AppError, ConflictError) as error:
+                    raise DraftRefusedError(error, index + 1) from error
         finally:
             await dry_run.rollback()
-        created_id = fixed_id if context.asked else None
-        session.add(
-            OfferWrite(
-                id=uuid.uuid5(offer.id, str(position)),
-                user_id=actor.user_id,
-                offer_id=offer.id,
-                position=position,
-                tool=tool.name,
-                input=stored_input(body),
-                created_id=created_id,
-                line=line.text,
-                noun=line.noun,
-                count=line.count,
-                plan_item_ids=list(line.plan_item_ids),
-                dates=list(line.dates),
-            )
-        )
-    return Drafted(offer.id, position, line.text, created_id)
+        session.add_all(rows)
+    return [Drafted(offer.id, r.position, r.line, r.created_id) for r in rows]
+
+
+async def _dry_run(
+    session: AsyncSession,
+    sessions: async_sessionmaker[AsyncSession],
+    actor: Actor,
+    turn_id: UUID,
+    offer_id: UUID,
+    position: int,
+    drafting: Drafting,
+) -> OfferWrite:
+    """Run one write inside the dry run, after those before it; return its row."""
+    # Read again for each write: an earlier one may change the units or zone.
+    lines = await _today(session, actor.user_id)
+    body = drafting.body
+    line_for = LINES[drafting.tool.name]
+    line = await line_for(lines, body)
+    if await _recorded(session, actor.user_id, line.plan_item_ids):
+        raise OfferTouchesRecordedOutcomeError()
+    context = _Creating(
+        sessions, actor, turn_id, position, client_id=drafting.fixed_id, drafting=True
+    )
+    outcome = await drafting.tool.run(context, body)
+    resolved = _resolved(drafting.tool.name, body, outcome)
+    if resolved is not body:
+        body = resolved
+        line = await line_for(lines, body)
+    return OfferWrite(
+        id=uuid.uuid5(offer_id, str(position)),
+        user_id=actor.user_id,
+        offer_id=offer_id,
+        position=position,
+        tool=drafting.tool.name,
+        input=stored_input(body),
+        created_id=drafting.fixed_id if context.asked else None,
+        line=line.text,
+        noun=line.noun,
+        count=line.count,
+        plan_item_ids=list(line.plan_item_ids),
+        dates=list(line.dates),
+    )
 
 
 def parse_write(

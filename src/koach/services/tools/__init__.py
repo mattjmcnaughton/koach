@@ -10,12 +10,14 @@ operation; `tests/unit/test_catalog.py` checks it against `docs/openapi.json`.
 - a **write** runs in one transaction with its tool call's row, so an entry
   and the record of the call that made it commit together or not at all. In
   that transaction it first reads the agent mode `FOR SHARE` and decides
-  (TDD R2 6.2): in Read only it is refused with `403 agent_mode_read_only`
-  before the operation runs; in Ask first, and for a tool on `ALWAYS_OFFERS`,
-  it is drafted into the Turn's offer instead of run (`services.offers`), and
-  an external agent's write is refused with `403 agent_mode_ask_first_mcp`
-  until offers come to MCP in R3 (Q1 default, awaiting Matt); otherwise it
-  runs. `offer_changes` always drafts. The operation receives a sessionmaker
+  (TDD R2 6.2, R3 6.2): in Read only it is refused with `403
+  agent_mode_read_only` before the operation runs; in Ask first, and for a tool
+  on `ALWAYS_OFFERS`, it is drafted into the Turn's offer instead of run
+  (`services.offers`); otherwise it runs. `offer_changes` always drafts. An
+  external agent's drafting write, and its `offer_changes`, is an offer whole
+  in that call, saved at position 0 of a Turn of its own
+  (`services.offers.external`, R3 Q1 default, awaiting Matt). The operation
+  receives a sessionmaker
   that joins this transaction, so a service operation that opens its own
   `unit_of_work` commits with the tool call;
 - a call that fails saves its tool call as `failed`, in its own transaction;
@@ -46,11 +48,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from koach.errors import AppError
 from koach.models.conversation import ToolCall
 from koach.repositories.base import ConflictError
-from koach.services.agent_mode import (
-    AgentModeAskFirstMCPError,
-    AgentModeReadOnlyError,
-    mode_for_write,
-)
+from koach.services.agent_mode import AgentModeReadOnlyError, mode_for_write
 from koach.services.unit_of_work import Actor, unit_of_work
 
 log = structlog.get_logger(__name__)
@@ -167,6 +165,14 @@ class ToolInputError(AppError):
     code = "validation_failed"
 
 
+def pop_client_id(arguments: dict[str, Any]) -> UUID:
+    """The `id` an external agent chose for what a create makes (TDD 8a)."""
+    try:
+        return UUID(str(arguments.pop("id")))
+    except (KeyError, ValueError):
+        raise ToolInputError("Give a new UUID as id.") from None
+
+
 class UnknownToolError(AppError):
     status_code = 404
     code = "unknown_tool"
@@ -219,6 +225,8 @@ CATALOG: dict[str, CatalogTool] = {
 
 # After the catalog's tool modules: drafting runs their tools (TDD R2 6.3).
 from koach.services import offers as offer_service  # noqa: E402
+from koach.services.api_keys import hold_agent  # noqa: E402
+from koach.services.offers import external  # noqa: E402
 
 AGENT_ONLY: dict[str, str] = {
     # An offer is how an agent asks; the person makes the change directly
@@ -234,7 +242,9 @@ Each has a catalog tool, and its service refuses any other actor.
 ALWAYS_OFFERS: frozenset[str] = frozenset()
 """Write tools drafted in Ask first and Apply directly alike (TDD R2 6.6).
 
-T52 puts the Instructions and skill tools here; Read only refuses them.
+T52 puts the Instructions and skill tools here; Read only refuses them. Over
+MCP each is then an offer of one write on a Turn of its own, in both modes,
+with nothing else to change (R3 TDD 6.2, T59): `_write` decides it.
 """
 
 PERSON_ONLY: dict[str, str] = {
@@ -289,7 +299,10 @@ of `read_profile`, which every agent may call.
 
 
 def _failure(error: Exception) -> dict[str, Any]:
-    # Codes only: an exception's text can carry input values.
+    # Codes only: an exception's text can carry input values. A refused offer
+    # adds which write it was.
+    if isinstance(error, offer_service.DraftRefusedError):
+        return {"error": error.code, **error.refs()}
     if isinstance(error, AppError):
         return {"error": error.code}
     if isinstance(error, ConflictError):
@@ -473,6 +486,9 @@ async def _write(
     client_id: UUID | None = None,
 ) -> ToolCallResult:
     async with unit_of_work(actor, sessions) as session:
+        if actor.interface == "mcp":
+            # One external agent's writes take turns (`api_keys.hold_agent`).
+            await hold_agent(session, actor)
         # The mode first: held FOR SHARE, so a change waits for this write.
         mode = await mode_for_write(session, actor.user_id)
         if mode == "read_only":
@@ -481,30 +497,29 @@ async def _write(
             saved := await _saved(session, actor.user_id, turn_id, position)
         ) is not None:
             return _from_row(saved)
-        drafts = tool.name != OFFER_CHANGES and (
-            mode == "ask_first" or tool.name in ALWAYS_OFFERS
-        )
-        # Offering through MCP comes in R3 (Q1 default): nothing drafts there.
-        if actor.interface == "mcp" and (mode == "ask_first" or drafts):
-            raise AgentModeAskFirstMCPError()
         joined = async_sessionmaker(
             bind=await session.connection(),
             join_transaction_mode="create_savepoint",
             expire_on_commit=False,
         )
         context = ToolCallContext(joined, actor, turn_id, position, client_id)
-        if drafts:
-            drafted = await offer_service.draft(
-                joined, actor, turn_id, tool, parsed, context.derived_id(), catalog
+        route = _route(actor, mode, tool)
+        saved_at = (turn_id, position)
+        if route == "offer_whole":
+            made = await external.offer(
+                session, joined, actor, tool, parsed, arguments, client_id, catalog
             )
-            outcome = offered(drafted)
+            if made.repeat:
+                return _done(0, tool.name, made.outcome)
+            saved_at, outcome = (made.turn_id, 0), made.outcome
+        elif route == "draft":
+            outcome = await _draft_one(context, tool, parsed, catalog)
         else:
             outcome = await tool.run(context, parsed)
         session.add(
             saved_row(
                 actor,
-                turn_id,
-                position,
+                *saved_at,
                 tool.name,
                 arguments,
                 "done",
@@ -514,7 +529,48 @@ async def _write(
                 offer_id=outcome.offer_id,
             )
         )
-    return _done(position, tool.name, outcome)
+    return _done(saved_at[1], tool.name, outcome)
+
+
+Route = Literal["run", "draft", "offer_whole"]
+
+
+def _route(actor: Actor, mode: str, tool: CatalogTool) -> Route:
+    """How a write goes in Ask first or Apply directly (TDD R2 6.2, R3 6.2).
+
+    `offer_whole` is an external agent's offer, whole in this call, on a Turn
+    of its own (`services.offers.external`). The built-in agent's
+    `offer_changes` runs, drafting into its Turn's offer itself.
+    """
+    offers_it = (
+        tool.name == OFFER_CHANGES or mode == "ask_first" or tool.name in ALWAYS_OFFERS
+    )
+    if not offers_it:
+        return "run"
+    if actor.interface == "mcp":
+        return "offer_whole"
+    return "run" if tool.name == OFFER_CHANGES else "draft"
+
+
+async def _draft_one(
+    context: ToolCallContext,
+    tool: CatalogTool,
+    parsed: ToolInput,
+    catalog: dict[str, CatalogTool],
+) -> ToolOutcome:
+    """The built-in agent's write, drafted into its Turn's offer."""
+    try:
+        [drafted] = await offer_service.draft(
+            context.sessions,
+            context.actor,
+            context.turn_id,
+            [offer_service.Drafting(tool, parsed, context.derived_id())],
+            catalog,
+        )
+    except offer_service.DraftRefusedError as error:
+        # One write: refused as it would be when run, with no position.
+        raise error.error from None
+    return offered(drafted)
 
 
 def _done(position: int, name: str, outcome: ToolOutcome) -> ToolCallResult:
