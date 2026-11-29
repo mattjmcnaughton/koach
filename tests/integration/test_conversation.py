@@ -266,6 +266,7 @@ async def test_a_turn_streams_its_events_and_saves_turns_and_tool_calls(
         "tool": "read_profile",
         "status": "done",
         "entry_id": None,
+        "skill_id": None,
     }
 
     assert await _turns(owner_engine, user_id) == [
@@ -312,7 +313,13 @@ async def test_a_turn_streams_its_events_and_saves_turns_and_tool_calls(
         ("agent", "done"),
     ]
     assert read["turns"][1]["tool_calls"] == [
-        {"position": 0, "tool": "read_profile", "status": "done", "entry_id": None}
+        {
+            "position": 0,
+            "tool": "read_profile",
+            "status": "done",
+            "entry_id": None,
+            "skill_id": None,
+        }
     ]
 
 
@@ -832,6 +839,7 @@ async def test_koach_records_a_measurement_linked_to_its_tool_call(
         "tool": "record_entry",
         "status": "done",
         "entry_id": str(uuid5(agent_turn, "0")),
+        "skill_id": None,
     }
     entry = (await ada.koach.get(f"/api/entries/{call['entry_id']}")).json()
     assert (entry["source"], entry["agent_id"]) == ("agent", "koach")
@@ -891,3 +899,35 @@ async def test_read_only_refuses_record_entry_and_stores_no_entry(
         )
         == 0
     )
+
+
+async def test_a_loaded_skill_is_named_by_its_id_in_the_stream_and_the_conversation(
+    browsers, koach_model, sessions
+):
+    """The "Looked at skill …" line re-reads the skill by this reference (TDD 8b)."""
+    from koach.services.agent_skills import create_skill
+
+    ada, user_id = await _signed_in(browsers)
+    skill = await create_skill(
+        sessions,
+        Actor(user_id=user_id, source="person", interface="web"),
+        skill_id=uuid4(),
+        name="Deload week",
+        when_to_use="When I say it is a deload week",
+        instructions="Halve every working set.",
+    )
+    koach_model(
+        scripted_model(
+            ToolCallPart("load_skill", {"skill_id": str(skill.id)}),
+            "Halving your sets.",
+        )
+    )
+    sent = await ada.koach.post(
+        "/api/conversation/turns", json={"id": str(uuid4()), "text": "Deload week"}
+    )
+    streamed = next(e for e in _events(sent.text) if e["type"] == "tool_call")
+    assert (streamed["tool"], streamed["skill_id"]) == ("load_skill", str(skill.id))
+    read = (await ada.koach.get("/api/conversation")).json()
+    assert read["turns"][-1]["tool_calls"][0]["skill_id"] == str(skill.id)
+    # Other calls carry no skill.
+    assert streamed["entry_id"] is None

@@ -414,6 +414,14 @@ def _error(code: str) -> dict[str, Any]:
     return {"type": "error", "code": code, "message": _ERRORS[code]}
 
 
+def skill_ref(call: ToolCallResult | ToolCall) -> str | None:
+    """The skill a `load_skill` call read, from the references in its result."""
+    if call.tool != "load_skill":
+        return None
+    skill_id = (call.result or {}).get("skill_id")
+    return skill_id if isinstance(skill_id, str) else None
+
+
 def tool_call_event(call: ToolCallResult | ToolCall) -> dict[str, Any]:
     """A tool call's stream event, as it runs or as it was saved."""
     return {
@@ -422,6 +430,7 @@ def tool_call_event(call: ToolCallResult | ToolCall) -> dict[str, Any]:
         "tool": call.tool,
         "status": call.status,
         "entry_id": str(call.entry_id) if call.entry_id else None,
+        "skill_id": skill_ref(call),
     }
 
 

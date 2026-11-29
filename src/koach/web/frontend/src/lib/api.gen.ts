@@ -2401,6 +2401,8 @@ export interface components {
       entry_id: string | null;
       /** Position */
       position: number;
+      /** Skill Id */
+      skill_id?: string | null;
       /**
        * Status
        * @enum {string}
@@ -2423,6 +2425,8 @@ export interface components {
       entry_id: string | null;
       /** Position */
       position: number;
+      /** Skill Id */
+      skill_id?: string | null;
       /**
        * Status
        * @enum {string}

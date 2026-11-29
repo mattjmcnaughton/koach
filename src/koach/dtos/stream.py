@@ -32,6 +32,8 @@ class ToolCallOut(BaseModel):
     tool: str
     status: Literal["done", "failed"]
     entry_id: UUID | None
+    # The skill a `load_skill` call read, re-read by ID for its name (TDD 8b).
+    skill_id: UUID | None = None
 
 
 class TurnOut(BaseModel):
@@ -85,6 +87,7 @@ class ToolCallEvent(BaseModel):
     tool: str
     status: Literal["done", "failed"]
     entry_id: UUID | None
+    skill_id: UUID | None = None
 
 
 class TextEvent(BaseModel):

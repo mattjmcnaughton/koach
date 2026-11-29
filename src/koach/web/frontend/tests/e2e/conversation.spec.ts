@@ -1,0 +1,347 @@
+import { type Page, type Route, expect, test } from "@playwright/test";
+import { landsOnToday, signInAs } from "./keycloak";
+
+// Tell Koach and the conversation (T26, ADR 0004) against the real backend
+// with the stub model, which answers "Stub reply <hash>." and fails on
+// "[force-model-failure]". Tool-call rows the stub cannot make are added to
+// the real conversation in the browser, pointing at real entries.
+
+async function shot(page: Page, name: string) {
+  await page.evaluate(() => document.fonts.ready);
+  await page.screenshot({
+    path: test.info().outputPath(`${test.info().project.name}-conversation-${name}.png`),
+    animations: "disabled",
+  });
+}
+
+const STUB_REPLY = /^Stub reply [0-9a-f]{8}\.$/;
+
+// Each project talks as its own synthetic User, since a User has one reply at a time.
+async function signInFresh(page: Page) {
+  await signInAs(page, `talk-${test.info().project.name}`);
+  await landsOnToday(page);
+  const headers = { Origin: new URL(page.url()).origin };
+  expect(
+    (
+      await page.request.patch("/api/profile", {
+        data: { time_zone: "America/New_York", units: "us" },
+        headers,
+      })
+    ).ok(),
+  ).toBe(true);
+  expect(
+    (
+      await page.request.put("/api/agent-mode", {
+        data: { agent_mode: "apply_directly" },
+        headers,
+      })
+    ).ok(),
+  ).toBe(true);
+  return headers;
+}
+
+async function freshPage(browser: import("@playwright/test").Browser) {
+  return browser.newPage({
+    storageState: { cookies: [], origins: [] },
+    timezoneId: "America/New_York",
+    locale: "en-US",
+  });
+}
+
+async function openConversation(page: Page) {
+  // The bar shows a kept draft in place of its placeholder, so find it by place.
+  await page.locator(".tell-koach-dock").getByRole("button").click();
+  const sheet = page.getByRole("dialog", { name: "Koach" });
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByText("Loading the conversation…")).toBeHidden();
+  return sheet;
+}
+
+/** Each run's words are its own, since Turns are kept forever (PRIV-9). */
+const words = (text: string) => `${text} (${test.info().project.name} ${Date.now()})`;
+
+test("a sentence is sent, answered and saved, with the composer clear of the home indicator", async ({
+  browser,
+}) => {
+  const page = await freshPage(browser);
+  await signInFresh(page);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setSafeAreaInsetsOverride", {
+    insets: { top: 47, bottom: 34, left: 0, right: 0 },
+  });
+  await shot(page, "dock");
+
+  const sheet = await openConversation(page);
+  const box = sheet.getByRole("textbox", { name: "Message Koach" });
+  await expect(box).toBeFocused();
+  const said = words("8200 steps today");
+  await box.fill(said);
+  await box.press("Enter");
+  const reply = sheet.locator("li[data-turn=agent]").last();
+  await expect(sheet.getByText(said)).toBeVisible();
+  await expect(reply.locator("p.leading-relaxed")).toHaveText(STUB_REPLY);
+  await expect(box).toHaveValue("");
+
+  // On a phone the composer clears the home indicator (PLAT-8).
+  const foot = sheet.locator("form.conversation-foot");
+  if (test.info().project.name === "phone") {
+    const padding = await foot.evaluate((el) =>
+      Number.parseFloat(getComputedStyle(el).paddingBottom),
+    );
+    expect(padding).toBeGreaterThanOrEqual(34);
+  }
+  await shot(page, "replied");
+
+  // Saved: a reload shows the same reply from the server.
+  await page.reload();
+  const again = await openConversation(page);
+  await expect(again.getByText(said)).toBeVisible();
+
+  // A keyboard shrinks the visual viewport; the composer stays inside it, under the header.
+  if (test.info().project.name === "phone") {
+    await page.setViewportSize({ width: 390, height: 844 - 336 });
+    await expect
+      .poll(() => foot.evaluate((el) => el.getBoundingClientRect().bottom))
+      .toBeLessThanOrEqual(508);
+    await expect(again.getByRole("heading", { name: "Koach" })).toBeInViewport();
+    await shot(page, "keyboard");
+  }
+  await page.close();
+});
+
+test("a stream dropped mid-reply recovers by re-reading the saved Turn", async ({ browser }) => {
+  const page = await freshPage(browser);
+  await signInFresh(page);
+  let posts = 0;
+  let saved = "";
+  await page.route("**/api/conversation/turns", async (route) => {
+    posts += 1;
+    // The server runs the whole reply; the phone gets only its first piece.
+    const response = await route.fetch();
+    const body = await response.text();
+    const frames = body.split("\n\n");
+    saved = JSON.parse(
+      (frames.find((f) => f.startsWith("event: done")) ?? "").split("data: ")[1] ?? "{}",
+    ).text;
+    const cut = frames.findIndex((f) => f.startsWith("event: text"));
+    expect(cut).toBeGreaterThan(0);
+    await route.fulfill({
+      status: 200,
+      headers: { "Content-Type": "text/event-stream" },
+      body: `${frames.slice(0, cut + 1).join("\n\n")}\n\n`,
+    });
+  });
+  // Hold the first re-read, so the recovering state can be seen.
+  let release: () => void = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let reads = 0;
+  await page.route("**/api/conversation", async (route: Route) => {
+    if (route.request().method() === "GET" && posts > 0 && reads++ === 0) await held;
+    await route.fallback();
+  });
+
+  const sheet = await openConversation(page);
+  const said = words("Slept 7 hours");
+  await sheet.getByRole("textbox", { name: "Message Koach" }).fill(said);
+  await sheet.getByRole("button", { name: "Send" }).click();
+  await expect(sheet.getByText(/The connection dropped\. Koach is still answering/)).toBeVisible();
+  await shot(page, "recovering");
+  release();
+
+  const reply = sheet.locator("li[data-turn=agent]").last();
+  await expect(reply.locator("p.leading-relaxed")).toHaveText(saved);
+  expect(saved).toMatch(STUB_REPLY);
+  await expect(sheet.getByText(/The connection dropped/)).toBeHidden();
+  await expect(sheet.getByRole("alert")).toHaveCount(0);
+  await expect(page.getByText("Load failed")).toHaveCount(0);
+  // Recovered by reading, not by sending again.
+  expect(posts).toBe(1);
+  await expect(sheet.getByText(said)).toHaveCount(1);
+  await shot(page, "recovered");
+  await page.close();
+});
+
+test("a failed send keeps the text, with Send again", async ({ browser }) => {
+  const page = await freshPage(browser);
+  await signInFresh(page);
+  // The first send never reaches the server.
+  await page.route("**/api/conversation/turns", (route) => route.abort("internetdisconnected"), {
+    times: 1,
+  });
+  const sheet = await openConversation(page);
+  const box = sheet.getByRole("textbox", { name: "Message Koach" });
+  const said = words("Two eggs and toast");
+  await box.fill(said);
+  await box.press("Enter");
+  await expect(sheet.getByRole("alert")).toContainText(
+    "That didn't reach Koach. What you typed is still here.",
+  );
+  await expect(box).toHaveValue(said);
+  await shot(page, "not-sent");
+
+  // Closing the sheet keeps the draft too (NFR-3).
+  await sheet.getByRole("button", { name: "Close" }).click();
+  await expect(page.getByRole("button", { name: /^Two eggs and toast/ })).toContainText("Not sent");
+  await openConversation(page);
+  await sheet.getByRole("button", { name: "Send again" }).click();
+  await expect(sheet.locator("li[data-turn=agent]").last().locator("p.leading-relaxed")).toHaveText(
+    STUB_REPLY,
+  );
+  await expect(sheet.getByRole("alert")).toHaveCount(0);
+
+  // A reply that fails on the server says so, and keeps the words to send again.
+  const failing = words("[force-model-failure] lunch");
+  await box.fill(failing);
+  await box.press("Enter");
+  await expect(sheet.getByRole("alert")).toContainText("Koach couldn't finish that reply.");
+  await expect(box).toHaveValue(failing);
+  await expect(sheet.getByText("This reply didn't finish.").last()).toBeVisible();
+  await shot(page, "reply-failed");
+  await page.close();
+});
+
+test("Read only shows beside the title", async ({ browser }) => {
+  const page = await freshPage(browser);
+  const headers = await signInFresh(page);
+  await page.request.put("/api/agent-mode", { data: { agent_mode: "read_only" }, headers });
+  const sheet = await openConversation(page);
+  await expect(sheet.getByText("Agent mode: Read only")).toBeVisible();
+  const said = words("Record 9000 steps");
+  await sheet.getByRole("textbox", { name: "Message Koach" }).fill(said);
+  await sheet.getByRole("button", { name: "Send" }).click();
+  await expect(sheet.locator("li[data-turn=agent]").last().locator("p.leading-relaxed")).toHaveText(
+    STUB_REPLY,
+  );
+  await shot(page, "read-only");
+  await page.request.put("/api/agent-mode", { data: { agent_mode: "apply_directly" }, headers });
+  await page.close();
+});
+
+test("tool calls read as a Looked at line and rows with Edit and Delete; an external agent's Turn is named", async ({
+  browser,
+}) => {
+  const page = await freshPage(browser);
+  const headers = await signInFresh(page);
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(
+    new Date(),
+  );
+  const steps = crypto.randomUUID();
+  const weight = crypto.randomUUID();
+  for (const [id, kind, value] of [
+    [steps, "steps", { value: "8200", unit: "count" }],
+    [weight, "body_weight", { value: "185.4", unit: "lb" }],
+  ] as const) {
+    const made = await page.request.post("/api/measurements", {
+      data: { id, kind, local_date: today, value },
+      headers,
+    });
+    expect(made.ok()).toBe(true);
+  }
+  // Skill names are unique per User, so each run names its own.
+  const skill = crypto.randomUUID();
+  const skillName = `Deload week ${Date.now()}`;
+  expect(
+    (
+      await page.request.post("/api/agent/skills", {
+        data: {
+          id: skill,
+          name: skillName,
+          when_to_use: "When I say it is a deload week",
+          instructions: "Halve every working set.",
+        },
+        headers,
+      })
+    ).ok(),
+  ).toBe(true);
+  const at = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+  const person = crypto.randomUUID();
+  const call = (
+    position: number,
+    tool: string,
+    entry_id: string | null = null,
+    skill_id: string | null = null,
+  ) => ({ position, tool, status: "done", entry_id, skill_id });
+  const turns = [
+    {
+      id: person,
+      author: "person",
+      agent_id: null,
+      agent_name: null,
+      reply_to: null,
+      text: "8200 steps today, and make my strength habit 4 a week from Wednesday",
+      photo_sent: false,
+      status: "done",
+      started_at: at(3),
+      tool_calls: [],
+    },
+    {
+      id: crypto.randomUUID(),
+      author: "agent",
+      agent_id: "koach",
+      agent_name: "Koach",
+      reply_to: person,
+      text: "Recorded 8,200 steps and set your strength habit to 4 a week from Wednesday.",
+      photo_sent: false,
+      status: "done",
+      started_at: at(3),
+      tool_calls: [
+        call(0, "read_profile"),
+        call(1, "read_current_season"),
+        call(2, "load_skill", null, skill),
+        call(3, "record_entry", steps),
+        call(4, "set_habit_target"),
+      ],
+    },
+    {
+      id: crypto.randomUUID(),
+      author: "agent",
+      agent_id: crypto.randomUUID(),
+      agent_name: "Claude Code",
+      reply_to: null,
+      text: null,
+      photo_sent: false,
+      status: "done",
+      started_at: at(1),
+      tool_calls: [call(0, "list_entries"), call(1, "record_entry", weight)],
+    },
+  ];
+  await page.route("**/api/conversation", async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const response = await route.fetch();
+    const real = await response.json();
+    await route.fulfill({ response, json: { ...real, turns: [...real.turns, ...turns] } });
+  });
+
+  const sheet = await openConversation(page);
+  const koach = sheet.locator("li[data-turn=agent]").nth(-2);
+  await expect(koach.getByText("Looked at your profile and the current season")).toBeVisible();
+  await expect(koach.getByText(`Looked at skill ${skillName}`)).toBeVisible();
+  await expect(koach.getByText("Recorded Steps")).toBeVisible();
+  await expect(koach.getByText("8,200 steps", { exact: true })).toBeVisible();
+  await expect(koach.getByText("Changed a habit target")).toBeVisible();
+  await expect(koach.getByRole("link", { name: "See it in Season" })).toBeVisible();
+  const claude = sheet.locator("li[data-turn=agent]").last();
+  await expect(claude.getByText(/^Claude Code · external agent ·/)).toBeVisible();
+  await expect(claude.getByText("Looked at your log")).toBeVisible();
+  await expect(claude.getByText("185.4 lb", { exact: true })).toBeVisible();
+  await shot(page, "tool-calls");
+
+  // Edit opens the entry's own sheet.
+  await koach.getByRole("button", { name: "Edit Steps" }).click();
+  const edit = page.getByRole("dialog", { name: "Steps" });
+  await expect(edit).toBeVisible();
+  await edit.getByRole("button", { name: "Cancel" }).click();
+  await expect(edit).toBeHidden();
+
+  // Delete asks once more, then the row reads as deleted.
+  await claude.getByRole("button", { name: "Delete Body weight" }).click();
+  await claude.getByRole("button", { name: "Yes, delete Body weight" }).click();
+  await expect(claude.getByText("Recorded an entry · Deleted since")).toBeVisible();
+  expect((await page.request.get(`/api/entries/${weight}`)).status()).toBe(404);
+  await shot(page, "deleted");
+  await page.request.delete(`/api/entries/${steps}`, { headers });
+  await page.request.delete(`/api/agent/skills/${skill}`, { headers });
+  await page.close();
+});

@@ -31,6 +31,7 @@ from koach.services.conversation import (
     TurnView,
     follow,
     read_conversation,
+    skill_ref,
     start_reply,
     tool_call_event,
 )
@@ -63,7 +64,11 @@ def _turn(view: TurnView) -> TurnOut:
         started_at=turn.started_at,
         tool_calls=[
             ToolCallOut(
-                position=c.position, tool=c.tool, status=c.status, entry_id=c.entry_id
+                position=c.position,
+                tool=c.tool,
+                status=c.status,
+                entry_id=c.entry_id,
+                skill_id=skill_ref(c),
             )
             for c in view.tool_calls
         ],

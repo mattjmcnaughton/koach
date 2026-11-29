@@ -267,6 +267,36 @@
           "temporary": false
         }
       ]
+    },
+    {
+      "username": "talk-phone",
+      "email": "talk-phone@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Tess",
+      "lastName": "Synthetic",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "synthetic-password",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "talk-desktop",
+      "email": "talk-desktop@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Theo",
+      "lastName": "Synthetic",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "synthetic-password",
+          "temporary": false
+        }
+      ]
     }
   ]
 }
