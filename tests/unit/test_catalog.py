@@ -136,3 +136,28 @@ def test_a_reads_reply_is_kept_whole_up_to_the_cap_then_cut_with_a_marker():
     assert "read in full" in TRUNCATED
     assert "shortened only when replayed" in TRUNCATED
     assert "still stand" in TRUNCATED
+
+
+def test_a_long_list_reply_keeps_whole_entries_and_says_how_many_were_left_out():
+    # Cut mid-entry, a replayed list_entries read as half a log, and the agent
+    # disowned figures it had read in full from the entries past the cut (5.7).
+    entries = [
+        {"id": str(i), "kind": "meal", "local_date": f"2026-11-{10 + i // 5}"}
+        | {"note": "y" * 300}
+        for i in range(100)
+    ]
+    kept = kept_reply({"from": "2026-11-23", "entries": entries})
+    assert isinstance(kept, dict)
+    assert len(json.dumps(kept, ensure_ascii=False)) <= REPLY_CAP
+    whole = kept["entries"]
+    assert 0 < len(whole) < 100
+    assert whole == entries[: len(whole)]
+    assert kept["from"] == "2026-11-23"
+    # The line comes last and counts what was left out, read in full then.
+    *_, (key, line) = kept.items()
+    assert key == "left_out_of_replay"
+    left = 100 - len(whole)
+    # Written from the entries themselves: the last one is dated Nov 29.
+    assert line.startswith(f"{left} more entries (dated 2026-11-")
+    assert f"to 2026-11-29; {left} meal) were left out of this replay only" in line
+    assert "read in full" in line
