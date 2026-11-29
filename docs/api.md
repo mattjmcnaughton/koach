@@ -239,7 +239,7 @@ period's check-in answer.
 
 | Operation | Method and path | Tool | Repeat-safe |
 | --------- | --------------- | ---- | ----------- |
-| List seasons | GET `/api/seasons` → `{seasons}` | `read_seasons` | A read |
+| List seasons | GET `/api/seasons` → `{seasons}`, each with `as_of` and its `goals`, each `{goal, status}` | `read_seasons` | A read. A goal's status reads as of `as_of`: the season's end date once it has passed, otherwise today (SEA-10, TDD R2 Q14); a goal removed on or before `as_of` is left out |
 | Start a season | POST `/api/seasons` `{id, name, starts_on, ends_on?, current?}` | `create_season` | Client `id`; different input is `409 conflict` |
 | Read the current season | GET `/api/seasons/current?on=` → `{current}` | `read_current_season` | A read; `current` is `null` without one |
 | Read a season | GET `/api/seasons/{id}?on=` | `read_season` | A read |

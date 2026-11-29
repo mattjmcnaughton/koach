@@ -110,7 +110,9 @@ async def test_season_takes_the_same_queries_however_full(browsers, app_engine):
 
     for n in range(1, 4):
         await _goal_with_habits(ada, season["id"], deadlift, n)
-        await _season(ada, current=False, name=f"Earlier {n}")
+        # Other seasons list their goals' status too (T54, SEA-10).
+        earlier = await _season(ada, current=False, name=f"Earlier {n}")
+        await _goal_with_habits(ada, earlier["id"], deadlift, 10 + n)
     for day in range(3):
         on = MONDAY - timedelta(days=7 * day + 1)
         await _steps(ada, on, 9000)

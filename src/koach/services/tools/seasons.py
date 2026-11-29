@@ -14,6 +14,7 @@ call's `result` keeps only IDs and dates.
 """
 
 import uuid
+from collections.abc import Sequence
 from datetime import date
 from typing import Any
 from uuid import UUID
@@ -21,6 +22,7 @@ from uuid import UUID
 from pydantic import BaseModel, RootModel
 from pydantic_core import to_jsonable_python
 
+from koach.dtos.goals import seasons_out
 from koach.dtos.seasons import (
     CheckInOut,
     FirstSystemFields,
@@ -43,7 +45,7 @@ from koach.dtos.seasons import (
     target,
     tree_out,
 )
-from koach.services import seasons
+from koach.services import goals, seasons
 from koach.services.tools import (
     UNTRUSTED_KEY,
     CatalogTool,
@@ -73,7 +75,7 @@ def _wrap(value: Any) -> Any:
     return value
 
 
-def _reply(**parts: BaseModel | list[BaseModel] | None) -> SeasonReply:
+def _reply(**parts: BaseModel | Sequence[BaseModel] | None) -> SeasonReply:
     return SeasonReply(_wrap(to_jsonable_python(parts)))
 
 
@@ -94,10 +96,8 @@ class ReadSeasonsIn(ToolInput):
 
 
 async def _read_seasons(context: ToolCallContext, _: ReadSeasonsIn) -> ToolOutcome:
-    found = await seasons.list_seasons(context.sessions, context.actor.user_id)
-    return ToolOutcome(
-        _reply(seasons=[season_out(s) for s in found]), {"read": "seasons"}
-    )
+    found = await goals.seasons_with_goals(context.sessions, context.actor.user_id)
+    return ToolOutcome(_reply(seasons=seasons_out(found).seasons), {"read": "seasons"})
 
 
 class ReadCurrentSeasonIn(ToolInput):
@@ -391,7 +391,9 @@ async def _clear(context: ToolCallContext, body: ClearCheckInIn) -> ToolOutcome:
 SEASON_TOOLS: tuple[CatalogTool, ...] = (
     CatalogTool(
         "read_seasons",
-        "Every season, newest first, and which one is current.",
+        "Every season, newest first, which one is current, and each season's "
+        "goals with their status as of the season's end date once it has "
+        "passed, otherwise today (`as_of`). Body weight values are in kg.",
         "GET /api/seasons",
         ReadSeasonsIn,
         _read_seasons,

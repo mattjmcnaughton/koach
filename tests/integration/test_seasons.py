@@ -64,14 +64,21 @@ async def _ok(response, code: int = 200) -> dict:
     return response.json() if response.content else {}
 
 
-async def _season(browser, current: bool = True, name: str = "Winter strength"):
+async def _season(
+    browser,
+    current: bool = True,
+    name: str = "Winter strength",
+    starts_on: date = STARTED,
+    ends_on: date | None = None,
+):
     return await _ok(
         await browser.koach.post(
             "/api/seasons",
             json={
                 "id": str(uuid4()),
                 "name": name,
-                "starts_on": "2026-11-02",
+                "starts_on": starts_on.isoformat(),
+                "ends_on": None if ends_on is None else ends_on.isoformat(),
                 "current": current,
             },
         )

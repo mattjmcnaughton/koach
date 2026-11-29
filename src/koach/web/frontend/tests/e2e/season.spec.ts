@@ -512,3 +512,105 @@ test("Season: every goal state, each reading, weekly marks and the recent record
   await expect(card("5 km in 25 minutes")).toContainText(`Reached ${short(isoIn(0))}`);
   await page.close();
 });
+
+// T54's proof (SEA-10, TDD R2 Q14): three seasons, one current. Other seasons
+// list their goals with their status as of the season's end date once it has
+// passed, otherwise today; each season holds a value that would read
+// differently as of the other day. Making one current from the list changes
+// only which is current.
+test("Season: other seasons with their goals and status", async ({ browser }) => {
+  const page = await freshUser(browser);
+  await api(page, "patch", "/api/profile", { units: "metric", time_zone: zone });
+  const season = (name: string, starts: number, ends: number | null, current = false) =>
+    api(page, "post", "/api/seasons", {
+      id: crypto.randomUUID(),
+      name,
+      starts_on: isoIn(starts),
+      ends_on: ends === null ? null : isoIn(ends),
+      current,
+    });
+  const goal = (seasonId: string, starts: number, fields: object) =>
+    api(page, "post", "/api/goals", {
+      id: crypto.randomUUID(),
+      season_id: seasonId,
+      started_on: isoIn(starts),
+      first_system: { id: crypto.randomUUID(), title: "Run three times a week" },
+      ...fields,
+    });
+  const fiveK = {
+    title: "5 km in 25 minutes",
+    kind: "reach",
+    reads: "goal_values",
+    unit: "min",
+    direction: "at_most",
+    threshold: "25",
+  };
+  const value = (goalId: string, days: number, v: string) =>
+    api(page, "post", "/api/goal-values", {
+      id: crypto.randomUUID(),
+      goal_id: goalId,
+      on_date: isoIn(days),
+      value: v,
+    });
+  const weighIn = (days: number, kg: string) =>
+    api(page, "post", "/api/measurements", {
+      id: crypto.randomUUID(),
+      kind: "body_weight",
+      local_date: isoIn(days),
+      value: { value: kg, unit: "kg" },
+    });
+
+  // Summer ended 90 days ago: 26 min then, 24.5 min since; 77 kg then, 80 kg since.
+  const summer = await season("Summer base", -180, -90);
+  const summerRun = await goal(summer.id, -180, fiveK);
+  await value(summerRun.goal.id, -100, "26");
+  await value(summerRun.goal.id, -10, "24.5");
+  await goal(summer.id, -180, {
+    title: "Body weight 75 to 78 kg",
+    kind: "keep",
+    reads: "body_weight",
+    direction: "between",
+    threshold: "75",
+    threshold_high: "78",
+    load_unit: "kg",
+  });
+  await weighIn(-95, "77");
+  await weighIn(-2, "80");
+  // Autumn runs another month, so its goal reads as of today.
+  const autumn = await season("Autumn 10 km", -60, 30);
+  const autumnRun = await goal(autumn.id, -60, {
+    ...fiveK,
+    title: "10 km in 55 minutes",
+    threshold: "55",
+  });
+  await value(autumnRun.goal.id, -40, "58");
+  await value(autumnRun.goal.id, -3, "54.5");
+  const winter = await season("Winter strength", -20, null, true);
+  await goal(winter.id, -20, { ...fiveK, title: "5 km in 24 minutes", threshold: "24" });
+
+  await page.getByRole("link", { name: "Season" }).first().click();
+  await expect(page.getByRole("heading", { name: "Winter strength", level: 2 })).toBeVisible();
+  const others = page.getByRole("region", { name: "Other seasons" });
+  const listed = (name: string) => others.getByRole("article", { name });
+  await expect(others.getByRole("article")).toHaveCount(2);
+  const ended = listed("Summer base");
+  await expect(ended).toContainText("5 km in 25 minutes");
+  await expect(ended).toContainText("Not yet · best 26 min");
+  await expect(ended).toContainText(`Holding · 77 kg on ${short(isoIn(-95))}`);
+  await expect(ended).toContainText(`As of ${short(isoIn(-90))}, its last day`);
+  const running = listed("Autumn 10 km");
+  await expect(running).toContainText(`Reached ${short(isoIn(-3))}`);
+  await expect(running).not.toContainText("its last day");
+  // The list ends the page; the dock covers its foot until scrolled to the end.
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await shot(page, "season-other-seasons-goals");
+
+  // Making Summer current: Winter joins the list, with its goal as of today.
+  await others.getByRole("button", { name: "Make Summer base current" }).click();
+  await expect(page.getByRole("heading", { name: "Summer base", level: 2 })).toBeVisible();
+  await expect(others.getByRole("article")).toHaveCount(2);
+  await expect(listed("Winter strength")).toContainText("5 km in 24 minutes");
+  await expect(listed("Autumn 10 km")).toContainText(`Reached ${short(isoIn(-3))}`);
+  await expect(listed("Summer base")).toHaveCount(0);
+  await page.close();
+});

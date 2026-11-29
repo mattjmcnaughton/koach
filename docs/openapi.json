@@ -2317,6 +2317,63 @@
         "title": "InstructionsOut",
         "type": "object"
       },
+      "ListedSeasonOut": {
+        "properties": {
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "current": {
+            "title": "Current",
+            "type": "boolean"
+          },
+          "ends_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ends On"
+          },
+          "goals": {
+            "items": {
+              "$ref": "#/components/schemas/SeasonGoalOut"
+            },
+            "title": "Goals",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "starts_on": {
+            "format": "date",
+            "title": "Starts On",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "starts_on",
+          "ends_on",
+          "current",
+          "as_of",
+          "goals"
+        ],
+        "title": "ListedSeasonOut",
+        "type": "object"
+      },
       "LoadIn": {
         "additionalProperties": false,
         "description": "A load with its unit, such as `{\"value\": \"135\", \"unit\": \"lb\"}`.",
@@ -4187,6 +4244,22 @@
         "title": "SeasonEdit",
         "type": "object"
       },
+      "SeasonGoalOut": {
+        "properties": {
+          "goal": {
+            "$ref": "#/components/schemas/GoalOut"
+          },
+          "status": {
+            "$ref": "#/components/schemas/GoalStatusOut"
+          }
+        },
+        "required": [
+          "goal",
+          "status"
+        ],
+        "title": "SeasonGoalOut",
+        "type": "object"
+      },
       "SeasonIn": {
         "additionalProperties": false,
         "properties": {
@@ -4301,10 +4374,11 @@
         "type": "object"
       },
       "SeasonsOut": {
+        "description": "Every season, newest first, with its goals and their status.",
         "properties": {
           "seasons": {
             "items": {
-              "$ref": "#/components/schemas/SeasonOut"
+              "$ref": "#/components/schemas/ListedSeasonOut"
             },
             "title": "Seasons",
             "type": "array"
@@ -9509,7 +9583,7 @@
     },
     "/api/seasons": {
       "get": {
-        "description": "Every season, newest first, with which one is current.",
+        "description": "Every season, newest first, with which one is current and its goals.\n\nEach goal's status reads as of the season's end date once it has passed,\notherwise today (SEA-10).",
         "operationId": "list_seasons_api_seasons_get",
         "responses": {
           "200": {

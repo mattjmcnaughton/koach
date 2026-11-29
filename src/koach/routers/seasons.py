@@ -12,6 +12,7 @@ from uuid import UUID
 from fastapi import APIRouter, Query, Response, status
 
 from koach.dependencies import CurrentUserDep, Sessions
+from koach.dtos.goals import SeasonsOut, seasons_out
 from koach.dtos.seasons import (
     CheckInIn,
     CheckInOut,
@@ -27,7 +28,6 @@ from koach.dtos.seasons import (
     SeasonEdit,
     SeasonIn,
     SeasonOut,
-    SeasonsOut,
     SeasonTreeOut,
     SystemEdit,
     SystemIn,
@@ -41,7 +41,7 @@ from koach.dtos.seasons import (
     tree_out,
 )
 from koach.middleware import request_id
-from koach.services import seasons
+from koach.services import goals, seasons
 from koach.services.auth import CurrentUser
 from koach.services.unit_of_work import Actor
 
@@ -66,10 +66,13 @@ def _person(user: CurrentUser) -> Actor:
 async def list_seasons(
     user: CurrentUserDep, sessions: Sessions, response: Response
 ) -> SeasonsOut:
-    """Every season, newest first, with which one is current."""
+    """Every season, newest first, with which one is current and its goals.
+
+    Each goal's status reads as of the season's end date once it has passed,
+    otherwise today (SEA-10).
+    """
     response.headers["Cache-Control"] = "no-store"
-    found = await seasons.list_seasons(sessions, user.user_id)
-    return SeasonsOut(seasons=[season_out(s) for s in found])
+    return seasons_out(await goals.seasons_with_goals(sessions, user.user_id))
 
 
 @router.post("/seasons")

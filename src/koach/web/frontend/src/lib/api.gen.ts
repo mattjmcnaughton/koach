@@ -972,7 +972,10 @@ export interface paths {
     };
     /**
      * List Seasons
-     * @description Every season, newest first, with which one is current.
+     * @description Every season, newest first, with which one is current and its goals.
+     *
+     *     Each goal's status reads as of the season's end date once it has passed,
+     *     otherwise today (SEA-10).
      */
     get: operations["list_seasons_api_seasons_get"];
     put?: never;
@@ -2117,6 +2120,32 @@ export interface components {
       /** Updated At */
       updated_at: string | null;
     };
+    /** ListedSeasonOut */
+    ListedSeasonOut: {
+      /**
+       * As Of
+       * Format: date
+       */
+      as_of: string;
+      /** Current */
+      current: boolean;
+      /** Ends On */
+      ends_on: string | null;
+      /** Goals */
+      goals: components["schemas"]["SeasonGoalOut"][];
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Name */
+      name: string;
+      /**
+       * Starts On
+       * Format: date
+       */
+      starts_on: string;
+    };
     /**
      * LoadIn
      * @description A load with its unit, such as `{"value": "135", "unit": "lb"}`.
@@ -2679,6 +2708,11 @@ export interface components {
       /** Starts On */
       starts_on?: string | null;
     };
+    /** SeasonGoalOut */
+    SeasonGoalOut: {
+      goal: components["schemas"]["GoalOut"];
+      status: components["schemas"]["GoalStatusOut"];
+    };
     /** SeasonIn */
     SeasonIn: {
       /**
@@ -2731,10 +2765,13 @@ export interface components {
       on: string;
       season: components["schemas"]["SeasonOut"];
     };
-    /** SeasonsOut */
+    /**
+     * SeasonsOut
+     * @description Every season, newest first, with its goals and their status.
+     */
     SeasonsOut: {
       /** Seasons */
-      seasons: components["schemas"]["SeasonOut"][];
+      seasons: components["schemas"]["ListedSeasonOut"][];
     };
     /** SetTargetIn */
     SetTargetIn: {

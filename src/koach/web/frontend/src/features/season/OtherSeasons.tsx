@@ -1,15 +1,24 @@
-import { apiFetch } from "@/lib/api";
+import { type ApiResult, apiFetch } from "@/lib/api";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { type Season, seasonSpan } from "./format";
+import { type Units, seasonSpan, shortDate } from "./format";
+import { goalStatusLine, goalStatusTone } from "./goalStatus";
 import { ghostButton, secondaryButton } from "./ui";
 
-// Other seasons on Season (SEA-1, UI-7): each by name and dates, with Make
-// current. R2's T54 adds each season's goals and their status (SEA-10) here.
+export type ListedSeason = ApiResult<"/api/seasons">["seasons"][number];
+
+// Other seasons on Season (SEA-1, SEA-10, UI-7): each by name and dates, with
+// its goals and how each stands, and Make current. A goal's status reads as of
+// the season's end date once it has passed, otherwise today (TDD R2 Q14); the
+// server works it out, in the same read as the list.
 export function OtherSeasons({
   seasons,
+  units,
+  today,
   onStart,
 }: {
-  seasons: Season[];
+  seasons: ListedSeason[];
+  units: Units;
+  today: string;
   onStart?: () => void;
 }) {
   const queryClient = useQueryClient();
@@ -44,23 +53,47 @@ export function OtherSeasons({
         <>
           <ul className="space-y-2">
             {seasons.map((season) => (
-              <li
-                key={season.id}
-                className="flex items-center justify-between gap-3 rounded-3xl bg-card p-4 shadow-soft"
-              >
-                <span className="min-w-0">
-                  <span className="block font-display font-semibold">{season.name}</span>
-                  <span className="block text-xs text-muted">{seasonSpan(season)}</span>
-                </span>
-                <button
-                  type="button"
-                  disabled={make.isPending}
-                  onClick={() => make.mutate(season.id)}
-                  aria-label={`Make ${season.name} current`}
-                  className={`${secondaryButton} shrink-0`}
-                >
-                  Make current
-                </button>
+              <li key={season.id}>
+                <article aria-label={season.name} className="rounded-3xl bg-card p-4 shadow-soft">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <h3 className="font-display font-semibold">{season.name}</h3>
+                      <p className="text-xs text-muted">{seasonSpan(season)}</p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={make.isPending}
+                      onClick={() => make.mutate(season.id)}
+                      aria-label={`Make ${season.name} current`}
+                      className={`${secondaryButton} -mt-1 shrink-0`}
+                    >
+                      Make current
+                    </button>
+                  </div>
+                  {season.goals.length === 0 ? (
+                    <p className="mt-2 text-sm text-muted">No goals</p>
+                  ) : (
+                    <>
+                      <ul className="mt-2 divide-y divide-line">
+                        {season.goals.map(({ goal, status }) => (
+                          <li key={goal.id} className="py-2">
+                            <p className="text-sm">{goal.title}</p>
+                            <p
+                              className={`text-xs font-semibold tabular-nums ${goalStatusTone(status)}`}
+                            >
+                              {goalStatusLine(goal, status, units)}
+                            </p>
+                          </li>
+                        ))}
+                      </ul>
+                      {season.ends_on && season.ends_on < today && (
+                        <p className="text-xs text-muted">
+                          As of {shortDate(season.as_of)}, its last day
+                        </p>
+                      )}
+                    </>
+                  )}
+                </article>
               </li>
             ))}
           </ul>

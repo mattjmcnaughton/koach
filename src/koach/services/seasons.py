@@ -311,13 +311,6 @@ async def make_season_current(
         return await _make_current(SeasonRepository(session, actor.user_id), season_id)
 
 
-async def list_seasons(
-    sessions: async_sessionmaker[AsyncSession], user_id: UUID
-) -> list[Season]:
-    async with sessions() as session:
-        return list(await SeasonRepository(session, user_id).newest_first())
-
-
 async def read_current_season(
     sessions: async_sessionmaker[AsyncSession], user_id: UUID, on: date | None = None
 ) -> SeasonView | None:

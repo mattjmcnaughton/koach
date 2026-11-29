@@ -12,6 +12,10 @@ last value; `null` when there is none ("no values"), never 0 (constitution
 for `not_yet` and `not_reached_by`, pine for `reached`, `holding` and `kept`,
 honey for `slipped` and `not_kept`.
 
+The season list (`GET /api/seasons`, SEA-10) lives here, not in dtos/seasons,
+because each season carries its goals' status and dtos/seasons cannot import
+this module back.
+
 Each write's fields are one `*Fields` model, shared by the API body, which adds
 the client-chosen `id`, and by its catalog tool, which derives the ID from the
 Turn (services/tools/goals.py), so the two cannot drift (ADR 0008).
@@ -23,12 +27,14 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
 
-from koach.domain.goal_status import DayValue, GoalState, WeekState
-from koach.dtos.seasons import Number
-from koach.models.seasons import Source
+from koach.domain.goal_status import DayValue, GoalState, GoalStatus, WeekState
+from koach.dtos.seasons import GoalOut, Number, SeasonOut, season_out
+from koach.models.seasons import Goal, Source
 
 if TYPE_CHECKING:
-    from koach.services.goals import GoalStatusView
+    from collections.abc import Sequence
+
+    from koach.services.goals import GoalStatusView, SeasonGoals
 
 
 class _In(BaseModel):
@@ -117,26 +123,63 @@ def _day(value: DayValue | None) -> DayValueOut | None:
     return DayValueOut(on_date=value.day, value=value.value, estimated=value.estimated)
 
 
+def status_out(goal: Goal, status: GoalStatus) -> GoalStatusOut:
+    return GoalStatusOut(
+        goal_id=goal.id,
+        state=status.state,
+        as_of=status.as_of,
+        value=_day(status.value),
+        estimated=status.estimated,
+        weeks=[
+            WeekOut(first=w.first, last=w.last, state=w.state, value=_day(w.value))
+            for w in status.weeks
+        ],
+        weeks_recorded=status.weeks_recorded,
+        weeks_total=status.weeks_total,
+    )
+
+
 def statuses_out(view: "GoalStatusView") -> GoalStatusesOut:
     return GoalStatusesOut(
         season_id=view.season_id,
         today=view.today,
-        goals=[
-            GoalStatusOut(
-                goal_id=goal.id,
-                state=status.state,
-                as_of=status.as_of,
-                value=_day(status.value),
-                estimated=status.estimated,
-                weeks=[
-                    WeekOut(
-                        first=w.first, last=w.last, state=w.state, value=_day(w.value)
+        goals=[status_out(goal, status) for goal, status in view.goals],
+    )
+
+
+class SeasonGoalOut(BaseModel):
+    goal: GoalOut
+    status: GoalStatusOut
+
+
+class ListedSeasonOut(SeasonOut):
+    # The day its goals' status reads as of: its end date once that has
+    # passed, otherwise today (SEA-10, TDD R2 Q14).
+    as_of: date
+    # Goals removed on or before `as_of` are left out.
+    goals: list[SeasonGoalOut]
+
+
+class SeasonsOut(BaseModel):
+    """Every season, newest first, with its goals and their status."""
+
+    seasons: list[ListedSeasonOut]
+
+
+def seasons_out(found: "Sequence[SeasonGoals]") -> SeasonsOut:
+    return SeasonsOut(
+        seasons=[
+            ListedSeasonOut(
+                **season_out(s.season).model_dump(),
+                as_of=s.as_of,
+                goals=[
+                    SeasonGoalOut(
+                        goal=GoalOut.model_validate(goal),
+                        status=status_out(goal, status),
                     )
-                    for w in status.weeks
+                    for goal, status in s.goals
                 ],
-                weeks_recorded=status.weeks_recorded,
-                weeks_total=status.weeks_total,
             )
-            for goal, status in view.goals
-        ],
+            for s in found
+        ]
     )
