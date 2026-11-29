@@ -229,9 +229,11 @@ test("tool calls read as a Looked at line and rows with Edit and Delete; an exte
   );
   const steps = crypto.randomUUID();
   const weight = crypto.randomUUID();
+  const sleep = crypto.randomUUID();
   for (const [id, kind, value] of [
     [steps, "steps", { value: "8200", unit: "count" }],
     [weight, "body_weight", { value: "185.4", unit: "lb" }],
+    [sleep, "sleep", { value: "7.5", unit: "h" }],
   ] as const) {
     const made = await page.request.post("/api/measurements", {
       data: { id, kind, local_date: today, value },
@@ -292,6 +294,7 @@ test("tool calls read as a Looked at line and rows with Edit and Delete; an exte
         call(2, "load_skill", null, skill),
         call(3, "record_entry", steps),
         call(4, "set_habit_target"),
+        call(5, "edit_measurement", sleep),
       ],
     },
     {
@@ -304,7 +307,11 @@ test("tool calls read as a Looked at line and rows with Edit and Delete; an exte
       photo_sent: false,
       status: "done",
       started_at: at(1),
-      tool_calls: [call(0, "list_entries"), call(1, "record_entry", weight)],
+      tool_calls: [
+        call(0, "list_entries"),
+        call(1, "record_entry", weight),
+        call(2, "delete_entry"),
+      ],
     },
   ];
   await page.route("**/api/conversation", async (route) => {
@@ -321,11 +328,14 @@ test("tool calls read as a Looked at line and rows with Edit and Delete; an exte
   await expect(koach.getByText("Recorded Steps")).toBeVisible();
   await expect(koach.getByText("8,200 steps", { exact: true })).toBeVisible();
   await expect(koach.getByText("Changed a habit target")).toBeVisible();
+  // An agent's edit reads as a change, not a new record (ADR 0008).
+  await expect(koach.getByText("Changed Sleep")).toBeVisible();
   await expect(koach.getByRole("link", { name: "See it in Season" })).toBeVisible();
   const claude = sheet.locator("li[data-turn=agent]").last();
   await expect(claude.getByText(/^Claude Code · external agent ·/)).toBeVisible();
   await expect(claude.getByText("Looked at your log")).toBeVisible();
   await expect(claude.getByText("185.4 lb", { exact: true })).toBeVisible();
+  await expect(claude.getByText("Deleted an entry")).toBeVisible();
   await shot(page, "tool-calls");
 
   // Edit opens the entry's own sheet.
@@ -342,6 +352,7 @@ test("tool calls read as a Looked at line and rows with Edit and Delete; an exte
   expect((await page.request.get(`/api/entries/${weight}`)).status()).toBe(404);
   await shot(page, "deleted");
   await page.request.delete(`/api/entries/${steps}`, { headers });
+  await page.request.delete(`/api/entries/${sleep}`, { headers });
   await page.request.delete(`/api/agent/skills/${skill}`, { headers });
   await page.close();
 });

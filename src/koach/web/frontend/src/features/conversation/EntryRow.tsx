@@ -6,17 +6,25 @@ import { type Entry, type Units, formatValue, kindLabels } from "@/features/log/
 import { ApiError, apiFetch } from "@/lib/api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { AGENT_NAME } from "./conversation";
+import { AGENT_NAME, type EntryVerb } from "./conversation";
 import "./conversation.css";
 
 const link =
   "tap-44 inline-flex min-h-6 items-center font-semibold underline-offset-2 [@media(hover:hover)]:hover:underline";
 
 /**
- * An entry a tool call recorded, as a row with Edit and Delete (AGT-2). It
- * re-reads the entry, so one deleted since reads as deleted (TDD 5.7).
+ * An entry a tool call recorded or changed, as a row with Edit and Delete
+ * (AGT-2). It re-reads the entry, so one deleted since reads as deleted (TDD 5.7).
  */
-export function EntryRow({ entryId, units }: { entryId: string; units: Units }) {
+export function EntryRow({
+  entryId,
+  verb,
+  units,
+}: {
+  entryId: string;
+  verb: EntryVerb;
+  units: Units;
+}) {
   const queryClient = useQueryClient();
   const entry = useQuery({
     queryKey: ["entries", "one", entryId],
@@ -32,12 +40,12 @@ export function EntryRow({ entryId, units }: { entryId: string; units: Units }) 
   });
 
   if (entry.error instanceof ApiError && entry.error.status === 404) {
-    return <p className="text-xs text-faint">Recorded an entry · Deleted since</p>;
+    return <p className="text-xs text-faint">{verb} an entry · Deleted since</p>;
   }
   if (entry.isError) {
-    return <p className="text-xs text-faint">Recorded an entry · Couldn't load it</p>;
+    return <p className="text-xs text-faint">{verb} an entry · Couldn't load it</p>;
   }
-  if (!entry.data) return <p className="text-xs text-faint">Recorded an entry…</p>;
+  if (!entry.data) return <p className="text-xs text-faint">{verb} an entry…</p>;
 
   const e: Entry = entry.data;
   const food = foodRow(e, units);
@@ -52,8 +60,7 @@ export function EntryRow({ entryId, units }: { entryId: string; units: Units }) 
       />
       <div className="min-w-0 flex-1 text-sm">
         <p>
-          <span className="text-muted">Recorded</span>{" "}
-          <span className="font-semibold">{title}</span>
+          <span className="text-muted">{verb}</span> <span className="font-semibold">{title}</span>
         </p>
         <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted">
           <span className="tabular-nums">{detail}</span>

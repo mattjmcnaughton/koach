@@ -69,8 +69,9 @@ function CreateKey({ onCreated }: { onCreated: (shown: { name: string; key: stri
           Connect an agent
         </h2>
         <p className="text-sm text-muted">
-          An agent such as Claude Code or Codex can read and record in Koach with the same tools and
-          rules as Koach's own agent, as your agent mode allows.
+          An agent such as Claude Code or Codex can do what you can in Koach, with the same tools
+          and rules as Koach's own agent, as your agent mode allows. Only you change your agent
+          mode, API keys, model key, Instructions and skills, or delete your data.
         </p>
       </div>
       <div className="space-y-1">
@@ -90,7 +91,8 @@ function CreateKey({ onCreated }: { onCreated: (shown: { name: string; key: stri
           className="min-h-11 w-full rounded-xl border border-edge bg-card px-3 text-base text-ink placeholder:text-faint"
         />
         <p className="text-xs text-muted">
-          Everything this agent reads goes to its provider. Its name appears on what it records.
+          Everything this agent reads goes to its provider. Its name appears on what it records and
+          in the history of what it changes.
         </p>
       </div>
       {create.isError && <Failure>{failureMessage(create.error)}</Failure>}
