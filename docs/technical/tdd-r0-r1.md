@@ -496,7 +496,9 @@ tool_calls (
 ```
 
 **What a later Turn's model sees.** A read keeps the reply it gave the model in
-`reply`, capped at 16,000 characters of JSON. A longer one keeps the whole
+`reply`, capped at 16,000 characters of JSON, or 64,000 for `list_entries`, so a
+typical week's entries replay whole: cut at 16,000, a week replayed as two days
+and the model disowned weekly figures it had read. A longer one keeps the whole
 entries of its longest list that fit, in order, and ends with
 `left_out_of_replay`: how many were left out of the replay, all read in full in
 that Turn, so figures taken from them then still stand. Cut mid-entry, the

@@ -25,7 +25,7 @@ operation; `tests/unit/test_catalog.py` checks it against `docs/openapi.json`.
 
 A tool's `result` holds references only, such as IDs and date spans, never a
 copy of what was recorded. A read also keeps its reply, capped at
-`REPLY_CAP` characters, so a later Turn's model sees what it returned (5.7);
+`reply_cap(tool)` characters, so a later Turn's model sees what it returned (5.7);
 it stays in Postgres, and telemetry keeps no SQL parameters. Free text a tool
 returns, such as a note, is `UntrustedText`, which reaches the model wrapped as
 data (constitution 4.3).
@@ -71,6 +71,17 @@ ToolStatus = Literal["done", "failed"]
 
 # The most of a read's reply a tool call keeps, in characters of its JSON.
 REPLY_CAP = 16_000
+# Reads whose replies are lists the agent sums over keep more: cut at 16,000
+# characters, a week's entries (about 48 KB) replayed as two days, and the
+# agent disowned weekly figures it had read in full (5.7).
+REPLY_CAPS = {"list_entries": 64_000}
+
+
+def reply_cap(tool: str) -> int:
+    """The most of `tool`'s reply its tool call keeps, in characters of JSON."""
+    return REPLY_CAPS.get(tool, REPLY_CAP)
+
+
 # What the model sees where a replayed reply was cut. A bare "truncated" read
 # as a read that never returned the rest, so the agent disowned what it had
 # said from the full result (5.7).
@@ -124,15 +135,16 @@ def _left_out(left: list[Any], total: int, noun: str) -> str:
     )
 
 
-def kept_reply(reply: dict[str, Any]) -> dict[str, Any] | str:
-    """A read's reply as its tool call keeps it, within `REPLY_CAP`.
+def kept_reply(reply: dict[str, Any], cap: int | None = None) -> dict[str, Any] | str:
+    """A read's reply as its tool call keeps it, within `cap` (`REPLY_CAP`).
 
     Whole if it fits. Otherwise its longest list keeps the whole entries that
     fit, in order, and a last line says how many were left out, so the replay
     never shows half an entry (5.7). A reply with no list to shorten, or
     whose other fields alone overflow, is cut with `TRUNCATED`.
     """
-    if _size(reply) <= REPLY_CAP:
+    cap = REPLY_CAP if cap is None else cap
+    if _size(reply) <= cap:
         return reply
     if (found := _longest_list(reply)) is not None:
         holder, key = found
@@ -153,13 +165,11 @@ def kept_reply(reply: dict[str, Any]) -> dict[str, Any] | str:
         while low < high:
             middle = (low + high + 1) // 2
             low, high = (
-                (middle, high)
-                if _size(kept(middle)) <= REPLY_CAP
-                else (low, middle - 1)
+                (middle, high) if _size(kept(middle)) <= cap else (low, middle - 1)
             )
-        if low > 0 and _size(kept(low)) <= REPLY_CAP:
+        if low > 0 and _size(kept(low)) <= cap:
             return kept(low)
-    return json.dumps(reply, ensure_ascii=False)[:REPLY_CAP] + TRUNCATED
+    return json.dumps(reply, ensure_ascii=False)[:cap] + TRUNCATED
 
 
 class ToolInput(BaseModel):
@@ -531,7 +541,7 @@ async def _read(
                 arguments,
                 "done",
                 outcome.result,
-                reply=kept_reply(done.reply),
+                reply=kept_reply(done.reply, reply_cap(tool.name)),
             )
         )
     return done
