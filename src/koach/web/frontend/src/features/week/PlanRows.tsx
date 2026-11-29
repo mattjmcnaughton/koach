@@ -8,6 +8,8 @@ import {
   secondaryButton,
 } from "@/features/food/FoodDialog";
 import { todayIn } from "@/features/log/measurements";
+import { PlannedWorkoutSheet } from "@/features/programs/PlannedWorkoutSheet";
+import { programMark } from "@/features/programs/programs";
 import { TrainingSheet } from "@/features/training/TrainingSheet";
 import { templateSummary } from "@/features/training/templates";
 import {
@@ -144,6 +146,8 @@ export function PlanRow({
   const library = useLibrary();
   const rest = item.kind === "rest";
   const title = planTitle(item);
+  // "Strength block · week 4", on its own line so the summary keeps its two.
+  const mark = programMark(item.workout);
   return (
     <li className={rest ? "rounded-2xl bg-sky-soft" : ""}>
       <button
@@ -160,6 +164,7 @@ export function PlanRow({
           >
             {title}
           </span>
+          {mark && <span className="block text-xs font-semibold text-pine-strong">{mark}</span>}
           <span className={`line-clamp-2 text-xs ${rest ? "text-sky" : "text-muted"}`}>
             {planDetail(item, sessions, library)}
           </span>
@@ -242,6 +247,7 @@ export function PlanItemSheet({
   const today = profile.data ? todayIn(profile.data.time_zone) : item.local_date;
   const rest = item.kind === "rest";
   const title = planTitle(item);
+  const mark = programMark(item.workout);
   const future = item.local_date > today;
   // What this sheet recorded, before the week reads it back. A session it made
   // is the linked one from then on, so a later change keeps it.
@@ -252,6 +258,7 @@ export function PlanItemSheet({
     start && start !== "done" ? start : null,
   );
   const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState(false);
   // Chosen when the sheet opens, so saving again after a lost answer records once.
   const [entryId] = useState(() => crypto.randomUUID());
   const [date, setDate] = useState(future ? today : item.local_date);
@@ -343,6 +350,10 @@ export function PlanItemSheet({
     );
   }
 
+  if (editing && item.workout) {
+    return <PlannedWorkoutSheet item={item} workout={item.workout} onClose={onClose} />;
+  }
+
   const busy = save.isPending;
   const moving = !current && !rest && moveTo !== item.local_date;
   // One tap when nothing more is needed: Done, or a change that keeps a session.
@@ -384,6 +395,7 @@ export function PlanItemSheet({
     >
       <div className={`rounded-2xl p-3 ${rest ? "bg-sky-soft text-sky" : "bg-cream"}`}>
         <p className="text-sm font-semibold">Planned {longDate(item.local_date)}</p>
+        {mark && <p className="text-sm font-semibold text-pine-strong">{mark}</p>}
         <p className={`text-sm ${rest ? "" : "text-muted"}`}>
           {planDetail({ ...item, outcome: null }, new Map(), library)}
         </p>
@@ -485,6 +497,16 @@ export function PlanItemSheet({
         </div>
       )}
 
+      {!current && !rest && form === null && item.workout?.activity_type === "strength" && (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => setEditing(true)}
+          className={`${secondaryButton} w-full`}
+        >
+          Edit workout
+        </button>
+      )}
       {!current && !rest && form === null && (
         <Field id={`${item.id}-planned-for`} label="Planned for">
           <input
