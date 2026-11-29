@@ -57,6 +57,17 @@ function parts(text: string): ReactNode[] {
   return out;
 }
 
-export function SafeText({ text, className = "" }: { text: string; className?: string }) {
-  return <p className={`whitespace-pre-line break-words ${className}`}>{parts(text)}</p>;
+export function SafeText({
+  text,
+  className = "",
+  plain = false,
+}: {
+  text: string;
+  className?: string;
+  /** No links at all, such as an external agent's message (TDD R3 Q3). */
+  plain?: boolean;
+}) {
+  return (
+    <p className={`whitespace-pre-line break-words ${className}`}>{plain ? text : parts(text)}</p>
+  );
 }

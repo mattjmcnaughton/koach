@@ -659,6 +659,36 @@
       ]
     },
     {
+      "username": "mcp-offers-phone",
+      "email": "mcp-offers-phone@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Iris",
+      "lastName": "Synthetic",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "synthetic-password",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "mcp-offers-desktop",
+      "email": "mcp-offers-desktop@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Iris",
+      "lastName": "Synthetic",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "synthetic-password",
+          "temporary": false
+        }
+      ]
+    },
+    {
       "username": "reflect-phone",
       "email": "reflect-phone@example.test",
       "emailVerified": true,

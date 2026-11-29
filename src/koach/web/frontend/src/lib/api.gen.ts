@@ -3188,6 +3188,8 @@ export interface components {
     OfferOut: {
       /** Agent Id */
       agent_id: string;
+      /** Agent Name */
+      agent_name: string;
       /** Counts */
       counts: components["schemas"]["OfferCountOut"][];
       /**
@@ -3197,6 +3199,8 @@ export interface components {
       created_at: string;
       /** Decided At */
       decided_at: string | null;
+      /** Disconnected */
+      disconnected: boolean;
       /**
        * Id
        * Format: uuid

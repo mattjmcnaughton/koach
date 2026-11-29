@@ -12,7 +12,8 @@ sugar, saturated fat and sodium for some foods), drinks, usual meals and evening
 reflections (yesterday's with a long note) through Koach's own API. Koach's
 estimate of one portion's sodium yesterday and the conversation history are
 written to the database with past times, so it reads as weeks of real use,
-ending in Ask first with one open offer. Every value is made up (constitution 5.6).
+ending in Ask first with Koach's open offer and then Claude's, offered over /mcp
+with an API key named "Claude". Every value is made up (constitution 5.6).
 
     uv run python scripts/seed_demo.py --origin http://127.0.0.1:8765
 
@@ -1301,6 +1302,54 @@ async def seed_offer(database_url: str, user_id: str, now: datetime) -> None:
         await engine.dispose()
 
 
+async def seed_claude_offer(s: Session, today: date) -> None:
+    """Claude's offer, the newest open one, as an external agent makes it (T60):
+    an API key named "Claude" calls `offer_changes` over /mcp, so Today reads
+    "Claude has an offer" and the conversation shows its message over the card.
+    """
+    key = await s.call("POST", "/api/api-keys", {"id": new_id(), "name": "Claude"})
+    walks = [today + timedelta(days=d) for d in (2, 3)]
+    # An agent, not a browser: no Origin header, which /mcp refuses.
+    async with httpx.AsyncClient(base_url=s.origin, timeout=30) as agent:
+        response = await agent.post(
+            "/mcp",
+            headers={
+                "Authorization": f"Bearer {key['key']}",
+                "Accept": "application/json, text/event-stream",
+                "MCP-Protocol-Version": "2025-06-18",
+            },
+            json={
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "tools/call",
+                "params": {
+                    "name": "offer_changes",
+                    "arguments": {
+                        "id": new_id(),
+                        "title": "Two easy walks",
+                        "message": "You said this week felt heavy. Two easy walks keep"
+                        " you moving without adding load before the strength block.",
+                        "writes": [
+                            {
+                                "tool": "plan_workout",
+                                "arguments": {
+                                    "id": new_id(),
+                                    "local_date": day.isoformat(),
+                                    "name": "Easy walk",
+                                    "activity_type": "walk",
+                                },
+                            }
+                            for day in walks
+                        ],
+                    },
+                },
+            },
+        )
+    result = response.json().get("result", {}) if response.is_success else {}
+    if result.get("isError", True):
+        raise RuntimeError(f"POST /mcp offer_changes: {response.text}")
+
+
 async def _offer_exchange(
     conn: AsyncConnection,
     user_id: str,
@@ -1461,13 +1510,14 @@ async def main() -> None:
         await seed_offer(args.database_url, me["user_id"], now)
         await seed_estimate(args.database_url, me["user_id"], today)
         await s.call("PUT", "/api/agent-mode", {"agent_mode": "ask_first"})
+        await seed_claude_offer(s, today)
         print(
             f"Seeded {email}: 2 seasons, 5 goals, {len(habits)} habits, "
             f"{entries} entries, {values} goal values, {sessions} training "
             f"sessions, {skills} skills, "
             f"{len(off)} off day, a program of {program} workouts, "
-            f"{len(CONVERSATION) * 2 + 4} Turns, 1 open offer"
-            " and 1 not now, in Ask first."
+            f"{len(CONVERSATION) * 2 + 5} Turns, 2 open offers (Koach's and"
+            " Claude's) and 1 not now, in Ask first."
         )
     finally:
         await s.close()

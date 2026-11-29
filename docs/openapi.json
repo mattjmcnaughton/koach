@@ -3923,6 +3923,10 @@
             "title": "Agent Id",
             "type": "string"
           },
+          "agent_name": {
+            "title": "Agent Name",
+            "type": "string"
+          },
           "counts": {
             "items": {
               "$ref": "#/components/schemas/OfferCountOut"
@@ -3946,6 +3950,10 @@
               }
             ],
             "title": "Decided At"
+          },
+          "disconnected": {
+            "title": "Disconnected",
+            "type": "boolean"
           },
           "id": {
             "format": "uuid",
@@ -4025,6 +4033,7 @@
           "id",
           "turn_id",
           "agent_id",
+          "agent_name",
           "title",
           "status",
           "lines",
@@ -4032,6 +4041,7 @@
           "refused_position",
           "refused_code",
           "refused_line",
+          "disconnected",
           "decided_at",
           "created_at"
         ],

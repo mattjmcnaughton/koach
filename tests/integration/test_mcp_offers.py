@@ -449,11 +449,21 @@ async def test_revoking_the_key_closes_its_open_offers(
     other = agents(codex["key"])
     made = await claude.call("record_entry", _steps(uuid4(), today))
     kept = await other.call("record_entry", _steps(uuid4(), today, "9000"))
+    turned_down = (await claude.call("record_entry", _steps(uuid4(), today, "7000")))[
+        "structuredContent"
+    ]["offer_id"]
+    declined = await ada.koach.post(f"/api/offers/{turned_down}/decline")
+    assert declined.status_code == 200, declined.text
     revoked = await ada.koach.delete(f"/api/api-keys/{key['id']}")
     assert revoked.status_code == 200, revoked.text
     offer_id = made["structuredContent"]["offer_id"]
     closed = (await ada.koach.get(f"/api/offers/{offer_id}")).json()
     assert closed["status"] == "declined"
+    # The card reads "Closed: Claude Code was disconnected" (R3 TDD 9, Q10).
+    assert (closed["agent_name"], closed["disconnected"]) == ("Claude Code", True)
+    # The person's own Not now, before the revoke, still reads as theirs.
+    earlier = (await ada.koach.get(f"/api/offers/{turned_down}")).json()
+    assert (earlier["status"], earlier["disconnected"]) == ("declined", False)
     # Same transaction as the revoke.
     assert await _scalar(
         owner_engine,
@@ -465,13 +475,17 @@ async def test_revoking_the_key_closes_its_open_offers(
     apply = await ada.koach.post(f"/api/offers/{offer_id}/apply")
     assert (apply.status_code, apply.json()["error"]["code"]) == (409, "offer_closed")
     still = kept["structuredContent"]["offer_id"]
-    assert (await ada.koach.get(f"/api/offers/{still}")).json()["status"] == "open"
+    open_one = (await ada.koach.get(f"/api/offers/{still}")).json()
+    assert (open_one["status"], open_one["disconnected"]) == ("open", False)
+    # Today's line names the newest open offer's agent (Q4).
+    [newest] = await _offers(ada, status="open", limit="1")
+    assert (newest["id"], newest["agent_name"]) == (still, "Codex")
 
     # A replayed code or refresh token revokes its connection the same way.
     async with sessions() as session, session.begin():
         await oauth._revoke(session, user_id, UUID(codex["id"]))
     closed = (await ada.koach.get(f"/api/offers/{still}")).json()
-    assert closed["status"] == "declined"
+    assert (closed["status"], closed["disconnected"]) == ("declined", True)
 
 
 # --- ALWAYS_OFFERS: the seam T52 fills -----------------------------------------------

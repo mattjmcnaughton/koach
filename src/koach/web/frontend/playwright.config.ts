@@ -95,6 +95,8 @@ export default defineConfig({
           "off-desktop@example.test",
           "offers-phone@example.test",
           "offers-desktop@example.test",
+          "mcp-offers-phone@example.test",
+          "mcp-offers-desktop@example.test",
           "connect-phone@example.test",
           "connect-desktop@example.test",
           "reflect-phone@example.test",

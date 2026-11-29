@@ -19,7 +19,7 @@ const modes: { value: AgentMode; label: string; line: string }[] = [
   {
     value: "ask_first",
     label: "Ask first",
-    line: "Every change waits for your yes, even what you ask to record.",
+    line: "Agents offer every change for you to apply, including agents you connect.",
   },
   {
     value: "apply_directly",

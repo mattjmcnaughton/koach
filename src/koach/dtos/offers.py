@@ -35,6 +35,8 @@ class OfferOut(BaseModel):
     id: UUID
     turn_id: UUID
     agent_id: str
+    # Koach, or the external agent's key or connection name (R3 TDD 6.6).
+    agent_name: str
     title: str | None
     # `drafting` only at a Turn still running; never `dropped`.
     status: OfferStatus
@@ -44,6 +46,8 @@ class OfferOut(BaseModel):
     refused_position: int | None
     refused_code: str | None
     refused_line: str | None
+    # Declined because its agent was disconnected, not by the person (R3 Q10).
+    disconnected: bool
     decided_at: datetime | None
     created_at: datetime
 
@@ -54,6 +58,7 @@ class OfferOut(BaseModel):
             id=offer.id,
             turn_id=offer.turn_id,
             agent_id=offer.agent_id,
+            agent_name=view.agent_name,
             title=offer.title,
             status=offer.status,
             lines=[
@@ -64,6 +69,7 @@ class OfferOut(BaseModel):
             refused_position=offer.refused_position,
             refused_code=offer.refused_code,
             refused_line=view.refused_line(),
+            disconnected=offer.disconnected,
             decided_at=offer.decided_at,
             created_at=offer.created_at,
         )

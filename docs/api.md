@@ -640,7 +640,7 @@ open (`409 too_many_open_offers`), and revoking it closes them (docs/mcp.md).
 
 | Operation | Method and path | Who (tool) | Repeat-safe |
 | --------- | --------------- | ---------- | ----------- |
-| Read offers | GET `/api/offers?status=&limit=` → `{offers}` | person; agents (`read_offers`) | A read, newest first: `open`, `applied`, `declined` or `refused`, each with its `lines`, `counts` by noun, title and Turn. Never a dropped or drafting one |
+| Read offers | GET `/api/offers?status=&limit=` → `{offers}` | person; agents (`read_offers`) | A read, newest first: `open`, `applied`, `declined` or `refused`, each with its `lines`, `counts` by noun, title and Turn, and, for the person, its `agent_name` (Koach or the key or connection's name) and `disconnected`, true for one declined because its agent was revoked. Never a dropped or drafting one |
 | Read an offer | GET `/api/offers/{id}` | person; agents (`read_offer`) | A read; a dropped one or another User's is `404` |
 | Offer changes | POST `/api/offers` `{title?, writes: [{tool, arguments}]}` | agents only (`offer_changes`, `AGENT_ONLY`) | Drafts into the Turn's offer; a refused write drafts nothing from the call. There is no line field. The person's browser gets `403 agents_only`: they make the change directly |
 | Apply | POST `/api/offers/{id}/apply` → `{offer, replace_rest_offer}` | person, browser only | Every write, in one transaction, as the offering agent with the offer on the audit rows; any refusal applies none and marks it `refused` with `refused_position`, `refused_code` and `refused_line`. Again, or at once from two devices, returns it applied, once. Declined or refused is `409 offer_closed`. Works in every agent mode |
