@@ -28,6 +28,7 @@ from koach.services.agent_skills import (
 )
 from koach.services.profile import BrowserOnlyError, get_profile
 from koach.services.tools import (
+    ALWAYS_OFFERS,
     CATALOG,
     PERSON_ONLY,
     CatalogTool,
@@ -304,8 +305,11 @@ def _operations() -> set[str]:
     }
 
 
-async def test_the_writes_are_person_only_and_the_reads_are_tools():
-    """The catalog side of T28's two-way test, for this ticket's operations."""
+async def test_the_reads_and_writes_are_tools_and_the_writes_always_offer():
+    """The catalog side of T28's two-way test, for this ticket's operations.
+
+    Since T52 the writes are tools on `ALWAYS_OFFERS`, not on `PERSON_ONLY`.
+    """
     ours = {op for op in _operations() if op.split(" ", 1)[1].startswith("/api/agent/")}
     tools = {tool.operation: name for name, tool in CATALOG.items()}
     assert ours == {
@@ -317,10 +321,9 @@ async def test_the_writes_are_person_only_and_the_reads_are_tools():
         "PATCH /api/agent/skills/{skill_id}",
         "DELETE /api/agent/skills/{skill_id}",
     }
-    assert ours - PERSON_ONLY.keys() == {op for op in ours if op in tools}, (
-        "each read has a tool"
-    )
-    assert {tools[op] for op in ours - PERSON_ONLY.keys()} == {
+    assert not ours & PERSON_ONLY.keys()
+    assert {tools[op] for op in ours if CATALOG[tools[op]].writes} == ALWAYS_OFFERS
+    assert {tools[op] for op in ours if not CATALOG[tools[op]].writes} == {
         "read_instructions",
         "list_skills",
         "load_skill",
@@ -369,6 +372,7 @@ async def test_list_and_load_work_in_read_only_for_every_agent(sessions, owner_e
                     "id": str(on.id),
                     "name": {PERSON_TEXT_KEY: "Deload week"},
                     "when_to_use": {PERSON_TEXT_KEY: "When I say it is a deload week"},
+                    "revision": 0,
                 }
             ]
         }

@@ -1,4 +1,4 @@
-import { StreamDropped, type ToolCallEvent, sendTurn } from "@/lib/agentStream";
+import { type Starter, StreamDropped, type ToolCallEvent, sendTurn } from "@/lib/agentStream";
 import { ApiError, apiFetch } from "@/lib/api";
 import { type MealPhoto, dropPhoto, readMealPhoto } from "@/lib/mealPhoto";
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -205,6 +205,9 @@ export function useTellKoach() {
   const [photoError, setPhotoError] = useState<string | null>(null);
   // The photo went with a Turn that asked a question, and goes again with the answer.
   const [carried, setCarried] = useState(false);
+  // The interview or skill drafting under way: each answer carries it until a
+  // reply offers the draft, or the person ends it (TDD R2 6.6).
+  const [starter, setStarter] = useState<Starter | null>(null);
   const busy = useRef(false);
 
   /** Attach a photo the person took or chose. */
@@ -235,8 +238,9 @@ export function useTellKoach() {
   }, [queryClient]);
 
   const send = useCallback(
-    async (typed: string) => {
+    async (typed: string, starting?: Starter) => {
       const text = typed.trim();
+      const sentStarter = starting ?? starter;
       if ((!text && !photo) || busy.current) return;
       busy.current = true;
       // The same words and photo after a failure are the same Turn (constitution 3.4).
@@ -270,12 +274,17 @@ export function useTellKoach() {
         drafted: null as DraftedLines | null,
       };
       // The done reply's tool calls, once it is known to be done.
-      let answered: { tool: string; status: string }[] | null = null;
+      let answered: { tool: string; status: string; offer_id?: string | null }[] | null = null;
       const update = (change: (p: Pending) => Pending) =>
         setPending((p) => (p && p.id === id ? change(p) : p));
       try {
         const end = await sendTurn(
-          { id, text, ...(sentPhoto ? { photo: sentPhoto.base64 } : {}) },
+          {
+            id,
+            text,
+            ...(sentPhoto ? { photo: sentPhoto.base64 } : {}),
+            ...(sentStarter ? { starter: sentStarter } : {}),
+          },
           {
             onStarted: (e) => {
               streamed.agentTurnId = e.agent_turn_id;
@@ -314,6 +323,12 @@ export function useTellKoach() {
         setPending(null);
         busy.current = false;
       }
+      if (sentStarter && answered) {
+        // The reply offered the draft: the interview or drafting is over.
+        const offered = answered.some((c) => c.offer_id);
+        // Only the start this reply carried: End, or closing, while it ran stays ended.
+        setStarter((now) => (now === sentStarter && offered ? null : now));
+      }
       if (sentPhoto && answered) {
         // Kept for the answer to a question; otherwise the photo has done its work.
         const asked = asksQuestion(answered);
@@ -322,7 +337,7 @@ export function useTellKoach() {
       }
       await settle();
     },
-    [failure, photo, queryClient, settle],
+    [failure, photo, starter, queryClient, settle],
   );
 
   // A photo's object URL goes when it is replaced, removed or sent for good.
@@ -338,6 +353,20 @@ export function useTellKoach() {
     photoError,
     carried: carried && photo !== null,
     attach,
+    /** The interview or skill drafting under way, if any. */
+    starter,
+    /** Start the interview or skill drafting with the person's first words. */
+    begin: useCallback(
+      (next: Starter, text: string) => {
+        setStarter(next);
+        // A reply still on its way: the opening words wait in the box to send.
+        if (busy.current) setDraft(text);
+        else void send(text, next);
+      },
+      [send],
+    ),
+    /** Stop the interview or drafting: later messages are ordinary ones. */
+    endStarter: useCallback(() => setStarter(null), []),
     /** Drop the photo; a failed send that carried it goes too, as it cannot be sent again. */
     removePhoto: useCallback(() => {
       setPhotoError(null);

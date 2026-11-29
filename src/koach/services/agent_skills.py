@@ -2,9 +2,11 @@
 request matches (TDD 8b, AGT-24, ADR 0008).
 
 Every agent reads them; only the person creates, edits, turns off or deletes
-one, in the browser, and each write refuses every agent actor here, not only by
-having no tool. Like Instructions, a skill can shape how an agent works, never
-what the agent mode lets it do.
+one. An agent offers those changes with `create_skill`, `edit_skill` and
+`delete_skill`, which are always drafted (TDD R2 6.6), and each write here
+refuses every agent actor except one with `offer_id` set, which only the
+person's Apply and drafting's rolled-back dry run create. Like Instructions,
+a skill can shape how an agent works, never what the agent mode lets it do.
 
 Repeat-safe (constitution 3.4):
 - a create takes a client-chosen ID, so repeating it returns the original, and
@@ -33,7 +35,7 @@ from koach.errors import AppError, NotFoundError
 from koach.models.agent_instructions import AgentSkill
 from koach.repositories.base import ConflictError, UserRepository
 from koach.services.agent_instructions import StaleRevisionError
-from koach.services.profile import require_person_in_browser
+from koach.services.profile import require_person_or_offer
 from koach.services.unit_of_work import Actor, unit_of_work
 
 _SPACES = re.compile(r"\s+")
@@ -118,8 +120,8 @@ async def create_skill(
     instructions: str,
     enabled: bool = True,
 ) -> AgentSkill:
-    """Save a new skill: the person only."""
-    require_person_in_browser(actor)
+    """Save a new skill: the person, or an agent's offer they apply."""
+    require_person_or_offer(actor)
     name = clean_name(name)
     async with unit_of_work(actor, sessions) as session:
         await _lock_names(session, actor.user_id)
@@ -149,7 +151,7 @@ async def edit_skill(
     enabled: bool | None = None,
 ) -> AgentSkill:
     """Change a skill, edited from `expected_revision`; None keeps a field."""
-    require_person_in_browser(actor)
+    require_person_or_offer(actor)
     cleaned = None if name is None else clean_name(name)
     given: dict[str, str | bool | None] = {
         "name": cleaned,
@@ -190,6 +192,6 @@ async def delete_skill(
     sessions: async_sessionmaker[AsyncSession], actor: Actor, skill_id: UUID
 ) -> None:
     """Soft-delete a skill; deleting again, or another User's, does nothing."""
-    require_person_in_browser(actor)
+    require_person_or_offer(actor)
     async with unit_of_work(actor, sessions) as session:
         await _Skills(session, actor.user_id).soft_delete(skill_id)

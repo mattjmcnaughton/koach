@@ -3,9 +3,18 @@ import { PhotoButton } from "@/features/conversation/PhotoButton";
 import { AGENT_NAME } from "@/features/conversation/conversation";
 import "@/features/conversation/conversation.css";
 import { useTellKoach } from "@/features/conversation/useTellKoach";
+import type { Starter } from "@/lib/agentStream";
 import { apiFetch } from "@/lib/api";
 import { useQuery } from "@tanstack/react-query";
-import { type ReactNode, createContext, useContext, useMemo, useState } from "react";
+import {
+  type ReactNode,
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 // The Tell Koach bar on every screen (UI-9): above the tabs on a phone, at the
 // foot of the screen's column from md up. Tapping it opens the conversation as
@@ -26,11 +35,19 @@ export interface ConversationFocus {
   at: string;
 }
 
-type Opened = { focus: ConversationFocus | null } | null;
+/** An interview or skill drafting to start as the sheet opens, with its first words. */
+export interface ConversationStart {
+  starter: Starter;
+  text: string;
+}
+
+type Opened = { focus: ConversationFocus | null; start?: ConversationStart } | null;
 
 const Opener = createContext<{
   opened: Opened;
   open: (focus?: ConversationFocus) => void;
+  /** Open the conversation and send a Turn that starts the interview or drafting (Q12). */
+  start: (start: ConversationStart) => void;
   close: () => void;
 } | null>(null);
 
@@ -41,6 +58,7 @@ export function ConversationOpener({ children }: { children: ReactNode }) {
     () => ({
       opened,
       open: (focus?: ConversationFocus) => setOpened({ focus: focus ?? null }),
+      start: (start: ConversationStart) => setOpened({ focus: null, start }),
       close: () => setOpened(null),
     }),
     [opened],
@@ -59,6 +77,15 @@ export function TellKoach() {
   const profile = useQuery({ queryKey: ["profile"], queryFn: () => apiFetch("/api/profile") });
   const tell = useTellKoach();
   const { opened, open, close } = useConversationOpener();
+  const start = opened?.start;
+  const { begin } = tell;
+  // Sent once per start, the Turn that begins it; `begin` changes with each send.
+  const begun = useRef<ConversationStart | null>(null);
+  useEffect(() => {
+    if (!start || begun.current === start) return;
+    begun.current = start;
+    begin(start.starter, start.text);
+  }, [start, begin]);
   const label = tell.draft.trim() || `Tell ${AGENT_NAME}…`;
   return (
     <div className="tell-koach-dock">
@@ -99,6 +126,7 @@ export function TellKoach() {
           focus={opened.focus}
           onClose={() => {
             tell.removePhoto();
+            tell.endStarter();
             close();
           }}
         />

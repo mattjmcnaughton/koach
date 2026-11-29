@@ -16,6 +16,8 @@ export type ToolCallEvent = components["schemas"]["ToolCallEvent"];
 export type OfferEvent = components["schemas"]["OfferEvent"];
 export type DoneEvent = components["schemas"]["DoneEvent"];
 export type ErrorEvent = components["schemas"]["ErrorEvent"];
+/** What a Turn may start: the Instructions interview or drafting a skill (TDD R2 6.6). */
+export type Starter = NonNullable<components["schemas"]["TurnIn"]["starter"]>;
 
 export interface StreamHandlers {
   onStarted?: (event: components["schemas"]["StartedEvent"]) => void;
@@ -41,9 +43,10 @@ export class StreamDropped extends Error {
  * refused or never reached the server, and with `StreamDropped` when the
  * stream ended early. Sending the same `id` again never runs the reply twice.
  * `photo` is a meal photo as base64, sent in the same JSON body (TDD 8).
+ * `starter` adds the interview's or skill drafting's paragraph to this reply.
  */
 export async function sendTurn(
-  turn: { id: string; text: string; photo?: string },
+  turn: { id: string; text: string; photo?: string; starter?: Starter },
   handlers: StreamHandlers,
 ): Promise<DoneEvent | ErrorEvent> {
   let response: Response;

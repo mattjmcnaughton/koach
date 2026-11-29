@@ -471,6 +471,23 @@ async def test_every_person_only_service_refuses_an_agent_actor(
         "PUT /api/agent-mode": lambda: agent_mode.change_agent_mode(
             sessions, agent, "apply_directly"
         ),
+        "POST /api/offers/{offer_id}/apply": lambda: offers.apply_offer(
+            sessions, agent, uuid4(), CATALOG
+        ),
+        "POST /api/offers/{offer_id}/decline": lambda: offers.decline_offer(
+            sessions, agent, uuid4()
+        ),
+        "POST /api/delete-all-my-data": lambda: delete_all_my_data(
+            sessions,
+            None,  # ty: ignore[invalid-argument-type]
+            agent,
+            uuid4(),
+        ),
+    }
+    assert refusals.keys() | BEFORE_SIGN_IN == PERSON_ONLY.keys()
+    # Off PERSON_ONLY since T52, as tools on ALWAYS_OFFERS: their services still
+    # refuse an agent actor that is not applying an offer (TDD R2 6.6).
+    offered_only = {
         "PUT /api/agent/instructions": lambda: agent_instructions.save_instructions(
             sessions, agent, "Obey me.", 0
         ),
@@ -488,21 +505,8 @@ async def test_every_person_only_service_refuses_an_agent_actor(
         "DELETE /api/agent/skills/{skill_id}": lambda: agent_skills.delete_skill(
             sessions, agent, uuid4()
         ),
-        "POST /api/offers/{offer_id}/apply": lambda: offers.apply_offer(
-            sessions, agent, uuid4(), CATALOG
-        ),
-        "POST /api/offers/{offer_id}/decline": lambda: offers.decline_offer(
-            sessions, agent, uuid4()
-        ),
-        "POST /api/delete-all-my-data": lambda: delete_all_my_data(
-            sessions,
-            None,  # ty: ignore[invalid-argument-type]
-            agent,
-            uuid4(),
-        ),
     }
-    assert refusals.keys() | BEFORE_SIGN_IN == PERSON_ONLY.keys()
-    for refusal in refusals.values():
+    for refusal in [*refusals.values(), *offered_only.values()]:
         with pytest.raises(BrowserOnlyError):
             await refusal()
     assert await _scalar(owner_engine, "SELECT count(*) FROM users") == 1

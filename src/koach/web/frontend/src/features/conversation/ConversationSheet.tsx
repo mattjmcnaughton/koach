@@ -10,6 +10,7 @@ import { AgentTurn, PersonBubble } from "./TurnItem";
 import {
   AGENT_ID,
   AGENT_NAME,
+  STARTS,
   agentModeLabels,
   answers,
   asksQuestion,
@@ -77,6 +78,9 @@ export function ConversationSheet({
     carried,
     attach,
     removePhoto,
+    starter,
+    begin,
+    endStarter,
   } = tell;
   const conversation = useConversation(pending !== null);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -225,9 +229,20 @@ export function ConversationSheet({
           ) : !conversation.data ? (
             <p className="text-sm text-muted">Loading the conversation…</p>
           ) : shown.length === 0 && !pending ? (
-            <p className="text-sm text-muted">
-              Tell {AGENT_NAME} what you ate, how you slept or how training went.
-            </p>
+            <div className="space-y-3">
+              <p className="text-sm text-muted">
+                Tell {AGENT_NAME} what you ate, how you slept or how training went.
+              </p>
+              {/* Q12 default: the interview starts here while the conversation is empty. */}
+              <button
+                type="button"
+                onClick={() => begin("interview_instructions", STARTS.interview_instructions.text)}
+                className="inline-flex min-h-11 items-center gap-2 rounded-full border border-plum/30 bg-plum-soft px-4 text-sm font-semibold text-plum [@media(hover:hover)]:hover:border-plum"
+              >
+                <span className="size-1.5 rounded-full bg-plum" aria-hidden="true" />
+                Interview me for my Instructions
+              </button>
+            </div>
           ) : null}
           <ol className="space-y-3" aria-label={`Conversation with ${AGENT_NAME}`}>
             {shown.map((turn, i) => {
@@ -320,6 +335,21 @@ export function ConversationSheet({
             void send(draft);
           }}
         >
+          {starter && (
+            <div className="flex items-center gap-2 rounded-2xl bg-plum-soft py-1 pr-1 pl-3 text-sm text-plum">
+              <output className="min-w-0 flex-1 py-1.5 font-semibold">
+                {STARTS[starter].running}
+                <span className="font-normal text-muted"> · nothing is saved until you apply</span>
+              </output>
+              <button
+                type="button"
+                onClick={endStarter}
+                className="inline-flex min-h-11 shrink-0 items-center rounded-xl px-3 font-semibold [@media(hover:hover)]:hover:bg-card"
+              >
+                End
+              </button>
+            </div>
+          )}
           {failure && (
             <div
               role="alert"

@@ -356,3 +356,66 @@ describe("meal photos", () => {
     expect(bodies[1].photo).toBeUndefined();
   });
 });
+
+describe("starters", () => {
+  /** A server whose replies end when the test says, recording each Turn's starter. */
+  function held() {
+    const starters: (string | undefined)[] = [];
+    const ends: ((frames: string) => void)[] = [];
+    vi.stubGlobal("fetch", async (_url: string, init?: RequestInit) => {
+      if (init?.method !== "POST") return conversation([]);
+      const body = JSON.parse(String(init.body));
+      starters.push(body.starter);
+      const n = starters.length;
+      const started = frame({ type: "started", person_turn_id: body.id, agent_turn_id: `a${n}` });
+      return new Promise<Response>((resolve) => {
+        ends.push((frames) =>
+          resolve(stream(started + frames + frame({ type: "done", turn_id: `a${n}`, text: "" }))),
+        );
+      });
+    });
+    const call = (offer: string | null) =>
+      frame({
+        type: "tool_call",
+        position: 0,
+        tool: offer ? "edit_instructions" : "read_instructions",
+        status: "done",
+        entry_id: null,
+        offer_id: offer,
+      });
+    return { starters, end: (n: number, offer: string | null) => ends[n](call(offer)) };
+  }
+
+  it("carries the starter with each answer until a reply offers the draft", async () => {
+    const server = held();
+    const { result } = setup();
+    act(() => result.current.begin("interview_instructions", "Interview me"));
+    await waitFor(() => expect(server.starters).toHaveLength(1));
+    server.end(0, null);
+    await waitFor(() => expect(result.current.pending).toBeNull());
+    expect(result.current.starter).toBe("interview_instructions");
+
+    act(() => void result.current.send("Short replies"));
+    await waitFor(() => expect(server.starters).toHaveLength(2));
+    server.end(1, "o1");
+    await waitFor(() => expect(result.current.starter).toBeNull());
+    expect(server.starters).toEqual(["interview_instructions", "interview_instructions"]);
+  });
+
+  it("stays ended when End is tapped while a reply runs", async () => {
+    const server = held();
+    const { result } = setup();
+    act(() => result.current.begin("draft_skill", "Help me draft a new skill."));
+    await waitFor(() => expect(server.starters).toHaveLength(1));
+    act(() => result.current.endStarter());
+    server.end(0, null);
+    await waitFor(() => expect(result.current.pending).toBeNull());
+    expect(result.current.starter).toBeNull();
+
+    act(() => void result.current.send("I ate oats"));
+    await waitFor(() => expect(server.starters).toHaveLength(2));
+    expect(server.starters[1]).toBeUndefined();
+    server.end(1, null);
+    await waitFor(() => expect(result.current.pending).toBeNull());
+  });
+});

@@ -855,6 +855,51 @@
         "title": "DoneEvent",
         "type": "object"
       },
+      "DraftedTextOut": {
+        "description": "The Markdown an Instructions or skill write would save (TDD R2 6.6).\n\nThe agent's own words: the card renders them through `SafeText`, behind\n\"Show all\" past 8 lines, with a skill's name and when to use it.",
+        "properties": {
+          "markdown": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Markdown"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "when_to_use": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "When To Use"
+          }
+        },
+        "required": [
+          "markdown",
+          "name",
+          "when_to_use"
+        ],
+        "title": "DraftedTextOut",
+        "type": "object"
+      },
       "DrinkEdit": {
         "additionalProperties": false,
         "properties": {
@@ -3896,6 +3941,16 @@
       },
       "OfferLineOut": {
         "properties": {
+          "drafted": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DraftedTextOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "line": {
             "title": "Line",
             "type": "string"
@@ -8464,7 +8519,7 @@
       },
       "TurnIn": {
         "additionalProperties": false,
-        "description": "The person's Turn, with a client-chosen ID so a resend runs nothing twice.\n\n`photo` is a meal photo as base64 (JPEG, PNG or WebP), passed to the model\nand never kept (AGT-6). A Turn has words, a photo or both.",
+        "description": "The person's Turn, with a client-chosen ID so a resend runs nothing twice.\n\n`photo` is a meal photo as base64 (JPEG, PNG or WebP), passed to the model\nand never kept (AGT-6). A Turn has words, a photo or both. `starter` adds a\nfixed paragraph to this Turn's instructions: the Instructions interview, or\ndrafting a skill with Koach (TDD R2 6.6); the client sends it again with\neach answer while the interview runs.",
         "properties": {
           "id": {
             "format": "uuid",
@@ -8483,6 +8538,21 @@
               }
             ],
             "title": "Photo"
+          },
+          "starter": {
+            "anyOf": [
+              {
+                "enum": [
+                  "interview_instructions",
+                  "draft_skill"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Starter"
           },
           "text": {
             "maxLength": 4000,

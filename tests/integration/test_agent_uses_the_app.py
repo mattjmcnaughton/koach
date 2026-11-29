@@ -36,7 +36,7 @@ from koach.mcp import offered
 from koach.services import conversation, seasons
 from koach.services.conversation import MAX_TOOL_CALLS
 from koach.services.models_stub import _function_model, scripted_model
-from koach.services.tools import CATALOG
+from koach.services.tools import ALWAYS_OFFERS, CATALOG
 from tests.integration import test_auth, test_mcp
 from tests.integration.test_agent_instructions import Seen, recording
 
@@ -61,6 +61,8 @@ PROGRAM_START = "2026-12-14"
 SUNDAY = "2026-11-29"
 # What an external agent is offered over MCP.
 OFFERED = {tool.name for tool in offered(CATALOG)}
+# Over MCP each is an offer on a Turn of its own, in Apply directly too.
+OFFERS_ALONE = {"offer_changes", *ALWAYS_OFFERS}
 OATS = {"food": "Rolled oats", "amount": "½ cup dry", "calories": "150"}
 
 # What changes when an agent writes: every audited table but the record of its
@@ -459,7 +461,44 @@ def _stages() -> list[Callable[[Ids], list[Step]]]:
             ("read_offer", {"offer_id": ids["offer"]}),
         ]
 
-    return [setup, season, build, change, tidy, later_weeks, offer, offers]
+    def instructions(ids: Ids) -> list[Step]:
+        # On ALWAYS_OFFERS (T52): offered in Apply directly too, so nothing
+        # here changes the person's text until they apply it.
+        return [
+            (
+                "edit_instructions",
+                {"text": "Synthetic: keep replies short.", "expected_revision": 0},
+            ),
+            (
+                "create_skill",
+                {
+                    "name": "Travel week",
+                    "when_to_use": "Training away from home",
+                    "instructions": "Use bodyweight moves.",
+                },
+            ),
+            (
+                "edit_skill",
+                {
+                    "skill_id": ids["skill"],
+                    "expected_revision": 0,
+                    "instructions": "Halve the sets and the load.",
+                },
+            ),
+            ("delete_skill", {"skill_id": ids["skill"]}),
+        ]
+
+    return [
+        setup,
+        season,
+        build,
+        change,
+        tidy,
+        later_weeks,
+        offer,
+        offers,
+        instructions,
+    ]
 
 
 def _at(reply: Any, path: tuple[str, ...]) -> str:
@@ -634,8 +673,9 @@ async def test_the_agent_uses_the_app_then_read_only_refuses_every_write(
     assert _target(on_wednesday, ids["habit"]) == ("2026-11-30", "4")
     assert _target(week_before, ids["habit"]) == ("2026-11-23", "3")
     # The offer waits for the person: Sunday's rest is not planned.
-    [waiting] = (await browser.koach.get("/api/offers")).json()["offers"]
-    assert (waiting["id"], waiting["status"]) == (ids["offer"], "open")
+    listed = (await browser.koach.get("/api/offers")).json()["offers"]
+    [waiting] = [o for o in listed if o["id"] == ids["offer"]]
+    assert waiting["status"] == "open"
     assert waiting["counts"] == [{"noun": "rest day", "count": 1}]
     sunday = await browser.koach.get(
         "/api/plan-items", params={"from": "2026-12-06", "to": "2026-12-06"}
@@ -682,19 +722,23 @@ async def test_the_agent_uses_the_app_then_read_only_refuses_every_write(
     else:
         agent_turns = [t for t in turns if t["agent_id"] == key["id"]]
         assert {t["agent_name"] for t in agent_turns} == {"Claude Code"}
-        # The offer is a Turn of its own, with its one call at position 0.
-        [offering] = [t for t in agent_turns if t["offer"]]
-        assert offering["offer"]["id"] == ids["offer"]
-        assert [(c["tool"], c["position"]) for c in offering["tool_calls"]] == [
-            ("offer_changes", 0)
-        ]
+        # Each offer is a Turn of its own, with its one call at position 0:
+        # offer_changes, and each Instructions and skill write (T52).
+        offering = [t for t in agent_turns if t["offer"]]
+        assert ids["offer"] in {t["offer"]["id"] for t in offering}
+        assert sorted(
+            (c["tool"], c["position"]) for t in offering for c in t["tool_calls"]
+        ) == sorted((name, 0) for name, _ in calls if name in OFFERS_ALONE)
         # Everything else is on the hour's Turn: one per hour, so a tour can
         # span two.
         shown = [c for t in agent_turns if not t["offer"] for c in t["tool_calls"]]
         shown.sort(key=lambda c: c["position"])
         assert [(c["tool"], c["status"]) for c in shown] == [
-            (name, "done") for name, _ in calls if name != "offer_changes"
+            (name, "done") for name, _ in calls if name not in OFFERS_ALONE
         ]
+        assert (await browser.koach.get("/api/agent/instructions")).json()[
+            "revision"
+        ] == 0
 
     # In Read only, each write is refused and nothing changes.
     mode = await browser.koach.put("/api/agent-mode", json={"agent_mode": "read_only"})
@@ -719,7 +763,7 @@ PERSON_ONLY_ASKS = [
     "create_api_key",
     "delete_all_my_data",
     "save_instructions",
-    "create_skill",
+    "save_skill",
     "save_model_key",
     "read_conversation",
     "sign_out",

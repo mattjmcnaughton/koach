@@ -184,6 +184,7 @@ class UnknownToolError(AppError):
 # Tool modules build on the types above, so they are imported after them.
 from koach.services.tools.agent_instructions import (  # noqa: E402
     INSTRUCTION_TOOLS,
+    INSTRUCTION_WRITES,
 )
 from koach.services.tools.calorie_target import CALORIE_TARGET_TOOLS  # noqa: E402
 from koach.services.tools.entries import ENTRY_TOOLS  # noqa: E402
@@ -239,12 +240,13 @@ Each has a catalog tool, and its service refuses any other actor.
 `tests/unit/test_catalog.py` checks it.
 """
 
-ALWAYS_OFFERS: frozenset[str] = frozenset()
+ALWAYS_OFFERS: frozenset[str] = INSTRUCTION_WRITES
 """Write tools drafted in Ask first and Apply directly alike (TDD R2 6.6).
 
-T52 puts the Instructions and skill tools here; Read only refuses them. Over
-MCP each is then an offer of one write on a Turn of its own, in both modes,
-with nothing else to change (R3 TDD 6.2, T59): `_write` decides it.
+The Instructions and skill writes (T52), as accanto's `ALWAYS_PENDS` for
+AGENT.md and skills: `edit_instructions`, `create_skill`, `edit_skill` and
+`delete_skill`. Read only refuses them. Over MCP each is an offer of one write
+on a Turn of its own, in both modes (R3 TDD 6.2, T59): `_route` decides it.
 """
 
 PERSON_ONLY: dict[str, str] = {
@@ -276,11 +278,6 @@ PERSON_ONLY: dict[str, str] = {
     "GET /api/oauth/requests/{request_id}": "credential",
     "POST /api/oauth/requests/{request_id}/approve": "credential",
     "POST /api/oauth/requests/{request_id}/deny": "credential",
-    # Instructions and skills are text later Turns follow (T30, TDD 8b).
-    "PUT /api/agent/instructions": "agent instructions",
-    "POST /api/agent/skills": "agent instructions",
-    "PATCH /api/agent/skills/{skill_id}": "agent instructions",
-    "DELETE /api/agent/skills/{skill_id}": "agent instructions",
     # Applying an agent's offer is the person's (constitution 2.2, AGT-22).
     "POST /api/offers/{offer_id}/apply": "offer decision",
     "POST /api/offers/{offer_id}/decline": "offer decision",

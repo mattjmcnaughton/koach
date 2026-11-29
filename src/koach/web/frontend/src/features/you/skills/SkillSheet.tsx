@@ -1,4 +1,6 @@
 import { SafeText } from "@/components/SafeText";
+import { useConversationOpener } from "@/components/TellKoach";
+import { STARTS, improveSkill } from "@/features/conversation/conversation";
 import {
   FailureNote,
   Field,
@@ -117,6 +119,15 @@ function Form({ skill, onClose }: { skill?: Skill; onClose: () => void }) {
   });
   const busy = save.isPending || remove.isPending;
   const failed = save.error ?? remove.error;
+  const { start } = useConversationOpener();
+  // Q12 default: drafting starts here, and the draft comes back as an offer.
+  const draftWithKoach = () => {
+    onClose();
+    start({
+      starter: "draft_skill",
+      text: skill ? improveSkill(skill.name) : STARTS.draft_skill.text,
+    });
+  };
 
   return (
     <Sheet
@@ -138,6 +149,20 @@ function Form({ skill, onClose }: { skill?: Skill; onClose: () => void }) {
         )
       }
     >
+      <div className="flex items-center gap-3 rounded-2xl bg-plum-soft/60 p-3">
+        <p className="min-w-0 flex-1 text-xs text-muted">
+          Koach asks a few questions, then offers the whole skill. Nothing is saved until you apply
+          it.
+        </p>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={draftWithKoach}
+          className="inline-flex min-h-11 shrink-0 items-center rounded-2xl border border-plum/30 bg-card px-4 text-sm font-semibold text-plum disabled:opacity-50 [@media(hover:hover)]:hover:border-plum"
+        >
+          Draft with Koach
+        </button>
+      </div>
       <Field id="skill-name" label="Name">
         <input
           id="skill-name"

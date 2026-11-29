@@ -4,6 +4,7 @@ import { primaryButton, secondaryButton } from "@/features/food/FoodDialog";
 import { ApiError, apiFetch } from "@/lib/api";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { MarkdownLine } from "./MarkdownLine";
 import { type Offer, appliedOn, countLine, offerTitle, refusedWhy, shownLines } from "./offers";
 
 const isClosed = (error: unknown) => error instanceof ApiError && error.code === "offer_closed";
@@ -17,14 +18,17 @@ function failure(error: unknown): string {
   return `${AGENT_NAME} couldn't do that. Nothing changed yet.`;
 }
 
-/** An offer's lines, each with a plum dot. */
-function OfferLines({ lines }: { lines: { position: number; line: string }[] }) {
+/** An offer's lines, each with a plum dot, and the Markdown a line would save. */
+function OfferLines({ lines }: { lines: Offer["lines"] }) {
   return (
     <ul className="space-y-1 text-xs text-ink">
       {lines.map((l) => (
         <li key={l.position} className="flex gap-2">
           <span className="mt-[7px] size-1 shrink-0 rounded-full bg-plum/60" aria-hidden="true" />
-          <span>{l.line}</span>
+          <div className="min-w-0 flex-1">
+            <span>{l.line}</span>
+            {l.drafted && <MarkdownLine drafted={l.drafted} />}
+          </div>
         </li>
       ))}
     </ul>
@@ -114,9 +118,12 @@ export function OfferCard({
       }`}
     >
       {single ? (
-        <p className={`text-sm ${open ? "font-semibold" : "text-muted"}`}>
-          {current.lines[0].line}
-        </p>
+        <>
+          <p className={`text-sm ${open ? "font-semibold" : "text-muted"}`}>
+            {current.lines[0].line}
+          </p>
+          {current.lines[0].drafted && <MarkdownLine drafted={current.lines[0].drafted} />}
+        </>
       ) : (
         <>
           <SafeText

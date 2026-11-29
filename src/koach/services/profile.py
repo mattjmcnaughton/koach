@@ -37,6 +37,18 @@ def require_person_in_browser(actor: Actor) -> None:
         raise BrowserOnlyError()
 
 
+def require_person_or_offer(actor: Actor) -> None:
+    """The person in the browser, or an agent's offer being applied or dry-run.
+
+    `offer_id` is set only by applying an offer and by drafting's rolled-back
+    dry run, so an agent changes text later Turns follow, its Instructions and
+    skills, only through the person's Apply (TDD R2 6.6, D31).
+    """
+    if actor.source == "agent" and actor.offer_id is not None:
+        return
+    require_person_in_browser(actor)
+
+
 def _found(profile: Profile | None) -> Profile:
     if profile is None:
         # Every sign-in creates one, so this is a User created outside it.
