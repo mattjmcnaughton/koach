@@ -11,7 +11,7 @@ from uuid import UUID
 from fastapi import APIRouter, Response, status
 
 from koach.dependencies import CurrentUserDep, Sessions
-from koach.dtos.entries import EntryOut
+from koach.dtos.entries import EntryOut, entry_out
 from koach.dtos.food import (
     DrinkEdit,
     DrinkIn,
@@ -24,7 +24,7 @@ from koach.dtos.food import (
     UsualMealsOut,
     VolumeIn,
 )
-from koach.routers.entries import _out, _person
+from koach.routers.entries import _person
 from koach.services import entries, food
 
 router = APIRouter(prefix="/api", tags=["food"])
@@ -58,7 +58,7 @@ async def record_meal(
         portions=[portion.values() for portion in body.portions],
         usual_meal_id=body.usual_meal_id,
     )
-    return _out(recorded)
+    return entry_out(recorded)
 
 
 @router.patch("/meals/{entry_id}")
@@ -77,7 +77,7 @@ async def edit_meal(
         totals=None if body.totals is None else body.totals.given(),
         portions=entries.KEEP if body.portions is None else _changes(body.portions),
     )
-    return _out(recorded)
+    return entry_out(recorded)
 
 
 @router.post("/drinks")
@@ -95,7 +95,7 @@ async def record_drink(
         volume=_volume(body.volume),
         calories=body.calories,
     )
-    return _out(recorded)
+    return entry_out(recorded)
 
 
 @router.patch("/drinks/{entry_id}")
@@ -114,7 +114,7 @@ async def edit_drink(
         volume=_volume(body.volume) if "volume" in given else keep,
         calories=body.calories if "calories" in given else keep,
     )
-    return _out(recorded)
+    return entry_out(recorded)
 
 
 @router.get("/usual-meals")
