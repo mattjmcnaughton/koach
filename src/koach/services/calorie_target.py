@@ -93,7 +93,9 @@ async def _calorie_habits(
     ]
 
 
-async def _view(session: AsyncSession, user_id: UUID) -> CalorieTargetView:
+async def calorie_target_view(
+    session: AsyncSession, user_id: UUID
+) -> CalorieTargetView:
     profile = _profile(await ProfileRepository(session, user_id).current())
     today = await _today(session, user_id)
     weight = await latest_body_weight(session, user_id, today)
@@ -121,7 +123,7 @@ async def read_calorie_target(
 ) -> CalorieTargetView:
     """Today's calculation with each input and step, and where it can be adopted."""
     async with sessions() as session:
-        return await _view(session, user_id)
+        return await calorie_target_view(session, user_id)
 
 
 async def adopt_calorie_target(
@@ -137,7 +139,7 @@ async def adopt_calorie_target(
     target written and the view read after it.
     """
     async with unit_of_work(actor, sessions) as session:
-        view = await _view(session, actor.user_id)
+        view = await calorie_target_view(session, actor.user_id)
         chosen = next((c for c in view.habits if c.habit.id == habit_id), None)
         if chosen is None:
             raise NotACalorieHabitError()
@@ -162,5 +164,5 @@ async def adopt_calorie_target(
             direction=target.direction,
             tolerance=target.tolerance,
         )
-        after = await _view(session, actor.user_id)
+        after = await calorie_target_view(session, actor.user_id)
     return written, after

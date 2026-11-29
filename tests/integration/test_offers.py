@@ -182,6 +182,47 @@ async def test_a_session_with_auto_names_its_workout_and_is_refused_once_recorde
     assert await _scalar(owner_engine, "SELECT count(*) FROM training_sessions") == 0
 
 
+async def test_an_offered_off_day_is_refused_once_a_plan_item_it_removes_is_recorded(
+    browsers, sessions, owner_engine, run_turn
+):
+    ada, user_id, today = await _signed_in(browsers, "ask_first")
+    planned = await ada.koach.post(
+        "/api/planned-workouts",
+        json={
+            "id": str(uuid4()),
+            "local_date": today.isoformat(),
+            "name": "Upper A",
+            "activity_type": "strength",
+        },
+    )
+    assert planned.status_code == 200, planned.text
+    basis = (await ada.koach.get(f"/api/off-days/{today}/preview")).json()["basis"]
+    assert basis == [planned.json()["id"]]
+    await run_turn(
+        sessions,
+        user_id,
+        ToolCallPart(
+            "set_off_day",
+            {"on_date": today.isoformat(), "remove_plan_item_ids": basis},
+        ),
+        "Here's what I'd change.",
+    )
+    [offer] = await _offers(ada, status="open")
+    assert offer["lines"][0]["line"] == "Off day today, removing 1 plan item"
+    skipped = await ada.koach.put(
+        f"/api/plan-items/{basis[0]}/outcome", json={"outcome": "skipped"}
+    )
+    assert skipped.status_code == 200, skipped.text
+
+    refused = (await _apply(ada, offer["id"])).json()["offer"]
+    assert (refused["status"], refused["refused_code"]) == (
+        "refused",
+        "offer_touches_recorded_outcome",
+    )
+    assert await _scalar(owner_engine, "SELECT count(*) FROM off_days") == 0
+    assert [i["id"] for i in await _plan_items(ada, today, today)] == basis
+
+
 # --- applying whole and once --------------------------------------------------
 
 

@@ -37,6 +37,8 @@ from koach.models.profiles import Units
 from koach.models.seasons import Goal, Habit, HabitTarget, Season, System
 from koach.models.templates import WorkoutTemplate
 from koach.models.training import Exercise, TrainingSession
+from koach.models.training_maxes import TrainingMax
+from koach.services.calorie_target import DEFAULT_TOLERANCE, calorie_target_view
 
 
 @dataclass(frozen=True)
@@ -550,6 +552,29 @@ async def _set_habit_target(context: LineContext, body: Any) -> OfferedLine:
     return OfferedLine(line, "habit target", dates=(body.effective_from,))
 
 
+async def _adopt_calorie_target(context: LineContext, body: Any) -> OfferedLine:
+    """The suggestion as drafted; Apply works it out again, as You's Adopt does."""
+    named, _ = await _habit_named(context, body.habit_id)
+    view = await calorie_target_view(context.session, context.user_id)
+    chosen = next((c for c in view.habits if c.habit.id == body.habit_id), None)
+    kept = None if chosen is None or chosen.target is None else chosen.target
+    if kept is None or kept.value is None:
+        direction, tolerance = "about", DEFAULT_TOLERANCE
+    else:
+        direction, tolerance = kept.direction, kept.tolerance
+    suggested = view.calculation.target
+    new = (
+        "the suggested calorie target"
+        if suggested is None
+        else _target(Decimal(suggested), direction, tolerance, " kcal", "day")
+    )
+    line = f"{named} target: {new} from today"
+    if kept is not None and kept.value is not None:
+        old = _target(kept.value, kept.direction, kept.tolerance, " kcal", "day")
+        line += f", instead of {old.removesuffix(' a day')}"
+    return OfferedLine(line, "habit target", dates=(view.calculation.inputs.today,))
+
+
 async def _answer_check_in(context: LineContext, body: Any) -> OfferedLine:
     named, _ = await _habit_named(context, body.habit_id)
     answer = "yes" if body.answer else "no"
@@ -621,6 +646,60 @@ async def _edit_exercise(context: LineContext, body: Any) -> OfferedLine:
     named = await _exercise_named(context, body.exercise_id)
     changes = _changes(context, body, exclude=("exercise_id",))
     return OfferedLine(f"Change exercise {named}: {changes}", "exercise")
+
+
+async def _training_max_in_force(
+    context: LineContext, exercise_id: UUID, on: date, *, exactly: bool
+) -> TrainingMax | None:
+    """The live training max from `on` (`exactly`) or the one in force on it."""
+    query = select(TrainingMax).where(
+        TrainingMax.user_id == context.user_id,
+        TrainingMax.exercise_id == exercise_id,
+        TrainingMax.deleted_at.is_(None),
+    )
+    if exactly:
+        query = query.where(TrainingMax.effective_from == on)
+    else:
+        query = query.where(TrainingMax.effective_from <= on)
+    return await context.session.scalar(
+        query.order_by(TrainingMax.effective_from.desc()).limit(1)
+    )
+
+
+def _load(load_kg: Decimal, exercise: Exercise | None) -> str:
+    unit = exercise.unit if exercise is not None else "kg"
+    return f"{number(from_metric(load_kg, unit))} {unit}"
+
+
+async def _set_training_max(context: LineContext, body: Any) -> OfferedLine:
+    exercise = await context.row(Exercise, body.exercise_id)
+    named = _named(exercise.name if exercise else None, "an exercise")
+    from_day = context.day(body.effective_from).replace("on ", "")
+    line = (
+        f"{named} training max: {number(body.load.value)} {body.load.unit}"
+        f" from {from_day}"
+    )
+    in_force = await _training_max_in_force(
+        context, body.exercise_id, body.effective_from, exactly=False
+    )
+    if in_force is not None:
+        line += f", instead of {_load(in_force.load_kg, exercise)}"
+    return OfferedLine(line, "training max", dates=(body.effective_from,))
+
+
+async def _clear_training_max(context: LineContext, body: Any) -> OfferedLine:
+    exercise = await context.row(Exercise, body.exercise_id)
+    named = _named(exercise.name if exercise else None, "an exercise")
+    row = await _training_max_in_force(
+        context, body.exercise_id, body.effective_from, exactly=True
+    )
+    value = "" if row is None else f" of {_load(row.load_kg, exercise)}"
+    from_day = context.day(body.effective_from).replace("on ", "")
+    return OfferedLine(
+        f"Remove the training max{value} for {named} from {from_day}",
+        "training max",
+        dates=(body.effective_from,),
+    )
 
 
 async def _plan_item_named(
@@ -759,6 +838,24 @@ async def _clear_outcome(context: LineContext, body: Any) -> OfferedLine:
     )
 
 
+async def _set_off_day(context: LineContext, body: Any) -> OfferedLine:
+    # It removes the plan items it names, so Apply checks them for outcomes.
+    removes = tuple(body.remove_plan_item_ids)
+    line = f"Off day {context.day(body.on_date)}"
+    if removes:
+        count = len(removes)
+        line += f", removing {count} plan item{'s' if count != 1 else ''}"
+    return OfferedLine(line, "off day", removes, (body.on_date,))
+
+
+async def _clear_off_day(context: LineContext, body: Any) -> OfferedLine:
+    return OfferedLine(
+        f"Clear the off day {context.day(body.on_date)}",
+        "off day",
+        dates=(body.on_date,),
+    )
+
+
 LineFunction = Callable[[LineContext, Any], Awaitable[OfferedLine]]
 
 LINES: dict[str, LineFunction] = {
@@ -804,5 +901,10 @@ LINES: dict[str, LineFunction] = {
     "remove_plan_item": _remove_plan_item,
     "record_outcome": _record_outcome,
     "clear_outcome": _clear_outcome,
+    "adopt_calorie_target": _adopt_calorie_target,
+    "set_training_max": _set_training_max,
+    "clear_training_max": _clear_training_max,
+    "set_off_day": _set_off_day,
+    "clear_off_day": _clear_off_day,
 }
 """Every catalog write tool's line function, by tool name."""
