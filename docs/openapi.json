@@ -4878,9 +4878,34 @@
             ],
             "title": "Entry Id"
           },
+          "options": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Options"
+          },
           "position": {
             "title": "Position",
             "type": "integer"
+          },
+          "question": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Question"
           },
           "skill_id": {
             "anyOf": [
@@ -4937,9 +4962,34 @@
             ],
             "title": "Entry Id"
           },
+          "options": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Options"
+          },
           "position": {
             "title": "Position",
             "type": "integer"
+          },
+          "question": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Question"
           },
           "skill_id": {
             "anyOf": [
@@ -5426,16 +5476,28 @@
       },
       "TurnIn": {
         "additionalProperties": false,
-        "description": "The person's Turn, with a client-chosen ID so a resend runs nothing twice.",
+        "description": "The person's Turn, with a client-chosen ID so a resend runs nothing twice.\n\n`photo` is a meal photo as base64 (JPEG, PNG or WebP), passed to the model\nand never kept (AGT-6). A Turn has words, a photo or both.",
         "properties": {
           "id": {
             "format": "uuid",
             "title": "Id",
             "type": "string"
           },
+          "photo": {
+            "anyOf": [
+              {
+                "maxLength": 8000000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photo"
+          },
           "text": {
             "maxLength": 4000,
-            "minLength": 1,
             "title": "Text",
             "type": "string"
           }

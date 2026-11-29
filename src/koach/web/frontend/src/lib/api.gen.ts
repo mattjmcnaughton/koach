@@ -2843,8 +2843,12 @@ export interface components {
     ToolCallEvent: {
       /** Entry Id */
       entry_id: string | null;
+      /** Options */
+      options?: string[] | null;
       /** Position */
       position: number;
+      /** Question */
+      question?: string | null;
       /** Skill Id */
       skill_id?: string | null;
       /**
@@ -2867,8 +2871,12 @@ export interface components {
     ToolCallOut: {
       /** Entry Id */
       entry_id: string | null;
+      /** Options */
+      options?: string[] | null;
       /** Position */
       position: number;
+      /** Question */
+      question?: string | null;
       /** Skill Id */
       skill_id?: string | null;
       /**
@@ -3002,6 +3010,9 @@ export interface components {
     /**
      * TurnIn
      * @description The person's Turn, with a client-chosen ID so a resend runs nothing twice.
+     *
+     *     `photo` is a meal photo as base64 (JPEG, PNG or WebP), passed to the model
+     *     and never kept (AGT-6). A Turn has words, a photo or both.
      */
     TurnIn: {
       /**
@@ -3009,6 +3020,8 @@ export interface components {
        * Format: uuid
        */
       id: string;
+      /** Photo */
+      photo?: string | null;
       /** Text */
       text: string;
     };

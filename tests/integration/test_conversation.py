@@ -267,6 +267,8 @@ async def test_a_turn_streams_its_events_and_saves_turns_and_tool_calls(
         "status": "done",
         "entry_id": None,
         "skill_id": None,
+        "question": None,
+        "options": None,
     }
 
     assert await _turns(owner_engine, user_id) == [
@@ -319,6 +321,8 @@ async def test_a_turn_streams_its_events_and_saves_turns_and_tool_calls(
             "status": "done",
             "entry_id": None,
             "skill_id": None,
+            "question": None,
+            "options": None,
         }
     ]
 
@@ -884,6 +888,8 @@ async def test_koach_records_a_measurement_linked_to_its_tool_call(
         "status": "done",
         "entry_id": str(uuid5(agent_turn, "0")),
         "skill_id": None,
+        "question": None,
+        "options": None,
     }
     entry = (await ada.koach.get(f"/api/entries/{call['entry_id']}")).json()
     assert (entry["source"], entry["agent_id"], entry["agent_name"]) == (
