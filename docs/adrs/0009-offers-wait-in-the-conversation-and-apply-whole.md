@@ -1,6 +1,6 @@
 # Offers wait in the conversation and apply whole, only by the person
 
-**Status:** proposed (2026-11-29) by the AI, awaiting the owner · **Builds on:**
+**Status:** default (recommendation), awaiting Matt: proposed by the AI 2026-11-29 and adopted by the Space as the default R2 builds to; the owner may veto it · **Builds on:**
 D19, D20, ADR 0005, ADR 0008
 **Applies to:** R2 onward · **Constitution:** 1.4, 1.5, 2.1 to 2.3, 3.4, 4.1 to 4.3 · **PRD:** PROP-3 to PROP-6, PROP-8, AGT-1, AGT-13, AGT-20, AGT-22 to AGT-24 · **TDD:** [R2](../technical/tdd-r2.md) 6, D23 to D25, D31
 

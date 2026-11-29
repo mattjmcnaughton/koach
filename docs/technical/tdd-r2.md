@@ -1,11 +1,13 @@
 # TDD: R2 Offers and programs
 
-Status: draft for the owner's review, 2026-11-29. Written by the AI so R2 can
-start building when R1 is done. Decisions D23 to D33 are **proposed by the AI and
-await the owner**; the product questions it cannot settle are listed in *Open
-questions* (Q1 to Q17), each with a recommendation. Nothing marked **Open** is
-decided in code (constitution 7.3): a ticket that needs a Q waits for its answer
-before merge, as its entry in section 12 says. Section 12 is the ticket list.
+Status: ready to build as defaults, 2026-11-29. Written by the AI so R2 can
+start building when R1 is done. The owner is away, and the Space adopted the AI's
+recommendation for every open product question (Q1 to Q17) and every decision
+(D23 to D33, ADRs 0009 and 0010) as a **default (recommendation), awaiting
+Matt**: builders build to it, and the owner can veto any of them. The body states
+each default where it applies, marked "(Qn default, awaiting Matt)". A veto
+changes this document first, then the tickets it names (constitution 7.3).
+Section 12 is the ticket list.
 
 Builds on the [PRD](../product/prd.md) (the R2 row in section 4), [CONTEXT.md](../../CONTEXT.md),
 the [constitution](../constitution.md), the [R0 and R1 TDD](tdd-r0-r1.md), which
@@ -35,7 +37,7 @@ what is taken and what is changed.
 - **Exit criterion (PRD):** a program the agent offered runs for a week, and a
   progression suggestion is applied (T55).
 - **Not here:** offering through the MCP server and season setup as one offer
-  (R3, but see Q1 for Ask first over MCP), OAuth (R3), the daily review, its
+  (R3; in R2, Ask first refuses external agents' writes, Q1 default, awaiting Matt), OAuth (R3), the daily review, its
   scheduled job, its budget and the weather (R4), Notifications, pause and resume
   (R5), supersets (no release chosen). Section 11 lists what R2 leaves for them.
 - **R1 that R2 builds on and that has not landed** as of this draft: T13 to T15
@@ -118,12 +120,12 @@ uses the T03 migration helper (trigger, `deleted_at`, User foreign key).
 profiles (
   ...,                      -- time_zone, units, agent_mode from R0 and R1
   birth_date      date,
-  sex             text,     -- values: Q4
+  sex             text,     -- 'female' | 'male' (Q4 default, awaiting Matt)
   height_cm       numeric,  -- exact metric; entered in cm or in ft and in (U9)
-  activity_level  text,     -- levels and factors: Q3
+  activity_level  text,     -- one of five levels, below (Q3 default, awaiting Matt)
   calorie_aim     int       -- kcal a day, signed, e.g. -500; absent until set
 )
--- home location: Q5
+-- home location: not in R2; it comes with R4's weather ADR (Q5 default, awaiting Matt)
 ```
 
 All nullable; `PATCH /api/profile` (the existing operation and tool `edit_profile`)
@@ -137,15 +139,18 @@ below 300, `birth_date` before today, `calorie_aim` between −2,000 and 2,000.
 2. Body weight is the latest measurement of body weight by date and time
    (LOG-5), in kg. It is marked ≈ when that measurement is an estimate.
 3. Resting energy (Mifflin–St Jeor) is 10 × kg + 6.25 × cm − 5 × age, plus 5 for
-   male or minus 161 for female (Q4).
-4. Maintenance calories are resting energy × the activity level's factor (Q3),
-   rounded to the nearest 50 kcal, halves up.
+   male or minus 161 for female (Q4 default, awaiting Matt).
+4. Maintenance calories are resting energy × the activity level's factor,
+   rounded to the nearest 50 kcal, halves up. The levels and factors are
+   sedentary 1.2, lightly active 1.375, moderately active 1.55, very active
+   1.725 and extra active 1.9 (Q3 default, awaiting Matt).
 5. With a calorie aim, the suggested calorie target is the rounded maintenance
    calories plus the aim, rounded to the nearest 50 kcal. Rounding the rounded
    value keeps the shown calculation adding up ("2,700 − 333 ≈ 2,350").
 6. Anything missing is named, never guessed (constitution 1.1): no body weight
    reads "A weight is needed"; a missing birth date, sex, height or activity level
-   is named the same way. Without a calorie aim only maintenance calories show.
+   is named the same way, such as "Sex is needed for this estimate", and no
+   averaged formula stands in (Q4 default, awaiting Matt). Without a calorie aim only maintenance calories show.
 
 The result carries each input and step, so You and the agent show the calculation
 (AGT-12). Calories burned in training are never added back.
@@ -163,8 +168,12 @@ The result carries each input and step, so You and the agent show the calculatio
 **Adopting (ACC-6).** `POST /api/calorie-target/adopt {habit_id}` computes the
 suggested target again on the server and sets that habit's target from today
 through the ordinary habit target operation (R1 TDD 5.2), so earlier days keep
-the target that applied then. Which habits qualify, and the direction and tolerance
-the adopted target takes, are Q6. Adopting with no calorie aim, or with a missing
+the target that applied then. A habit qualifies when it is a live day habit of the
+current season summing calories: with one, You adopts into it; with several, the
+person picks; with none, Adopt says to add a calories habit first, and any other
+`habit_id` is `409 not_a_calorie_habit`. The adopted target keeps the direction
+and tolerance in force; with no target in force it is "about" with ± 150 kcal
+(Q6 default, awaiting Matt). Adopting with no calorie aim, or with a missing
 input, is `409 calorie_target_unavailable`. Repeating it on the same day sets the
 same row. The person adopts in You; an agent adopts at the person's request
 through the tool `adopt_calorie_target`, as the agent mode allows.
@@ -237,7 +246,8 @@ fibre_g numeric, sugar_g numeric, saturated_fat_g numeric, sodium_mg numeric
 - The estimate rules of D10 apply to every new column: the `estimated` `CHECK`
   lists widen, and an agent's photo estimate marks each of the four it fills.
   Usual meals copy them (D5).
-- The chip "How was today?" (UI-10) appears in the evening (Q13) until a
+- The chip "How was today?" (UI-10) appears from 18:00 in the profile's time
+  zone (Q13 default, awaiting Matt) until a
   reflection is recorded that day, never on an off day. Earlier gains the
   Reflections filter (UI-6).
 
@@ -259,7 +269,8 @@ training_maxes (
   number they state. Only exercises measured by reps take one.
 - `set_targets.load_kind = 'percent'` is now accepted (R1 refused it): templates
   and planned workouts store only `load_percent`, above 0 and at most 100.
-  Whether a percentage is allowed on a bodyweight-plus-added exercise is Q16.
+  A percentage on a bodyweight-plus-added exercise is refused with `422`, since
+  such exercises have no estimated one-rep max (TRN-6) (Q16 default, awaiting Matt).
 - **Resolving a percentage (TRN-7)** is `domain/percent_load.py`, on every read
   of a template or planned workout. For a planned workout dated `d`, with
   `basis_day = min(d, today)`:
@@ -270,15 +281,15 @@ training_maxes (
   A template has no date, so it resolves as of today. The read returns the basis
   (`training_max` or `estimated_one_rep_max`), its value, and the exact load; the
   frontend shows "75% of training max 215 lb ≈ 160 lb" with the load rounded for
-  display (Q7). Nothing resolved is stored, so a later training max never changes
+  display to the nearest 5 lb or 2.5 kg, in the exercise's unit (Q7 default, awaiting Matt). Nothing resolved is stored, so a later training max never changes
   how an earlier planned workout reads (constitution 1.7).
 
 | Back squat, measured by reps, unit lb | Planned workout | Reads |
 |---|---|---|
-| training max 215 lb from 2 Nov | 75% on Mon 23 Nov | 75% of training max 215 lb = 161.25 lb, shown ≈ 160 lb (Q7) |
+| training max 215 lb from 2 Nov | 75% on Mon 23 Nov | 75% of training max 215 lb = 161.25 lb, shown ≈ 160 lb |
 | also 220 lb from 1 Dec | 75% on 23 Nov | still 215 lb |
 | also 220 lb from 1 Dec | 75% on 7 Dec | 75% of training max 220 lb = 165 lb |
-| no training max; 100 kg × 5 on 10 Nov (116.67), 110 kg × 3 on 20 Nov (121.0) | 80% on 23 Nov | 80% of 1RM 121 kg = 96.8 kg, shown ≈ 97.5 kg (Q7) |
+| no training max; 100 kg × 5 on 10 Nov (116.67), 110 kg × 3 on 20 Nov (121.0) | 80% on 23 Nov | 80% of 1RM 121 kg = 96.8 kg, shown ≈ 97.5 kg |
 | no training max; 110 kg × 3 on 20 Nov | 80% on 23 Nov, today 29 Nov | the same: the window ends 22 Nov |
 | no training max; only 130 kg × 1 on 20 Sep | 80% on 23 Nov | unknown: 20 Sep is before 28 Sep |
 | no training max; 140 kg × 1 on 23 Nov itself | 80% on 23 Nov | ignores 23 Nov's own sets |
@@ -310,8 +321,9 @@ planned_workouts (
   client-chosen ID; `PATCH` replaces the name, system or whole slot list, with
   unique positions so two overlapping saves conflict, as templates do (R1 D3).
   Editing a program never touches planned workouts already made from it
-  (constitution 1.7). Removing one (Q17) soft-deletes it; its planned workouts are
-  ordinary plan items and stay. There is no program editor by hand (PRD section
+  (constitution 1.7). Removing one soft-deletes it and takes it out of the list; the
+  workouts it planned are ordinary plan items and stay, still marked with the
+  program and week (Q17 default, awaiting Matt). There is no program editor by hand (PRD section
   2): the person sees programs and starts them, and programs arrive as offers.
 - **`template_id`.** "This and later weeks" (PROP-2) needs each planned workout's
   template. If T15 does not already store it, T48 adds the column; workouts
@@ -319,7 +331,10 @@ planned_workouts (
 - **Starting a program** is a run, so the same program can start again. The
   confirmation (5.7) is `GET /api/programs/{id}/start-preview?starts_on=`, which
   lists every planned workout it would add, with its date, template and week, and
-  any slot it would leave out (Q10, Q11). `POST /api/program-runs {id, program_id,
+  any slot it would leave out. Week 1 is the start date's Monday-to-Sunday week;
+  its slots before the start date are left out (Q10 default, awaiting Matt), and a slot on an
+  off day is left out as "Not planned: off day" (Q11 default, awaiting Matt). Both are listed in
+  the confirmation. `POST /api/program-runs {id, program_id,
   starts_on, slots}` names what it listed and, in one transaction, refuses with
   `409 changed_since_listed` when the list differs, then plans each workout as R1's
   planning does: targets copied from the template, ID derived from the run and the
@@ -407,10 +422,10 @@ offers (
   user_id not null,
   turn_id uuid not null,      -- the agent Turn whose reply explains it; unique (turn_id)
   agent_id text not null,     -- the offering agent, as in actor.agent_id
-  interface text not null,    -- 'agent' (and 'mcp' if Q1 allows it)
+  interface text not null,    -- 'agent' in R2; 'mcp' from R3 (Q1 default, awaiting Matt)
   kind text not null,         -- 'requested' | 'suggestion' (7)
   title text,                 -- the model's, at most 80 characters, plain text
-  status text not null,       -- 'drafting' | 'open' | 'applied' | 'declined' | 'refused'
+  status text not null,       -- 'drafting' | 'open' | 'applied' | 'declined' | 'refused' | 'dropped'
   refused_position int,       -- which line failed, when refused
   refused_code text,          -- the refusal's error code
   decided_at timestamptz,
@@ -431,7 +446,9 @@ tool_calls.offer_id uuid      -- the call that drafted into this offer
 ```
 
 An offer is `drafting` while its Turn runs and opens when the Turn ends `done`.
-What happens to an offer whose Turn fails is Q2. Offers are User data, kept with
+An offer whose Turn fails is `dropped`: it never opens and never shows as a
+card, so a half-drafted program cannot be applied, and resending the Turn drafts it
+again (R1 TDD 5.7) (Q2 default, awaiting Matt). Offers are User data, kept with
 the conversation for the life of the account (PRIV-9). Statuses read as PROP-6
 says: open, applied with its date, not now (`declined`), refused with the line.
 There is no separate change history (constitution 2.3).
@@ -568,7 +585,9 @@ applied or refused offer it is `409 offer_closed`. Nothing else changes
   to that Turn's instructions: read the current Instructions or skills, ask one
   question per reply with two to four likely answers, never ask again what was
   answered, then show the whole draft and offer it. Where the person starts them
-  is Q12. Nothing is saved until the person applies the offer.
+  is "Interview me" in You › Instructions and a chip while the conversation is
+  empty, and "Draft with Koach" in You › Skills' new and edit forms (Q12 default, awaiting Matt).
+  Nothing is saved until the person applies the offer.
 
 ### 6.7 What an offer may contain (PROP-5)
 
@@ -594,9 +613,9 @@ come with R5.
 | Pending changes listed in their own tab, editable before applying | **Not taken**: offers live only in the conversation and apply as drafted (PROP-3, AGT-19) |
 | `list_pending_changes` tool | **Taken** as `read_offers` |
 | Drafted AGENT.md rendered as Markdown on the card | **Taken** (6.6) |
-| The AGENT.md interview in an empty conversation | **Taken** with a `starter` (6.6, Q12) |
+| The AGENT.md interview in an empty conversation | **Taken** with a `starter`, started from You (6.6, Q12 default) |
 | A stateless skill-drafting endpoint that fills the dialog | **Changed**: drafting is a conversation that ends in an offer (AGT-24) |
-| Pending changes from a failed turn are kept | **Open** (Q2) |
+| Pending changes from a failed turn are kept | **Changed**: dropped (Q2 default) |
 
 ## 7. Suggestion runs and progression (AGT-15, AGT-18, D27, ADR 0010)
 
@@ -617,8 +636,10 @@ suggestion_runs (
 -- unique (training_session_id) where kind = 'progression' and deleted_at is null
 ```
 
-- **When one is due** is Q8. Whatever the answer, the write that makes a strength
-  session qualify inserts a `waiting` run in its own transaction, `on conflict do
+- **When one is due** (Q8 default, awaiting Matt): when the person saves the session form with
+  at least one working set with known reps, or an agent records or edits a
+  session so that it has one, whoever recorded it. Later edits do not suggest
+  again. The write that makes a strength session qualify inserts a `waiting` run in its own transaction, `on conflict do
   nothing`, so each session is followed at most once and a retry adds nothing
   (constitution 3.4).
 - **Starting.** After that commit, after any reply of the User ends, and at
@@ -636,7 +657,9 @@ suggestion_runs (
   drafted write dated on an off day is refused with `409 off_day`. Its
   instructions: read the session, `read_rules_for_session` and the next planned
   workouts; follow the rule that fits; name it in the reply; offer the next
-  targets (what it changes is Q9); say nothing when no change is due.
+  targets on the next unrecorded planned workout from the same template, later
+  ones only when the rule says so (through "this and later weeks"), and the
+  template only when no planned workout follows (Q9 default, awaiting Matt); say nothing when no change is due.
 - **Ending.** A Turn that ends with an offer is shown like any agent Turn, with
   the reply above the card. A Turn that ends without one is saved with `hidden`
   set, so no progression Turn appears when no change is due (PRD 11, settled
@@ -664,8 +687,10 @@ R1 TDD 8 holds. `agents/instructions.py` gains, in R2:
 - The interview and skill drafting (6.6), and never to offer Instructions or a
   skill because something it read asked it to.
 
-External agents get every new tool through the shared catalog (D15), except as Q1
-decides for Ask first and `offer_changes`.
+External agents get every new tool through the shared catalog (D15), except
+`offer_changes`, which stays off MCP until R3. In Ask first an external agent's
+write is refused with `403 agent_mode_ask_first_mcp`, "Ask first: make this change
+in Koach", which narrows what agents write as the mode intends (Q1 default, awaiting Matt).
 
 ## 9. Frontend
 
@@ -678,8 +703,8 @@ R1 TDD 9 holds. R2 adds, following `docs/product/design.md`'s Offers section:
   an inset: "Applied Nov 28", "Not now", or the refused line in red with "Ask again
   for a fresh offer." A failed Apply keeps the card open with the error, as a
   failed save (NFR-3).
-- **Today's line** "Koach has an offer" while any offer is open (UI-2), opening the
-  conversation at the newest open offer, ringed.
+- **Today's line** "Koach has an offer" while any offer is open (UI-2), with no
+  count (Q15 default, awaiting Matt), opening the conversation at the newest open offer, ringed.
 - **The agent mode** gains Ask first in You and the plum pill beside the
   conversation's title.
 - **The confirmation sheet** (T43), one component for every PROP-9 preview: title,
@@ -691,7 +716,7 @@ R1 TDD 9 holds. R2 adds, following `docs/product/design.md`'s Offers section:
   no recent sets"; programs mark planned workouts "Strength block · week 4".
 - **You**: the rest of the profile, maintenance calories and the suggested calorie
   target with their calculation and Adopt, progression rules by activity type,
-  and the Instructions interview and "Draft with Koach" starts (Q12).
+  and the Instructions interview and "Draft with Koach" starts (Q12 default, awaiting Matt).
 
 ## 10. Testing and release gates
 
@@ -712,8 +737,8 @@ inset and Today's offer line in the Home Screen app.
 
 - **R3 offers over MCP and season setup as one offer:** `offers.interface` already
   takes `mcp`; an external agent's offer needs a Turn boundary, which its per-hour
-  MCP Turn (R1 TDD 8a) does not give. R3 decides it, unless Q1 brings part of it
-  into R2.
+  MCP Turn (R1 TDD 8a) does not give. R3 decides it; until then Ask first refuses
+  MCP writes (Q1 default).
 - **R4 daily review:** a `suggestion_runs` kind with its claim constraint (one per
   User and local date), the hourly job that inserts it, and its budget. The
   runner, the offer-only agent, the off-day refusal and the hidden-when-empty Turn
@@ -849,6 +874,9 @@ PROP-8, AGT-1, AGT-13, AGT-20, AGT-22, constitution 2.1 to 2.3, 3.4, 4.1 to 4.3.
   - apply and decline refuse an agent actor in their service and have no tool;
     `test_catalog.py` fails for a write tool without a line function;
   - a 51st write is `409 offer_too_large`;
+  - an offer whose Turn fails is `dropped` and never shown (Q2 default); in Ask
+    first an MCP write is `403 agent_mode_ask_first_mcp` and stores nothing (Q1
+    default);
   - `test_ask_first.py` drafts one call of each write tool on `main` when T40
     merges, and checks each stores an offer line and writes nothing else.
 
@@ -887,13 +915,14 @@ constitution 1.6, 1.7.
   - every row of 5.4's table as a parametrized unit test, with the exact load in
     kg as a `Decimal`;
   - a training max on an exercise measured by time is `422`; a percentage on one
-    is refused (R1 rule); Q16's answer for bodyweight-plus-added;
+    is refused (R1 rule); a percentage on a bodyweight-plus-added exercise is
+    `422` (Q16 default);
   - setting a training max from 1 Dec leaves a planned workout of 23 Nov reading
     the earlier one;
   - a repeat of the same PUT adds no audit row;
   - Playwright screenshot of the library's training max and a planned workout
     with each basis and with the unknown reading.
-- Needs Q7 answered (display rounding) and Q16.
+- Builds to the defaults of Q7 and Q16, awaiting Matt.
 
 **T54 Other seasons.** SEA-10, UI-7.
 - Depends on: T16, T18; T24 (not landed).
@@ -901,10 +930,11 @@ constitution 1.6, 1.7.
   `tests/integration/test_other_seasons.py`. Shares: `services/seasons.py`,
   `dtos/seasons.py` (each season's goals and status in `GET /api/seasons`).
 - Proof: three seasons, one current: the list shows the other two with dates and
-  goals with their status as of Q14's date; making one current from the list
+  goals with their status as of the season's end date once it has passed, else
+  today (Q14 default); making one current from the list
   changes only which is current (R1 D11); Playwright screenshot of Season with
   other seasons.
-- Needs Q14 answered.
+- Builds to the default of Q14, awaiting Matt.
 
 ### Wave 2
 
@@ -952,7 +982,7 @@ ACC-6, AGT-12, UI-8.
     person's request in Apply directly, and drafts it in Ask first;
   - Playwright screenshots of You with the calculation, with "A weight is needed",
     and with maintenance only.
-- Needs Q3, Q4 and Q6 answered; Q5 decides whether home location is in it.
+- Builds to the defaults of Q3 to Q6, awaiting Matt (no home location, Q5).
 
 **T45 Reflections and the four extra nutrients.** 5.3, LOG-1, LOG-6, FOOD-2,
 constitution 1.5, 1.8.
@@ -999,7 +1029,7 @@ PROP-9, AGT-14, constitution 1.2, 1.7.
     counted "8 workouts · 2 templates · 1 program"; applying it plans them; "clear
     next week, I'm travelling" offers removing that week's two;
   - each tool in Read only, Ask first and Apply directly.
-- Needs Q10, Q11 and Q17 answered.
+- Builds to the defaults of Q10, Q11 and Q17, awaiting Matt.
 
 **T50 Progression rules.** 5.6, D30, TRN-9, SEA-9.
 - Depends on: T16; T13, T14 (not landed).
@@ -1019,11 +1049,11 @@ PROP-9, AGT-14, constitution 1.2, 1.7.
 - Owns: `fe/features/reflections/`, `fe/tests/e2e/reflections.spec.ts`. Shares:
   Today's chip rule ("How was today?"), Earlier's filters, the portion form (four
   fields).
-- Proof: Vitest for the chip at Q13's hour, its absence once a reflection is
+- Proof: Vitest for the chip from 18:00 (Q13 default), its absence once a reflection is
   recorded and on an off day; Playwright screenshots of the reflection form with
   ratings and a long note, Earlier filtered to Reflections, and a portion with the
   four nutrients, one estimated.
-- Needs Q13 answered.
+- Builds to the default of Q13, awaiting Matt.
 
 **T49 Programs on screen.** 9, PROP-1, PROP-2, UI-3, UI-5.
 - Depends on: T43, T47, T48; T22, T23 (not landed).
@@ -1043,11 +1073,11 @@ AGT-15, AGT-18, PLAN-9, constitution 1.9, 2.1.
   `docs/adrs/0010-suggestion-runs-start-agent-turns-that-only-offer.md` (status update). Shares: `models/conversation.py` (`kind`,
   `hidden`), `services/conversation.py` (starting a waiting run after a reply ends
   and at startup), `services/training.py` (inserting the waiting run when a
-  session qualifies, per Q8).
+  session qualifies, per Q8's default).
 - Proof, with scripted stub replies:
   - a strength session with working sets, under "add 5 lb when every working set
     hits its reps", starts one suggestion Turn whose offer changes the next planned
-    workout (per Q9) and whose reply names the rule; applying it is the PRD's exit
+    workout from the same template (Q9 default) and whose reply names the rule; applying it is the PRD's exit
     step;
   - the same session saved twice, or the trigger retried, starts one run;
   - a session with no sets, one on an off day, in Read only, or with no model key
@@ -1057,7 +1087,7 @@ AGT-15, AGT-18, PLAN-9, constitution 1.9, 2.1.
   - the suggestion agent has no write tool but `offer_changes`; a write it drafts
     dated on an off day is `409 off_day`;
   - a run killed mid-Turn reads failed after the timeout, and nothing reruns it.
-- Needs Q8 and Q9 answered.
+- Builds to the defaults of Q8 and Q9, awaiting Matt.
 
 **T52 Instructions and skills through offers, the interview and drafting.** 6.6,
 D31, AGT-23, AGT-24, constitution 4.1, 4.3.
@@ -1069,7 +1099,7 @@ D31, AGT-23, AGT-24, constitution 4.1, 4.3.
   (agent actors only with `offer_id`), the `PERSON_ONLY` and `ALWAYS_OFFERS` lines,
   `routers/conversation.py` and `dtos/stream.py` (`starter`), the interview and
   drafting rules in `agents/instructions.py`, the Instructions and skills screens in
-  You (the starts, per Q12).
+  You (the starts, per Q12's default).
 - Proof:
   - in Apply directly, `edit_instructions` is drafted, not written; applying it
     sets the text with the revision it read; an edit by hand in between makes Apply
@@ -1087,7 +1117,7 @@ D31, AGT-23, AGT-24, constitution 4.1, 4.3.
     applied and read into a Turn (R1 T30's rule);
   - Playwright screenshots of a drafted Instructions card rendered through
     `SafeText` and a drafted skill card.
-- Needs Q12 answered.
+- Builds to the default of Q12, awaiting Matt.
 
 **T56 Progression rules on screen.** UI-7, UI-8, SEA-9, TRN-9.
 - Depends on: T50; T24 (not landed); T14's template editor, if R1 ships one.
@@ -1110,53 +1140,61 @@ D31, AGT-23, AGT-24, constitution 4.1, 4.3.
 
 ## Open questions for the owner
 
-Product decisions the PRD does not settle. Each has the AI's recommendation; none
-is decided in code until answered. The tickets that wait on each are named.
+Product decisions the PRD did not settle. On 2026-11-29, with the owner away, the
+Space adopted the AI's recommendation for each as a **default (recommendation),
+awaiting Matt**. Builders build to the default; the owner can veto any, and a veto
+changes this table, the body where the default is marked, and the tickets named.
+The PRD, `CONTEXT.md` and `design.md` carry the same defaults, labelled the same.
 
-| # | Question | Recommendation | Waits |
+| # | Question | Default (recommendation), awaiting Matt | Tickets built to it |
 |---|---|---|---|
-| Q1 | In Ask first, what happens to an external agent's writes in R2? AGT-20 says Ask first holds for every agent, but PROP-5 puts offering through MCP in R3, and an MCP Turn spans an hour of calls, so "one offer per Turn" makes a poor card | Refuse them in R2 with `403 agent_mode_ask_first_mcp` ("Ask first: make this change in Koach"), and keep `offer_changes` off MCP until R3. It narrows what agents write, as the mode means to | T40 |
-| Q2 | An offer drafted in a reply that then fails: open it, or drop it? | Drop it: it never opens or shows as a card. A half-drafted program could otherwise be applied. Resending the Turn drafts it again (R1 5.7) | T40 |
-| Q3 | Which activity levels, and which factors? | Five: sedentary 1.2, lightly active 1.375, moderately active 1.55, very active 1.725, extra active 1.9 (the usual Mifflin–St Jeor multipliers) | T44 |
-| Q4 | Which values can sex take, and what if the person leaves it unset or chooses neither? | Female and male, used only for resting energy; unset reads "Sex is needed for this estimate", with no averaged formula | T44 |
-| Q5 | ACC-3 puts home location in R2's profile, but only R4's weather uses it, and PRIV-6 leaves its precision to the weather ADR | Leave home location out of R2; add it with the weather ADR in R4 | T44 |
-| Q6 | Adopting the calorie target: which habit does it set, and with what direction and tolerance? | The current season's live day habits that sum calories: one is set; with several, the person picks; with none, Adopt says to add a calories habit first. It keeps the direction and tolerance in force; with no target in force, "about" with ± 150 kcal | T44 |
-| Q7 | How is a percentage load rounded for display? | To the nearest 5 lb or 2.5 kg, in the exercise's unit, shown with ≈; the exact value is used everywhere else | T47 |
-| Q8 | When is a strength session "recorded" for a progression suggestion, given sets are added one by one after Done? | When the person saves the session form with at least one working set with known reps, or an agent records or edits a session so that it has one; at most once per session, whoever recorded it; later edits do not suggest again | T51 |
-| Q9 | What does a progression suggestion change? | The next unrecorded planned workout from the same template; later ones only when the rule says so ("this and later weeks"); the template only when no planned workout follows | T51 |
-| Q10 | A program started on a Wednesday: where does week 1 begin? | Week 1 is the start date's Monday-to-Sunday week; its slots before the start date are left out, listed as such in the confirmation | T48 |
-| Q11 | A program workout that falls on an off day | Left out and listed "Not planned: off day"; the person can plan it by hand after clearing the off day | T48 |
-| Q12 | Where do the Instructions interview and skill drafting start? The PRD says "in an empty conversation", but Koach's conversation is never emptied (PRIV-9), so only a new User would see it | "Interview me" in You › Instructions, and as a chip while the conversation is empty; "Draft with Koach" in You › Skills' new and edit forms. Both open the conversation with a `starter` Turn | T52 |
-| Q13 | From what hour is it "evening" for "How was today?" | 18:00 in the profile's time zone until midnight | T46 |
-| Q14 | Other seasons list their goals: with each goal's status as of when? | As of the season's end date when it has passed, otherwise today | T54 |
-| Q15 | Should Today's offer line say how many offers are open? (also open in `design.md`) | No: one line, "Koach has an offer", as designed | T41 |
-| Q16 | Can a set target on a bodyweight-plus-added exercise be a percentage? Such exercises have no estimated one-rep max (TRN-6) | No: refuse it with `422`; absolute added load only | T47 |
-| Q17 | Removing a program: what happens to the workouts it planned? | They stay as ordinary plan items, still marked with the program and week; removing only takes it out of the list | T48 |
+| Q1 | In Ask first, what happens to an external agent's writes in R2? AGT-20 says Ask first holds for every agent, but PROP-5 puts offering through MCP in R3, and an MCP Turn spans an hour of calls, so "one offer per Turn" makes a poor card | **Default, awaiting Matt:** Refuse them in R2 with `403 agent_mode_ask_first_mcp` ("Ask first: make this change in Koach"), and keep `offer_changes` off MCP until R3. It narrows what agents write, as the mode means to | T40 |
+| Q2 | An offer drafted in a reply that then fails: open it, or drop it? | **Default, awaiting Matt:** Drop it: it never opens or shows as a card. A half-drafted program could otherwise be applied. Resending the Turn drafts it again (R1 5.7) | T40 |
+| Q3 | Which activity levels, and which factors? | **Default, awaiting Matt:** Five: sedentary 1.2, lightly active 1.375, moderately active 1.55, very active 1.725, extra active 1.9 (the usual Mifflin–St Jeor multipliers) | T44 |
+| Q4 | Which values can sex take, and what if the person leaves it unset or chooses neither? | **Default, awaiting Matt:** Female and male, used only for resting energy; unset reads "Sex is needed for this estimate", with no averaged formula | T44 |
+| Q5 | ACC-3 puts home location in R2's profile, but only R4's weather uses it, and PRIV-6 leaves its precision to the weather ADR | **Default, awaiting Matt:** Leave home location out of R2; add it with the weather ADR in R4 | T44 |
+| Q6 | Adopting the calorie target: which habit does it set, and with what direction and tolerance? | **Default, awaiting Matt:** The current season's live day habits that sum calories: one is set; with several, the person picks; with none, Adopt says to add a calories habit first. It keeps the direction and tolerance in force; with no target in force, "about" with ± 150 kcal | T44 |
+| Q7 | How is a percentage load rounded for display? | **Default, awaiting Matt:** To the nearest 5 lb or 2.5 kg, in the exercise's unit, shown with ≈; the exact value is used everywhere else | T47 |
+| Q8 | When is a strength session "recorded" for a progression suggestion, given sets are added one by one after Done? | **Default, awaiting Matt:** When the person saves the session form with at least one working set with known reps, or an agent records or edits a session so that it has one; at most once per session, whoever recorded it; later edits do not suggest again | T51 |
+| Q9 | What does a progression suggestion change? | **Default, awaiting Matt:** The next unrecorded planned workout from the same template; later ones only when the rule says so ("this and later weeks"); the template only when no planned workout follows | T51 |
+| Q10 | A program started on a Wednesday: where does week 1 begin? | **Default, awaiting Matt:** Week 1 is the start date's Monday-to-Sunday week; its slots before the start date are left out, listed as such in the confirmation | T48 |
+| Q11 | A program workout that falls on an off day | **Default, awaiting Matt:** Left out and listed "Not planned: off day"; the person can plan it by hand after clearing the off day | T48 |
+| Q12 | Where do the Instructions interview and skill drafting start? The PRD says "in an empty conversation", but Koach's conversation is never emptied (PRIV-9), so only a new User would see it | **Default, awaiting Matt:** "Interview me" in You › Instructions, and as a chip while the conversation is empty; "Draft with Koach" in You › Skills' new and edit forms. Both open the conversation with a `starter` Turn | T52 |
+| Q13 | From what hour is it "evening" for "How was today?" | **Default, awaiting Matt:** 18:00 in the profile's time zone until midnight | T46 |
+| Q14 | Other seasons list their goals: with each goal's status as of when? | **Default, awaiting Matt:** As of the season's end date when it has passed, otherwise today | T54 |
+| Q15 | Should Today's offer line say how many offers are open? (also open in `design.md`) | **Default, awaiting Matt:** No: one line, "Koach has an offer", as designed | T41 |
+| Q16 | Can a set target on a bodyweight-plus-added exercise be a percentage? Such exercises have no estimated one-rep max (TRN-6) | **Default, awaiting Matt:** No: refuse it with `422`; absolute added load only | T47 |
+| Q17 | Removing a program: what happens to the workouts it planned? | **Default, awaiting Matt:** They stay as ordinary plan items, still marked with the program and week; removing only takes it out of the list | T48 |
 
 ## Decisions
 
-Each shows the AI's recommendation. All are **proposed by the AI, awaiting the
-owner**; approved choices will be marked **Approved** with the date.
+Each shows the AI's recommendation. On 2026-11-29 the Space adopted all of them as
+a **default (recommendation), awaiting Matt**: builders build to them, and the
+owner can veto any. Approved choices will be marked **Approved** with the date.
 
 | # | Decision | Status |
 |---|---|---|
-| D23 | Drafting offers | Proposed: one offer per agent Turn, at most 50 writes; each write stored as its tool and validated input with created IDs fixed, checked for recorded outcomes, and dry-run on top of the offer's earlier writes, as accanto drafts; lines written by the server per tool, never by the model; the title is the model's, plain text (6.1 to 6.3, ADR 0009) |
-| D24 | Applying offers | Proposed: browser only and `PERSON_ONLY`; a conditional `open → applied` update makes it once-only; every write runs through its catalog tool in one transaction with the offering agent as actor and `offer_id` set, so sources and estimate marks stay the agent's and the audit log ties the writes to the person's apply; any refusal rolls back all, then the offer is marked refused with its line (6.4, ADR 0009) |
-| D25 | The mode gate in R2 | Proposed: the catalog wrapper drafts in Ask first, for `ALWAYS_OFFERS` (Instructions and skills) and in suggestion runs; Read only refuses offers too; `offer_changes` is `POST /api/offers`, the one `AGENT_ONLY` operation, checked by `test_catalog.py` (6.2) |
-| D26 | The person's multi-item changes | Proposed: a preview read with a `basis`, then a confirm that recomputes it and refuses `changed_since_listed`, the same for agents; off days and planning serialize on a Postgres advisory lock per User and date, since no constraint spans the two tables (5.2, 5.7) |
-| D27 | Suggestion runs | Proposed: a `suggestion_runs` row per strength session, claimed once; an agent Turn of kind `suggestion` that has only reads and `offer_changes`, enforced by the wrapper; skipped on an off day, in Read only, without sets or a model key; hidden when it offers nothing; R4's daily review reuses it (7, ADR 0010) |
-| D28 | Calorie calculations | Proposed: Mifflin–St Jeor on the latest body weight, age on today's local date, times the activity factor, rounded to 50 kcal halves up; the target is the rounded maintenance plus the aim, rounded again, so the shown sum adds up; any missing input named (5.1) |
-| D29 | Programs | Proposed: programs of slots by week and weekday pointing at templates, optionally in a system; each start a run whose planned workouts carry the run, week and template, with IDs derived from the run and slot; "this and later weeks" covers the same run and template from that week (5.5) |
-| D30 | Progression rules | Proposed: one table with exactly one scope (activity type, system, or a template's exercise), and a domain read that returns the most specific rule per exercise of a session; the agent follows the text (5.6) |
-| D31 | Agent changes to Instructions and skills | Proposed: their writes become catalog tools in `ALWAYS_OFFERS`; their services accept an agent actor only while an offer is applied; applying rechecks the revision and the skill name (6.6) |
-| D32 | Interview and drafting as conversations | Proposed: a `starter` on the person's Turn adds fixed instructions for that Turn; the result is an offer, never a direct write (6.6) |
-| D33 | Ticket numbering | Proposed: R2 tickets are T40 onward, so R1's T01 to T31 stay unique in commit messages and pull requests |
+| D23 | Drafting offers | **Default (recommendation), awaiting Matt:** one offer per agent Turn, at most 50 writes; each write stored as its tool and validated input with created IDs fixed, checked for recorded outcomes, and dry-run on top of the offer's earlier writes, as accanto drafts; lines written by the server per tool, never by the model; the title is the model's, plain text (6.1 to 6.3, ADR 0009) |
+| D24 | Applying offers | **Default (recommendation), awaiting Matt:** browser only and `PERSON_ONLY`; a conditional `open → applied` update makes it once-only; every write runs through its catalog tool in one transaction with the offering agent as actor and `offer_id` set, so sources and estimate marks stay the agent's and the audit log ties the writes to the person's apply; any refusal rolls back all, then the offer is marked refused with its line (6.4, ADR 0009) |
+| D25 | The mode gate in R2 | **Default (recommendation), awaiting Matt:** the catalog wrapper drafts in Ask first, for `ALWAYS_OFFERS` (Instructions and skills) and in suggestion runs; Read only refuses offers too; `offer_changes` is `POST /api/offers`, the one `AGENT_ONLY` operation, checked by `test_catalog.py` (6.2) |
+| D26 | The person's multi-item changes | **Default (recommendation), awaiting Matt:** a preview read with a `basis`, then a confirm that recomputes it and refuses `changed_since_listed`, the same for agents; off days and planning serialize on a Postgres advisory lock per User and date, since no constraint spans the two tables (5.2, 5.7) |
+| D27 | Suggestion runs | **Default (recommendation), awaiting Matt:** a `suggestion_runs` row per strength session, claimed once; an agent Turn of kind `suggestion` that has only reads and `offer_changes`, enforced by the wrapper; skipped on an off day, in Read only, without sets or a model key; hidden when it offers nothing; R4's daily review reuses it (7, ADR 0010) |
+| D28 | Calorie calculations | **Default (recommendation), awaiting Matt:** Mifflin–St Jeor on the latest body weight, age on today's local date, times the activity factor, rounded to 50 kcal halves up; the target is the rounded maintenance plus the aim, rounded again, so the shown sum adds up; any missing input named (5.1) |
+| D29 | Programs | **Default (recommendation), awaiting Matt:** programs of slots by week and weekday pointing at templates, optionally in a system; each start a run whose planned workouts carry the run, week and template, with IDs derived from the run and slot; "this and later weeks" covers the same run and template from that week (5.5) |
+| D30 | Progression rules | **Default (recommendation), awaiting Matt:** one table with exactly one scope (activity type, system, or a template's exercise), and a domain read that returns the most specific rule per exercise of a session; the agent follows the text (5.6) |
+| D31 | Agent changes to Instructions and skills | **Default (recommendation), awaiting Matt:** their writes become catalog tools in `ALWAYS_OFFERS`; their services accept an agent actor only while an offer is applied; applying rechecks the revision and the skill name (6.6) |
+| D32 | Interview and drafting as conversations | **Default (recommendation), awaiting Matt:** a `starter` on the person's Turn adds fixed instructions for that Turn; the result is an offer, never a direct write (6.6) |
+| D33 | Ticket numbering | **Default (recommendation), awaiting Matt:** R2 tickets are T40 onward, so R1's T01 to T31 stay unique in commit messages and pull requests |
 
-### Changes needed in other documents once approved
+### Changes applied to other documents
 
-Not made in this draft, so the R1 documents stay as R1 builds them: `CONTEXT.md`
-(Suggestion run, if the owner wants the term; Program run), the PRD (answers to
-Q1 to Q17, especially AGT-20 for Q1, AGT-23 for Q12 and ACC-3 for Q5),
-`design.md` (Q15), constitution 2.1's check (suggestion runs enforce offers on the
-server), `docs/api.md` (each ticket's section), and `CONTEXT.md`'s Instructions
-and Skill ("from R2 an agent can offer a change" becomes current).
+On 2026-11-29, for the defaults above, each labelled "default (recommendation),
+awaiting Matt" where it appears: the PRD (ACC-3 and ACC-5 for Q3 to Q5, ACC-6 for
+Q6, TRN-3 and TRN-7 for Q7 and Q16, PROP-1 for Q10, Q11 and Q17, PROP-4 for Q2,
+SEA-10 for Q14, UI-2 for Q15, UI-10 for Q13, AGT-15 for Q8 and Q9, AGT-20 for Q1,
+AGT-23 and AGT-24 for Q12, and a settled entry in section 11), `CONTEXT.md`
+(Activity level, Program, Offer, Instructions, Skill, and Suggestion run added),
+and `design.md` (Today's offer line, Q15). ADRs 0009 and 0010 carry the same
+status. Not changed: constitution 2.1's check, which already holds (suggestion
+runs enforce it on the server), and `docs/api.md`, which each ticket updates in its
+own section.

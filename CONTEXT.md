@@ -83,7 +83,7 @@ The steady facts about the person that calculations need, such as birth date, se
 _Avoid_: Account, settings, bio
 
 **Activity level**:
-The person's own description of how active they generally are, from sedentary to very active, used to estimate daily energy needs. It already accounts for training, so calories burned in a session are never added back to a day's calorie target.
+The person's own description of how active they generally are, from sedentary to very active, used to estimate daily energy needs. It already accounts for training, so calories burned in a session are never added back to a day's calorie target. The levels are sedentary, lightly active, moderately active, very active and extra active (default (recommendation), awaiting Matt; TDD R2 Q3).
 _Avoid_: Fitness level, training load
 
 **Maintenance calories**:
@@ -239,7 +239,7 @@ A reusable description of intended training, independent of any date, listing ex
 _Avoid_: Routine, program (a program is a sequence of workouts over weeks)
 
 **Program**:
-A reusable sequence of workout templates arranged by week and day, such as a 12-week strength block. Starting a program on a date creates ordinary planned workouts that can be moved, skipped, or replaced one at a time; changes spanning the program are made together, after a confirmation that lists them. Programs usually arrive as an agent's offer.
+A reusable sequence of workout templates arranged by week and day, such as a 12-week strength block. Starting a program on a date creates ordinary planned workouts that can be moved, skipped, or replaced one at a time; changes spanning the program are made together, after a confirmation that lists them. Programs usually arrive as an agent's offer. Each start of a program is a **program run**, so the same program can run again; removing a program leaves the workouts it planned (default (recommendation), awaiting Matt; TDD R2 Q17).
 _Avoid_: Plan (a plan item is one intention), routine, block
 
 **Progression rule**:
@@ -272,11 +272,11 @@ _Avoid_: Bot, assistant
 How far the person lets agents write, set in You and enforced by the server for the built-in agent and external agents alike: **Read only** (agents read and answer; every write is refused), **Ask first** (every write is an offer), or **Apply directly**, the default (what the person asks for is written at once, whatever it changes; anything the agent starts on its own is an offer). No agent can change the mode.
 
 **Instructions**:
-The person's own Markdown document of how they want agents to work with them, written in You. The built-in agent follows it every Turn, below its own rules, and every agent can read it. It never widens what an agent may do. Only the person writes it; from R2 an agent can offer a change.
+The person's own Markdown document of how they want agents to work with them, written in You. The built-in agent follows it every Turn, below its own rules, and every agent can read it. It never widens what an agent may do. Only the person writes it; from R2 an agent can offer a change, which always waits for the person's Apply, and the person can start an interview from You that ends in such an offer (default (recommendation), awaiting Matt; TDD R2 Q12).
 _Avoid_: AGENT.md, system prompt, memory
 
 **Skill**:
-Named instructions the person writes for one kind of request, with a "when to use" line, such as "Deload week". An agent loads a matching skill before acting on the request. Only the person writes skills; from R2 an agent can offer one.
+Named instructions the person writes for one kind of request, with a "when to use" line, such as "Deload week". An agent loads a matching skill before acting on the request. Only the person writes skills; from R2 an agent can offer one, which always waits for the person's Apply, and "Draft with Koach" in You ends in such an offer (default (recommendation), awaiting Matt; TDD R2 Q12).
 _Avoid_: Macro, routine, playbook
 _Avoid_: Permission, autonomy level
 
@@ -309,12 +309,16 @@ A value on an entry that was approximated rather than known, such as an agent's 
 _Avoid_: Guess, approximation
 
 **Offer**:
-Writes an agent has drafted in one turn that wait for the person's yes, shown in the conversation: one change as a card with Yes and Not now, several as a **summary card** that lists each in plain language with one Apply. Applying runs them whole or not at all, checked again at that moment; if any is refused, nothing changes and the offer closes as refused. Not now changes nothing. Only the person applies an offer, never an agent. Anything with a recorded outcome is never part of one.
+Writes an agent has drafted in one turn that wait for the person's yes, shown in the conversation: one change as a card with Yes and Not now, several as a **summary card** that lists each in plain language with one Apply. Applying runs them whole or not at all, checked again at that moment; if any is refused, nothing changes and the offer closes as refused. Not now changes nothing. Only the person applies an offer, never an agent. Anything with a recorded outcome is never part of one. An offer drafted in a reply that then fails is dropped and never shown (default (recommendation), awaiting Matt; TDD R2 Q2).
 _Avoid_: Proposal, pending change, draft
 
 **Suggestion**:
 An offer the agent makes on its own rather than at the person's request, such as next workout targets after a strength session.
 _Avoid_: Recommendation, nudge
+
+**Suggestion run**:
+One piece of agent work Koach starts on its own, such as following a recorded strength session with a progression suggestion. It runs as its own turn, can only offer, never runs on an off day or in Read only, and shows nothing when it has nothing to offer (default (recommendation), awaiting Matt; TDD R2 D27).
+_Avoid_: Job, background task, automation
 
 **Audit log**:
 The internal, append-only record of every saved write, with its before and after, source, interface and time. It is not shown in the app and never counts toward a habit.

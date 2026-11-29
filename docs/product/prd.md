@@ -223,7 +223,8 @@ R2, so R2 should follow R1 closely.
 - **ACC-3 (R1 in part, whole in R2).** The profile holds birth date, sex, height,
   activity level, calorie aim, preferred units, time zone and home location. Body
   weight is not part of it. R1 has preferred units and time zone, set from the
-  browser at first sign-in and editable in You; the rest comes in R2 with ACC-5.
+  browser at first sign-in and editable in You; the rest comes in R2 with ACC-5,
+  except home location, which waits for R4's weather ADR (PRIV-6) (default (recommendation), awaiting Matt; TDD R2 Q5).
 - **ACC-4 (R1).** You shows body weight measurements newest first and a "Weigh in"
   action.
 - **ACC-5 (R2).** You shows maintenance calories and the suggested calorie target,
@@ -231,10 +232,17 @@ R2, so R2 should follow R1 closely.
   weight, height, age and sex, times the activity level's factor, gives maintenance
   calories; plus the calorie aim gives the suggested calorie target; both rounded to
   the nearest 50 kcal. With no calorie aim set, only maintenance calories show. Calories burned in training are never added back. With no body weight
-  recorded, it says a weight is needed instead of guessing.
+  recorded, it says a weight is needed instead of guessing. The activity levels
+  and their factors are sedentary 1.2, lightly active 1.375, moderately active
+  1.55, very active 1.725 and extra active 1.9 (default (recommendation), awaiting Matt; TDD R2 Q3). Sex is female or
+  male, used only for resting energy; with it unset, You says sex is needed for
+  the estimate, and no averaged formula stands in (default (recommendation), awaiting Matt; TDD R2 Q4).
 - **ACC-6 (R2).** The suggested calorie target changes nothing until the person
   adopts it. Adopting it sets the habit target from today; earlier days keep the
-  target that applied then.
+  target that applied then. It sets a live day habit of the current season that
+  sums calories: with several, the person picks one; with none, Koach says to add
+  a calories habit first. The target keeps the direction and tolerance in force,
+  or is "about" ± 150 kcal when none is (default (recommendation), awaiting Matt; TDD R2 Q6).
 - **ACC-7 (R1).** "Delete all my data" permanently removes the User and all their
   data after a confirmation. No agent can do it. The confirmation says that copies
   in the database provider's restore history and in Logfire's model traces expire on
@@ -331,7 +339,8 @@ period by period, and systems give habits a shape.
 - **SEA-9 (R2).** A system can hold a progression rule for the season, shown under
   its title on Season (see TRN-9).
 - **SEA-10 (R2).** Season lists other seasons with their dates and goals, and lets
-  the person make one current.
+  the person make one current. Each goal's status reads as of the season's end
+  date once it has passed, otherwise today (default (recommendation), awaiting Matt; TDD R2 Q14).
 - **SEA-11 (R1).** Each habit shows its recent record on Season: the last 7 days for
   a day habit, the last 4 weeks for a week habit, one quiet mark per period
   (reached, recorded but not reached, not recorded, and, from R2, off). It never
@@ -485,7 +494,8 @@ period by period, and systems give habits a shape.
   - reps: exact, a range, or as many as possible; or, for an exercise measured by
     time or distance, such as a plank or a carry, a time or a distance;
   - load: absolute, or, from R2, a percentage of the training max when one is set,
-    otherwise of the estimated one-rep max;
+    otherwise of the estimated one-rep max; a bodyweight-plus-added exercise takes
+    an absolute added load only (default (recommendation), awaiting Matt; TDD R2 Q16);
   - a set type (warm-up or working);
   - optional rest after the set.
   Grouping exercises into supersets is deferred out of R1; its release is not yet
@@ -507,7 +517,9 @@ period by period, and systems give habits a shape.
   estimated one-rep max from the 8 weeks before the planned workout's date, or
   before today when that date is in the future. The load always shows which max it
   used and its value, such as "75% of training max 215 lb ≈ 160 lb". With neither,
-  the load shows as unknown ("75% of 1RM, no recent sets"), never a guess.
+  the load shows as unknown ("75% of 1RM, no recent sets"), never a guess. The
+  load shown is rounded to the nearest 5 lb or 2.5 kg, in the exercise's unit
+  (default (recommendation), awaiting Matt; TDD R2 Q7).
 - **TRN-7a (R2).** The person can set an exercise's training max from a date, in the
   exercise library. It is their own value, never an estimate, and changing it never
   changes how earlier planned workouts read.
@@ -534,7 +546,11 @@ period by period, and systems give habits a shape.
   Starting one on a date adds ordinary planned workouts, each marked with the
   program and week, after a confirmation that lists them (PROP-9). The person's first
   program is offered by the built-in agent (AGT-14); an external agent can offer one
-  from R3.
+  from R3. Week 1 is the start date's Monday-to-Sunday week, and its workouts
+  before the start date are left out (default (recommendation), awaiting Matt; TDD R2 Q10); a workout that falls on an
+  off day is left out (default (recommendation), awaiting Matt; TDD R2 Q11); the confirmation lists both. Removing a
+  program leaves the workouts it planned as ordinary plan items, still marked
+  with the program and week (default (recommendation), awaiting Matt; TDD R2 Q17).
 - **PROP-2 (R2).** An unrecorded planned workout can be edited by itself, or for
   "this and later weeks", which lists the later unrecorded workouts of that program
   from the same workout template in a confirmation and changes them together (PROP-9).
@@ -550,7 +566,8 @@ period by period, and systems give habits a shape.
   against the data at that moment. If any is refused, such as a workout that has
   since gained an outcome, nothing is applied, and the card says which line failed
   and why. The offer is then closed as refused; the person can ask the agent for a
-  fresh one. An offer applies at most once.
+  fresh one. An offer applies at most once. An offer drafted in a reply that
+  then fails is dropped and never shown (default (recommendation), awaiting Matt; TDD R2 Q2).
 - **PROP-5 (R2).** An offer can add, revise or remove plan items, set a habit target,
   add an entry, with the outcome it fulfils, record a goal value (both in Ask first,
   AGT-20), change or delete an entry the person recorded (AGT-8), set an off
@@ -586,8 +603,8 @@ period by period, and systems give habits a shape.
   3. today's plan items, each with Done, Partly, Skipped and Something else, with
      planned rest, an off day (from R2), a pause ("Paused since <date>" with Unpause, from
      R5), or an open day each shown as a positive state;
-  4. from R2, while any offer is open, one line, "Koach has an offer", that opens
-     the conversation at the newest open offer;
+  4. from R2, while any offer is open, one line, "Koach has an offer", with no
+     count (default (recommendation), awaiting Matt; TDD R2 Q15), that opens the conversation at the newest open offer;
   5. the remaining habits, one line each, with Yes and No for check-ins;
   6. today's log, newest five with "Show all".
 - **UI-3 (R1).** A planned workout shows a one-line summary, such as
@@ -633,7 +650,8 @@ period by period, and systems give habits a shape.
     recorded before 11:00 the chip doesn't appear;
   - "Weigh in", in the morning until a body weight is recorded, showing the last
     weight as a guide but never recording it unless typed;
-  - from R2, "How was today?", in the evening until a reflection is recorded.
+  - from R2, "How was today?", from 18:00 in the profile's time zone until a
+    reflection is recorded (default (recommendation), awaiting Matt; TDD R2 Q13).
   Chips that ask for something don't appear on an off day.
 - **UI-11 (R1).** Explanatory text is kept out. One short line appears only where
   the person commits to something. There are no info buttons.
@@ -740,7 +758,11 @@ does, such as `edit_measurement` or `end_goal`.
   change in the conversation. It says nothing when no change is due, and a session
   recorded without sets is not followed by one. Progression suggestions are not
   batched by week. No progression suggestion follows a training session recorded on
-  an off day.
+  an off day. A session counts as recorded once it has a working set with known
+  reps, when the person saves it or an agent records or edits it, and is followed
+  at most once (default (recommendation), awaiting Matt; TDD R2 Q8). The suggestion changes the next unrecorded planned
+  workout from the same template; later ones only when the rule says so, and the
+  template only when no planned workout follows (default (recommendation), awaiting Matt; TDD R2 Q9).
 - **AGT-16 (R4).** A scheduled daily review lets the built-in agent read the log, plans,
   season and weather and post its suggestions in the conversation as offers, such as
   moving a ride for rain, easing a calorie target, or next loads. It never touches an off day. External agents
@@ -777,7 +799,9 @@ does, such as `edit_measurement` or `end_goal`.
     the agent starts on its own is an offer (AGT-13).
   The conversation shows the mode beside Tell Koach. No agent can change it, and
   applying or declining an offer works in every mode. In R1, before offers exist,
-  the choices are Read only and Apply directly.
+  the choices are Read only and Apply directly. In R2, until offers come to MCP in
+  R3, Ask first refuses an external agent's writes and says to make the change in
+  Koach (default (recommendation), awaiting Matt; TDD R2 Q1).
 - **AGT-21 (R1).** Agents can do anything the API does, as the agent mode allows,
   as in accanto: every API operation is a tool for the built-in agent and external
   agents alike, except the person-only ones (AGT-22). A test fails when an
@@ -792,8 +816,10 @@ does, such as `edit_measurement` or `end_goal`.
   Turn below its own rules, and that every agent can read. It never widens what an
   agent may do. In R1 only the person writes it. From R2 an agent can offer a
   change, which waits for Apply in Ask first and Apply directly alike, and an
-  "Interview me for Instructions" start in an empty conversation asks one question
-  per reply and ends in such an offer.
+  "Interview me for Instructions" start asks one question per reply and ends in
+  such an offer. Because the conversation is never emptied (PRIV-9), the start
+  sits in You › Instructions, and as a chip while the conversation is empty
+  (default (recommendation), awaiting Matt; TDD R2 Q12).
 - **AGT-24 (R1, agent changes as offers in R2).** **Skills**: named instructions
   the person writes in You, each with a "when to use" line and an on or off
   switch, such as "Deload week". Each Turn lists the enabled skills by name and
@@ -801,6 +827,7 @@ does, such as `edit_measurement` or `end_goal`.
   conversation shows it. A skill never changes tools, the agent mode or what the
   person asked for. In R1 only the person writes skills; from R2 an agent's skill
   change, and drafting a skill with Koach, ends in an offer that always waits.
+  "Draft with Koach" starts from You › Skills' new and edit forms (default (recommendation), awaiting Matt; TDD R2 Q12).
 
 ## 7. Platforms
 
@@ -980,6 +1007,18 @@ screens it adds, on the person's iPhone:
 ## 11. Open questions
 
 ### Settled
+
+On 2026-11-29, with the owner away, the Space adopted the AI's recommendations for
+the questions the R2 TDD raised (its Q1 to Q17) as defaults R2 builds to, each a
+**default (recommendation), awaiting Matt** that the owner can veto: Ask first
+refuses external agents' writes until R3 (AGT-20); an offer from a failed reply is
+dropped (PROP-4); activity levels and factors, sex, and home location waiting for
+R4 (ACC-3, ACC-5); which habit adopting sets (ACC-6); rounding of percentage loads
+and no percentage on bodyweight-plus-added exercises (TRN-3, TRN-7); when a session
+is followed by a suggestion and what it changes (AGT-15); week 1, off days and
+removing a program (PROP-1); where the interview and skill drafting start (AGT-23,
+AGT-24); evening from 18:00 (UI-10); other seasons' goal status (SEA-10); and no
+count on Today's offer line (UI-2).
 
 On 2026-11-29, by the owner's decision, following accanto: agents can do anything
 the API does, as the agent mode allows (AGT-21, AGT-22, ADR 0008); in R1 the agent
