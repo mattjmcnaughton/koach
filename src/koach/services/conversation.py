@@ -65,7 +65,13 @@ from koach.services.api_keys import agent_names
 from koach.services.model_keys import key_for
 from koach.services.photos import MEDIA_TYPE
 from koach.services.profile import get_profile, require_person_in_browser
-from koach.services.tools import CATALOG, CatalogTool, ToolCallResult, call_tool
+from koach.services.tools import (
+    CATALOG,
+    TRUNCATED,
+    CatalogTool,
+    ToolCallResult,
+    call_tool,
+)
 from koach.services.tools.clarify import question_of
 from koach.services.unit_of_work import Actor, unit_of_work
 
@@ -637,6 +643,15 @@ def _replayed(call: ToolCall, at: datetime) -> dict[str, Any]:
     if call.reply is not None:
         read_at = at.astimezone(UTC).strftime("%Y-%m-%d %H:%M UTC")
         replayed["read_at"] = f"{read_at}; may be out of date"
+        if isinstance(call.reply, str) and call.reply.endswith(TRUNCATED):
+            # Said before the reply as well as at its cut: at the end of a long
+            # string the marker alone did not stop the model disowning figures
+            # it had read past the cut.
+            replayed["shortened_for_replay"] = (
+                "You read this call's full result in that Turn, and your reply "
+                "then used all of it, including what is cut below. Only this "
+                "replay is shortened; do not call those figures unread or wrong."
+            )
         replayed["reply"] = call.reply
     return replayed
 

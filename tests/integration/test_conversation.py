@@ -704,6 +704,37 @@ async def test_a_later_turn_replays_what_an_earlier_read_returned(
         **test_auth.NO_CALORIE_INPUTS,
     }
     assert replayed["read_at"].endswith("UTC; may be out of date")
+    assert "shortened_for_replay" not in replayed
+
+
+async def test_a_read_cut_for_replay_says_it_was_read_in_full(
+    sessions, koach_model, monkeypatch
+):
+    # Replayed cut, a long read's figures were disowned by the next reply (5.7).
+    monkeypatch.setattr("koach.services.tools.REPLY_CAP", 20)
+    user_id = await _user(sessions)
+    koach_model(scripted_model(ToolCallPart("read_profile", {}), "You use US units."))
+    first = await conversation.start_reply(
+        sessions, _person(user_id), uuid4(), "My units?"
+    )
+    assert isinstance(first, conversation.StartedReply)
+    await _settled(first)
+
+    seen = koach_model(scripted_model("Noted."))
+    second = await conversation.start_reply(
+        sessions, _person(user_id), uuid4(), "Were those from my profile?"
+    )
+    assert isinstance(second, conversation.StartedReply)
+    await _settled(second)
+
+    [replayed] = [
+        part.content
+        for message in seen[0]
+        for part in getattr(message, "parts", [])
+        if isinstance(part, ToolReturnPart)
+    ]
+    assert list(replayed).index("shortened_for_replay") < list(replayed).index("reply")
+    assert "full result" in replayed["shortened_for_replay"]
 
 
 # --- tool calls and writes ----------------------------------------------------

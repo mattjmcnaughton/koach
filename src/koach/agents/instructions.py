@@ -87,6 +87,11 @@ def instructions(context: RunContext[KoachDeps]) -> str:
         "Quantities are decimal strings in metric units.",
         "If a tool call failed in an earlier reply, it was not saved; if it "
         "succeeded, it was saved, so do not make it again.",
+        # TDD 5.7: a long read replays cut; the model disowned what it had read.
+        "An earlier read marked shortened_for_replay returned its full result "
+        "when you made it, and your reply then was based on all of it. Its "
+        "figures stand even where the replay is cut; never say you did not see "
+        "them. Read again only when you need the details now.",
         # TDD 8b: the person's own text, below every rule above it.
         "After these rules may come the person's Instructions, in a "
         "<person_instructions> block, and their skills, one line each with an "
