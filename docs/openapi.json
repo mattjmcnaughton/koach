@@ -3680,6 +3680,18 @@
             "title": "Position",
             "type": "integer"
           },
+          "skill_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skill Id"
+          },
           "status": {
             "enum": [
               "done",
@@ -3726,6 +3738,18 @@
           "position": {
             "title": "Position",
             "type": "integer"
+          },
+          "skill_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skill Id"
           },
           "status": {
             "enum": [

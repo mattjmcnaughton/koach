@@ -1,0 +1,95 @@
+/*
+ * The conversation sheet and the Tell Koach dock (UI-9, design.md Layout).
+ * Plain CSS beside the feature, so the shell's stylesheet is untouched.
+ */
+
+/* A control drawn smaller than 44 points still answers a 44-point tap (NFR-4). */
+.tap-44 {
+  position: relative;
+}
+.tap-44::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 100%;
+  height: 100%;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  transform: translate(-50%, -50%);
+}
+
+/*
+ * On a phone the sheet fills the visual viewport, which the keyboard shrinks;
+ * `position: fixed` follows the layout viewport, which it does not. useVisualViewport
+ * sets --vvtop and --vvh, so the header stays at the top and the composer sits just
+ * above the keyboard (after accanto's agent sheet).
+ */
+.conversation-sheet {
+  --gap: max(var(--safe-top), 0.75rem);
+  position: fixed;
+  inset: auto 0;
+  top: calc(var(--vvtop, 0px) + var(--gap));
+  height: calc(var(--vvh, 100dvh) - var(--gap));
+  width: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 1.25rem 1.25rem 0 0;
+  background: var(--color-card);
+  color: var(--color-ink);
+  box-shadow: 0 -8px 40px rgb(27 35 32 / 0.18);
+  animation: conversation-rise 0.18s ease-out;
+  overscroll-behavior: contain;
+}
+.conversation-sheet:focus {
+  outline: none;
+}
+.conversation-sheet::backdrop {
+  background: rgb(27 35 32 / 0.42);
+}
+/* The composer clears the home indicator, except when the keyboard covers it. */
+.conversation-foot {
+  padding-bottom: max(var(--safe-bottom), 0.75rem);
+}
+.conversation-sheet[data-keyboard] .conversation-foot {
+  padding-bottom: 0.5rem;
+}
+@keyframes conversation-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+/* The dock sits on the tab bar: 3.25rem of tabs, 0.25rem above them and a hairline. */
+.tell-koach-dock {
+  position: fixed;
+  inset-inline: 0;
+  bottom: calc(3.5rem + 1px + var(--safe-bottom));
+  z-index: 10;
+  padding: 0.5rem 1rem;
+  background: linear-gradient(to top, var(--color-cream) 70%, transparent);
+}
+
+@media (min-width: 768px) {
+  .conversation-sheet {
+    inset: 0;
+    margin: auto;
+    width: min(40rem, calc(100vw - 4rem));
+    height: min(85dvh, 52rem);
+    border-radius: 1.25rem;
+  }
+  .conversation-foot,
+  .conversation-sheet[data-keyboard] .conversation-foot {
+    padding-bottom: 1rem;
+  }
+  /* At the foot of the screen's column, so the bar stays next to what it records into. */
+  .tell-koach-dock {
+    position: sticky;
+    bottom: 0;
+    padding: 1rem 0 max(var(--safe-bottom), 1.25rem);
+  }
+}

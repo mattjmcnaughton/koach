@@ -1,0 +1,192 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, renderHook, waitFor } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Turn } from "./conversation";
+import { NOT_FINISHED, NOT_REACHED, useTellKoach } from "./useTellKoach";
+
+// The send and recovery paths of Tell Koach against a stubbed server: what the
+// person sees, which Turn ID each send carries, and that typed words survive.
+
+const frame = (event: object) =>
+  `event: ${(event as { type: string }).type}\ndata: ${JSON.stringify(event)}\n\n`;
+
+function stream(text: string): Response {
+  return new Response(text, {
+    status: 200,
+    headers: { "Content-Type": "text/event-stream" },
+  });
+}
+
+function turn(id: string, author: Turn["author"], status: Turn["status"], reply_to: string | null) {
+  return {
+    id,
+    author,
+    status,
+    reply_to,
+    agent_id: author === "agent" ? "koach" : null,
+    agent_name: author === "agent" ? "Koach" : null,
+    text: author === "agent" ? "Saved." : "hi",
+    photo_sent: false,
+    started_at: "2026-11-29T12:00:00Z",
+    tool_calls: [],
+  };
+}
+
+const conversation = (turns: object[]) => Response.json({ turns, agent_mode: "apply_directly" });
+
+const refusal = (status: number, code: string, message: string) =>
+  Response.json({ error: { code, message, details: [] } }, { status });
+
+/** Answers each request with the next handler for its method; records the Turn IDs sent. */
+function server(
+  posts: ((id: string) => Response | Promise<Response>)[],
+  gets: ((id: string) => Response)[] = [],
+) {
+  const sent: string[] = [];
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    if (init?.method === "POST") {
+      const { id } = JSON.parse(String(init.body));
+      sent.push(id);
+      const next = posts.shift();
+      if (!next) throw new Error("no POST expected");
+      return next(id);
+    }
+    expect(url).toBe("/api/conversation");
+    const next = gets.length > 1 ? gets.shift() : gets[0];
+    if (!next) throw new Error("no GET expected");
+    return next(sent[sent.length - 1]);
+  });
+  return sent;
+}
+
+function setup() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  );
+  return renderHook(() => useTellKoach(), { wrapper });
+}
+
+const offline = () => {
+  throw new TypeError("Load failed");
+};
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("useTellKoach", () => {
+  it("recovers a dropped stream by reading the saved reply, without sending again", async () => {
+    const sent = server(
+      [(id) => stream(frame({ type: "started", person_turn_id: id, agent_turn_id: "a1" }))],
+      [(id) => conversation([turn(id, "person", "done", null), turn("a1", "agent", "done", id)])],
+    );
+    const { result } = setup();
+    await act(() => result.current.send("8200 steps"));
+    expect(result.current.failure).toBeNull();
+    expect(result.current.draft).toBe("");
+    expect(sent).toHaveLength(1);
+  });
+
+  it("keeps the words after a failure, and sending them again reuses the Turn's ID", async () => {
+    const sent = server(
+      [offline, () => stream(frame({ type: "done", turn_id: "a1", text: "Saved." }))],
+      // The one look after the failed fetch finds nothing: it never arrived.
+      [() => conversation([])],
+    );
+    const { result } = setup();
+    await act(() => result.current.send("Two eggs"));
+    expect(result.current.failure?.message).toBe(NOT_REACHED);
+    expect(result.current.draft).toBe("Two eggs");
+    await act(() => result.current.send("Two eggs"));
+    expect(result.current.failure).toBeNull();
+    expect(sent[1]).toBe(sent[0]);
+  });
+
+  it("sends other words as a new Turn after a failure", async () => {
+    const sent = server(
+      [offline, () => stream(frame({ type: "done", turn_id: "a1", text: "Saved." }))],
+      [() => conversation([])],
+    );
+    const { result } = setup();
+    await act(() => result.current.send("Two eggs"));
+    await act(() => result.current.send("Three eggs"));
+    expect(sent[1]).not.toBe(sent[0]);
+  });
+
+  it("follows a resend refused as still running until its reply is saved", async () => {
+    const sent = server(
+      [offline, () => refusal(409, "reply_running", "Koach is still answering.")],
+      [
+        () => conversation([]),
+        (id) => conversation([turn(id, "person", "done", null), turn("a1", "agent", "done", id)]),
+      ],
+    );
+    const { result } = setup();
+    await act(() => result.current.send("Slept 7 h"));
+    await act(() => result.current.send("Slept 7 h"));
+    expect(result.current.failure).toBeNull();
+    expect(sent).toHaveLength(2);
+  });
+
+  it.each([
+    [409, "reply_running", "Koach is still answering. Wait for that reply first."],
+    [409, "model_key_required", "Add your OpenRouter key in You to use Koach."],
+    [503, "agent_busy", "Koach is busy right now. Send it again in a moment."],
+  ])(
+    "shows a %i %s refusal in the server's words and keeps the text",
+    async (status, code, message) => {
+      server([() => refusal(status, code, message)]);
+      const { result } = setup();
+      await act(() => result.current.send("lunch"));
+      expect(result.current.failure?.message).toBe(message);
+      expect(result.current.draft).toBe("lunch");
+    },
+  );
+
+  it("says the reply failed when the saved reply failed", async () => {
+    server(
+      [(id) => stream(frame({ type: "started", person_turn_id: id, agent_turn_id: "a1" }))],
+      [(id) => conversation([turn(id, "person", "done", null), turn("a1", "agent", "failed", id)])],
+    );
+    const { result } = setup();
+    await act(() => result.current.send("lunch"));
+    expect(result.current.failure?.message).toBe(NOT_FINISHED);
+  });
+
+  it("never overwrites words typed while the reply was on its way", async () => {
+    let refuse: (r: Response) => void = () => {};
+    server([
+      () =>
+        new Promise<Response>((resolve) => {
+          refuse = resolve;
+        }),
+    ]);
+    const { result } = setup();
+    const sending = result.current.send("Two eggs");
+    await waitFor(() => expect(result.current.pending).not.toBeNull());
+    act(() => result.current.setDraft("and coffee"));
+    refuse(refusal(503, "agent_busy", "Koach is busy right now."));
+    await act(() => sending);
+    expect(result.current.draft).toBe("and coffee");
+    expect(result.current.failure?.text).toBe("Two eggs");
+  });
+
+  it("once the Turn has been seen, a later failed read keeps waiting instead of saying it never arrived", async () => {
+    let reads = 0;
+    server(
+      [offline],
+      [
+        (id) => {
+          reads += 1;
+          if (reads === 2) offline();
+          const reply = turn("a1", "agent", reads === 1 ? "running" : "done", id);
+          return conversation([turn(id, "person", "done", null), reply]);
+        },
+      ],
+    );
+    const { result } = setup();
+    await act(() => result.current.send("Slept 7 h"));
+    expect(result.current.failure).toBeNull();
+    expect(reads).toBe(3);
+  }, 10_000);
+});

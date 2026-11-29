@@ -1,0 +1,156 @@
+// What the conversation shows, kept free of React so it is tested on its own.
+import type { ApiResult } from "@/lib/api";
+
+/**
+ * The built-in agent's name in conversation. Settings call it "the agent";
+ * this is the one place the name it goes by is written, so changing it is one line.
+ */
+export const AGENT_NAME = "Koach";
+/** The built-in agent's ID on its Turns; any other agent ID is an external agent's API key. */
+export const AGENT_ID = "koach";
+
+export type Conversation = ApiResult<"/api/conversation">;
+export type Turn = Conversation["turns"][number];
+export type ToolCall = Turn["tool_calls"][number];
+export type AgentMode = Conversation["agent_mode"];
+
+export const agentModeLabels: Record<AgentMode, string> = {
+  apply_directly: "Apply directly",
+  read_only: "Read only",
+};
+
+/** What a read tool looked at, for the quiet "Looked at …" line (AGT-2). */
+const READS: Record<string, string> = {
+  read_profile: "your profile",
+  list_entries: "your log",
+  read_entry: "an entry",
+  read_usual_meals: "your usual meals",
+  read_current_season: "the current season",
+  read_season: "a season",
+  list_seasons: "your seasons",
+  read_instructions: "your instructions",
+  list_skills: "your skills",
+};
+
+/** What a write that is not an entry changed, as a row's sentence. */
+const CHANGES: Record<string, string> = {
+  create_season: "Started a season",
+  edit_season: "Changed a season",
+  make_season_current: "Made a season current",
+  add_goal: "Added a goal",
+  edit_goal: "Changed a goal",
+  remove_goal: "Removed a goal",
+  add_system: "Added a system",
+  edit_system: "Changed a system",
+  remove_system: "Removed a system",
+  add_habit: "Added a habit",
+  edit_habit: "Changed a habit",
+  remove_habit: "Removed a habit",
+  set_habit_target: "Changed a habit target",
+  answer_check_in: "Answered a check-in",
+  clear_check_in: "Cleared a check-in",
+  edit_profile: "Changed your profile",
+  save_usual_meal: "Saved a usual meal",
+  delete_usual_meal: "Removed a usual meal",
+};
+
+/** Where to see what a change touched. */
+export function changePlace(tool: string): "/season" | "/you" | null {
+  if (/season|goal|system|habit|check_in/.test(tool)) return "/season";
+  if (/profile|usual_meal/.test(tool)) return "/you";
+  return null;
+}
+
+/** "set_habit_target" reads "Set habit target" when no sentence is written for it. */
+function humanize(tool: string): string {
+  const words = tool.replace(/_/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+export function isExternal(turn: Turn): boolean {
+  return turn.agent_id !== null && turn.agent_id !== AGENT_ID;
+}
+
+export type CallView =
+  | { kind: "entry"; call: ToolCall & { entry_id: string } }
+  | { kind: "change"; call: ToolCall; sentence: string }
+  | { kind: "refused"; call: ToolCall; sentence: string };
+
+const READ_PREFIX = /^(read|list|load)_/;
+
+/**
+ * How each tool call of a Turn reads: all its reads as one line, then each
+ * recorded entry and each other change as a row, in the order they were made.
+ * A failed write is a quiet refusal; a failed read is left out, as nothing was seen.
+ */
+export function viewCalls(calls: ToolCall[]): {
+  reads: string[];
+  skills: string[];
+  rows: CallView[];
+} {
+  const reads: string[] = [];
+  // Loaded skills each get their own line, named by re-reading the skill (TDD 8b).
+  const skills: string[] = [];
+  const rows: CallView[] = [];
+  for (const call of [...calls].sort((a, b) => a.position - b.position)) {
+    if (call.tool === "load_skill") {
+      const id = call.skill_id;
+      if (call.status === "done" && id && !skills.includes(id)) skills.push(id);
+    } else if (READ_PREFIX.test(call.tool)) {
+      const what = READS[call.tool] ?? call.tool.replace(READ_PREFIX, "").replace(/_/g, " ");
+      if (call.status === "done" && !reads.includes(what)) reads.push(what);
+    } else if (call.status === "failed") {
+      const sentence = CHANGES[call.tool] ?? humanize(call.tool);
+      rows.push({ kind: "refused", call, sentence });
+    } else if (call.entry_id) {
+      rows.push({ kind: "entry", call: { ...call, entry_id: call.entry_id } });
+    } else {
+      rows.push({ kind: "change", call, sentence: CHANGES[call.tool] ?? humanize(call.tool) });
+    }
+  }
+  return { reads, skills, rows };
+}
+
+/** "your log and the current season", "a, b and c". */
+export function joinWords(words: string[]): string {
+  if (words.length <= 1) return words.join("");
+  return `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
+}
+
+/** A Turn's local date and time in the profile's time zone. */
+export function localParts(iso: string, timeZone: string): { date: string; time: string } {
+  const at = new Date(iso);
+  const date = new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(at);
+  const time = new Intl.DateTimeFormat("en-GB", {
+    timeZone,
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(at);
+  return { date, time };
+}
+
+/** "Today", "Yesterday", or "Mon, Nov 23". */
+export function dayLabel(date: string, today: string): string {
+  if (date === today) return "Today";
+  const day = new Date(`${date}T12:00:00Z`);
+  const yesterday = new Date(`${today}T12:00:00Z`);
+  yesterday.setUTCDate(yesterday.getUTCDate() - 1);
+  if (day.getTime() === yesterday.getTime()) return "Yesterday";
+  return day.toLocaleDateString("en-US", {
+    timeZone: "UTC",
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  });
+}
+
+/** The reply to the person's Turn `id` that decides its outcome: the newest one. */
+export function replyTo(turns: Turn[], id: string): Turn | undefined {
+  const replies = turns.filter((t) => t.reply_to === id);
+  return replies[replies.length - 1];
+}
