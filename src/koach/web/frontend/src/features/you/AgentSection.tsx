@@ -9,7 +9,7 @@ import { skillsSummary, useSkills } from "./skills/skills";
 
 type AgentMode = ApiResult<"/api/agent-mode">["agent_mode"];
 
-// R1 has two modes; Ask first comes with offers in R2 (AGT-20).
+// Ask first is offered here once offers show as cards to apply (T41, AGT-20).
 const modes: { value: AgentMode; label: string; line: string }[] = [
   {
     value: "read_only",

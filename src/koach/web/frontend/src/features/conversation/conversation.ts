@@ -16,6 +16,7 @@ export type AgentMode = Conversation["agent_mode"];
 
 export const agentModeLabels: Record<AgentMode, string> = {
   apply_directly: "Apply directly",
+  ask_first: "Ask first",
   read_only: "Read only",
 };
 
@@ -95,6 +96,8 @@ export type CallView =
   | { kind: "entry"; call: ToolCall & { entry_id: string }; verb: EntryVerb }
   | { kind: "question"; call: ToolCall; question: string; options: string[] }
   | { kind: "change"; call: ToolCall; sentence: string }
+  // Writes drafted into an offer: nothing changed yet (constitution 2.1).
+  | { kind: "offered"; call: ToolCall; offerId: string }
   | { kind: "refused"; call: ToolCall; sentence: string };
 
 const READ_PREFIX = /^(read|list|load)_/;
@@ -103,6 +106,7 @@ const READ_PREFIX = /^(read|list|load)_/;
  * How each tool call of a Turn reads: all its reads as one line, then each
  * recorded entry and each other change as a row, in the order they were made.
  * A failed write is a quiet refusal; a failed read is left out, as nothing was seen.
+ * Writes drafted into an offer read as one row per offer, never as done.
  */
 export function viewCalls(calls: ToolCall[]): {
   reads: string[];
@@ -123,6 +127,13 @@ export function viewCalls(calls: ToolCall[]): {
     } else if (READ_PREFIX.test(call.tool)) {
       const what = READS[call.tool] ?? call.tool.replace(READ_PREFIX, "").replace(/_/g, " ");
       if (call.status === "done" && !reads.includes(what)) reads.push(what);
+    } else if (call.offer_id) {
+      const offerId = call.offer_id;
+      if (
+        call.status === "done" &&
+        !rows.some((r) => r.kind === "offered" && r.offerId === offerId)
+      )
+        rows.push({ kind: "offered", call, offerId });
     } else if (call.status === "failed") {
       const sentence = CHANGES[call.tool] ?? humanize(call.tool);
       rows.push({ kind: "refused", call, sentence });
