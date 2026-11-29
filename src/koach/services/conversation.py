@@ -704,7 +704,18 @@ async def call_external_tool(
 # --- what the model sees ------------------------------------------------------
 
 
-def _replayed(call: ToolCall, at: datetime) -> dict[str, Any]:
+# How a replayed drafted write reads once the person has decided its offer.
+OFFER_STATUS = {
+    "open": "open: waiting for the person to apply it",
+    "applied": "applied: the person applied it, so it is recorded",
+    "declined": "declined: the person chose Not now, so it was never recorded",
+    "refused": "refused: it could no longer apply, so it was never recorded",
+}
+
+
+def _replayed(
+    call: ToolCall, at: datetime, offer: "offers.OfferView | None" = None
+) -> dict[str, Any]:
     """A saved tool call as the model sees it again in a later run.
 
     A read replays what it returned, labelled with when, so the model neither
@@ -712,6 +723,12 @@ def _replayed(call: ToolCall, at: datetime) -> dict[str, Any]:
     before replies were kept has its references only.
     """
     replayed: dict[str, Any] = {"status": call.status, **(call.result or {})}
+    if offer is not None and call.offer_id == offer.offer.id:
+        # Without it a drafted write read as waiting after the person applied
+        # or declined it, and the agent asked them to apply it again.
+        replayed["offer_status"] = OFFER_STATUS.get(
+            offer.offer.status, offer.offer.status
+        )
     if call.reply is not None:
         read_at = at.astimezone(UTC).strftime("%Y-%m-%d %H:%M UTC")
         replayed["read_at"] = f"{read_at}; may be out of date"
@@ -812,7 +829,7 @@ async def history_for(
                     parts=[
                         ToolReturnPart(
                             c.tool,
-                            _replayed(c, turn.started_at),
+                            _replayed(c, turn.started_at, view.offer),
                             tool_call_id=f"{turn.id}:{c.position}",
                         )
                         for c in view.tool_calls

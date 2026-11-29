@@ -10,7 +10,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4, uuid5
 
 import pytest
-from pydantic_ai.messages import ToolCallPart
+from pydantic_ai.messages import ToolCallPart, ToolReturnPart
 from sqlalchemy import text
 
 from koach.domain.dates import local_date
@@ -301,6 +301,44 @@ async def offers_open(sessions, turn_id: UUID) -> None:
         )
     async with unit_of_work(_agent(user_id), sessions) as session:
         assert await offers.settle(session, turn_id, done=True) is not None
+
+
+async def test_a_later_turn_replays_whether_an_offer_was_applied_or_declined(
+    browsers, sessions, run_turn
+):
+    # Replayed as only `offered: true`, applied and declined offers read as
+    # still waiting, and the agent told the person to apply them again.
+    ada, user_id, today = await _signed_in(browsers, "ask_first")
+    for value in ("8000", "9000"):
+        await run_turn(
+            sessions,
+            user_id,
+            ToolCallPart(
+                "record_entry",
+                {
+                    "kind": "steps",
+                    "local_date": today.isoformat(),
+                    "value": value,
+                    "unit": "count",
+                },
+            ),
+            "Here's what I'd record.",
+            said=f"record {value} steps today",
+        )
+    later, earlier = await _offers(ada, status="open")
+    assert (await _apply(ada, earlier["id"])).status_code == 200
+    declined = await ada.koach.post(f"/api/offers/{later['id']}/decline")
+    assert declined.status_code == 200
+    seen = await run_turn(sessions, user_id, "Noted.", said="Anything waiting?")
+    replayed = {
+        part.content["offer_id"]: part.content
+        for message in seen.messages[0]
+        for part in getattr(message, "parts", [])
+        if isinstance(part, ToolReturnPart)
+    }
+    assert replayed[earlier["id"]]["offer_status"].startswith("applied: ")
+    assert replayed[later["id"]]["offer_status"].startswith("declined: ")
+    assert "never recorded" in replayed[later["id"]]["offer_status"]
 
 
 async def test_not_now_changes_only_the_offer_and_an_earlier_offer_still_applies(
