@@ -25,7 +25,10 @@ from koach.domain.training import (
 )
 from koach.models.entries import Source
 
-_Number = Field(ge=0, max_digits=20, decimal_places=6, allow_inf_nan=False)
+# Room for every metric value Koach stores, so one read back is accepted as
+# sent: an exact lb-to-kg conversion adds up to 8 decimal places (135 lb is
+# 61.23496995 kg), and the browser resends an untouched load in kg as stored.
+_Number = Field(ge=0, max_digits=28, decimal_places=14, allow_inf_nan=False)
 _Effort = Field(default=None, ge=1, le=10)
 _Seconds = Field(default=None, ge=0, le=86_400)
 
