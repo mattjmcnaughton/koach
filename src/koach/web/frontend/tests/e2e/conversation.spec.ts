@@ -166,9 +166,14 @@ test("a stream dropped mid-reply recovers by re-reading the saved Turn", async (
 test("a failed send keeps the text, with Send again", async ({ browser }) => {
   const page = await freshPage(browser);
   await signInFresh(page);
-  // The first send never reaches the server.
-  await page.route("**/api/conversation/turns", (route) => route.abort("internetdisconnected"), {
-    times: 1,
+  // The first send never reaches the server. The route stays installed: one
+  // with `times: 1` turns interception off as it expires, and Chromium can then
+  // hold the app's next request, its read of the conversation, for 30 s.
+  let aborted = false;
+  await page.route("**/api/conversation/turns", (route) => {
+    if (aborted) return route.fallback();
+    aborted = true;
+    return route.abort("internetdisconnected");
   });
   const sheet = await openConversation(page);
   const box = sheet.getByRole("textbox", { name: "Message Koach" });
@@ -190,6 +195,8 @@ test("a failed send keeps the text, with Send again", async ({ browser }) => {
     STUB_REPLY,
   );
   await expect(sheet.getByRole("alert")).toHaveCount(0);
+  // Its words show while it streams; Enter sends nothing until it is done.
+  await expect(sheet.locator("li[aria-busy=true]")).toHaveCount(0);
 
   // A reply that fails on the server says so, and keeps the words to send again.
   const failing = words("[force-model-failure] lunch");
