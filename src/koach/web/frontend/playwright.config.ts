@@ -111,6 +111,8 @@ export default defineConfig({
           "rules-desktop@example.test",
           "suggest-phone@example.test",
           "suggest-desktop@example.test",
+          "r2-phone@example.test",
+          "r2-desktop@example.test",
         ].join(","),
       // The fake OAuth client's metadata is served from loopback (R3 TDD 5.3);
       // test-only, and production refuses to start with it.
