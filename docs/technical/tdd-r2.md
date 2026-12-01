@@ -9,6 +9,19 @@ each default where it applies, marked "(Qn default, awaiting Matt)". A veto
 changes this document first, then the tickets it names (constitution 7.3).
 Section 12 is the ticket list.
 
+**Status, 2026-12-01:** built. All of R1 has landed, and so has every R2 ticket
+but T55: T40, T42, T47 and T54 (wave 1), T41, T43, T44, T45, T48 and T50 (wave 2),
+and T46, T49, T51, T52 and T56 (wave 3), all live on production. T55's
+acceptance flow passes on its branch and goes to `main` through the merge queue.
+R2 is done once the owner has run the release gate (section 10) on their iPhone.
+The defaults are still awaiting Matt, except two that later releases overtook:
+**Q1**, because R3's T59 removed `403 agent_mode_ask_first_mcp` and put
+`offer_changes` on MCP, so Ask first now drafts an external agent's writes as
+offers, and T61 added season setup as one offer (TDD R3); and **Q5**, because
+R4's T63 added the home city to the profile with the weather (TDD R4). The notes
+below on what had not landed, and on Q1's and Q5's R2 behaviour, describe the
+design as drafted.
+
 Builds on the [PRD](../product/prd.md) (the R2 row in section 4), [CONTEXT.md](../../CONTEXT.md),
 the [constitution](../constitution.md), the [R0 and R1 TDD](tdd-r0-r1.md), which
 this document follows in shape and whose rules and decisions D1 to D22 still hold,
@@ -40,7 +53,8 @@ what is taken and what is changed.
   (R3; in R2, Ask first refuses external agents' writes, Q1 default, awaiting Matt), OAuth (R3), the daily review, its
   scheduled job, its budget and the weather (R4), Notifications, pause and resume
   (R5), supersets (no release chosen). Section 11 lists what R2 leaves for them.
-- **R1 that R2 builds on and that has not landed** as of this draft: T13 to T15
+- **R1 that R2 builds on and that had not landed** when this was drafted (all
+  of it has landed since): T13 to T15
   (exercises, templates, plans), T20 (the built-in agent's instructions and
   `fulfils: "auto"`), T22 to T24 (Today, Week, Season), T27 (R1 acceptance), T28
   (agent parity and `PERSON_ONLY`) and T29. Section 12 names each R2 ticket's
@@ -815,7 +829,7 @@ everything it depends on has merged.
 | 3 | T46, T49, T51, T52, T56 |
 | 4 (R2 done) | T55 |
 
-**R1 tickets not yet landed that R2 tickets depend on:**
+**R1 tickets that had not landed when R2 was drafted, and the R2 tickets that waited on them** (all have landed since):
 
 | R2 ticket | Waits on R1 |
 |---|---|
@@ -840,7 +854,7 @@ everything it depends on has merged.
 
 **T40 Ask first and offers.** Section 6, D23 to D25, ADR 0009, PROP-3 to PROP-6,
 PROP-8, AGT-1, AGT-13, AGT-20, AGT-22, constitution 2.1 to 2.3, 3.4, 4.1 to 4.3.
-- Depends on: R1 done; specifically T13, T14, T15, T20, T28 (not landed).
+- Depends on: R1 done; specifically T13, T14, T15, T20, T28 (landed since drafting).
 - Owns: `models/offers.py`, `services/offers/__init__.py` (draft, apply,
   decline, read), `services/offers/lines.py` (with a line function for every
   write tool on `main`), `routers/offers.py`, `dtos/offers.py`,
@@ -887,7 +901,7 @@ PROP-8, AGT-1, AGT-13, AGT-20, AGT-22, constitution 2.1 to 2.3, 3.4, 4.1 to 4.3.
 
 **T42 Off days and confirmations.** 5.2, 5.7, D26, PLAN-1, PLAN-8 to PLAN-10,
 PROP-9, SEA-11, UI-4.
-- Depends on: T15 (not landed), T17.
+- Depends on: T15 (landed since drafting), T17.
 - Owns: `models/off_days.py`, `services/off_days.py`, `routers/off_days.py`,
   `dtos/off_days.py`, `services/confirmations.py`, `services/tools/off_days.py`,
   `tests/unit/test_habit_progress_off_days.py`, `tests/integration/test_off_days.py`.
@@ -908,7 +922,7 @@ PROP-9, SEA-11, UI-4.
 
 **T47 Training max and percentage loads.** 5.4, TRN-3, TRN-7, TRN-7a,
 constitution 1.6, 1.7.
-- Depends on: T13, T14, T15 (not landed).
+- Depends on: T13, T14, T15 (landed since drafting).
 - Owns: `models/training_maxes.py`, `domain/percent_load.py`,
   `services/training_maxes.py`, `routers/training_maxes.py`,
   `dtos/training_maxes.py`, `services/tools/training_maxes.py`,
@@ -930,7 +944,7 @@ constitution 1.6, 1.7.
 - Builds to the defaults of Q7 and Q16, awaiting Matt.
 
 **T54 Other seasons.** SEA-10, UI-7.
-- Depends on: T16, T18; T24 (not landed).
+- Depends on: T16, T18; T24 (landed since drafting).
 - Owns: `fe/features/season/OtherSeasons.tsx`,
   `tests/integration/test_other_seasons.py`. Shares: `services/seasons.py`,
   `dtos/seasons.py` (each season's goals and status in `GET /api/seasons`).
@@ -945,7 +959,7 @@ constitution 1.6, 1.7.
 
 **T41 Offer cards and Today's line.** 6.5, 9, PROP-3, PROP-6, UI-2, AGT-19,
 AGT-20.
-- Depends on: T40; T22 (not landed), T25, T26.
+- Depends on: T40; T22 (landed since drafting), T25, T26.
 - Owns: `fe/features/conversation/offers/`, `fe/features/today/OfferLine.tsx`,
   `fe/features/you/agent-mode/` (Ask first), `fe/tests/e2e/offers.spec.ts`.
   Shares: `fe/lib/agentStream.ts` (the `offer` event).
@@ -958,7 +972,7 @@ AGT-20.
 
 **T43 Off days and the confirmation sheet on screen.** 9, PLAN-8, PLAN-9, UI-2,
 UI-4, UI-5, UI-10, SEA-11.
-- Depends on: T42; T22, T23, T24 (not landed).
+- Depends on: T42; T22, T23, T24 (landed since drafting).
 - Owns: `fe/components/ConfirmSheet.tsx`, `fe/features/off-days/`,
   `fe/tests/e2e/off-days.spec.ts`. Shares: the off-day state in Today's plan
   section, Week's day row and Season's recent record, and the chip rule in Today
@@ -991,7 +1005,7 @@ ACC-6, AGT-12, UI-8.
 
 **T45 Reflections and the four extra nutrients.** 5.3, LOG-1, LOG-6, FOOD-2,
 constitution 1.5, 1.8.
-- Depends on: T11, T12, T16, T17; T20, T28 (not landed).
+- Depends on: T11, T12, T16, T17; T20, T28 (landed since drafting).
 - Owns: `models/reflections.py`, `services/reflections.py`,
   `routers/reflections.py`, `dtos/reflections.py`,
   `services/tools/reflections.py`, `tests/integration/test_reflections.py`,
@@ -1012,7 +1026,7 @@ constitution 1.5, 1.8.
 
 **T48 Programs and "this and later weeks".** 5.5, 5.7, D29, PROP-1, PROP-2,
 PROP-9, AGT-14, constitution 1.2, 1.7.
-- Depends on: T40, T42; T14, T15, T20 (not landed).
+- Depends on: T40, T42; T14, T15, T20 (landed since drafting).
 - Owns: `models/programs.py` (`programs`, `program_slots`, `program_runs`),
   `domain/programs.py`, `services/programs.py`, `routers/programs.py`,
   `dtos/programs.py`, `services/tools/programs.py`,
@@ -1037,7 +1051,7 @@ PROP-9, AGT-14, constitution 1.2, 1.7.
 - Builds to the defaults of Q10, Q11 and Q17, awaiting Matt.
 
 **T50 Progression rules.** 5.6, D30, TRN-9, SEA-9.
-- Depends on: T16; T13, T14 (not landed).
+- Depends on: T16; T13, T14 (landed since drafting).
 - Owns: `models/progression_rules.py`, `domain/progression_rules.py`,
   `services/progression_rules.py`, `routers/progression_rules.py`,
   `dtos/progression_rules.py`, `services/tools/progression_rules.py`,
@@ -1050,7 +1064,7 @@ PROP-9, AGT-14, constitution 1.2, 1.7.
 ### Wave 3
 
 **T46 Reflections and nutrients on screen.** UI-6, UI-10, LOG-6, FOOD-2.
-- Depends on: T45; T22, T23 (not landed).
+- Depends on: T45; T22, T23 (landed since drafting).
 - Owns: `fe/features/reflections/`, `fe/tests/e2e/reflections.spec.ts`. Shares:
   Today's chip rule ("How was today?"), Earlier's filters, the portion form (four
   fields).
@@ -1061,7 +1075,7 @@ PROP-9, AGT-14, constitution 1.2, 1.7.
 - Builds to the default of Q13, awaiting Matt.
 
 **T49 Programs on screen.** 9, PROP-1, PROP-2, UI-3, UI-5.
-- Depends on: T43, T47, T48; T22, T23 (not landed).
+- Depends on: T43, T47, T48; T22, T23 (landed since drafting).
 - Owns: `fe/features/programs/`, `fe/tests/e2e/programs.spec.ts`. Shares: the
   plan item sheet ("this and later weeks"), the planned workout summary (program
   and week, percentage loads).
@@ -1072,7 +1086,7 @@ PROP-9, AGT-14, constitution 1.2, 1.7.
 
 **T51 Suggestion runs and progression suggestions.** Section 7, D27, ADR 0010,
 AGT-15, AGT-18, PLAN-9, constitution 1.9, 2.1.
-- Depends on: T40, T42, T47, T50; T13, T20 (not landed).
+- Depends on: T40, T42, T47, T50; T13, T20 (landed since drafting).
 - Owns: `models/suggestion_runs.py`, `services/suggestion_runs.py`,
   `agents/suggestions.py`, `tests/integration/test_suggestion_runs.py`,
   `docs/adrs/0010-suggestion-runs-start-agent-turns-that-only-offer.md` (status update). Shares: `models/conversation.py` (`kind`,
@@ -1096,7 +1110,7 @@ AGT-15, AGT-18, PLAN-9, constitution 1.9, 2.1.
 
 **T52 Instructions and skills through offers, the interview and drafting.** 6.6,
 D31, AGT-23, AGT-24, constitution 4.1, 4.3.
-- Depends on: T30, T31, T40, T41; T20 (not landed).
+- Depends on: T30, T31, T40, T41; T20 (landed since drafting).
 - Owns: `tests/integration/test_instruction_offers.py`,
   `fe/features/conversation/offers/MarkdownLine.tsx`,
   `fe/tests/e2e/interview.spec.ts`. Shares: `services/tools/agent_instructions.py`
@@ -1125,7 +1139,7 @@ D31, AGT-23, AGT-24, constitution 4.1, 4.3.
 - Builds to the default of Q12, awaiting Matt.
 
 **T56 Progression rules on screen.** UI-7, UI-8, SEA-9, TRN-9.
-- Depends on: T50; T24 (not landed); T14's template editor, if R1 ships one.
+- Depends on: T50; T24 (landed since drafting); T14's template editor, if R1 ships one.
 - Owns: `fe/features/progression/`, `fe/tests/e2e/progression-rules.spec.ts`.
   Shares: the system row on Season (the rule under its title), You (rules by
   activity type), the template editor's exercise row, if it exists.
@@ -1135,7 +1149,7 @@ D31, AGT-23, AGT-24, constitution 4.1, 4.3.
 ### Wave 4
 
 **T55 R2 acceptance.** PRD R2 exit criterion, 10.
-- Depends on: every R2 ticket; T27, T29 (not landed).
+- Depends on: every R2 ticket; T27, T29 (landed since drafting).
 - Owns: `tests/e2e/r2/`.
 - Proof: a Playwright flow on the phone viewport with the stub model: the
   person asks for a program, applies the offer, records the week's first
@@ -1153,11 +1167,11 @@ The PRD, `CONTEXT.md` and `design.md` carry the same defaults, labelled the same
 
 | # | Question | Default (recommendation), awaiting Matt | Tickets built to it |
 |---|---|---|---|
-| Q1 | In Ask first, what happens to an external agent's writes in R2? AGT-20 says Ask first holds for every agent, but PROP-5 puts offering through MCP in R3, and an MCP Turn spans an hour of calls, so "one offer per Turn" makes a poor card | **Default, awaiting Matt:** Refuse them in R2 with `403 agent_mode_ask_first_mcp` ("Ask first: make this change in Koach"), and keep `offer_changes` off MCP until R3. It narrows what agents write, as the mode means to | T40 |
+| Q1 | In Ask first, what happens to an external agent's writes in R2? AGT-20 says Ask first holds for every agent, but PROP-5 puts offering through MCP in R3, and an MCP Turn spans an hour of calls, so "one offer per Turn" makes a poor card | **Default, awaiting Matt:** Refuse them in R2 with `403 agent_mode_ask_first_mcp` ("Ask first: make this change in Koach"), and keep `offer_changes` off MCP until R3. It narrows what agents write, as the mode means to. **Overtaken (R3):** T59 removed the `403` and put `offer_changes` on MCP, so Ask first drafts an external agent's writes as offers; T61 added season setup as one offer | T40, T59, T61 |
 | Q2 | An offer drafted in a reply that then fails: open it, or drop it? | **Default, awaiting Matt:** Drop it: it never opens or shows as a card. A half-drafted program could otherwise be applied. Resending the Turn drafts it again (R1 5.7) | T40 |
 | Q3 | Which activity levels, and which factors? | **Default, awaiting Matt:** Five: sedentary 1.2, lightly active 1.375, moderately active 1.55, very active 1.725, extra active 1.9 (the usual Mifflin–St Jeor multipliers) | T44 |
 | Q4 | Which values can sex take, and what if the person leaves it unset or chooses neither? | **Default, awaiting Matt:** Female and male, used only for resting energy; unset reads "Sex is needed for this estimate", with no averaged formula | T44 |
-| Q5 | ACC-3 puts home location in R2's profile, but only R4's weather uses it, and PRIV-6 leaves its precision to the weather ADR | **Default, awaiting Matt:** Leave home location out of R2; add it with the weather ADR in R4 | T44 |
+| Q5 | ACC-3 puts home location in R2's profile, but only R4's weather uses it, and PRIV-6 leaves its precision to the weather ADR | **Default, awaiting Matt:** Leave home location out of R2; add it with the weather ADR in R4. **Overtaken (R4):** T63 added the home city to the profile with the forecast | T44, T63 |
 | Q6 | Adopting the calorie target: which habit does it set, and with what direction and tolerance? | **Default, awaiting Matt:** The current season's live day habits that sum calories: one is set; with several, the person picks; with none, Adopt says to add a calories habit first. It keeps the direction and tolerance in force; with no target in force, "about" with ± 150 kcal | T44 |
 | Q7 | How is a percentage load rounded for display? | **Default, awaiting Matt:** To the nearest 5 lb or 2.5 kg, in the exercise's unit, shown with ≈; the exact value is used everywhere else | T47 |
 | Q8 | When is a strength session "recorded" for a progression suggestion, given sets are added one by one after Done? | **Default, awaiting Matt:** When the person saves the session form with at least one working set with known reps, or an agent records or edits a session so that it has one; at most once per session, whoever recorded it; later edits do not suggest again | T51 |
