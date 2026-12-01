@@ -630,7 +630,7 @@ async def _set_habit_target(context: LineContext, body: Any) -> OfferedLine:
         .limit(1)
     )
     new = _target(body.value, body.direction, body.tolerance, unit, period)
-    from_day = context.day(body.effective_from).replace("on ", "")
+    from_day = context.day(body.effective_from).removeprefix("on ")
     line = f"{named} target: {new} from {from_day}"
     if in_force is not None:
         old = _target(
@@ -762,7 +762,7 @@ def _load(load_kg: Decimal, exercise: Exercise | None) -> str:
 async def _set_training_max(context: LineContext, body: Any) -> OfferedLine:
     exercise = await context.row(Exercise, body.exercise_id)
     named = _named(exercise.name if exercise else None, "an exercise")
-    from_day = context.day(body.effective_from).replace("on ", "")
+    from_day = context.day(body.effective_from).removeprefix("on ")
     line = (
         f"{named} training max: {number(body.load.value)} {body.load.unit}"
         f" from {from_day}"
@@ -782,7 +782,7 @@ async def _clear_training_max(context: LineContext, body: Any) -> OfferedLine:
         context, body.exercise_id, body.effective_from, exactly=True
     )
     value = "" if row is None else f" of {_load(row.load_kg, exercise)}"
-    from_day = context.day(body.effective_from).replace("on ", "")
+    from_day = context.day(body.effective_from).removeprefix("on ")
     return OfferedLine(
         f"Remove the training max{value} for {named} from {from_day}",
         "training max",
