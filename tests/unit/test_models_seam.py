@@ -26,6 +26,7 @@ from koach.config import MODEL_ALLOWLIST, Settings
 from koach.services.models_stub import (
     FORCE_FAILURE,
     STUB_CALLS,
+    STUB_REPLY,
     StubModelError,
     scripted_model,
     stub_model,
@@ -405,3 +406,27 @@ async def test_the_stub_makes_the_calls_a_prompt_names_then_replies():
     result = await agent.run(f"rest tomorrow {STUB_CALLS} {calls}")
     assert seen == ["2026-12-01"]
     assert result.output.startswith("Stub reply ")
+
+
+@pytest.mark.anyio
+async def test_the_stub_makes_each_list_in_turn_naming_what_earlier_calls_created():
+    agent = Agent(stub_model())
+    seen: list[tuple[str, str]] = []
+
+    @agent.tool_plain
+    def create_template(name: str) -> dict:
+        seen.append(("create_template", name))
+        return {"created_id": f"id-{name}"}
+
+    @agent.tool_plain
+    def plan_workout(template_id: str) -> dict:
+        seen.append(("plan_workout", template_id))
+        return {"created_id": "plan-1"}
+
+    first = '[{"tool": "create_template", "args": {"name": "Upper"}}]'
+    second = '[{"tool": "plan_workout", "args": {"template_id": "$created.0"}}]'
+    result = await agent.run(
+        f"plan upper {STUB_CALLS} {first} {STUB_CALLS} {second} {STUB_REPLY} Planned."
+    )
+    assert seen == [("create_template", "Upper"), ("plan_workout", "id-Upper")]
+    assert result.output == "Planned."

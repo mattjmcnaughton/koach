@@ -6,7 +6,10 @@ fails when that prompt contains `FORCE_FAILURE`, so an end-to-end test can
 force a model failure without a script. A prompt that contains `STUB_CALLS`
 followed by a JSON list of `{"tool", "args"}` makes those tool calls first,
 then replies as usual once their results are back, so an end-to-end test can
-draft an offer through Ask first without a script. `STUB_REPLY` followed by
+draft an offer through Ask first without a script. Several `STUB_CALLS` lists
+are made one model request each, in order, and an argument `"$created.N"` is
+the `created_id` of the Nth reply in this Turn that has one, counting from 0,
+so a later call can name what an earlier one created. `STUB_REPLY` followed by
 text to the end of its line is the reply instead of the hashed one. A Turn
 with no prompt of the person's, such as a suggestion (TDD R2 7), takes these
 cues from the person's Instructions in the agent's instructions, so an
@@ -34,6 +37,7 @@ import re
 from collections import deque
 from collections.abc import AsyncIterator, Callable, Sequence
 from functools import cache
+from typing import Any
 
 from pydantic_ai.messages import (
     ModelMessage,
@@ -99,8 +103,10 @@ def stub_model() -> FunctionModel:
         cues = prompt if _cued(prompt) else info.instructions or ""
         if FORCE_FAILURE in cues:
             raise StubModelError("forced model failure")
-        if STUB_CALLS in cues and not _answers_calls(messages):
-            return ModelResponse(parts=_calls(cues))
+        turn = _this_turn(messages)
+        made = sum(isinstance(m, ModelResponse) and bool(m.tool_calls) for m in turn)
+        if made < cues.count(STUB_CALLS):
+            return ModelResponse(parts=_calls(cues, made, _created(turn)))
         if STUB_REPLY in cues:
             reply = cues.split(STUB_REPLY, 1)[1].lstrip().splitlines()[0]
             return ModelResponse(parts=[TextPart(reply)])
@@ -133,22 +139,50 @@ def _function_model(
     return FunctionModel(respond, stream_function=stream, model_name=name)
 
 
-def _calls(prompt: str) -> list[ToolCallPart]:
-    """The tool calls a prompt names after `STUB_CALLS`, as a JSON list."""
-    named = prompt.split(STUB_CALLS, 1)[1]
+def _calls(prompt: str, index: int, created: list[str]) -> list[ToolCallPart]:
+    """The tool calls of the prompt's `index`th `STUB_CALLS` JSON list."""
+    named = prompt.split(STUB_CALLS)[index + 1]
     try:
         calls, _ = json.JSONDecoder().raw_decode(named.lstrip())
-        return [ToolCallPart(c["tool"], c.get("args", {})) for c in calls]
-    except (ValueError, TypeError, KeyError) as error:
+        return [
+            ToolCallPart(c["tool"], _filled(c.get("args", {}), created)) for c in calls
+        ]
+    except (ValueError, TypeError, KeyError, IndexError) as error:
         raise StubModelError(f"{STUB_CALLS} needs a JSON list of calls") from error
 
 
-def _answers_calls(messages: list[ModelMessage]) -> bool:
-    """Whether the latest request carries tool results (a retry is one too)."""
-    latest = messages[-1] if messages else None
-    return isinstance(latest, ModelRequest) and any(
-        isinstance(p, ToolReturnPart) for p in latest.parts
-    )
+def _filled(value: Any, created: list[str]) -> Any:
+    """`value` with each `"$created.N"` replaced by the Nth created ID."""
+    if isinstance(value, dict):
+        return {k: _filled(v, created) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_filled(v, created) for v in value]
+    if isinstance(value, str) and value.startswith("$created."):
+        return created[int(value.removeprefix("$created."))]
+    return value
+
+
+def _this_turn(messages: list[ModelMessage]) -> list[ModelMessage]:
+    """The messages since this Turn's prompt: the model's requests and replies."""
+    for at in range(len(messages) - 1, -1, -1):
+        message = messages[at]
+        if isinstance(message, ModelRequest) and any(
+            isinstance(p, UserPromptPart) for p in message.parts
+        ):
+            return messages[at:]
+    return messages
+
+
+def _created(turn: list[ModelMessage]) -> list[str]:
+    """The `created_id` of each tool reply in `turn` that has one, in order."""
+    found = []
+    for message in turn:
+        for part in getattr(message, "parts", []):
+            if isinstance(part, ToolReturnPart):
+                reply = part.model_response_object()
+                if "created_id" in reply:
+                    found.append(str(reply["created_id"]))
+    return found
 
 
 def _cued(text: str) -> bool:
