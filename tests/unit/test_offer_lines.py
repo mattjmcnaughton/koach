@@ -10,7 +10,14 @@ from uuid import uuid4
 
 import pytest
 
-from koach.services.offers.lines import LINES, LineContext, day_phrase, number
+from koach.services.offers.lines import (
+    LINES,
+    LineContext,
+    day_phrase,
+    exercise_change,
+    number,
+)
+from koach.services.templates import target_in
 from koach.services.tools import CATALOG
 
 TODAY = date(2026, 11, 29)  # a Sunday
@@ -128,3 +135,33 @@ async def test_rest_and_session_lines_count_and_date():
         },
     )
     assert (session.text, session.plan_item_ids) == ("Run session today", ())
+
+
+def _sets(count: int, reps: int, lb: str | None, set_type: str = "working") -> list:
+    load = None if lb is None else (Decimal(lb), "lb")
+    target = target_in(set_type=set_type, reps_min=reps, reps_max=reps, load=load)  # ty: ignore[invalid-argument-type]
+    return [target] * count
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "line"),
+    [
+        # A load alone: the old value and the new, in the exercise's unit.
+        (_sets(3, 5, "135"), _sets(3, 5, "140"), "“Bench press” 135 → 140 lb"),
+        # More sets at the same load: the whole set list, before and after.
+        (
+            _sets(3, 5, "135"),
+            _sets(4, 5, "135"),
+            "“Bench press” 3×5 @ 135 lb → 4×5 @ 135 lb",
+        ),
+        # A dropped warm-up is a change even when the working sets go up.
+        (
+            _sets(1, 5, None, "warm_up") + _sets(3, 5, "135"),
+            _sets(3, 5, "140"),
+            "“Bench press” 1×5 warm-up, 3×5 @ 135 lb → 3×5 @ 140 lb",
+        ),
+        (_sets(3, 5, "135"), _sets(3, 5, "135"), None),
+    ],
+)
+def test_a_workouts_exercise_change_names_its_values(before, after, line):
+    assert exercise_change("“Bench press”", "lb", before, after) == line

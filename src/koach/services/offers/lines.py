@@ -16,11 +16,11 @@ Lines are plain text: the card renders them as text, and the model receives
 them as `untrusted_text`, since names in them are the person's words.
 """
 
-from collections.abc import Awaitable, Callable, Iterable
+from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
-from typing import Any
+from typing import Any, Protocol
 from uuid import UUID
 
 from pydantic import BaseModel
@@ -29,7 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from koach.domain.programs import LeftOut
 from koach.domain.progression_rules import RuleScope
-from koach.domain.units import Units, from_metric
+from koach.domain.units import Unit, Units, from_metric
 from koach.models.agent_instructions import AgentSkill
 from koach.models.base import UserOwned
 from koach.models.entries import Entry, Measurement
@@ -40,7 +40,7 @@ from koach.models.programs import Program
 from koach.models.progression_rules import ProgressionRule
 from koach.models.reflections import RATINGS
 from koach.models.seasons import Goal, Habit, HabitTarget, Season, System
-from koach.models.templates import WorkoutExercise, WorkoutTemplate
+from koach.models.templates import SetTargetRow, WorkoutExercise, WorkoutTemplate
 from koach.models.training import Exercise, TrainingSession
 from koach.models.training_maxes import TrainingMax
 from koach.repositories.progression_rules import scope_filter
@@ -48,6 +48,7 @@ from koach.repositories.seasons import SeasonRepository
 from koach.services import weather
 from koach.services.calorie_target import DEFAULT_TOLERANCE, calorie_target_view
 from koach.services.programs import start_preview
+from koach.services.templates import target_in
 
 
 @dataclass(frozen=True)
@@ -878,11 +879,179 @@ async def _plan_workout(context: LineContext, body: Any) -> OfferedLine:
     )
 
 
+class _Target(Protocol):
+    """A set target, stored (`SetTargetRow`) or as offered (`SetTarget`)."""
+
+    @property
+    def set_type(self) -> str: ...
+
+    @property
+    def reps_min(self) -> int | None: ...
+
+    @property
+    def reps_max(self) -> int | None: ...
+
+    @property
+    def amrap(self) -> bool: ...
+
+    @property
+    def duration_seconds(self) -> int | None: ...
+
+    @property
+    def distance_m(self) -> Decimal | None: ...
+
+    @property
+    def load_kg(self) -> Decimal | None: ...
+
+    @property
+    def load_percent(self) -> Decimal | None: ...
+
+
+def _amount(target: _Target) -> str:
+    if target.amrap:
+        return "AMRAP"
+    if target.reps_min is not None or target.reps_max is not None:
+        low, high = target.reps_min, target.reps_max
+        return (
+            str(low or high) if low in (None, high) or high is None else f"{low}–{high}"
+        )
+    if target.duration_seconds is not None:
+        return f"{number(target.duration_seconds)} s"
+    if target.distance_m is not None:
+        return f"{number(target.distance_m)} m"
+    return ""
+
+
+def _target_load(target: _Target, unit: Unit) -> str:
+    if target.load_kg is not None:
+        shown = from_metric(target.load_kg, unit).quantize(Decimal("0.01"))
+        return f"{number(shown)} {unit}"
+    if target.load_percent is not None:
+        return f"{number(target.load_percent)}%"
+    return ""
+
+
+def _sets_summary(sets: Sequence[_Target], unit: Unit, *, loads: bool = True) -> str:
+    """ "1×5 warm-up, 3×5 @ 135 lb": runs of alike sets, in order."""
+    runs: list[list[Any]] = []
+    for target in sets:
+        key = (
+            target.set_type,
+            _amount(target),
+            _target_load(target, unit) if loads else "",
+        )
+        if runs and runs[-1][0] == key:
+            runs[-1][1] += 1
+        else:
+            runs.append([key, 1])
+    words = []
+    for (set_type, amount, load), count in runs:
+        word = (
+            f"{count}×{amount}" if amount else f"{count} set{'s' if count != 1 else ''}"
+        )
+        if load:
+            word += f" @ {load}"
+        if set_type != "working":
+            word += f" {set_type.replace('_', '-')}"
+        words.append(word)
+    return ", ".join(words) or "no sets"
+
+
+def exercise_change(
+    name: str, unit: Unit, before: Sequence[_Target], after: Sequence[_Target]
+) -> str | None:
+    """How one exercise's sets change, with values; None when they do not.
+
+    A change of load alone reads "“Bench press” 135 → 140 lb".
+    """
+    old, new = _sets_summary(before, unit), _sets_summary(after, unit)
+    if old == new:
+        return None
+    old_loads = {_target_load(t, unit) for t in before} - {""}
+    new_loads = {_target_load(t, unit) for t in after} - {""}
+    same_sets = _sets_summary(before, unit, loads=False) == _sets_summary(
+        after, unit, loads=False
+    )
+    if same_sets and len(old_loads) == len(new_loads) == 1:
+        [was], [now] = old_loads, new_loads
+        if was.endswith(f" {unit}") and now.endswith(f" {unit}"):
+            was = was.removesuffix(f" {unit}")
+        return f"{name} {was} → {now}"
+    return f"{name} {old} → {new}"
+
+
+async def _exercises_change(
+    context: LineContext, plan_item_id: UUID, offered: list[Any]
+) -> str:
+    """Each exercise the offered list adds, removes or changes, with its sets."""
+    rows = (
+        await context.session.scalars(
+            select(WorkoutExercise)
+            .where(
+                WorkoutExercise.user_id == context.user_id,
+                WorkoutExercise.planned_workout_id == plan_item_id,
+                WorkoutExercise.deleted_at.is_(None),
+            )
+            .order_by(WorkoutExercise.position)
+        )
+    ).all()
+    before: dict[UUID, list[_Target]] = {}
+    for row in rows:
+        sets = await context.session.scalars(
+            select(SetTargetRow)
+            .where(
+                SetTargetRow.user_id == context.user_id,
+                SetTargetRow.workout_exercise_id == row.id,
+                SetTargetRow.deleted_at.is_(None),
+            )
+            .order_by(SetTargetRow.position)
+        )
+        before.setdefault(row.exercise_id, []).extend(sets.all())
+    after: dict[UUID, list[_Target]] = {}
+    for given in offered:
+        after.setdefault(given.exercise_id, []).extend(
+            target_in(
+                set_type=s.set_type,
+                reps_min=s.reps_min,
+                reps_max=s.reps_max,
+                amrap=s.amrap,
+                duration_seconds=s.duration_seconds,
+                distance=None
+                if s.distance is None
+                else (s.distance.value, s.distance.unit),
+                load=None if s.load is None else (s.load.value, s.load.unit),
+                load_percent=s.load_percent,
+            )
+            for s in given.sets
+        )
+    fallback: Unit = "lb" if context.units == "us" else "kg"
+    parts = []
+    for exercise_id in [*after, *(e for e in before if e not in after)]:
+        exercise = await context.row(Exercise, exercise_id)
+        name = _named(exercise.name if exercise else None, "an exercise")
+        unit: Unit = exercise.unit if exercise else fallback
+        if exercise_id not in after:
+            parts.append(f"remove {name}")
+        elif exercise_id not in before:
+            parts.append(f"add {name} {_sets_summary(after[exercise_id], unit)}")
+        elif changed := exercise_change(
+            name, unit, before[exercise_id], after[exercise_id]
+        ):
+            parts.append(changed)
+    return "; ".join(parts) or "exercises unchanged"
+
+
 async def _revise_planned_workout(context: LineContext, body: Any) -> OfferedLine:
     named, on = await _plan_item_named(context, body.plan_item_id)
-    changes = _changes(context, body, exclude=("plan_item_id",))
+    changes = [
+        _changes(context, body, exclude=("plan_item_id", "exercises")),
+        await _exercises_change(context, body.plan_item_id, body.exercises)
+        if body.exercises is not None
+        else "",
+    ]
+    shown = "; ".join(c for c in changes if c and c != "no change") or "no change"
     return OfferedLine(
-        f"Change {named}: {changes}",
+        f"Change {named}: {shown}",
         "workout",
         (body.plan_item_id,),
         tuple(d for d in (on, body.local_date) if d),

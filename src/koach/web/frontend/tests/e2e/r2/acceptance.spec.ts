@@ -211,7 +211,8 @@ test("a program Koach offered runs, and the progression suggestion after its fir
   const ringed = opened.getByRole("listitem", { name: "Koach's offer" });
   await expect(ringed.getByText(SUGGESTION)).toBeVisible();
   const suggestion = ringed.getByRole("article", { name: /^Offer: / });
-  await expect(suggestion).toContainText("Upper A");
+  // The line names the change in values, not only the field it touches.
+  await expect(suggestion).toContainText(/^Change “Upper A” .*: “Bench press” 135 → 140 lb/);
   await shot(page, "suggestion-offer", suggestion);
   // Still 135 lb until the person says yes. 135 lb is 61.2 kg, 140 lb 63.5 kg.
   expect(await loadsKg(page, plus(today, 7))).toEqual(["61.2", "61.2", "61.2"]);

@@ -293,7 +293,12 @@ async def test_a_qualifying_session_starts_one_suggestion_that_offers_the_next_w
     assert offer["status"] == "open"
     assert offer["title"] == "Next Upper A"
     assert [(w["line"], w["noun"]) for w in offer["lines"]] == [
-        ("Change “Upper A” on Mon 14 Dec: exercises to a new list", "workout")
+        (
+            "Change “Upper A” on Mon 14 Dec:"
+            " “Bench press” 1×5 warm-up, 3×5 @ 135 lb → 3×5 @ 140 lb;"
+            " “Barbell row” 1×5 warm-up, 3×5 @ 135 lb → 3×5 @ 140 lb",
+            "workout",
+        )
     ]
 
     applied = await ada.koach.post(f"/api/offers/{offer['id']}/apply")
