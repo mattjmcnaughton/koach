@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, onlineManager } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -106,6 +106,21 @@ describe("useTellKoach", () => {
     await act(() => result.current.send("Two eggs"));
     expect(result.current.failure).toBeNull();
     expect(sent[1]).toBe(sent[0]);
+  });
+
+  it("says a send made offline never reached Koach, instead of waiting to be online", async () => {
+    // The phone's offline event pauses React Query's own fetches; the look after
+    // a failed send must still be made, and its failure end the wait.
+    server([offline], [offline]);
+    onlineManager.setOnline(false);
+    try {
+      const { result } = setup();
+      await act(() => result.current.send("Two eggs"));
+      expect(result.current.failure?.message).toBe(NOT_REACHED);
+      expect(result.current.draft).toBe("Two eggs");
+    } finally {
+      onlineManager.setOnline(true);
+    }
   });
 
   it("sends other words as a new Turn after a failure", async () => {

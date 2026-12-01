@@ -72,6 +72,10 @@ type Outcome = "done" | "failed" | "not_reached";
  *
  * Until the Turn has been seen, a read that fails ends the wait when
  * `sentForSure` is false: the request may never have left the phone.
+ *
+ * Each look is a read of its own, started after the send, then cached. Through
+ * React Query it could join a read begun before the send, or wait without
+ * reading at all while the browser says it is offline.
  */
 async function recover(
   queryClient: QueryClient,
@@ -82,11 +86,8 @@ async function recover(
   let seen = sentForSure;
   for (;;) {
     try {
-      const data = await queryClient.fetchQuery({
-        queryKey: conversationKey,
-        queryFn: readConversation,
-        staleTime: 0,
-      });
+      const data = await readConversation();
+      queryClient.setQueryData(conversationKey, data);
       if (!data.turns.some((t) => t.id === id)) return "not_reached";
       seen = true;
       const reply = replyTo(data.turns, id);
