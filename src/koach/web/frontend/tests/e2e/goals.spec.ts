@@ -117,7 +117,8 @@ test("Season: each goal's status, a keep goal's weeks, and Add value", async ({ 
   for (const [days, kg] of [
     [-24, "76.8"],
     [-10, "78.6"],
-    [-2, "77.4"],
+    // Today, so the latest weigh-in is in this week whatever the weekday.
+    [0, "77.4"],
   ] as const) {
     await api(page, "post", "/api/measurements", {
       id: crypto.randomUUID(),
@@ -131,7 +132,7 @@ test("Season: each goal's status, a keep goal's weeks, and Add value", async ({ 
   const card = (title: string) => page.getByRole("article", { name: title });
   await expect(card("5 km in 25 minutes")).toContainText("Not yet · best 25.4 min");
   await expect(card("Body weight 75 to 78 kg")).toContainText(
-    `Holding · 77.4 kg on ${short(isoIn(-2))}`,
+    `Holding · 77.4 kg on ${short(isoIn(0))}`,
   );
   await expect(card("Waist at most 86 cm")).toContainText("Not known");
   // Colour carries the state: pine for holding, faint for not known.

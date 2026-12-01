@@ -315,7 +315,8 @@ test("Season: every goal state, each reading, weekly marks and the recent record
   for (const [days, kg] of [
     [-24, "76.8"],
     [-10, "78.6"],
-    [-2, "77.4"],
+    // Today, so the latest weigh-in is in this week whatever the weekday.
+    [0, "77.4"],
   ] as const) {
     await api(page, "post", "/api/measurements", {
       id: crypto.randomUUID(),
@@ -453,7 +454,7 @@ test("Season: every goal state, each reading, weekly marks and the recent record
     ["Deadlift 140 kg for 3", /^Reached /, "text-pine-strong"],
     [
       "Body weight 75 to 78 kg",
-      new RegExp(`^Holding · 77\\.4 kg on ${short(isoIn(-2))}$`),
+      new RegExp(`^Holding · 77\\.4 kg on ${short(isoIn(0))}$`),
       "text-pine-strong",
     ],
     [
