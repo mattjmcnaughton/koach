@@ -105,9 +105,17 @@ test("Today logs a strength workout with sets, a run, and the exercise library's
   await expect(edit.getByRole("button", { name: "Save again" })).toBeVisible();
   await shot(page, "training-edit-refused");
   await edit.getByLabel("Effort 1–10").fill("7");
+  // Changing one set resends the others; their untouched lb loads go back in
+  // kg as stored (135 lb is 61.23496995 kg), and are accepted.
+  await edit.getByLabel("Bench press set 1 effort, optional").fill("9");
   await edit.getByRole("button", { name: "Save again" }).click();
   await expect(edit).toBeHidden();
   await expect(strength).toContainText("effort 7");
+  await strength.click();
+  await expect(edit.getByLabel("Bench press set 1 effort, optional")).toHaveValue("9");
+  await expect(edit.getByLabel("Bench press set 2 load in lb")).toHaveValue("135");
+  await edit.getByRole("button", { name: "Cancel" }).click();
+  await expect(edit).toBeHidden();
 
   // The library shows bench's records: the warm-up never counts.
   await training.getByRole("button", { name: "Exercise library" }).click();
