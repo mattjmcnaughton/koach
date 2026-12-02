@@ -45,12 +45,18 @@ async function freshUser(browser: Browser): Promise<Page> {
   });
   expect(mode.ok()).toBe(true);
   // The stub's marker is the test's, not the person's words: screenshots show the words.
-  await page.route(/\/api\/conversation(\?|$)/, async (route) => {
+  await page.route(/\/api\/conversations(\/[^/?]+)?(\?|$)/, async (route) => {
     if (route.request().method() !== "GET") return route.fallback();
     const response = await route.fetch();
     const body = await response.json();
-    for (const turn of body.turns)
-      if (turn.text) turn.text = turn.text.replace(/\s*\[stub-calls\][\s\S]*$/, "");
+    // One conversation's Turns and title, or the list's titles and previews (T81).
+    const cut = (text: string) => text.replace(/\s*\[stub-calls\][\s\S]*$/, "");
+    for (const turn of body.turns ?? []) if (turn.text) turn.text = cut(turn.text);
+    if (body.title) body.title = cut(body.title);
+    for (const row of body.conversations ?? []) {
+      row.title = cut(row.title);
+      if (row.preview?.text) row.preview.text = cut(row.preview.text);
+    }
     await route.fulfill({ response, json: body });
   });
   return page;
@@ -95,7 +101,9 @@ test("the interview starts from Instructions and ends in an offer of the whole d
   await expect(sheet.getByText("Instructions interview")).toBeVisible();
   // The starting Turn is sent for the person, and the stub answers it.
   await expect(sheet.getByText("Interview me about how you should work with me.")).toBeVisible();
-  await expect(sheet.getByText(/Stub reply/)).toBeVisible();
+  await expect(
+    sheet.getByRole("list", { name: "Conversation with Koach" }).getByText(/Stub reply/),
+  ).toBeVisible();
   await shot(page, "interview-started");
 
   // An answer carries the interview on; this one ends with the draft offered.
@@ -143,7 +151,9 @@ test("Draft with Koach in a new skill's form offers the skill with its name and 
 
   const sheet = page.getByRole("dialog", { name: "Koach" });
   await expect(sheet.getByText("Drafting a skill")).toBeVisible();
-  await expect(sheet.getByText(/Stub reply/)).toBeVisible();
+  await expect(
+    sheet.getByRole("list", { name: "Conversation with Koach" }).getByText(/Stub reply/),
+  ).toBeVisible();
   await say(
     sheet,
     prompt("For weeks away from the gym.", "create_skill", {
@@ -177,6 +187,8 @@ test("an empty conversation offers the interview as a chip", async ({ browser })
   await shot(page, "empty-chip");
   await chip.click();
   await expect(sheet.getByText("Instructions interview")).toBeVisible();
-  await expect(sheet.getByText(/Stub reply/)).toBeVisible();
+  await expect(
+    sheet.getByRole("list", { name: "Conversation with Koach" }).getByText(/Stub reply/),
+  ).toBeVisible();
   await close(page);
 });

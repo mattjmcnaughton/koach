@@ -7,21 +7,26 @@ import {
   AGENT_ID,
   AGENT_NAME,
   type Conversation,
+  MAX_PHOTOS,
   type Turn,
   asksQuestion,
+  conversationKey,
+  conversationsKey,
   replyTo,
 } from "./conversation";
 import { type DraftedLines, addDrafted, draftingOffer } from "./offers/offers";
 
-export const conversationKey = ["conversation"] as const;
-
 /** The person's Turn while its reply is on its way, and what has streamed of it. */
 export interface Pending {
   id: string;
+  /** The conversation it was sent into: switching away waits for it (T81). */
+  conversationId: string;
   text: string;
-  photo: boolean;
+  photos: number;
   agentTurnId: string | null;
   calls: ToolCallEvent[];
+  /** The tool step running now, shown live until its call is saved (T81). */
+  step: string | null;
   /** What the reply has drafted into its offer so far, shown as it streams. */
   drafted: DraftedLines | null;
   reply: string;
@@ -33,9 +38,19 @@ export interface Pending {
 export interface Failure {
   id: string;
   text: string;
-  /** The photo it was sent with: the same words and photo are the same Turn. */
-  photo: MealPhoto | null;
+  /** The photos it was sent with: the same words and photos are the same Turn. */
+  photos: MealPhoto[];
   message: string;
+}
+
+/**
+ * The conversation the composer sends into. `fresh` is a new chat with an ID
+ * chosen here: the server makes it with its first message, so an empty chat is
+ * never stored (ADR 0017).
+ */
+export interface Chat {
+  id: string;
+  fresh: boolean;
 }
 
 export const NOT_REACHED = `That didn't reach ${AGENT_NAME}. What you typed is still here.`;
@@ -61,7 +76,17 @@ function pause(ms: number): Promise<void> {
   });
 }
 
-const readConversation = () => apiFetch("/api/conversation");
+/** One conversation; a chat the server has not made yet reads as empty. */
+async function readConversation(id: string): Promise<Conversation | null> {
+  try {
+    return await apiFetch("/api/conversations/{conversation_id}", {
+      params: { conversation_id: id },
+    });
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null;
+    throw error;
+  }
+}
 
 type Outcome = "done" | "failed" | "not_reached";
 
@@ -79,6 +104,7 @@ type Outcome = "done" | "failed" | "not_reached";
  */
 async function recover(
   queryClient: QueryClient,
+  conversationId: string,
   id: string,
   sentForSure: boolean,
 ): Promise<Outcome> {
@@ -86,9 +112,9 @@ async function recover(
   let seen = sentForSure;
   for (;;) {
     try {
-      const data = await readConversation();
-      queryClient.setQueryData(conversationKey, data);
-      if (!data.turns.some((t) => t.id === id)) return "not_reached";
+      const data = await readConversation(conversationId);
+      if (data) queryClient.setQueryData(conversationKey(conversationId), data);
+      if (!data?.turns.some((t) => t.id === id)) return "not_reached";
       seen = true;
       const reply = replyTo(data.turns, id);
       if (reply?.status === "done") return "done";
@@ -134,18 +160,19 @@ function remember(
   queryClient: QueryClient,
   streamed: {
     id: string;
+    conversationId: string;
     text: string;
-    photo: boolean;
+    photos: number;
     agentTurnId: string | null;
     calls: ToolCallEvent[];
     drafted: DraftedLines | null;
   },
   end: { type: "done"; text: string } | { type: "error" },
 ) {
-  const { id, text, photo, agentTurnId, calls, drafted } = streamed;
+  const { id, conversationId, text, photos, agentTurnId, calls, drafted } = streamed;
   if (agentTurnId === null) return;
-  queryClient.setQueryData<Conversation>(conversationKey, (data) => {
-    if (!data || data.turns.some((t) => t.id === agentTurnId)) return data;
+  queryClient.setQueryData<Conversation | null>(conversationKey(conversationId), (data) => {
+    if (data?.turns.some((t) => t.id === agentTurnId)) return data;
     const now = new Date().toISOString();
     const person: Turn = {
       id,
@@ -154,7 +181,7 @@ function remember(
       agent_name: null,
       reply_to: null,
       text: text || null,
-      photo_sent: photo,
+      photo_count: photos,
       kind: "reply",
       status: "done",
       started_at: now,
@@ -167,7 +194,7 @@ function remember(
       agent_name: AGENT_NAME,
       reply_to: id,
       text: end.type === "done" ? end.text : null,
-      photo_sent: false,
+      photo_count: 0,
       kind: "reply",
       status: end.type === "done" ? "done" : "failed",
       started_at: now,
@@ -175,61 +202,98 @@ function remember(
       // Its offer stays on screen as drafted until the re-read shows it open.
       offer: end.type === "done" && drafted ? draftingOffer(drafted, agentTurnId, AGENT_ID) : null,
     };
-    const known = data.turns.some((t) => t.id === id);
-    return { ...data, turns: [...data.turns, ...(known ? [] : [person]), agent] };
+    const turns = data?.turns ?? [];
+    const known = turns.some((t) => t.id === id);
+    const base: Conversation = data ?? {
+      id: conversationId,
+      title: text || "New conversation",
+      started_by: "person",
+      archived: false,
+      agent_mode: "apply_directly",
+      turns: [],
+    };
+    return { ...base, turns: [...turns, ...(known ? [] : [person]), agent] };
   });
 }
 
-/** The conversation, re-read every few seconds while a reply runs that this page isn't following. */
-export function useConversation(following: boolean) {
+/** A conversation, re-read every few seconds while a reply runs that this page isn't following. */
+export function useConversation(id: string | null, following: boolean) {
   return useQuery({
-    queryKey: conversationKey,
-    queryFn: readConversation,
+    queryKey: conversationKey(id ?? "none"),
+    queryFn: () => readConversation(id ?? ""),
+    enabled: id !== null,
     refetchInterval: (query) =>
       !following && query.state.data?.turns.some((t) => t.status === "running") ? 2_000 : false,
   });
 }
 
+/** The list, with the 2-hour rule's answer and the open offers count. */
+export function useConversations(openOffersOnly = false) {
+  return useQuery({
+    queryKey: [...conversationsKey, openOffersOnly ? "offers" : "all"],
+    queryFn: () =>
+      apiFetch("/api/conversations", {
+        query: openOffersOnly ? { open_offers: "true" } : undefined,
+      }),
+  });
+}
+
+const newChat = (): Chat => ({ id: crypto.randomUUID(), fresh: true });
+
 /**
- * Tell Koach: the draft, an attached meal photo, the Turn on its way, and the
- * last send that failed. It lives above the sheet, so closing the sheet keeps
- * the draft and lets a reply finish; closing drops the photo (constitution 5.3).
+ * Tell Koach: the conversation being written in, the draft, up to four photos,
+ * the Turn on its way, and the last send that failed. It lives above the
+ * sheet, so closing the sheet keeps the draft and lets a reply finish; closing
+ * drops the photos (constitution 5.3).
  *
- * The server never keeps a photo, so the photo stays here until a reply that
+ * The server never keeps a photo, so the photos stay here until a reply that
  * did not end in a clarifying question is done: an answer to the question is
- * sent with it again, and the agent carries on with the same photo (TDD 8).
+ * sent with them again, and the agent carries on with the same photos (TDD 8).
+ *
+ * One reply runs at a time: while one streams, the chat cannot change (T81).
  */
 export function useTellKoach() {
   const queryClient = useQueryClient();
+  const [chat, setChat] = useState<Chat>(newChat);
   const [draft, setDraft] = useState("");
   const [pending, setPending] = useState<Pending | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
-  const [photo, setPhoto] = useState<MealPhoto | null>(null);
+  const [photos, setPhotos] = useState<MealPhoto[]>([]);
   const [photoError, setPhotoError] = useState<string | null>(null);
-  // The photo went with a Turn that asked a question, and goes again with the answer.
+  // The photos went with a Turn that asked a question, and go again with the answer.
   const [carried, setCarried] = useState(false);
   // The interview or skill drafting under way: each answer carries it until a
   // reply offers the draft, or the person ends it (TDD R2 6.6).
   const [starter, setStarter] = useState<Starter | null>(null);
   const busy = useRef(false);
 
-  /** Attach a photo the person took or chose. */
-  const attach = useCallback(async (file: File) => {
-    setPhotoError(null);
-    try {
-      const read = await readMealPhoto(file);
-      setPhoto(read);
-      setCarried(false);
-    } catch {
-      setPhotoError("That photo couldn't be read. Try another photo.");
-    }
-  }, []);
+  /** Attach photos the person took or chose, up to four in all. */
+  const attach = useCallback(
+    async (files: File[]) => {
+      setPhotoError(null);
+      try {
+        const read = await Promise.all(files.map((file) => readMealPhoto(file)));
+        setPhotos((now) => {
+          const kept = [...now, ...read].slice(0, MAX_PHOTOS);
+          for (const extra of read.filter((p) => !kept.includes(p))) dropPhoto(extra);
+          return kept;
+        });
+        if (files.length + photos.length > MAX_PHOTOS)
+          setPhotoError(`Up to ${MAX_PHOTOS} photos go with one message.`);
+        setCarried(false);
+      } catch {
+        setPhotoError("That photo couldn't be read. Try another photo.");
+      }
+    },
+    [photos.length],
+  );
 
   const settle = useCallback(async () => {
     // Whatever the reply recorded or changed shows everywhere at once.
     await Promise.all(
       [
-        conversationKey,
+        ["conversation"],
+        conversationsKey,
         ["entries"],
         ["season"],
         ["profile"],
@@ -244,14 +308,19 @@ export function useTellKoach() {
     async (typed: string, starting?: Starter) => {
       const text = typed.trim();
       const sentStarter = starting ?? starter;
-      if ((!text && !photo) || busy.current) return;
+      if ((!text && photos.length === 0) || busy.current) return;
       busy.current = true;
-      // The same words and photo after a failure are the same Turn (constitution 3.4).
-      const resend = failure !== null && failure.text === text && failure.photo === photo;
+      // The same words and photos after a failure are the same Turn (constitution 3.4).
+      const resend =
+        failure !== null &&
+        failure.text === text &&
+        failure.photos.length === photos.length &&
+        failure.photos.every((p, i) => p === photos[i]);
       const id = resend ? failure.id : crypto.randomUUID();
-      const sentPhoto = photo;
+      const conversationId = chat.id;
+      const sentPhotos = photos;
       const fail = (message: string) => {
-        setFailure({ id, text, photo: sentPhoto, message });
+        setFailure({ id, text, photos: sentPhotos, message });
         // Words typed while the reply was on its way stay; only an empty box gets these back.
         setDraft((now) => (now.trim() ? now : text));
       };
@@ -259,10 +328,12 @@ export function useTellKoach() {
       setDraft((now) => (now.trim() === text ? "" : now));
       setPending({
         id,
+        conversationId,
         text,
-        photo: sentPhoto !== null,
+        photos: sentPhotos.length,
         agentTurnId: null,
         calls: [],
+        step: null,
         drafted: null,
         reply: "",
         phase: "sending",
@@ -270,8 +341,9 @@ export function useTellKoach() {
       // What has streamed, kept here too so it can be remembered when the reply ends.
       const streamed = {
         id,
+        conversationId,
         text,
-        photo: sentPhoto !== null,
+        photos: sentPhotos.length,
         agentTurnId: null as string | null,
         calls: [] as ToolCallEvent[],
         drafted: null as DraftedLines | null,
@@ -285,23 +357,27 @@ export function useTellKoach() {
           {
             id,
             text,
-            ...(sentPhoto ? { photo: sentPhoto.base64 } : {}),
+            conversation_id: conversationId,
+            ...(sentPhotos.length ? { photos: sentPhotos.map((p) => p.base64) } : {}),
             ...(sentStarter ? { starter: sentStarter } : {}),
           },
           {
             onStarted: (e) => {
               streamed.agentTurnId = e.agent_turn_id;
+              // The server has the chat now: it is no longer fresh.
+              setChat((now) => (now.id === conversationId ? { ...now, fresh: false } : now));
               update((p) => ({ ...p, agentTurnId: e.agent_turn_id, phase: "streaming" }));
             },
+            onToolStart: (e) => update((p) => ({ ...p, step: e.tool })),
             onToolCall: (e) => {
               streamed.calls = [...streamed.calls, e];
-              update((p) => ({ ...p, calls: [...p.calls, e] }));
+              update((p) => ({ ...p, step: null, calls: [...p.calls, e] }));
             },
             onOffer: (e) => {
               streamed.drafted = addDrafted(streamed.drafted, e);
               update((p) => ({ ...p, drafted: addDrafted(p.drafted, e) }));
             },
-            onText: (delta) => update((p) => ({ ...p, reply: p.reply + delta })),
+            onText: (delta) => update((p) => ({ ...p, step: null, reply: p.reply + delta })),
           },
         );
         remember(queryClient, streamed, end);
@@ -313,11 +389,13 @@ export function useTellKoach() {
           fail(next.refused);
         } else {
           update((p) => ({ ...p, phase: "recovering" }));
-          const outcome = await recover(queryClient, id, next.recover.sentForSure);
+          const outcome = await recover(queryClient, conversationId, id, next.recover.sentForSure);
           const message = OUTCOME_MESSAGE[outcome];
           if (message) fail(message);
           else {
-            const saved = queryClient.getQueryData<Conversation>(conversationKey);
+            const saved = queryClient.getQueryData<Conversation | null>(
+              conversationKey(conversationId),
+            );
             answered = (saved && replyTo(saved.turns, id)?.tool_calls) ?? [];
           }
         }
@@ -332,29 +410,62 @@ export function useTellKoach() {
         // Only the start this reply carried: End, or closing, while it ran stays ended.
         setStarter((now) => (now === sentStarter && offered ? null : now));
       }
-      if (sentPhoto && answered) {
-        // Kept for the answer to a question; otherwise the photo has done its work.
+      if (sentPhotos.length && answered) {
+        // Kept for the answer to a question; otherwise the photos have done their work.
         const asked = asksQuestion(answered);
         setCarried(asked);
-        if (!asked) setPhoto((now) => (now === sentPhoto ? null : now));
+        if (!asked) setPhotos((now) => (now === sentPhotos ? [] : now));
       }
       await settle();
     },
-    [failure, photo, starter, queryClient, settle],
+    [chat.id, failure, photos, starter, queryClient, settle],
   );
 
-  // A photo's object URL goes when it is replaced, removed or sent for good.
-  useEffect(() => () => dropPhoto(photo), [photo]);
+  // A photo's object URL goes when it is removed or sent for good; the photos
+  // still attached keep theirs. All go when Tell Koach unmounts.
+  const shown = useRef<MealPhoto[]>([]);
+  useEffect(() => {
+    for (const p of shown.current) if (!photos.includes(p)) dropPhoto(p);
+    shown.current = photos;
+  }, [photos]);
+  useEffect(
+    () => () => {
+      for (const p of shown.current) dropPhoto(p);
+    },
+    [],
+  );
+
+  /** Stop the reply on its way: the words so far are its reply (T81). */
+  const stop = useCallback(async () => {
+    const agentTurnId = pending?.agentTurnId;
+    if (!agentTurnId) return;
+    await apiFetch("/api/conversation/turns/{agent_turn_id}/stop", {
+      method: "post",
+      params: { agent_turn_id: agentTurnId },
+    }).catch(() => {});
+  }, [pending?.agentTurnId]);
+
+  /** Write in another conversation, or a new one; refused while a reply runs. */
+  const switchTo = useCallback((id: string | null) => {
+    if (busy.current) return false;
+    setChat(id === null ? newChat() : { id, fresh: false });
+    setFailure(null);
+    setCarried(false);
+    return true;
+  }, []);
 
   return {
+    chat,
+    switchTo,
     draft,
     setDraft,
     pending,
     failure,
     send,
-    photo,
+    stop,
+    photos,
     photoError,
-    carried: carried && photo !== null,
+    carried: carried && photos.length > 0,
     attach,
     /** The interview or skill drafting under way, if any. */
     starter,
@@ -370,12 +481,12 @@ export function useTellKoach() {
     ),
     /** Stop the interview or drafting: later messages are ordinary ones. */
     endStarter: useCallback(() => setStarter(null), []),
-    /** Drop the photo; a failed send that carried it goes too, as it cannot be sent again. */
-    removePhoto: useCallback(() => {
+    /** Drop one photo, or all; a failed send that carried them goes too. */
+    removePhoto: useCallback((photo?: MealPhoto) => {
       setPhotoError(null);
-      setPhoto(null);
+      setPhotos((now) => (photo ? now.filter((p) => p !== photo) : []));
       setCarried(false);
-      setFailure((now) => (now?.photo ? null : now));
+      setFailure((now) => (now?.photos.length ? null : now));
     }, []),
   };
 }

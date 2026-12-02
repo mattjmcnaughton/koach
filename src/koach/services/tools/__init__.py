@@ -371,8 +371,12 @@ PERSON_ONLY: dict[str, str] = {
     "PUT /api/agent-mode": "agent mode",
     # The conversation's own routes: agents leave out its history, as accanto
     # does, and a Turn is the person's message (T19).
-    "GET /api/conversation": "conversation",
     "POST /api/conversation/turns": "conversation",
+    "POST /api/conversation/turns/{agent_turn_id}/stop": "conversation",
+    # The list of conversations and each one's own routes (T81, ADR 0017).
+    "GET /api/conversations": "conversation",
+    "GET /api/conversations/{conversation_id}": "conversation",
+    "PATCH /api/conversations/{conversation_id}": "conversation",
     # API keys are credentials: no agent creates, lists or revokes one (T21).
     "GET /api/api-keys": "credential",
     "POST /api/api-keys": "credential",

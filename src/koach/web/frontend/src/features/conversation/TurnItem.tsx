@@ -12,6 +12,7 @@ import {
   asksQuestion,
   changePlace,
   joinWords,
+  toolStep,
   viewCalls,
 } from "./conversation";
 import { DraftingCard, OfferCard } from "./offers/OfferCard";
@@ -168,12 +169,12 @@ function Mark({ name, external }: { name: string; external: boolean }) {
   );
 }
 
-export function PersonBubble({ text, photo }: { text: string | null; photo?: boolean }) {
+export function PersonBubble({ text, photos = 0 }: { text: string | null; photos?: number }) {
   return (
     <div className="flex flex-col items-end gap-1">
-      {photo && (
+      {photos > 0 && (
         <span className="rounded-2xl rounded-br-md bg-pine-soft px-3 py-2 text-sm font-semibold text-pine-strong">
-          Photo
+          {photos === 1 ? "Photo" : `${photos} photos`}
         </span>
       )}
       {text && (
@@ -202,6 +203,7 @@ export function AgentTurn({
   answer,
   onAnswer,
   kind,
+  step = null,
 }: {
   name: string;
   external: boolean;
@@ -217,6 +219,8 @@ export function AgentTurn({
   onAnswer?: (option: string) => void;
   /** A suggestion is a Turn Koach started on its own, after a session (TDD R2 7). */
   kind: Turn["kind"];
+  /** The tool step running now, shown live while the reply streams (T81). */
+  step?: string | null;
 }) {
   return (
     <div className="flex gap-2">
@@ -227,10 +231,19 @@ export function AgentTurn({
           {external && " · external agent"} · {time}
         </p>
         <ToolCalls calls={calls} units={units} answer={answer} onAnswer={onAnswer} />
+        {step && (
+          <p className="flex items-center gap-1.5 text-xs text-muted" aria-live="polite">
+            <span
+              className="size-2.5 animate-spin rounded-full border-2 border-line-strong border-t-plum"
+              aria-hidden="true"
+            />
+            {toolStep(step)}
+          </p>
+        )}
         {text ? (
           // An external agent's words are plain text: it is not the person's Koach (Q3).
           <SafeText text={text} plain={external} className="text-sm leading-relaxed" />
-        ) : (status === "streaming" || status === "running") && !asksQuestion(calls) ? (
+        ) : (status === "streaming" || status === "running") && !step && !asksQuestion(calls) ? (
           <p className="text-sm text-faint" aria-live="polite">
             {AGENT_NAME} is answering…
           </p>

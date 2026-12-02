@@ -477,6 +477,8 @@ class OfferView:
     writes: Sequence[OfferWrite]
     # Koach, or the key or connection's name, revoked or not (R3 TDD 6.6).
     agent_name: str
+    # Where its Turn is, so a link opens that conversation at it (T81).
+    conversation_id: UUID | None = None
 
     def counts(self) -> list[tuple[str, int]]:
         """How many of each noun, in `lines.NOUN_ORDER`, then as first drafted.
@@ -527,11 +529,23 @@ async def views(
     for row in rows:
         by_offer.setdefault(row.offer_id, []).append(row)
     names = await agent_names(session, user_id, {o.agent_id for o in offers})
+    where = dict(
+        (
+            await session.execute(
+                select(Turn.id, Turn.conversation_id).where(
+                    Turn.user_id == user_id, Turn.id.in_([o.turn_id for o in offers])
+                )
+            )
+        )
+        .tuples()
+        .all()
+    )
     return [
         OfferView(
             o,
             by_offer.get(o.id, []),
             agent_name=names[o.agent_id],
+            conversation_id=where.get(o.turn_id),
         )
         for o in offers
     ]

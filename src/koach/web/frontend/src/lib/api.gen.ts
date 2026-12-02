@@ -311,26 +311,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/api/conversation": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Get Conversation
-     * @description The latest Turns, oldest first, or those before `before`, and the agent mode.
-     */
-    get: operations["get_conversation_api_conversation_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   "/api/conversation/turns": {
     parameters: {
       query?: never;
@@ -353,6 +333,77 @@ export interface paths {
     options?: never;
     head?: never;
     patch?: never;
+    trace?: never;
+  };
+  "/api/conversation/turns/{agent_turn_id}/stop": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Stop Turn
+     * @description Stop Koach's reply: the words so far are saved as the reply.
+     *
+     *     A reply that already ended, or runs elsewhere, is left alone: `stopped`
+     *     is false.
+     */
+    post: operations["stop_turn_api_conversation_turns__agent_turn_id__stop_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/conversations": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Conversations
+     * @description Conversations newest first, or only those holding open offers.
+     *
+     *     Archived ones are left out. `resume` is what Tell Koach opens: one with a
+     *     reply running, else the newest the person started if its last message is
+     *     under 2 hours old, else none (a new chat, made by its first message).
+     */
+    get: operations["list_conversations_api_conversations_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/conversations/{conversation_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Conversation
+     * @description One conversation's latest Turns, oldest first, or those before `before`.
+     */
+    get: operations["get_conversation_api_conversations__conversation_id__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Update Conversation
+     * @description Rename, archive or unarchive, or mark seen. Archiving deletes nothing.
+     */
+    patch: operations["update_conversation_api_conversations__conversation_id__patch"];
     trace?: never;
   };
   "/api/delete-all-my-data": {
@@ -2309,7 +2360,7 @@ export interface components {
     };
     /**
      * ConversationOut
-     * @description Turns oldest first, and the agent mode shown beside the conversation.
+     * @description One conversation: its Turns oldest first, and the agent mode beside it.
      */
     ConversationOut: {
       /**
@@ -2317,8 +2368,113 @@ export interface components {
        * @enum {string}
        */
       agent_mode: "read_only" | "ask_first" | "apply_directly";
+      /** Archived */
+      archived: boolean;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Started By
+       * @enum {string}
+       */
+      started_by: "person" | "external_agent" | "suggestion_run";
+      /** Title */
+      title: string;
       /** Turns */
       turns: components["schemas"]["TurnOut"][];
+    };
+    /**
+     * ConversationPatchIn
+     * @description Rename, archive or unarchive, or mark seen; repeating sets the same.
+     */
+    ConversationPatchIn: {
+      /** Archived */
+      archived?: boolean | null;
+      /**
+       * Seen
+       * @default false
+       */
+      seen: boolean;
+      /** Title */
+      title?: string | null;
+    };
+    /**
+     * ConversationPreviewOut
+     * @description A conversation's newest words, for its row: who said them and what.
+     */
+    ConversationPreviewOut: {
+      /** Agent Name */
+      agent_name: string | null;
+      /**
+       * Author
+       * @enum {string}
+       */
+      author: "person" | "agent";
+      /** Photo Count */
+      photo_count: number;
+      /** Text */
+      text: string | null;
+    };
+    /**
+     * ConversationSummaryOut
+     * @description One row of the list; preview, offers and the dot are read, not stored.
+     */
+    ConversationSummaryOut: {
+      /** Agent Name */
+      agent_name: string | null;
+      /** Archived */
+      archived: boolean;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Last Turn At */
+      last_turn_at: string | null;
+      /** Open Offer At */
+      open_offer_at: string | null;
+      /** Open Offer Turn Id */
+      open_offer_turn_id: string | null;
+      /** Open Offers */
+      open_offers: number;
+      preview: components["schemas"]["ConversationPreviewOut"] | null;
+      /**
+       * Started By
+       * @enum {string}
+       */
+      started_by: "person" | "external_agent" | "suggestion_run";
+      /** Title */
+      title: string;
+      /** Unread */
+      unread: boolean;
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string;
+    };
+    /**
+     * ConversationsOut
+     * @description Conversations newest first, and what Tell Koach opens.
+     *
+     *     `resume` is a conversation with a reply running, else the newest the person
+     *     started if its last Turn is under 2 hours old; None means a new one.
+     *     `open_offers` counts open offers across every conversation.
+     */
+    ConversationsOut: {
+      /** Conversations */
+      conversations: components["schemas"]["ConversationSummaryOut"][];
+      /** Open Offers */
+      open_offers: number;
+      /** Resume */
+      resume: string | null;
     };
     /**
      * CreatedApiKeyOut
@@ -3761,6 +3917,8 @@ export interface components {
       agent_id: string;
       /** Agent Name */
       agent_name: string;
+      /** Conversation Id */
+      conversation_id?: string | null;
       /** Counts */
       counts: components["schemas"]["OfferCountOut"][];
       /**
@@ -5178,11 +5336,20 @@ export interface components {
       type: "started";
     };
     /**
+     * StoppedOut
+     * @description Whether a running reply was stopped; False when it had already ended.
+     */
+    StoppedOut: {
+      /** Stopped */
+      stopped: boolean;
+    };
+    /**
      * StreamEventOut
      * @description One event of the stream, published so its types are generated.
      */
     StreamEventOut:
       | components["schemas"]["StartedEvent"]
+      | components["schemas"]["ToolStartEvent"]
       | components["schemas"]["ToolCallEvent"]
       | components["schemas"]["OfferEvent"]
       | components["schemas"]["TextEvent"]
@@ -5427,6 +5594,19 @@ export interface components {
       tool: string;
     };
     /**
+     * ToolStartEvent
+     * @description A tool call has begun, so its step shows live (T81); its `tool_call` follows.
+     */
+    ToolStartEvent: {
+      /** Tool */
+      tool: string;
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: "tool_start";
+    };
+    /**
      * TotalsOut
      * @description Totals in kcal and grams; `incomplete` names sums with an unknown part.
      */
@@ -5610,20 +5790,25 @@ export interface components {
      * TurnIn
      * @description The person's Turn, with a client-chosen ID so a resend runs nothing twice.
      *
-     *     `photo` is a meal photo as base64 (JPEG, PNG or WebP), passed to the model
-     *     and never kept (AGT-6). A Turn has words, a photo or both. `starter` adds a
-     *     fixed paragraph to this Turn's instructions: the Instructions interview, or
-     *     drafting a skill with Koach (TDD R2 6.6); the client sends it again with
-     *     each answer while the interview runs.
+     *     `photos` are up to four photos of anything as base64 (JPEG, PNG or WebP),
+     *     passed to the model and never kept (AGT-6). A Turn has words, photos or
+     *     both. `conversation_id` is the conversation it goes in, created with its
+     *     first message under the client's ID; without it, the newest conversation
+     *     the person started resumes if its last Turn is under 2 hours old, else a
+     *     new one starts (ADR 0017). `starter` adds a fixed paragraph to this Turn's
+     *     instructions: the Instructions interview, or drafting a skill with Koach
+     *     (TDD R2 6.6); the client sends it again with each answer while it runs.
      */
     TurnIn: {
+      /** Conversation Id */
+      conversation_id?: string | null;
       /**
        * Id
        * Format: uuid
        */
       id: string;
-      /** Photo */
-      photo?: string | null;
+      /** Photos */
+      photos?: string[];
       /** Starter */
       starter?: ("interview_instructions" | "draft_skill") | null;
       /** Text */
@@ -5652,8 +5837,8 @@ export interface components {
        */
       kind: "reply" | "suggestion";
       offer?: components["schemas"]["OfferOut"] | null;
-      /** Photo Sent */
-      photo_sent: boolean;
+      /** Photo Count */
+      photo_count: number;
       /** Reply To */
       reply_to: string | null;
       /**
@@ -6579,14 +6764,140 @@ export interface operations {
       };
     };
   };
-  get_conversation_api_conversation_get: {
+  send_turn_api_conversation_turns_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["TurnIn"];
+      };
+    };
+    responses: {
+      /** @description Server-sent events: `started`, then `tool_call`, `offer` and `text`, then one `done` or `error`. Comments are heartbeats. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "text/event-stream": components["schemas"]["StreamEventOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  stop_turn_api_conversation_turns__agent_turn_id__stop_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        agent_turn_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StoppedOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  list_conversations_api_conversations_get: {
+    parameters: {
+      query?: {
+        open_offers?: boolean;
+        before?: string | null;
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ConversationsOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  get_conversation_api_conversations__conversation_id__get: {
     parameters: {
       query?: {
         before?: string | null;
         limit?: number;
       };
       header?: never;
-      path?: never;
+      path: {
+        conversation_id: string;
+      };
       cookie?: never;
     };
     requestBody?: never;
@@ -6620,26 +6931,28 @@ export interface operations {
       };
     };
   };
-  send_turn_api_conversation_turns_post: {
+  update_conversation_api_conversations__conversation_id__patch: {
     parameters: {
       query?: never;
       header?: never;
-      path?: never;
+      path: {
+        conversation_id: string;
+      };
       cookie?: never;
     };
     requestBody: {
       content: {
-        "application/json": components["schemas"]["TurnIn"];
+        "application/json": components["schemas"]["ConversationPatchIn"];
       };
     };
     responses: {
-      /** @description Server-sent events: `started`, then `tool_call`, `offer` and `text`, then one `done` or `error`. Comments are heartbeats. */
+      /** @description Successful Response */
       200: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "text/event-stream": components["schemas"]["StreamEventOut"];
+          "application/json": components["schemas"]["ConversationSummaryOut"];
         };
       };
       /** @description Validation Error */

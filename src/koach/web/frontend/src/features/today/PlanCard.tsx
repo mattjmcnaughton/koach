@@ -1,3 +1,4 @@
+import { useConversationOpener } from "@/components/TellKoach";
 import { primaryButton, secondaryButton } from "@/features/food/FoodDialog";
 import type { Goal } from "@/features/season/format";
 import type { GoalStatus } from "@/features/season/goalStatus";
@@ -66,6 +67,7 @@ export function PlanCard({
   live: boolean;
   onAction: (action: CardAction) => void;
 }) {
+  const { openNew } = useConversationOpener();
   const workout = item.workout;
   if (!workout) return null;
   const run = workout.activity_type === "run";
@@ -197,13 +199,22 @@ export function PlanCard({
               </button>
             )}
           </div>
-          {workout.activity_type === "strength" && (
-            <div className="text-center">
+          <div className="flex flex-wrap items-center justify-center gap-x-4">
+            {/* A new chat about this workout, its words ready to finish (T81). */}
+            <button
+              type="button"
+              onClick={() => openNew(`${workout.name}: as planned, except `)}
+              className={`${changeLink} inline-flex items-center gap-1.5 text-plum`}
+            >
+              <span className="size-1.5 rounded-full bg-plum" aria-hidden="true" />
+              Tell Koach how it went
+            </button>
+            {workout.activity_type === "strength" && (
               <button type="button" onClick={() => onAction("change")} className={changeLink}>
                 Change the plan…
               </button>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       ) : null}
     </article>

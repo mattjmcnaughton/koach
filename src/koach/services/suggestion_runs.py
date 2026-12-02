@@ -52,7 +52,7 @@ from koach.repositories.training import (
     RecordedSetRepository,
     TrainingSessionRepository,
 )
-from koach.services import conversation, offers
+from koach.services import conversation, conversations, offers
 from koach.services.agent_instructions import get_instructions
 from koach.services.agent_mode import mode_for_write
 from koach.services.profile import get_profile
@@ -227,7 +227,12 @@ async def _claim(
         if run is None:
             return None
         turn_id = uuid.uuid4()
-        if not await turns.start_suggestion(turn_id, conversation.AGENT_ID):
+        # Its own conversation, titled with what it suggests once it offers
+        # (ADR 0017).
+        into = await conversations.for_suggestion_run(
+            session, user_id, run.id, "A suggestion after your session"
+        )
+        if not await turns.start_suggestion(turn_id, conversation.AGENT_ID, into):
             # A reply is running: its end starts this run.
             return None
         await runs.start(run.id, turn_id)

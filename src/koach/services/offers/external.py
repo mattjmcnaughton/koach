@@ -43,7 +43,7 @@ from koach.errors import AppError
 from koach.models.offers import Offer, OfferStatus
 from koach.repositories.base import ConflictError
 from koach.repositories.conversation import TurnRepository
-from koach.services import offers
+from koach.services import conversations, offers
 from koach.services.tools import (
     CatalogTool,
     ToolInput,
@@ -267,6 +267,7 @@ async def offer(
         writes = [offers.Drafting(tool, body, client_id or uuid.uuid5(turn_id, "0"))]
     await TurnRepository(session, actor.user_id).create(
         turn_id,
+        conversation_id=await conversations.for_agent(session, actor),
         author="agent",
         agent_id=actor.agent_id,
         reply_to=None,

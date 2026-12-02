@@ -26,13 +26,19 @@ from koach.dependencies import CurrentUserDep, Sessions, person_actor
 from koach.dtos.offers import OfferOut
 from koach.dtos.stream import (
     ConversationOut,
+    ConversationPatchIn,
+    ConversationPreviewOut,
+    ConversationsOut,
+    ConversationSummaryOut,
+    StoppedOut,
     StreamEventOut,
     ToolCallOut,
     TurnIn,
     TurnOut,
 )
-from koach.services import photos
+from koach.services import conversations, photos
 from koach.services.conversation import (
+    AGENT_ID,
     SavedReply,
     TurnView,
     follow,
@@ -40,11 +46,14 @@ from koach.services.conversation import (
     read_conversation,
     skill_ref,
     start_reply,
+    stop_reply,
     tool_call_event,
 )
 from koach.services.profile import get_profile
 
 router = APIRouter(prefix="/api/conversation", tags=["conversation"])
+# The list of conversations and each one's own routes (T81, ADR 0017).
+conversations_router = APIRouter(prefix="/api/conversations", tags=["conversation"])
 
 _STREAM_HEADERS = {
     "Cache-Control": "no-store",
@@ -66,7 +75,7 @@ def _turn(view: TurnView) -> TurnOut:
         agent_name=view.agent_name,
         reply_to=turn.reply_to,
         text=turn.text,
-        photo_sent=turn.photo_sent,
+        photo_count=turn.photo_count,
         status=view.status,
         started_at=turn.started_at,
         tool_calls=[
@@ -86,23 +95,116 @@ def _turn(view: TurnView) -> TurnOut:
     )
 
 
-@router.get("")
+def _summary(summary: conversations.Summary) -> ConversationSummaryOut:
+    c = summary.conversation
+    p = summary.preview
+    return ConversationSummaryOut(
+        id=c.id,
+        title=c.title,
+        started_by=c.started_by,
+        agent_name=summary.agent_name,
+        created_at=c.created_at,
+        updated_at=c.updated_at,
+        last_turn_at=c.last_turn_at,
+        archived=c.archived_at is not None,
+        preview=None
+        if p is None
+        else ConversationPreviewOut(
+            author=p.author,
+            agent_name=None
+            if p.author == "person"
+            else "Koach"
+            if p.agent_id == AGENT_ID
+            else summary.agent_name,
+            text=p.text,
+            photo_count=p.photo_count,
+        ),
+        open_offers=summary.open_offers,
+        open_offer_turn_id=summary.open_offer_turn_id,
+        open_offer_at=summary.open_offer_at,
+        unread=summary.unread,
+    )
+
+
+@conversations_router.get("")
+async def list_conversations(
+    user: CurrentUserDep,
+    sessions: Sessions,
+    response: Response,
+    open_offers: bool = False,
+    before: AwareDatetime | None = None,
+    limit: int = Query(30, ge=1, le=100),
+) -> ConversationsOut:
+    """Conversations newest first, or only those holding open offers.
+
+    Archived ones are left out. `resume` is what Tell Koach opens: one with a
+    reply running, else the newest the person started if its last message is
+    under 2 hours old, else none (a new chat, made by its first message).
+    """
+    response.headers["Cache-Control"] = "no-store"
+    listing = await conversations.list_conversations(
+        sessions,
+        person_actor(user),
+        open_offers_only=open_offers,
+        before=before,
+        limit=limit,
+    )
+    return ConversationsOut(
+        conversations=[_summary(s) for s in listing.summaries],
+        resume=listing.resume,
+        open_offers=listing.open_offers,
+    )
+
+
+@conversations_router.get("/{conversation_id}")
 async def get_conversation(
+    conversation_id: UUID,
     user: CurrentUserDep,
     sessions: Sessions,
     response: Response,
     before: AwareDatetime | None = None,
     limit: int = Query(50, ge=1, le=100),
 ) -> ConversationOut:
-    """The latest Turns, oldest first, or those before `before`, and the agent mode."""
+    """One conversation's latest Turns, oldest first, or those before `before`."""
     response.headers["Cache-Control"] = "no-store"
     views = await read_conversation(
-        sessions, person_actor(user), before=before, limit=limit
+        sessions, person_actor(user), conversation_id, before=before, limit=limit
     )
     profile = await get_profile(sessions, user.user_id)
+    async with sessions() as session:
+        found = await conversations.get_conversation(
+            session, user.user_id, conversation_id
+        )
     return ConversationOut(
-        turns=[_turn(v) for v in views], agent_mode=profile.agent_mode
+        id=found.id,
+        title=found.title,
+        started_by=found.started_by,
+        archived=found.archived_at is not None,
+        turns=[_turn(v) for v in views],
+        agent_mode=profile.agent_mode,
     )
+
+
+@conversations_router.patch("/{conversation_id}")
+async def update_conversation(
+    conversation_id: UUID,
+    body: ConversationPatchIn,
+    user: CurrentUserDep,
+    sessions: Sessions,
+) -> ConversationSummaryOut:
+    """Rename, archive or unarchive, or mark seen. Archiving deletes nothing."""
+    await conversations.update_conversation(
+        sessions,
+        person_actor(user),
+        conversation_id,
+        title=body.title,
+        archived=body.archived,
+        seen=body.seen,
+    )
+    listing = await conversations.list_conversations(
+        sessions, person_actor(user), only=conversation_id
+    )
+    return _summary(listing.summaries[0])
 
 
 def _sse(event: dict[str, Any] | None) -> str:
@@ -160,9 +262,15 @@ async def send_turn(
     again, is 409 `reply_running` while it runs, and after a failed reply
     starts a new one. A second Turn while a reply runs is 409 `reply_running`.
     """
-    photo = None if body.photo is None else await photos.prepare(body.photo)
+    prepared = [await photos.prepare(photo) for photo in body.photos]
     started = await start_reply(
-        sessions, person_actor(user), body.id, body.text, photo, body.starter
+        sessions,
+        person_actor(user),
+        body.id,
+        body.text,
+        prepared,
+        body.starter,
+        body.conversation_id,
     )
     if isinstance(started, SavedReply):
         return EventStreamResponse(_saved_stream(started), headers=_STREAM_HEADERS)
@@ -173,3 +281,15 @@ async def send_turn(
             yield _sse(event)
 
     return EventStreamResponse(stream(), headers=_STREAM_HEADERS)
+
+
+@router.post("/turns/{agent_turn_id}/stop")
+async def stop_turn(
+    agent_turn_id: UUID, user: CurrentUserDep, sessions: Sessions
+) -> StoppedOut:
+    """Stop Koach's reply: the words so far are saved as the reply.
+
+    A reply that already ended, or runs elsewhere, is left alone: `stopped`
+    is false.
+    """
+    return StoppedOut(stopped=await stop_reply(person_actor(user), agent_turn_id))

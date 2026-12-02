@@ -28,6 +28,7 @@ from koach.services.offers.external import MAX_OPEN
 from koach.services.tools import CATALOG, PERSON_ONLY
 from koach.telemetry import ScrubbingSpanExporter
 from tests.integration import test_auth, test_mcp
+from tests.integration.conversations import all_turns
 
 _scalar = test_auth._scalar
 _sign_in_settings = test_auth._sign_in_settings
@@ -43,7 +44,8 @@ pytestmark = pytest.mark.anyio
 # and a key's `last_used_at`.
 WRITTEN = (
     "SELECT count(*) FROM audit_log WHERE table_name NOT IN"
-    " ('tool_calls', 'turns', 'offers', 'offer_writes', 'api_keys')"
+    " ('tool_calls', 'turns', 'conversations', 'offers', 'offer_writes',"
+    " 'api_keys')"
 )
 HINT = "In Ask first, offer changes that depend on each other together with"
 
@@ -94,9 +96,7 @@ async def _offers(browser, **params) -> list[dict]:
 
 
 async def _turns(browser) -> list[dict]:
-    response = await browser.koach.get("/api/conversation")
-    assert response.status_code == 200, response.text
-    return response.json()["turns"]
+    return await all_turns(browser.koach)
 
 
 def _made(result: dict) -> dict:

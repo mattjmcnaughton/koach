@@ -664,7 +664,7 @@
         "type": "object"
       },
       "ConversationOut": {
-        "description": "Turns oldest first, and the agent mode shown beside the conversation.",
+        "description": "One conversation: its Turns oldest first, and the agent mode beside it.",
         "properties": {
           "agent_mode": {
             "enum": [
@@ -673,6 +673,28 @@
               "apply_directly"
             ],
             "title": "Agent Mode",
+            "type": "string"
+          },
+          "archived": {
+            "title": "Archived",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "started_by": {
+            "enum": [
+              "person",
+              "external_agent",
+              "suggestion_run"
+            ],
+            "title": "Started By",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
             "type": "string"
           },
           "turns": {
@@ -684,10 +706,252 @@
           }
         },
         "required": [
+          "id",
+          "title",
+          "started_by",
+          "archived",
           "turns",
           "agent_mode"
         ],
         "title": "ConversationOut",
+        "type": "object"
+      },
+      "ConversationPatchIn": {
+        "additionalProperties": false,
+        "description": "Rename, archive or unarchive, or mark seen; repeating sets the same.",
+        "properties": {
+          "archived": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archived"
+          },
+          "seen": {
+            "default": false,
+            "title": "Seen",
+            "type": "boolean"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "title": "ConversationPatchIn",
+        "type": "object"
+      },
+      "ConversationPreviewOut": {
+        "description": "A conversation's newest words, for its row: who said them and what.",
+        "properties": {
+          "agent_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Name"
+          },
+          "author": {
+            "enum": [
+              "person",
+              "agent"
+            ],
+            "title": "Author",
+            "type": "string"
+          },
+          "photo_count": {
+            "title": "Photo Count",
+            "type": "integer"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          }
+        },
+        "required": [
+          "author",
+          "agent_name",
+          "text",
+          "photo_count"
+        ],
+        "title": "ConversationPreviewOut",
+        "type": "object"
+      },
+      "ConversationSummaryOut": {
+        "description": "One row of the list; preview, offers and the dot are read, not stored.",
+        "properties": {
+          "agent_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Name"
+          },
+          "archived": {
+            "title": "Archived",
+            "type": "boolean"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "last_turn_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Turn At"
+          },
+          "open_offer_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Open Offer At"
+          },
+          "open_offer_turn_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Open Offer Turn Id"
+          },
+          "open_offers": {
+            "title": "Open Offers",
+            "type": "integer"
+          },
+          "preview": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConversationPreviewOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "started_by": {
+            "enum": [
+              "person",
+              "external_agent",
+              "suggestion_run"
+            ],
+            "title": "Started By",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "unread": {
+            "title": "Unread",
+            "type": "boolean"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "started_by",
+          "agent_name",
+          "created_at",
+          "updated_at",
+          "last_turn_at",
+          "archived",
+          "preview",
+          "open_offers",
+          "open_offer_turn_id",
+          "open_offer_at",
+          "unread"
+        ],
+        "title": "ConversationSummaryOut",
+        "type": "object"
+      },
+      "ConversationsOut": {
+        "description": "Conversations newest first, and what Tell Koach opens.\n\n`resume` is a conversation with a reply running, else the newest the person\nstarted if its last Turn is under 2 hours old; None means a new one.\n`open_offers` counts open offers across every conversation.",
+        "properties": {
+          "conversations": {
+            "items": {
+              "$ref": "#/components/schemas/ConversationSummaryOut"
+            },
+            "title": "Conversations",
+            "type": "array"
+          },
+          "open_offers": {
+            "title": "Open Offers",
+            "type": "integer"
+          },
+          "resume": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resume"
+          }
+        },
+        "required": [
+          "conversations",
+          "resume",
+          "open_offers"
+        ],
+        "title": "ConversationsOut",
         "type": "object"
       },
       "CreatedApiKeyOut": {
@@ -4747,6 +5011,18 @@
           "agent_name": {
             "title": "Agent Name",
             "type": "string"
+          },
+          "conversation_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conversation Id"
           },
           "counts": {
             "items": {
@@ -9354,6 +9630,20 @@
         "title": "StartedEvent",
         "type": "object"
       },
+      "StoppedOut": {
+        "description": "Whether a running reply was stopped; False when it had already ended.",
+        "properties": {
+          "stopped": {
+            "title": "Stopped",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "stopped"
+        ],
+        "title": "StoppedOut",
+        "type": "object"
+      },
       "StreamEventOut": {
         "description": "One event of the stream, published so its types are generated.",
         "discriminator": {
@@ -9363,13 +9653,17 @@
             "offer": "#/components/schemas/OfferEvent",
             "started": "#/components/schemas/StartedEvent",
             "text": "#/components/schemas/TextEvent",
-            "tool_call": "#/components/schemas/ToolCallEvent"
+            "tool_call": "#/components/schemas/ToolCallEvent",
+            "tool_start": "#/components/schemas/ToolStartEvent"
           },
           "propertyName": "type"
         },
         "oneOf": [
           {
             "$ref": "#/components/schemas/StartedEvent"
+          },
+          {
+            "$ref": "#/components/schemas/ToolStartEvent"
           },
           {
             "$ref": "#/components/schemas/ToolCallEvent"
@@ -10170,6 +10464,26 @@
         "title": "ToolCallOut",
         "type": "object"
       },
+      "ToolStartEvent": {
+        "description": "A tool call has begun, so its step shows live (T81); its `tool_call` follows.",
+        "properties": {
+          "tool": {
+            "title": "Tool",
+            "type": "string"
+          },
+          "type": {
+            "const": "tool_start",
+            "default": "tool_start",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tool"
+        ],
+        "title": "ToolStartEvent",
+        "type": "object"
+      },
       "TotalsOut": {
         "description": "Totals in kcal and grams; `incomplete` names sums with an unknown part.",
         "properties": {
@@ -10821,25 +11135,34 @@
       },
       "TurnIn": {
         "additionalProperties": false,
-        "description": "The person's Turn, with a client-chosen ID so a resend runs nothing twice.\n\n`photo` is a meal photo as base64 (JPEG, PNG or WebP), passed to the model\nand never kept (AGT-6). A Turn has words, a photo or both. `starter` adds a\nfixed paragraph to this Turn's instructions: the Instructions interview, or\ndrafting a skill with Koach (TDD R2 6.6); the client sends it again with\neach answer while the interview runs.",
+        "description": "The person's Turn, with a client-chosen ID so a resend runs nothing twice.\n\n`photos` are up to four photos of anything as base64 (JPEG, PNG or WebP),\npassed to the model and never kept (AGT-6). A Turn has words, photos or\nboth. `conversation_id` is the conversation it goes in, created with its\nfirst message under the client's ID; without it, the newest conversation\nthe person started resumes if its last Turn is under 2 hours old, else a\nnew one starts (ADR 0017). `starter` adds a fixed paragraph to this Turn's\ninstructions: the Instructions interview, or drafting a skill with Koach\n(TDD R2 6.6); the client sends it again with each answer while it runs.",
         "properties": {
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "photo": {
+          "conversation_id": {
             "anyOf": [
               {
-                "maxLength": 8000000,
-                "minLength": 1,
+                "format": "uuid",
                 "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Photo"
+            "title": "Conversation Id"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "photos": {
+            "items": {
+              "maxLength": 4000000,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 4,
+            "title": "Photos",
+            "type": "array"
           },
           "starter": {
             "anyOf": [
@@ -10925,9 +11248,9 @@
               }
             ]
           },
-          "photo_sent": {
-            "title": "Photo Sent",
-            "type": "boolean"
+          "photo_count": {
+            "title": "Photo Count",
+            "type": "integer"
           },
           "reply_to": {
             "anyOf": [
@@ -10981,7 +11304,7 @@
           "agent_name",
           "reply_to",
           "text",
-          "photo_sent",
+          "photo_count",
           "status",
           "started_at",
           "tool_calls"
@@ -12396,11 +12719,211 @@
         ]
       }
     },
-    "/api/conversation": {
-      "get": {
-        "description": "The latest Turns, oldest first, or those before `before`, and the agent mode.",
-        "operationId": "get_conversation_api_conversation_get",
+    "/api/conversation/turns": {
+      "post": {
+        "description": "Tell Koach: save the person's Turn and stream Koach's reply.\n\nResending a Turn's ID returns its `done` reply without running Koach\nagain, is 409 `reply_running` while it runs, and after a failed reply\nstarts a new one. A second Turn while a reply runs is 409 `reply_running`.",
+        "operationId": "send_turn_api_conversation_turns_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TurnIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/StreamEventOut",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Server-sent events: `started`, then `tool_call`, `offer` and `text`, then one `done` or `error`. Comments are heartbeats."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Send Turn",
+        "tags": [
+          "conversation"
+        ]
+      }
+    },
+    "/api/conversation/turns/{agent_turn_id}/stop": {
+      "post": {
+        "description": "Stop Koach's reply: the words so far are saved as the reply.\n\nA reply that already ended, or runs elsewhere, is left alone: `stopped`\nis false.",
+        "operationId": "stop_turn_api_conversation_turns__agent_turn_id__stop_post",
         "parameters": [
+          {
+            "in": "path",
+            "name": "agent_turn_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Agent Turn Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoppedOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Stop Turn",
+        "tags": [
+          "conversation"
+        ]
+      }
+    },
+    "/api/conversations": {
+      "get": {
+        "description": "Conversations newest first, or only those holding open offers.\n\nArchived ones are left out. `resume` is what Tell Koach opens: one with a\nreply running, else the newest the person started if its last message is\nunder 2 hours old, else none (a new chat, made by its first message).",
+        "operationId": "list_conversations_api_conversations_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "open_offers",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Open Offers",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List Conversations",
+        "tags": [
+          "conversation"
+        ]
+      }
+    },
+    "/api/conversations/{conversation_id}": {
+      "get": {
+        "description": "One conversation's latest Turns, oldest first, or those before `before`.",
+        "operationId": "get_conversation_api_conversations__conversation_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conversation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Conversation Id",
+              "type": "string"
+            }
+          },
           {
             "in": "query",
             "name": "before",
@@ -12467,17 +12990,27 @@
         "tags": [
           "conversation"
         ]
-      }
-    },
-    "/api/conversation/turns": {
-      "post": {
-        "description": "Tell Koach: save the person's Turn and stream Koach's reply.\n\nResending a Turn's ID returns its `done` reply without running Koach\nagain, is 409 `reply_running` while it runs, and after a failed reply\nstarts a new one. A second Turn while a reply runs is 409 `reply_running`.",
-        "operationId": "send_turn_api_conversation_turns_post",
+      },
+      "patch": {
+        "description": "Rename, archive or unarchive, or mark seen. Archiving deletes nothing.",
+        "operationId": "update_conversation_api_conversations__conversation_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conversation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Conversation Id",
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/TurnIn"
+                "$ref": "#/components/schemas/ConversationPatchIn"
               }
             }
           },
@@ -12486,14 +13019,13 @@
         "responses": {
           "200": {
             "content": {
-              "text/event-stream": {
+              "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/StreamEventOut",
-                  "type": "string"
+                  "$ref": "#/components/schemas/ConversationSummaryOut"
                 }
               }
             },
-            "description": "Server-sent events: `started`, then `tool_call`, `offer` and `text`, then one `done` or `error`. Comments are heartbeats."
+            "description": "Successful Response"
           },
           "422": {
             "content": {
@@ -12516,7 +13048,7 @@
             "description": "Error"
           }
         },
-        "summary": "Send Turn",
+        "summary": "Update Conversation",
         "tags": [
           "conversation"
         ]

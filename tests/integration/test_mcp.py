@@ -18,6 +18,7 @@ from koach.services.tools import (
     ToolOutcome,
 )
 from tests.integration import test_auth
+from tests.integration.conversations import all_turns
 
 ORIGIN = test_auth.ORIGIN
 _scalar = test_auth._scalar
@@ -208,7 +209,7 @@ async def test_an_mcp_write_is_a_tool_call_on_the_keys_turn_with_its_name(
         == 0
     )
 
-    turns = (await browser.koach.get("/api/conversation")).json()["turns"]
+    turns = await all_turns(browser.koach)
     [turn] = [t for t in turns if t["agent_id"] == created["id"]]
     assert turn["agent_name"] == "Claude Code"
     assert turn["author"] == "agent" and turn["status"] == "done"
@@ -255,7 +256,7 @@ async def test_concurrent_calls_take_distinct_positions(browsers, agents):
         *(agent.call("record_entry", _steps(uuid4(), str(n))) for n in range(5))
     )
     assert all(not r["isError"] for r in results)
-    turns = (await browser.koach.get("/api/conversation")).json()["turns"]
+    turns = await all_turns(browser.koach)
     [turn] = [t for t in turns if t["agent_id"] == created["id"]]
     positions = [c["position"] for c in turn["tool_calls"]]
     assert len(set(positions)) == 5

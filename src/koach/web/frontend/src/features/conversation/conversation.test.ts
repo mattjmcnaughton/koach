@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
   type ToolCall,
+  ago,
   answers,
   asksQuestion,
   dayLabel,
   joinWords,
   localParts,
   replyTo,
+  showsMic,
+  toolStep,
   viewCalls,
 } from "./conversation";
 
@@ -126,7 +129,7 @@ describe("clarifying questions", () => {
       agent_id: null,
       agent_name: null,
       reply_to: null,
-      photo_sent: false,
+      photo_count: 0,
       kind: "reply" as const,
       status: "done" as const,
       started_at: "2026-11-29T12:00:00Z",
@@ -191,7 +194,7 @@ describe("replyTo", () => {
       agent_id: "koach",
       agent_name: "Koach",
       text: null,
-      photo_sent: false,
+      photo_count: 0,
       kind: "reply" as const,
       started_at: "2026-11-29T12:00:00Z",
       tool_calls: [],
@@ -199,5 +202,39 @@ describe("replyTo", () => {
     const turns = [turn("a1", "failed", "p1"), turn("x", "done", "p0"), turn("a2", "done", "p1")];
     expect(replyTo(turns, "p1")?.id).toBe("a2");
     expect(replyTo(turns, "p9")).toBeUndefined();
+  });
+});
+
+describe("the mic", () => {
+  const IPHONE =
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 19_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.1 Mobile/15E148 Safari/604.1";
+  const IPAD_AS_MAC =
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.1 Safari/605.1.15";
+  const CHROME_MAC =
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0 Safari/537.36";
+
+  it("never shows on iPhone or iPad, even where the browser says it can dictate", () => {
+    expect(showsMic(IPHONE, 5, true)).toBe(false);
+    expect(showsMic(IPAD_AS_MAC, 5, true)).toBe(false);
+  });
+
+  it("shows on a desktop browser only when it can dictate", () => {
+    expect(showsMic(CHROME_MAC, 0, true)).toBe(true);
+    expect(showsMic(CHROME_MAC, 0, false)).toBe(false);
+  });
+});
+
+describe("live steps and ages", () => {
+  it("names a read as what it checks, and a write as what it does", () => {
+    expect(toolStep("read_current_season")).toBe("Checking the current season…");
+    expect(toolStep("add_goal")).toBe("Added a goal…");
+    expect(toolStep("record_session_from_plan")).toBe("Working on your plan…");
+  });
+
+  it("says a last message's age in minutes, hours, then days", () => {
+    const now = new Date("2026-12-02T21:00:00Z");
+    expect(ago("2026-12-02T20:20:00Z", now)).toBe("40 min ago");
+    expect(ago("2026-12-02T16:00:00Z", now)).toBe("5 h ago");
+    expect(ago("2026-12-01T20:00:00Z", now)).toBe("yesterday");
   });
 });

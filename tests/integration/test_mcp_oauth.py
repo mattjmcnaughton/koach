@@ -21,6 +21,7 @@ from koach.mcp import NOT_OVER_MCP
 from koach.services.tools import CATALOG
 from koach.telemetry import ScrubbingSpanExporter
 from tests.integration import test_auth, test_oauth_flow
+from tests.integration.conversations import all_turns
 from tests.integration.test_mcp import MCP, _steps
 from tests.integration.test_oauth_flow import (
     ORIGIN,
@@ -102,7 +103,7 @@ async def test_a_connection_records_as_its_row_with_its_name_and_audit(
         == 1
     )
     # Its call sits on its own hourly Turn, named for it, as a key's does.
-    turns = (await browser.koach.get("/api/conversation")).json()["turns"]
+    turns = await all_turns(browser.koach)
     [turn] = [t for t in turns if t["agent_id"] == connection["id"]]
     assert turn["agent_name"] == "Claude"
 

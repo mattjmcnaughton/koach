@@ -50,12 +50,18 @@ async function freshUser(browser: Browser): Promise<Page> {
   await api(page, "patch", "/api/profile", { time_zone: zone, units: "us" });
   await api(page, "put", "/api/agent-mode", { agent_mode: "ask_first" });
   // The stub's marker is the test's, not the person's words: screenshots show the words.
-  await page.route(/\/api\/conversation(\?|$)/, async (route) => {
+  await page.route(/\/api\/conversations(\/[^/?]+)?(\?|$)/, async (route) => {
     if (route.request().method() !== "GET") return route.fallback();
     const response = await route.fetch();
     const body = await response.json();
-    for (const turn of body.turns)
-      if (turn.text) turn.text = turn.text.replace(/\s*\[stub-calls\][\s\S]*$/, "");
+    // One conversation's Turns and title, or the list's titles and previews (T81).
+    const cut = (text: string) => text.replace(/\s*\[stub-calls\][\s\S]*$/, "");
+    for (const turn of body.turns ?? []) if (turn.text) turn.text = cut(turn.text);
+    if (body.title) body.title = cut(body.title);
+    for (const row of body.conversations ?? []) {
+      row.title = cut(row.title);
+      if (row.preview?.text) row.preview.text = cut(row.preview.text);
+    }
     await route.fulfill({ response, json: body });
   });
   return page;
@@ -89,9 +95,17 @@ async function claude(page: Page, request: APIRequestContext) {
   };
 }
 
-async function openConversation(page: Page) {
-  await page.locator(".tell-koach-dock button[aria-haspopup=dialog]").click();
+/** Claude's own conversation, from the list one tap from the bar (T81). */
+async function openClaudes(page: Page) {
+  await page
+    .locator(".tell-koach-dock")
+    .getByRole("button", { name: "Past conversations" })
+    .click();
   const sheet = page.getByRole("dialog", { name: "Koach" });
+  await sheet
+    .getByRole("button", { name: /^Claude/ })
+    .first()
+    .click();
   await expect(sheet.getByText("Loading the conversation…")).toBeHidden();
   return sheet;
 }
@@ -141,18 +155,19 @@ test("Claude's one write in Ask first is a card it names, and Yes records it as 
   await expect(card.getByRole("button", { name: "Not now" })).toBeVisible();
   await shot(page, "one-write-card");
 
-  // The built-in agent's newer offer takes Today's line back to Koach.
+  // With the built-in agent's offer too, Today's line counts them and opens the
+  // Open offers filter (T81).
   await sheet.getByRole("button", { name: "Close" }).click();
   await koachOffers(page, "Rest tomorrow?", [
     { tool: "plan_rest", args: { local_date: plus(today, 1) } },
   ]);
   await page.reload();
-  await expect(page.getByRole("button", { name: "Koach has an offer" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Claude has an offer" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "2 open offers" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /has an offer$/ })).toHaveCount(0);
   await shot(page, "today-koach");
 
   // Yes on Claude's card records the drink with Claude's name (LOG-2).
-  const opened = await openConversation(page);
+  const opened = await openClaudes(page);
   const claudeCard = opened
     .locator("li[data-turn=agent]", { hasText: "Claude · external agent" })
     .getByRole("article", { name: /^Offer: / });
@@ -202,7 +217,7 @@ test("Claude's summary sits under its plain-text message, and Revoke closes it",
   await call("plan_rest", { id: crypto.randomUUID(), local_date: plus(today, 6) });
 
   await page.reload();
-  const sheet = await openConversation(page);
+  const sheet = await openClaudes(page);
   const turn = sheet.locator("li[data-turn=agent]", { hasText: "Claude · external agent" });
   // The message and the title are plain text: no link, no markup, every
   // character as written (Q3, R3 TDD 6.3).
@@ -241,7 +256,7 @@ test("Claude's summary sits under its plain-text message, and Revoke closes it",
 
   await page.goto("/today");
   await expect(page.getByRole("button", { name: /has an offer$/ })).toHaveCount(0);
-  const reopened = await openConversation(page);
+  const reopened = await openClaudes(page);
   const claudes = reopened.locator("li[data-turn=agent]", { hasText: "Claude · external agent" });
   const closed = claudes.getByRole("article", { name: /^Offer: An easier week/ });
   await expect(closed.getByText("Closed: Claude was disconnected")).toBeVisible();

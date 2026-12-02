@@ -26,6 +26,7 @@ from koach.services.tools import call_tool
 from koach.services.unit_of_work import Actor, unit_of_work
 from tests.integration import test_auth, test_conversation
 from tests.integration.conftest import suggestions_settled
+from tests.integration.conversations import all_turns
 from tests.integration.test_templates import _create, _five, _ok
 from tests.integration.test_training import _library, _signed_in
 
@@ -285,13 +286,37 @@ async def test_a_qualifying_session_starts_one_suggestion_that_offers_the_next_w
         "status": "done",
         "hidden": False,
     }
-    shown = (await ada.koach.get("/api/conversation")).json()["turns"]
+    shown = await all_turns(ada.koach)
     [suggested] = [t for t in shown if t["kind"] == "suggestion"]
     assert suggested["id"] == str(run["turn_id"])
     assert suggested["text"] == REPLY
     offer = suggested["offer"]
     assert offer["status"] == "open"
     assert offer["title"] == "Next Upper A"
+    # It opened a conversation of its own, titled with its offer, with a dot
+    # and the open offer on its row until the person opens it (T81).
+    listed = (await ada.koach.get("/api/conversations")).json()
+    [own] = [c for c in listed["conversations"] if c["started_by"] == "suggestion_run"]
+    assert (own["title"], own["unread"], own["open_offers"]) == (
+        "Next Upper A",
+        True,
+        1,
+    )
+    assert offer["conversation_id"] == own["id"]
+    read = (await ada.koach.get(f"/api/conversations/{own['id']}")).json()
+    assert [t["id"] for t in read["turns"]] == [str(run["turn_id"])]
+    seen = await ada.koach.patch(f"/api/conversations/{own['id']}", json={"seen": True})
+    assert seen.json()["unread"] is False
+    # The person's own reply there, and Koach's answer to it, bring no dot back.
+    suggestion_model(scripted_model("Sounds good."))
+    replied = await ada.koach.post(
+        "/api/conversation/turns",
+        json={"id": str(uuid4()), "text": "Why 140?", "conversation_id": own["id"]},
+    )
+    assert replied.status_code == 200, replied.text
+    listed = (await ada.koach.get("/api/conversations")).json()
+    [own] = [c for c in listed["conversations"] if c["id"] == own["id"]]
+    assert own["unread"] is False
     assert [(w["line"], w["noun"]) for w in offer["lines"]] == [
         (
             "Change “Upper A” on Mon 14 Dec:"
@@ -416,7 +441,7 @@ async def test_a_run_that_decides_nothing_is_due_leaves_a_hidden_turn(
     assert run["status"] == "done"
     [turn] = await _suggestion_turns(owner_engine, user_id)
     assert turn["hidden"] is True and turn["status"] == "done"
-    shown = (await ada.koach.get("/api/conversation")).json()["turns"]
+    shown = await all_turns(ada.koach)
     assert shown == []
     # Its tool calls stay stored.
     assert (
@@ -643,7 +668,7 @@ async def test_a_run_killed_mid_turn_reads_failed_and_is_not_rerun(
             {"r": first["id"]},
         )
 
-    shown = (await ada.koach.get("/api/conversation")).json()["turns"]
+    shown = await all_turns(ada.koach)
     assert [(t["kind"], t["status"]) for t in shown] == [("suggestion", "failed")]
 
     # The next run starts; the lost one is marked failed and never runs again.

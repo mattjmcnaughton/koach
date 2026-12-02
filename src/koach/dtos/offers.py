@@ -63,6 +63,8 @@ class OfferCountOut(BaseModel):
 class OfferOut(BaseModel):
     id: UUID
     turn_id: UUID
+    # The conversation its Turn is in, so a link opens there at it (T81).
+    conversation_id: UUID | None = None
     agent_id: str
     # Koach, or the external agent's key or connection name (R3 TDD 6.6).
     agent_name: str
@@ -86,6 +88,7 @@ class OfferOut(BaseModel):
         return cls(
             id=offer.id,
             turn_id=offer.turn_id,
+            conversation_id=view.conversation_id,
             agent_id=offer.agent_id,
             agent_name=view.agent_name,
             title=offer.title,

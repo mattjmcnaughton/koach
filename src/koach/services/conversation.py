@@ -21,9 +21,9 @@ Implements TDD 5.7 and ADR 0004 (as amended 2026-11-29):
   still `running` past the timeout after a hard crash reads as failed, and the
   next start marks it so in its own transaction.
 
-A meal photo comes with the person's Turn, already re-encoded by
-`services.photos`. It is passed to the model and held only in memory for that
-reply: the Turn records `photo_sent`, never the photo (AGT-6, PRIV-4). A
+Up to four photos of anything come with the person's Turn, already re-encoded
+by `services.photos`. They are passed to the model and held only in memory for
+that reply: the Turn records `photo_count`, never a photo (AGT-6, PRIV-4). A
 clarifying question is the agent's output tool, so asking ends the reply; the
 question is saved as its tool call and the answer is the next Turn (5.7).
 
@@ -40,27 +40,30 @@ import itertools
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 import structlog
 from pydantic import SecretStr
-from sqlalchemy import or_, select
+from sqlalchemy import select
 from sqlalchemy import text as sql
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from koach.domain.conversations import REPLY_TIMEOUT, STALE_AFTER
 from koach.domain.dates import local_date
 from koach.domain.prompt_blocks import Starter
 from koach.errors import AppError, NotFoundError
 from koach.models.conversation import ToolCall, Turn, TurnStatus
+from koach.models.offers import Offer
 from koach.repositories.base import ConflictError
 from koach.repositories.conversation import (
     ToolCallRepository,
     TurnRepository,
     recent,
+    shown,
 )
-from koach.services import offers
+from koach.services import conversations, offers
 from koach.services.agent_instructions import get_instructions
 from koach.services.agent_skills import enabled_skills
 from koach.services.api_keys import agent_names
@@ -85,16 +88,21 @@ if TYPE_CHECKING:
 log = structlog.get_logger(__name__)
 
 AGENT_ID = "koach"
-REPLY_TIMEOUT = timedelta(seconds=120)
-# A reply still `running` this long after it started died with its process.
-STALE_AFTER = REPLY_TIMEOUT + timedelta(seconds=30)
 HEARTBEAT_SECONDS = 15.0
 # Replies running at once on this process, which is the whole Box.
 MAX_CONCURRENT_REPLIES = 8
-HISTORY_WINDOW = timedelta(hours=24)
 HISTORY_TURNS = 10
-# What an earlier Turn's photo reads as: Koach never kept it (AGT-6).
-PHOTO_GONE = "(A meal photo was sent with this message; it was not kept.)"
+# Photos one Turn may carry, of anything (T81).
+MAX_PHOTOS = 4
+
+
+def photo_gone(count: int) -> str:
+    """What an earlier Turn's photos read as: Koach never kept them (AGT-6)."""
+    if count == 1:
+        return "(A photo was sent with this message; it was not kept.)"
+    return f"({count} photos were sent with this message; they were not kept.)"
+
+
 MAX_MODEL_REQUESTS = 10
 MAX_TOOL_CALLS = 20
 
@@ -131,13 +139,22 @@ class _Reply:
     """One running reply: the events it has published, for its stream to follow."""
 
     agent_turn_id: UUID
+    user_id: UUID | None = None
     events: list[dict[str, Any]] = field(default_factory=list)
+    # Stop was pressed: the words so far are the reply (T81).
+    stopped: bool = False
+    # The reply's words as they streamed.
+    streamed: str = ""
+    # Its outcome is being saved: too late to stop, and a cancel would lose it.
+    saving: bool = False
     finished: bool = False
     changed: asyncio.Condition = field(default_factory=asyncio.Condition)
     task: asyncio.Task[None] | None = None
 
     async def publish(self, event: dict[str, Any], *, final: bool = False) -> None:
         async with self.changed:
+            if event.get("type") == "text":
+                self.streamed += event["delta"]
             self.events.append(event)
             self.finished = self.finished or final
             self.changed.notify_all()
@@ -256,39 +273,21 @@ async def _views(
 async def read_conversation(
     sessions: async_sessionmaker[AsyncSession],
     actor: Actor,
+    conversation_id: UUID,
     *,
     before: datetime | None = None,
     limit: int = 50,
 ) -> list[TurnView]:
-    """The User's Turns, oldest first: the latest `limit`, or those before `before`.
+    """One conversation's Turns, oldest first: the latest `limit`, or those before.
 
     The person's only (`PERSON_ONLY`): agents leave out the conversation.
     """
     require_person_in_browser(actor)
     user_id = actor.user_id
     async with sessions() as session:
-        # An external agent's hour whose only calls offered is empty: each
-        # offer sits on a Turn of its own (R3 TDD 6.1), so it is left out.
-        has_calls = (
-            select(ToolCall.id)
-            .where(
-                ToolCall.user_id == user_id,
-                ToolCall.turn_id == Turn.id,
-                ToolCall.deleted_at.is_(None),
-            )
-            .exists()
-        )
+        await conversations.get_conversation(session, user_id, conversation_id)
         query = (
-            recent(user_id)
-            .where(
-                or_(
-                    Turn.author == "person",
-                    Turn.agent_id == AGENT_ID,
-                    Turn.text.is_not(None),
-                    has_calls,
-                )
-            )
-            .limit(limit)
+            shown(user_id).where(Turn.conversation_id == conversation_id).limit(limit)
         )
         if before is not None:
             query = query.where(Turn.started_at < before)
@@ -352,28 +351,38 @@ async def start_reply(
     actor: Actor,
     person_turn_id: UUID,
     text: str,
-    photo: bytes | None = None,
+    photos: Sequence[bytes] = (),
     starter: Starter | None = None,
+    conversation_id: UUID | None = None,
 ) -> StartedReply | SavedReply:
     """Save the person's Turn and start Koach's reply to it, or return the saved one.
 
-    `photo` is a re-encoded meal photo for the model; only `photo_sent` is
-    saved. Reusing a Turn's ID with other text, or with a photo where there
-    was none, is a conflict (constitution 3.4). A Turn is the person's
-    message, so only the person sends one (`PERSON_ONLY`). `starter` adds its
-    fixed paragraph to this reply's instructions only (TDD R2 6.6).
+    `photos` are re-encoded photos for the model, at most `MAX_PHOTOS`; only
+    their count is saved. The Turn goes in `conversation_id`, made with its
+    first message, or by the 2-hour rule when none is named (ADR 0017).
+    Reusing a Turn's ID with other text, other photos or another conversation
+    is a conflict (constitution 3.4). A Turn is the person's message, so only
+    the person sends one (`PERSON_ONLY`). `starter` adds its fixed paragraph
+    to this reply's instructions only (TDD R2 6.6).
     """
     require_person_in_browser(actor)
     user_id = actor.user_id
     now = datetime.now(UTC)
     words = text or None
-    photo_sent = photo is not None
+    photo_count = len(photos)
     async with sessions() as session:
         existing = await TurnRepository(session, user_id).get(person_turn_id)
         if existing is not None and existing.author == "person":
-            # Whatever its reply, a Turn's ID stands for the words and photo
-            # it was first sent with.
-            if existing.text != words or existing.photo_sent != photo_sent:
+            # Whatever its reply, a Turn's ID stands for the words, photos and
+            # conversation it was first sent with.
+            if (
+                existing.text != words
+                or existing.photo_count != photo_count
+                or (
+                    conversation_id is not None
+                    and existing.conversation_id != conversation_id
+                )
+            ):
                 raise ConflictError("the Turn was sent with other input")
             if saved := await _done_reply(session, user_id, person_turn_id, now):
                 return saved
@@ -391,20 +400,31 @@ async def start_reply(
             # and what it was drafting is dropped (Q2 default).
             await turns.fail_stale(now - STALE_AFTER)
             await offers.drop_failed(session, user_id)
+            existing = await turns.get(person_turn_id)
+            if existing is not None and existing.author == "person":
+                into = existing.conversation_id
+            else:
+                into = await conversations.for_person_turn(
+                    session, user_id, conversation_id, words, photo_count, now
+                )
             await turns.create(
                 person_turn_id,
+                conversation_id=into,
                 author="person",
                 agent_id=None,
                 reply_to=None,
                 text=words,
-                photo_sent=photo_sent,
+                photo_sent=photo_count > 0,
+                photo_count=photo_count,
                 status="done",
             )
             if saved := await _done_reply(session, user_id, person_turn_id, now):
                 return saved
-            if not await turns.start_reply(agent_turn_id, person_turn_id, AGENT_ID):
+            if not await turns.start_reply(
+                agent_turn_id, person_turn_id, AGENT_ID, into
+            ):
                 raise ReplyRunningError()
-        reply = _Reply(agent_turn_id)
+        reply = _Reply(agent_turn_id, user_id)
         _running[agent_turn_id] = reply
     finally:
         _starting -= 1
@@ -415,11 +435,30 @@ async def start_reply(
             sessions,
             agent,
             lambda: _converse(
-                reply, sessions, agent, person_turn_id, model, photo, starter
+                reply, sessions, agent, person_turn_id, model, photos, starter
             ),
         )
     )
     return StartedReply(person_turn_id, agent_turn_id, reply)
+
+
+async def stop_reply(actor: Actor, agent_turn_id: UUID) -> bool:
+    """Stop the person's reply running on this process; its words so far stand.
+
+    The reply is saved `done` with what streamed, and a drafted offer opens
+    with what it held (T81). Stopping one already ended, or another User's,
+    changes nothing and returns False.
+    """
+    require_person_in_browser(actor)
+    reply = _running.get(agent_turn_id)
+    if reply is None or reply.task is None or reply.user_id != actor.user_id:
+        return False
+    if not reply.saving:
+        reply.stopped = True
+        reply.task.cancel()
+    # Waits for it to save, without taking on its cancellation.
+    await asyncio.wait({reply.task})
+    return True
 
 
 async def model_for(
@@ -490,6 +529,13 @@ async def _finish(
         if suggestion:
             if status == "done" and opened is None:
                 await turns.hide(turn_id)
+            elif opened is not None:
+                title = await session.scalar(
+                    select(Offer.title).where(Offer.id == opened)
+                )
+                await conversations.name_after_offer(
+                    session, actor.user_id, turn_id, title
+                )
             await SuggestionRunRepository(session, actor.user_id).finish_turn(
                 turn_id, status
             )
@@ -513,9 +559,14 @@ async def _run(
             async with asyncio.timeout(REPLY_TIMEOUT.total_seconds()):
                 text = await converse()
         except asyncio.CancelledError:
-            # Shutdown: save the reply as failed before the process goes.
-            failure = "reply_interrupted"
-            raise
+            task = asyncio.current_task()
+            if not reply.stopped or task is None:
+                # Shutdown: save the reply as failed before the process goes.
+                failure = "reply_interrupted"
+                raise
+            # Stopped by the person: what streamed is the reply (T81).
+            task.uncancel()
+            text = reply.streamed
         except TimeoutError:
             failure = "reply_timed_out"
         except Exception as error:
@@ -525,6 +576,7 @@ async def _run(
             )
             failure = "reply_failed"
     finally:
+        reply.saving = True
         try:
             offer_id = await _finish(
                 sessions,
@@ -627,7 +679,7 @@ async def _converse(
     actor: Actor,
     person_turn_id: UUID,
     model: "Model",
-    photo: bytes | None,
+    photos: Sequence[bytes],
     starter: Starter | None,
 ) -> str:
     from pydantic_ai import ToolOutput
@@ -649,7 +701,11 @@ async def _converse(
     skills = await enabled_skills(sessions, actor.user_id)
     async with sessions() as session:
         history = await history_for(
-            session, actor.user_id, person_turn_id, reply.agent_turn_id, photo=photo
+            session,
+            actor.user_id,
+            person_turn_id,
+            reply.agent_turn_id,
+            photos=photos,
         )
     deps = KoachDeps(
         agent_mode=profile.agent_mode,
@@ -724,6 +780,8 @@ def toolset(
 
     def wrap(tool: CatalogTool) -> Tool[Any]:
         async def invoke(**arguments: Any) -> dict[str, Any]:
+            # The step shows live while it runs, then folds into its line (T81).
+            await reply.publish({"type": "tool_start", "tool": tool.name})
             call = await call_tool(
                 sessions,
                 actor,
@@ -787,6 +845,8 @@ async def call_external_tool(
     async with unit_of_work(actor, sessions) as session:
         await TurnRepository(session, actor.user_id).create(
             turn_id,
+            # Its own conversation, named after it (ADR 0017).
+            conversation_id=await conversations.for_agent(session, actor),
             author="agent",
             agent_id=actor.agent_id,
             reply_to=None,
@@ -861,15 +921,17 @@ async def history_for(
     agent_turn_id: UUID,
     now: datetime | None = None,
     *,
-    photo: bytes | None = None,
+    photos: Sequence[bytes] = (),
 ) -> list["ModelMessage"]:
-    """The model's messages: recent Turns, then the person's Turn being answered.
+    """The model's messages: the conversation's Turns, then the one being answered.
 
-    The last 24 hours, at most `HISTORY_TURNS` Turns. After the person's Turn
-    come the tool calls of its failed replies, so the model continues from
-    what they already recorded instead of recording it again. `photo` goes
-    with the person's Turn being answered; an earlier Turn's photo is gone,
-    so it reads as a note that one was sent.
+    Only the conversation the person's Turn is in, at most `HISTORY_TURNS`
+    Turns: what other conversations said reaches the model only through the
+    log and its read tools (ADR 0017). After the person's Turn come the tool
+    calls of its failed replies, so the model continues from what they already
+    recorded instead of recording it again. `photos` go with the person's Turn
+    being answered; an earlier Turn's photos are gone, so they read as a note
+    that some were sent.
     """
     from pydantic_ai.messages import (
         BinaryContent,
@@ -882,23 +944,19 @@ async def history_for(
     )
 
     now = now or datetime.now(UTC)
+    current = await TurnRepository(session, user_id).get(person_turn_id)
+    if current is None:
+        raise NotFoundError()
     window = (
         await session.scalars(
             recent(user_id)
             .where(
-                Turn.started_at >= now - HISTORY_WINDOW,
+                Turn.conversation_id == current.conversation_id,
                 Turn.id != agent_turn_id,
-                # External agents' Turns are their own work, not this
-                # conversation's: they never crowd out the person's Turns,
-                # and the model reads what they recorded through tools.
-                or_(Turn.agent_id.is_(None), Turn.agent_id == AGENT_ID),
             )
             .limit(HISTORY_TURNS + 1)
         )
     ).all()
-    current = await TurnRepository(session, user_id).get(person_turn_id)
-    if current is None:
-        raise NotFoundError()
     attempts = [
         t
         for t in await TurnRepository(session, user_id).replies_to(person_turn_id)
@@ -914,13 +972,13 @@ async def history_for(
         turn = view.turn
         if turn.author == "person":
             words = turn.text or ""
-            if turn.id == person_turn_id and photo is not None:
+            if turn.id == person_turn_id and photos:
                 content: Any = [
                     *([words] if words else []),
-                    BinaryContent(photo, media_type=MEDIA_TYPE),
+                    *(BinaryContent(p, media_type=MEDIA_TYPE) for p in photos),
                 ]
-            elif turn.photo_sent:
-                content = f"{words}\n{PHOTO_GONE}".strip()
+            elif turn.photo_count:
+                content = f"{words}\n{photo_gone(turn.photo_count)}".strip()
             else:
                 content = words
             messages.append(ModelRequest(parts=[UserPromptPart(content)]))

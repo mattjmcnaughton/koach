@@ -42,7 +42,8 @@ pytestmark = pytest.mark.anyio
 # What the person's app holds outside the record of Turns, calls and offers.
 WRITTEN = (
     "SELECT count(*) FROM audit_log WHERE table_name NOT IN"
-    " ('tool_calls', 'turns', 'offers', 'offer_writes')"
+    " ('tool_calls', 'turns', 'conversations', 'offers',"
+    " 'offer_writes')"
 )
 
 Step = Callable[[list[dict[str, Any]]], list[ToolCallPart] | str]

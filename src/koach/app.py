@@ -89,6 +89,7 @@ def create_app() -> FastAPI:
     app.include_router(entries.router)
     app.include_router(agent_mode.router)
     app.include_router(conversation.router)
+    app.include_router(conversation.conversations_router)
     app.include_router(food.router)
     app.include_router(seasons.router)
     app.include_router(api_keys.router)

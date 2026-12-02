@@ -78,7 +78,9 @@ test("a sentence is sent, answered and saved, with the composer clear of the hom
   await box.fill(said);
   await box.press("Enter");
   const reply = sheet.locator("li[data-turn=agent]").last();
-  await expect(sheet.getByText(said)).toBeVisible();
+  await expect(
+    sheet.getByRole("list", { name: "Conversation with Koach" }).getByText(said),
+  ).toBeVisible();
   await expect(reply.locator("p.leading-relaxed")).toHaveText(STUB_REPLY);
   await expect(box).toHaveValue("");
 
@@ -95,7 +97,9 @@ test("a sentence is sent, answered and saved, with the composer clear of the hom
   // Saved: a reload shows the same reply from the server.
   await page.reload();
   const again = await openConversation(page);
-  await expect(again.getByText(said)).toBeVisible();
+  await expect(
+    again.getByRole("list", { name: "Conversation with Koach" }).getByText(said),
+  ).toBeVisible();
 
   // A keyboard shrinks the visual viewport; the composer stays inside it, under the header.
   if (test.info().project.name === "phone") {
@@ -103,7 +107,7 @@ test("a sentence is sent, answered and saved, with the composer clear of the hom
     await expect
       .poll(() => foot.evaluate((el) => el.getBoundingClientRect().bottom))
       .toBeLessThanOrEqual(508);
-    await expect(again.getByRole("heading", { name: "Koach" })).toBeInViewport();
+    await expect(again.locator("#conversation-title")).toBeInViewport();
     await shot(page, "keyboard");
   }
   await page.close();
@@ -137,7 +141,7 @@ test("a stream dropped mid-reply recovers by re-reading the saved Turn", async (
     release = resolve;
   });
   let reads = 0;
-  await page.route("**/api/conversation", async (route: Route) => {
+  await page.route("**/api/conversations/*", async (route: Route) => {
     if (route.request().method() === "GET" && posts > 0 && reads++ === 0) await held;
     await route.fallback();
   });
@@ -280,7 +284,7 @@ test("tool calls read as a Looked at line and rows with Edit and Delete; an exte
       agent_name: null,
       reply_to: null,
       text: "8200 steps today, and make my strength habit 4 a week from Wednesday",
-      photo_sent: false,
+      photo_count: 0,
       status: "done",
       started_at: at(3),
       tool_calls: [],
@@ -292,7 +296,7 @@ test("tool calls read as a Looked at line and rows with Edit and Delete; an exte
       agent_name: "Koach",
       reply_to: person,
       text: "Recorded 8,200 steps and set your strength habit to 4 a week from Wednesday.",
-      photo_sent: false,
+      photo_count: 0,
       status: "done",
       started_at: at(3),
       tool_calls: [
@@ -311,7 +315,7 @@ test("tool calls read as a Looked at line and rows with Edit and Delete; an exte
       agent_name: "Claude Code",
       reply_to: null,
       text: null,
-      photo_sent: false,
+      photo_count: 0,
       status: "done",
       started_at: at(1),
       tool_calls: [
@@ -321,12 +325,25 @@ test("tool calls read as a Looked at line and rows with Edit and Delete; an exte
       ],
     },
   ];
-  await page.route("**/api/conversation", async (route) => {
-    if (route.request().method() !== "GET") return route.fallback();
+  // A conversation the 2-hour rule resumes, holding these Turns (T81).
+  const chat = crypto.randomUUID();
+  await page.route("**/api/conversations", async (route) => {
     const response = await route.fetch();
     const real = await response.json();
-    await route.fulfill({ response, json: { ...real, turns: [...real.turns, ...turns] } });
+    await route.fulfill({ response, json: { ...real, resume: chat } });
   });
+  await page.route(`**/api/conversations/${chat}`, (route) =>
+    route.fulfill({
+      json: {
+        id: chat,
+        title: "8200 steps today",
+        started_by: "person",
+        archived: false,
+        turns,
+        agent_mode: "apply_directly",
+      },
+    }),
+  );
 
   const sheet = await openConversation(page);
   const koach = sheet.locator("li[data-turn=agent]").nth(-2);

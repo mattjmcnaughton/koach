@@ -18,6 +18,7 @@ from koach.services import conversation, suggestion_runs
 from koach.services.models_stub import scripted_model
 from koach.services.unit_of_work import Actor
 from tests.integration import test_suggestion_runs
+from tests.integration.conversations import all_turns
 from tests.integration.test_templates import _ok
 from tests.integration.test_training import _library, _signed_in
 
@@ -198,7 +199,7 @@ async def test_a_tempo_on_pace_offers_faster_paces_on_the_next_tempo_only(
     [run] = await _ended(owner_engine, user_id)
 
     assert (run["status"], str(run["training_session_id"])) == ("done", entry_id)
-    shown = (await ada.koach.get("/api/conversation")).json()["turns"]
+    shown = await all_turns(ada.koach)
     [suggested] = [t for t in shown if t["kind"] == "suggestion"]
     offer = suggested["offer"]
     assert [w["line"] for w in offer["lines"]] == [

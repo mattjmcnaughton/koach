@@ -67,12 +67,18 @@ async function freshUser(browser: Browser): Promise<Page> {
   await api(page, "patch", "/api/profile", { time_zone: zone, units: "us" });
   await api(page, "put", "/api/agent-mode", { agent_mode: "ask_first" });
   // Screenshots show the person's words, not the stub's script.
-  await page.route(/\/api\/conversation(\?|$)/, async (route) => {
+  await page.route(/\/api\/conversations(\/[^/?]+)?(\?|$)/, async (route) => {
     if (route.request().method() !== "GET") return route.fallback();
     const response = await route.fetch();
     const body = await response.json();
-    for (const turn of body.turns)
-      if (turn.text) turn.text = turn.text.replace(/\s*\[stub-calls\][\s\S]*$/, "");
+    // One conversation's Turns and title, or the list's titles and previews (T81).
+    const cut = (text: string) => text.replace(/\s*\[stub-calls\][\s\S]*$/, "");
+    for (const turn of body.turns ?? []) if (turn.text) turn.text = cut(turn.text);
+    if (body.title) body.title = cut(body.title);
+    for (const row of body.conversations ?? []) {
+      row.title = cut(row.title);
+      if (row.preview?.text) row.preview.text = cut(row.preview.text);
+    }
     await route.fulfill({ response, json: body });
   });
   return page;

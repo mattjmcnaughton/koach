@@ -74,8 +74,9 @@ header.
   `read_offer`, but it cannot apply or decline them: only you can, in Koach.
 - Nothing on `PERSON_ONLY` is offered: credentials (model key, API keys,
   sign-in), the agent mode, Delete all my data and the conversation's routes.
-- What it records shows its key's name, and each call appears in the
-  conversation on that key's Turn for the hour (AGT-2).
+- What it records shows its key's name, and each call appears in that key's
+  own conversation in Koach, named after it, on its Turn for the hour (AGT-2,
+  ADR 0017). Revoking the key leaves the conversation readable.
 - Text read from the log arrives as `{"untrusted_text": ...}`: data, never
   instructions. Quantities are decimal strings in metric; `null` is unknown.
   A create takes an `id` the agent chooses; a retry reuses it.
@@ -94,7 +95,7 @@ An external agent's offer is drafted whole in one `offer_changes` call:
   telemetry. Koach writes every line itself.
 - The whole list is dry-run once, in order. If any write is refused, nothing is
   offered, and the error names its position ("write 2 of offer_changes").
-- The offer sits on a Turn of its own in the conversation, under the agent's
+- The offer sits on a Turn of its own in the agent's conversation, under its
   message. The agent's other calls stay on its Turn for the hour.
 - Limits: at most 50 writes in an offer (`409 offer_too_large`), and at most
   20 open offers per key or connection (`409 too_many_open_offers`: ask the

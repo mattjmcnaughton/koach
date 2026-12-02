@@ -33,7 +33,8 @@ pytestmark = pytest.mark.anyio
 
 WRITTEN = (
     "SELECT count(*) FROM audit_log WHERE table_name NOT IN"
-    " ('tool_calls', 'turns', 'offers', 'offer_writes')"
+    " ('tool_calls', 'turns', 'conversations', 'offers',"
+    " 'offer_writes')"
 )
 # Writes no offer may hold, with the reason Ask first gives.
 REFUSED = {"clear_outcome": "offer_touches_recorded_outcome"}

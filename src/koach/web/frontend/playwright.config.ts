@@ -118,6 +118,8 @@ export default defineConfig({
           "workout-desktop@example.test",
           "review-phone@example.test",
           "review-desktop@example.test",
+          "chats-phone@example.test",
+          "chats-desktop@example.test",
           "home-phone@example.test",
           "home-desktop@example.test",
           "weather-phone@example.test",

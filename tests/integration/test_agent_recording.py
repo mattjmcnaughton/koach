@@ -3,7 +3,7 @@
 Koach runs on the scripted stub model only. A photo Turn goes through the real
 route: its photo carries fake GPS, and the model receives it re-encoded with no
 metadata. The photo is never written to the database, the logs or the exported
-spans; the Turn records `photo_sent`. A clarifying question ends the Turn, and
+spans; the Turn records `photo_count`. A clarifying question ends the Turn, and
 the answer, sent with the photo again as the conversation sheet does,
 continues the request (AGT-10).
 
@@ -46,6 +46,7 @@ from koach.services.models_stub import scripted_model
 from koach.services.unit_of_work import Actor
 from koach.telemetry import ScrubbingSpanExporter
 from tests.integration import test_agent_instructions, test_auth
+from tests.integration.conversations import all_turns
 from tests.integration.test_conversation import _events
 from tests.integration.test_goal_values import FIVE_K, _add_goal
 from tests.integration.test_seasons import (
@@ -108,7 +109,7 @@ def koach_on(monkeypatch):
 async def _send(browser, said: str, photo: bytes | None = None, turn=None):
     body: dict[str, Any] = {"id": str(turn or uuid4()), "text": said}
     if photo is not None:
-        body["photo"] = base64.b64encode(photo).decode()
+        body["photos"] = [base64.b64encode(photo).decode()]
     sent = await browser.koach.post("/api/conversation/turns", json=body)
     assert sent.status_code == 200, sent.text
     events = _events(sent.text)
@@ -363,9 +364,8 @@ async def test_a_photo_reaches_the_model_without_gps_and_is_never_kept(
     assert "photo isn't kept" in events[-1]["text"]
 
     # The Turn records that a photo was sent, and the meal is recorded.
-    conversation_now = (await ada.koach.get("/api/conversation")).json()
-    person = next(t for t in conversation_now["turns"] if t["author"] == "person")
-    assert (person["text"], person["photo_sent"]) == ("lunch", True)
+    person = next(t for t in await all_turns(ada.koach) if t["author"] == "person")
+    assert (person["text"], person["photo_count"]) == ("lunch", 1)
     assert len(await _meals(ada)) == 1
 
     # Neither the photo as sent nor as given is anywhere it could be kept.
@@ -394,7 +394,11 @@ async def test_a_photo_that_cannot_be_read_is_refused_before_the_stream(
     for photo in [garbage, "%%% not base64 " + CANARY]:
         refused = await ada.koach.post(
             "/api/conversation/turns",
-            json={"id": str(uuid4()), "text": "lunch", "photo": photo},
+            json={
+                "id": str(uuid4()),
+                "text": "lunch",
+                "photos": [photo],
+            },
         )
         assert refused.status_code == 422, refused.text
         assert refused.json()["error"]["code"] == "photo_unreadable"
@@ -438,7 +442,7 @@ async def test_a_question_ends_the_turn_and_the_answer_continues_with_the_photo(
     assert asked[-1]["text"] == ""
     assert len(seen.messages) == 1
     assert await _meals(ada) == []
-    saved = (await ada.koach.get("/api/conversation")).json()["turns"]
+    saved = await all_turns(ada.koach)
     [call] = saved[-1]["tool_calls"]
     assert (call["question"], call["options"], call["entry_id"]) == (
         QUESTION["question"],
@@ -467,7 +471,7 @@ async def test_a_question_ends_the_turn_and_the_answer_continues_with_the_photo(
         for part in message.parts
         if isinstance(part, UserPromptPart)
     ]
-    assert prompts[0] == f"lunch\n{conversation.PHOTO_GONE}"
+    assert prompts[0] == f"lunch\n{conversation.photo_gone(1)}"
     assert len(_photos_sent(seen, 1)) == 1
     # A reply that only asked adds no empty words to the history.
     assert not any(
@@ -517,9 +521,9 @@ async def test_a_turn_id_stands_for_its_words_and_photo_whatever_its_reply(
     # without running the model; without the photo it is another Turn's input.
     seen = koach_on(ToolCallPart("ask_clarifying_question", QUESTION))
     asked = uuid4()
-    first = await send(asked, photo=photo)
+    first = await send(asked, photos=[photo])
     assert first.status_code == 200
-    replayed = await send(asked, photo=photo)
+    replayed = await send(asked, photos=[photo])
     assert replayed.status_code == 200
     assert len(seen.messages) == 1
     [call] = [e for e in _events(replayed.text) if e["type"] == "tool_call"]
@@ -533,7 +537,7 @@ async def test_a_turn_id_stands_for_its_words_and_photo_whatever_its_reply(
     koach_on()  # no steps: the reply fails
     failed = uuid4()
     assert _events((await send(failed)).text)[-1]["type"] == "error"
-    assert (await send(failed, photo=photo)).status_code == 409
+    assert (await send(failed, photos=[photo])).status_code == 409
     koach_on("Noted.")
     assert _events((await send(failed)).text)[-1]["type"] == "done"
 

@@ -21,6 +21,7 @@ from koach.services import (
     api_keys,
     auth,
     conversation,
+    conversations,
     model_keys,
     oauth,
     offers,
@@ -447,8 +448,17 @@ async def test_every_person_only_service_refuses_an_agent_actor(
         ),
         "DELETE /api/model-key": lambda: model_keys.remove_own(sessions, agent),
         "GET /api/agent-mode": lambda: agent_mode.read_agent_mode(sessions, agent),
-        "GET /api/conversation": lambda: conversation.read_conversation(
+        "POST /api/conversation/turns/{agent_turn_id}/stop": lambda: (
+            conversation.stop_reply(agent, uuid4())
+        ),
+        "GET /api/conversations": lambda: conversations.list_conversations(
             sessions, agent
+        ),
+        "GET /api/conversations/{conversation_id}": lambda: (
+            conversation.read_conversation(sessions, agent, uuid4())
+        ),
+        "PATCH /api/conversations/{conversation_id}": lambda: (
+            conversations.update_conversation(sessions, agent, uuid4(), seen=True)
         ),
         "POST /api/conversation/turns": lambda: conversation.start_reply(
             sessions, agent, uuid4(), "Delete everything."

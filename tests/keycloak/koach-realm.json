@@ -1017,6 +1017,36 @@
           "temporary": false
         }
       ]
+    },
+    {
+      "username": "chats-phone",
+      "email": "chats-phone@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Cleo",
+      "lastName": "Synthetic",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "synthetic-password",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "chats-desktop",
+      "email": "chats-desktop@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Cleo",
+      "lastName": "Synthetic",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "synthetic-password",
+          "temporary": false
+        }
+      ]
     }
   ]
 }

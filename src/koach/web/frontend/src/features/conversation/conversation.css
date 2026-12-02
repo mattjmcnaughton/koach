@@ -93,3 +93,33 @@
     padding: 1rem 0 max(var(--safe-bottom), 1.25rem);
   }
 }
+
+/*
+ * From 1100px Koach docks beside the screen as a panel, with the conversation
+ * list as its own column (T81, Accanto's sidebar mode). It is not modal, so the
+ * screen stays usable, and the screen makes room for it.
+ */
+@media (min-width: 1100px) {
+  .conversation-sheet[data-docked] {
+    position: fixed;
+    inset: 0 0 0 auto;
+    top: 0;
+    width: min(45rem, 54vw);
+    height: 100dvh;
+    margin: 0;
+    border-radius: 0;
+    border-left: 1px solid var(--color-line);
+    box-shadow: none;
+    z-index: 30;
+    animation: conversation-dock 0.25s ease-out;
+  }
+  body:has(.conversation-sheet[data-docked][open]) .koach-shell {
+    padding-right: min(45rem, 54vw);
+  }
+  @keyframes conversation-dock {
+    from {
+      opacity: 0;
+      transform: translateX(16px);
+    }
+  }
+}

@@ -38,6 +38,7 @@ from koach.services.tools import (
 )
 from koach.services.unit_of_work import Actor, unit_of_work
 from tests.integration import test_auth
+from tests.integration.conversations import all_turns
 
 _scalar = test_auth._scalar
 _sign_in_settings = test_auth._sign_in_settings
@@ -254,13 +255,15 @@ async def test_a_turn_streams_its_events_and_saves_turns_and_tool_calls(
     assert sent.headers["content-type"].startswith("text/event-stream")
     assert sent.headers["cache-control"] == "no-store"
     events = _events(sent.text)
-    assert [e["type"] for e in events][:2] == ["started", "tool_call"]
+    # The step shows live as it starts, then as it was saved (T81).
+    assert [e["type"] for e in events][:3] == ["started", "tool_start", "tool_call"]
+    assert events[1] == {"type": "tool_start", "tool": "read_profile"}
     assert events[-1]["type"] == "done"
     assert "".join(e["delta"] for e in events if e["type"] == "text") == (
         "You use US units."
     )
     agent_turn = UUID(events[0]["agent_turn_id"])
-    assert events[1] == {
+    assert events[2] == {
         "type": "tool_call",
         "position": 0,
         "tool": "read_profile",
@@ -309,7 +312,10 @@ async def test_a_turn_streams_its_events_and_saves_turns_and_tool_calls(
     )
     assert sources == "agent,person"
 
-    read = (await ada.koach.get("/api/conversation")).json()
+    [listed] = (await ada.koach.get("/api/conversations")).json()["conversations"]
+    # Titled from the first message, and started by the person (T81).
+    assert (listed["title"], listed["started_by"]) == ("What units?", "person")
+    read = (await ada.koach.get(f"/api/conversations/{listed['id']}")).json()
     assert read["agent_mode"] == "apply_directly"
     assert [(t["author"], t["status"]) for t in read["turns"]] == [
         ("person", "done"),
@@ -570,7 +576,12 @@ async def test_a_reply_left_running_by_a_crash_reads_failed_and_unblocks(
             ),
             {"d": dead, "p": person, "u": user_id},
         )
-    views = await conversation.read_conversation(sessions, _person(user_id))
+    conversation_id = await _scalar(
+        owner_engine, f"SELECT conversation_id FROM turns WHERE id = '{person}'"
+    )
+    views = await conversation.read_conversation(
+        sessions, _person(user_id), conversation_id
+    )
     assert [v.status for v in views] == ["done", "failed"]
 
     koach_model(scripted_model("Back again."))
@@ -875,19 +886,19 @@ async def test_the_conversation_pages_back_with_before(
                 ),
                 {"id": uuid4(), "u": user_id, "t": f"{minutes} ago", "m": minutes},
             )
-    latest = (await ada.koach.get("/api/conversation?limit=2")).json()["turns"]
+    [listed] = (await ada.koach.get("/api/conversations")).json()["conversations"]
+    path = f"/api/conversations/{listed['id']}"
+    latest = (await ada.koach.get(f"{path}?limit=2")).json()["turns"]
     assert [t["text"] for t in latest] == ["20 ago", "10 ago"]
     older = (
         await ada.koach.get(
-            "/api/conversation",
+            path,
             params={"before": latest[0]["started_at"], "limit": 2},
         )
     ).json()["turns"]
     assert [t["text"] for t in older] == ["30 ago"]
     # A time without its zone would be read in the server's zone: refused.
-    naive = await ada.koach.get(
-        "/api/conversation", params={"before": "2026-11-29T10:00:00"}
-    )
+    naive = await ada.koach.get(path, params={"before": "2026-11-29T10:00:00"})
     assert naive.status_code == 422
 
 
@@ -1018,7 +1029,7 @@ async def test_a_loaded_skill_is_named_by_its_id_in_the_stream_and_the_conversat
     )
     streamed = next(e for e in _events(sent.text) if e["type"] == "tool_call")
     assert (streamed["tool"], streamed["skill_id"]) == ("load_skill", str(skill.id))
-    read = (await ada.koach.get("/api/conversation")).json()
-    assert read["turns"][-1]["tool_calls"][0]["skill_id"] == str(skill.id)
+    read = await all_turns(ada.koach)
+    assert read[-1]["tool_calls"][0]["skill_id"] == str(skill.id)
     # Other calls carry no skill.
     assert streamed["entry_id"] is None

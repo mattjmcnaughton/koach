@@ -24,8 +24,20 @@ export const STARTS = {
 /** The first words when drafting starts from an existing skill's edit form. */
 export const improveSkill = (name: string) => `Help me improve my skill “${name}”.`;
 
-export type Conversation = ApiResult<"/api/conversation">;
+export type Conversation = ApiResult<"/api/conversations/{conversation_id}">;
 export type Turn = Conversation["turns"][number];
+export type Conversations = ApiResult<"/api/conversations">;
+export type Summary = Conversations["conversations"][number];
+
+/** One conversation's Turns, cached by its ID. */
+export const conversationKey = (id: string) => ["conversation", id] as const;
+/** The list, the 2-hour rule's answer and the open offers count. */
+export const conversationsKey = ["conversations"] as const;
+/** At most this many photos go with one message (T81). */
+/** Conversations the list reads at a time: the server's default page. */
+export const LIST_PAGE = 30;
+
+export const MAX_PHOTOS = 4;
 export type ToolCall = Turn["tool_calls"][number];
 export type AgentMode = Conversation["agent_mode"];
 
@@ -215,4 +227,51 @@ export function answers(turns: Turn[]): Map<string, string> {
 export function replyTo(turns: Turn[], id: string): Turn | undefined {
   const replies = turns.filter((t) => t.reply_to === id);
   return replies[replies.length - 1];
+}
+
+/** A tool step while it runs, as a plain line: "Checking your plan…" (T81). */
+export function toolStep(tool: string): string {
+  if (tool === CLARIFY) return "Asking…";
+  if (tool === "load_skill") return "Reading a skill…";
+  if (READ_PREFIX.test(tool)) {
+    const what = READS[tool] ?? tool.replace(READ_PREFIX, "").replace(/_/g, " ");
+    return `Checking ${what}…`;
+  }
+  if (/plan|workout|session/.test(tool)) return "Working on your plan…";
+  if (/offer/.test(tool)) return "Drafting an offer…";
+  return `${CHANGES[tool] ?? humanize(tool)}…`;
+}
+
+/**
+ * No mic on iPhone or iPad: the keyboard's own dictation key is the voice
+ * there, as in Accanto, where WebKit's recognizer hears only silence after its
+ * first session. Elsewhere the mic shows only where the browser can dictate.
+ */
+export function showsMic(userAgent: string, touchPoints: number, canDictate: boolean): boolean {
+  const ios =
+    /iPhone|iPad|iPod/.test(userAgent) || (/Macintosh/.test(userAgent) && touchPoints > 1);
+  return canDictate && !ios;
+}
+
+/** "40 min ago", "5 h ago", "yesterday" or "3 days ago": a last message's age. */
+export function ago(iso: string, now: Date): string {
+  const minutes = Math.max(0, Math.round((now.getTime() - new Date(iso).getTime()) / 60_000));
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours} h ago`;
+  const days = Math.round(hours / 24);
+  return days === 1 ? "yesterday" : `${days} days ago`;
+}
+
+/** What a row's preview says: who spoke, then the words, or the photos. */
+export function previewLine(preview: Summary["preview"]): string {
+  if (!preview) return "";
+  const who = preview.author === "person" ? "You" : (preview.agent_name ?? AGENT_NAME);
+  const photos =
+    preview.photo_count > 0
+      ? `${preview.photo_count} photo${preview.photo_count > 1 ? "s" : ""}`
+      : "";
+  const words = preview.text?.replace(/\s+/g, " ").trim() ?? "";
+  return `${who}: ${[photos, words].filter(Boolean).join(" · ")}`;
 }

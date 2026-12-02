@@ -1,5 +1,6 @@
 import type { MealPhoto } from "@/lib/mealPhoto";
 import { useId } from "react";
+import { MAX_PHOTOS } from "./conversation";
 
 function CameraIcon() {
   return (
@@ -16,15 +17,16 @@ function CameraIcon() {
 }
 
 /**
- * The camera button for a meal photo (AGT-3). A file input that takes images
- * but sets no `capture`, so a Home Screen app on iPhone offers Take Photo and
- * the Photo Library, and a desktop browser opens its file picker.
+ * The camera button for photos of anything, up to four (T81). A file input
+ * that takes images but sets no `capture`, so a Home Screen app on iPhone
+ * offers Take Photo and the Photo Library, and a desktop browser opens its
+ * file picker.
  */
 export function PhotoButton({
-  onPhoto,
+  onPhotos,
   disabled = false,
 }: {
-  onPhoto: (file: File) => void;
+  onPhotos: (files: File[]) => void;
   disabled?: boolean;
 }) {
   const id = useId();
@@ -36,59 +38,68 @@ export function PhotoButton({
       }`}
     >
       <CameraIcon />
-      <span className="sr-only">Add a photo of a meal</span>
+      <span className="sr-only">Add photos</span>
       <input
         id={id}
         type="file"
         accept="image/*"
+        multiple
         disabled={disabled}
         // Over the whole button, unseen, so the input itself is the 44-point target.
         className="absolute -inset-px size-11 cursor-pointer opacity-0"
         onChange={(event) => {
-          const file = event.target.files?.[0];
+          const files = Array.from(event.target.files ?? []);
           // Cleared, so choosing the same photo again still fires.
           event.target.value = "";
-          if (file) onPhoto(file);
+          if (files.length) onPhotos(files);
         }}
       />
     </label>
   );
 }
 
-/** The attached photo above the composer, with what happens to it. */
-export function AttachedPhoto({
-  photo,
+/** The attached photos above the composer, each with ×, and what happens to them. */
+export function AttachedPhotos({
+  photos,
   carried,
   onRemove,
   disabled,
 }: {
-  photo: MealPhoto;
+  photos: MealPhoto[];
   /** Kept from the Turn that asked a question, to send again with the answer. */
   carried: boolean;
-  onRemove: () => void;
+  onRemove: (photo: MealPhoto) => void;
   disabled: boolean;
 }) {
   return (
-    <div className="flex items-center gap-3 rounded-2xl bg-pine-soft py-1.5 pr-1 pl-1.5 text-sm">
-      <img
-        src={photo.previewUrl}
-        alt="Your meal"
-        className="size-11 shrink-0 rounded-xl object-cover"
-      />
-      <p className="min-w-0 flex-1 text-xs text-pine-strong">
-        <span className="block font-semibold">
-          {carried ? "Sent again with your answer" : "Meal photo"}
-        </span>
-        Used for the estimate, then not kept.
+    <div className="space-y-1">
+      <ul className="flex items-center gap-2" aria-label="Attached photos">
+        {photos.map((photo, i) => (
+          <li key={photo.previewUrl} className="relative size-14 shrink-0">
+            <img
+              src={photo.previewUrl}
+              alt={`Attached ${i + 1} of ${photos.length}`}
+              className="size-14 rounded-xl object-cover ring-1 ring-line"
+            />
+            <button
+              type="button"
+              onClick={() => onRemove(photo)}
+              disabled={disabled}
+              aria-label={`Remove photo ${i + 1}`}
+              className="tap-44 absolute top-0.5 right-0.5 grid size-5 place-items-center rounded-full bg-ink/70 text-xs text-white disabled:opacity-50"
+            >
+              ×
+            </button>
+          </li>
+        ))}
+        <li className="text-xs text-faint">
+          {carried ? "Sent again with your answer · " : ""}
+          {photos.length} of {MAX_PHOTOS}
+        </li>
+      </ul>
+      <p className="px-1 text-xs text-faint">
+        Koach reads photos for this reply and never keeps them.
       </p>
-      <button
-        type="button"
-        onClick={onRemove}
-        disabled={disabled}
-        className="inline-flex min-h-11 shrink-0 items-center rounded-2xl px-3 text-xs font-semibold text-pine-strong disabled:opacity-50 [@media(hover:hover)]:hover:bg-pine/10"
-      >
-        Remove<span className="sr-only"> photo</span>
-      </button>
     </div>
   );
 }

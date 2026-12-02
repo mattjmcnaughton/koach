@@ -84,15 +84,17 @@ test("the dock's camera attaches a photo, and the Turn records only that one was
   expect(await input.getAttribute("capture")).toBeNull();
   await shot(page, "dock");
 
-  const posted: { text: string; photo?: string }[] = [];
+  const posted: { text: string; photos?: string[] }[] = [];
   page.on("request", (request) => {
     if (request.url().endsWith("/api/conversation/turns")) posted.push(request.postDataJSON());
   });
   await input.setInputFiles({ name: "meal.jpg", mimeType: "image/jpeg", buffer: photo });
   const sheet = sheetOf(page);
   await expect(sheet).toBeVisible();
-  await expect(sheet.getByRole("img", { name: "Your meal" })).toBeVisible();
-  await expect(sheet.getByText("Used for the estimate, then not kept.")).toBeVisible();
+  await expect(sheet.getByRole("img", { name: "Attached 1 of 1" })).toBeVisible();
+  await expect(
+    sheet.getByText("Koach reads photos for this reply and never keeps them."),
+  ).toBeVisible();
   await shot(page, "attached");
 
   const said = `lunch (${test.info().project.name} ${Date.now()})`;
@@ -103,11 +105,12 @@ test("the dock's camera attaches a photo, and the Turn records only that one was
   );
   // Sent as a shrunk JPEG in the same body; then the composer lets it go.
   expect(posted).toHaveLength(1);
-  const sent = Buffer.from(posted[0].photo ?? "", "base64");
+  const sent = Buffer.from(posted[0].photos?.[0] ?? "", "base64");
   expect(sent.subarray(0, 2).toString("hex")).toBe("ffd8");
-  await expect(sheet.getByRole("img", { name: "Your meal" })).toBeHidden();
+  await expect(sheet.getByRole("img", { name: "Attached 1 of 1" })).toBeHidden();
 
-  // Saved: the person's Turn shows a Photo chip from `photo_sent` after a reload.
+  // Saved: the person's Turn shows a Photo chip from `photo_count` after a reload,
+  // in the same chat, resumed as its last message is under 2 hours old (T81).
   await page.reload();
   await page.locator(".tell-koach-dock button[aria-haspopup=dialog]").click();
   const again = sheetOf(page);
@@ -119,10 +122,10 @@ test("the dock's camera attaches a photo, and the Turn records only that one was
   await again
     .locator("input[type=file]")
     .setInputFiles({ name: "meal.jpg", mimeType: "image/jpeg", buffer: photo });
-  await expect(again.getByRole("img", { name: "Your meal" })).toBeVisible();
+  await expect(again.getByRole("img", { name: "Attached 1 of 1" })).toBeVisible();
   await again.getByRole("button", { name: "Close" }).click();
   await page.locator(".tell-koach-dock button[aria-haspopup=dialog]").click();
-  await expect(sheetOf(page).getByRole("img", { name: "Your meal" })).toBeHidden();
+  await expect(sheetOf(page).getByRole("img", { name: "Attached 1 of 1" })).toBeHidden();
   await page.close();
 });
 
@@ -132,7 +135,7 @@ test("a clarifying question is answered by a tap, sent with the same photo", asy
   const page = await freshPage(browser);
   await signInFresh(page);
   const photo = await mealPhoto(page);
-  const bodies: { id: string; text: string; photo?: string }[] = [];
+  const bodies: { id: string; text: string; photos?: string[] }[] = [];
   const frame = (event: object) =>
     `event: ${(event as { type: string }).type}\ndata: ${JSON.stringify(event)}\n\n`;
   const question = {
@@ -154,7 +157,7 @@ test("a clarifying question is answered by a tap, sent with the same photo", asy
     agent_name: author === "agent" ? "Koach" : null,
     reply_to: null,
     text,
-    photo_sent: false,
+    photo_count: 0,
     status: "done",
     started_at: at,
     tool_calls: [],
@@ -166,7 +169,7 @@ test("a clarifying question is answered by a tap, sent with the same photo", asy
     const agent = crypto.randomUUID();
     const { type: _, ...call } = question;
     saved.push(
-      turnOf(body.id, "person", body.text || null, { photo_sent: Boolean(body.photo) }),
+      turnOf(body.id, "person", body.text || null, { photo_count: body.photos?.length ?? 0 }),
       bodies.length === 1
         ? turnOf(agent, "agent", "", { reply_to: body.id, tool_calls: [call] })
         : turnOf(agent, "agent", "Recorded chicken with a cup of rice. The photo isn't kept.", {
@@ -191,8 +194,17 @@ test("a clarifying question is answered by a tap, sent with the same photo", asy
     });
   });
   // The conversation as the server would save it.
-  await page.route("**/api/conversation", (route) =>
-    route.fulfill({ json: { turns: saved, agent_mode: "apply_directly" } }),
+  await page.route("**/api/conversations/*", (route) =>
+    route.fulfill({
+      json: {
+        id: crypto.randomUUID(),
+        title: "lunch",
+        started_by: "person",
+        archived: false,
+        turns: saved,
+        agent_mode: "apply_directly",
+      },
+    }),
   );
 
   await page
@@ -217,9 +229,9 @@ test("a clarifying question is answered by a tap, sent with the same photo", asy
   await expect(sheet.getByText("You answered: About a cup")).toBeVisible();
   expect(bodies).toHaveLength(2);
   expect(bodies[1].text).toBe("About a cup");
-  expect(bodies[1].photo).toBe(bodies[0].photo);
+  expect(bodies[1].photos).toEqual(bodies[0].photos);
   expect(bodies[1].id).not.toBe(bodies[0].id);
-  await expect(sheet.getByRole("img", { name: "Your meal" })).toBeHidden();
+  await expect(sheet.getByRole("img", { name: "Attached 1 of 1" })).toBeHidden();
   await shot(page, "answered");
   await page.close();
 });

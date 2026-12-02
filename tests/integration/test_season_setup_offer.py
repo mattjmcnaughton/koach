@@ -30,7 +30,8 @@ pytestmark = pytest.mark.anyio
 # and a key's `last_used_at`.
 WRITTEN = (
     "SELECT count(*) FROM audit_log WHERE table_name NOT IN"
-    " ('tool_calls', 'turns', 'offers', 'offer_writes', 'api_keys')"
+    " ('tool_calls', 'turns', 'conversations', 'offers',"
+    " 'offer_writes', 'api_keys')"
 )
 # "1 season · 1 goal · 1 system · 2 habits · 2 habit targets · 2 templates ·
 # 1 program · 8 workouts" (R3 TDD 7.3).

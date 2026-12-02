@@ -323,8 +323,12 @@ The OpenRouter key a User's agent runs on and is billed to: their own, pasted in
 _Avoid_: API key (an API key lets an external agent reach Koach), token
 
 **Conversation**:
-The running exchange between the person and their agent, made of turns: what they told or asked it, what it looked at, and what it recorded or offered. An offer sits at the turn that explains it, whichever agent made it.
-_Avoid_: Chat, thread, session
+One exchange between the person and an agent, made of turns: what they told or asked it, what it looked at, and what it recorded or offered. The person has many, each titled from its first message; each external agent has one of its own, and each suggestion run starts one. A conversation's turns are the agent's whole memory of it: other conversations reach it only through the log. Tell Koach resumes the newest one the person started if its last message was under 2 hours ago, otherwise starts a new one. Archiving hides one from the list and deletes nothing (ADR 0017). An offer sits at the turn that explains it, whichever agent made it.
+_Avoid_: Thread, session
+
+**Open offers**:
+The filter on the list of conversations that gathers every conversation holding an open offer. Today's line says how many and opens it; with one, it opens straight to that offer.
+_Avoid_: Pending changes, inbox
 
 **Turn**:
 One contribution to the conversation: the person's words, or one reply from an agent with the tool calls it made.

@@ -20,6 +20,7 @@ from koach.services.models_stub import scripted_model
 from koach.services.tools import CATALOG, call_tool
 from koach.services.unit_of_work import Actor, unit_of_work
 from tests.integration import test_agent_instructions, test_auth
+from tests.integration.conversations import all_turns
 from tests.integration.test_agent_instructions import agent_turn, person
 
 _scalar = test_auth._scalar
@@ -103,7 +104,7 @@ async def test_ask_first_offers_what_was_asked_and_applying_records_it_as_koach(
     # Drafting recorded nothing.
     assert await _scalar(owner_engine, "SELECT count(*) FROM measurements") == 0
     # The conversation shows it at its Turn; the call says it drafted.
-    turns = (await ada.koach.get("/api/conversation")).json()["turns"]
+    turns = await all_turns(ada.koach)
     assert turns[-1]["offer"]["id"] == offer["id"]
     assert turns[-1]["tool_calls"][0]["offer_id"] == offer["id"]
 
@@ -549,7 +550,7 @@ async def test_an_offer_whose_turn_fails_is_dropped_and_never_shown(
     status = await _scalar(owner_engine, "SELECT status FROM offers")
     assert status == "dropped"
     assert await _offers(ada) == []
-    turns = (await ada.koach.get("/api/conversation")).json()["turns"]
+    turns = await all_turns(ada.koach)
     assert [t["offer"] for t in turns] == [None, None]
 
 

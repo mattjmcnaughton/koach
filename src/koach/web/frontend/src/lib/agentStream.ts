@@ -21,6 +21,8 @@ export type Starter = NonNullable<components["schemas"]["TurnIn"]["starter"]>;
 
 export interface StreamHandlers {
   onStarted?: (event: components["schemas"]["StartedEvent"]) => void;
+  /** A tool call has begun: its step shows live until its `tool_call` (T81). */
+  onToolStart?: (event: components["schemas"]["ToolStartEvent"]) => void;
   onToolCall?: (event: ToolCallEvent) => void;
   /** A drafted write joined the Turn's offer (TDD R2 6.5). */
   onOffer?: (event: OfferEvent) => void;
@@ -42,11 +44,12 @@ export class StreamDropped extends Error {
  * Resolves with the terminal event. Rejects with `ApiError` when the Turn was
  * refused or never reached the server, and with `StreamDropped` when the
  * stream ended early. Sending the same `id` again never runs the reply twice.
- * `photo` is a meal photo as base64, sent in the same JSON body (TDD 8).
+ * `photos` are up to four photos as base64, sent in the same JSON body (T81).
+ * `conversation_id` is the conversation it goes in, made by its first message.
  * `starter` adds the interview's or skill drafting's paragraph to this reply.
  */
 export async function sendTurn(
-  turn: { id: string; text: string; photo?: string; starter?: Starter },
+  turn: components["schemas"]["TurnIn"],
   handlers: StreamHandlers,
 ): Promise<DoneEvent | ErrorEvent> {
   let response: Response;
@@ -112,6 +115,7 @@ export async function readEvents(
         if (event === null) continue;
         if (event.type === "done" || event.type === "error") return event;
         if (event.type === "started") handlers.onStarted?.(event);
+        else if (event.type === "tool_start") handlers.onToolStart?.(event);
         else if (event.type === "tool_call") handlers.onToolCall?.(event);
         else if (event.type === "offer") handlers.onOffer?.(event);
         else if (event.type === "text") handlers.onText?.(event.delta);

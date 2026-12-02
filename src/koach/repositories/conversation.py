@@ -4,11 +4,86 @@ from collections.abc import Sequence
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import select, update
+from sqlalchemy import or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 
-from koach.models.conversation import ToolCall, Turn, TurnKind, TurnStatus
-from koach.repositories.base import UserRepository
+from koach.models.conversation import (
+    Conversation,
+    StartedBy,
+    ToolCall,
+    Turn,
+    TurnKind,
+    TurnStatus,
+)
+from koach.repositories.base import ConflictError, UserRepository
+
+
+class ConversationRepository(UserRepository[Conversation]):
+    model = Conversation
+
+    async def ensure(
+        self,
+        conversation_id: UUID,
+        *,
+        title: str,
+        started_by: StartedBy,
+        agent_id: str | None = None,
+        suggestion_run_id: UUID | None = None,
+    ) -> Conversation:
+        """Create the conversation unless it exists; returns it either way.
+
+        Repeat-safe by ID, and an agent's or a run's by the one-per-agent and
+        one-per-run indexes: two first calls at once create it once
+        (constitution 3.4). An ID that is another User's, or already another
+        kind of conversation, is `ConflictError`.
+        """
+        await self.session.execute(
+            insert(Conversation)
+            .values(
+                id=conversation_id,
+                user_id=self.user_id,
+                title=title,
+                started_by=started_by,
+                agent_id=agent_id,
+                suggestion_run_id=suggestion_run_id,
+            )
+            .on_conflict_do_nothing()
+        )
+        # An agent's or a run's is found by its key: the backfill and the
+        # pre-T81 trigger made agents' with IDs of their own.
+        key = (
+            Conversation.agent_id == agent_id
+            if started_by == "external_agent"
+            else Conversation.suggestion_run_id == suggestion_run_id
+            if started_by == "suggestion_run"
+            else Conversation.id == conversation_id
+        )
+        found = await self.session.scalar(
+            select(Conversation)
+            .where(
+                key,
+                Conversation.started_by == started_by,
+                Conversation.user_id == self.user_id,
+                Conversation.deleted_at.is_(None),
+            )
+            .execution_options(populate_existing=True)
+        )
+        if found is None or found.started_by != started_by:
+            raise ConflictError(f"{conversation_id} is another conversation")
+        return found
+
+    async def newest_started_by_person(self) -> Conversation | None:
+        """The newest live conversation the person started: what Tell Koach resumes."""
+        return await self.session.scalar(
+            self.select()
+            .where(
+                Conversation.started_by == "person",
+                Conversation.archived_at.is_(None),
+                Conversation.last_turn_at.is_not(None),
+            )
+            .order_by(Conversation.last_turn_at.desc())
+            .limit(1)
+        )
 
 
 class TurnRepository(UserRepository[Turn]):
@@ -36,13 +111,16 @@ class TurnRepository(UserRepository[Turn]):
             .values(status="failed")
         )
 
-    async def start_reply(self, turn_id: UUID, reply_to: UUID, agent_id: str) -> bool:
+    async def start_reply(
+        self, turn_id: UUID, reply_to: UUID, agent_id: str, conversation_id: UUID
+    ) -> bool:
         """Insert a `running` agent Turn; False while another reply runs."""
         started = await self.session.scalar(
             insert(Turn)
             .values(
                 id=turn_id,
                 user_id=self.user_id,
+                conversation_id=conversation_id,
                 author="agent",
                 agent_id=agent_id,
                 reply_to=reply_to,
@@ -54,13 +132,16 @@ class TurnRepository(UserRepository[Turn]):
         )
         return started is not None
 
-    async def start_suggestion(self, turn_id: UUID, agent_id: str) -> bool:
+    async def start_suggestion(
+        self, turn_id: UUID, agent_id: str, conversation_id: UUID
+    ) -> bool:
         """Insert a `running` suggestion Turn; False while a reply runs (TDD R2 7)."""
         started = await self.session.scalar(
             insert(Turn)
             .values(
                 id=turn_id,
                 user_id=self.user_id,
+                conversation_id=conversation_id,
                 author="agent",
                 agent_id=agent_id,
                 reply_to=None,
@@ -135,4 +216,30 @@ def recent(user_id: UUID):
             Turn.hidden.is_(False),
         )
         .order_by(Turn.started_at.desc(), Turn.id.desc())
+    )
+
+
+def shown(user_id: UUID):
+    """The User's Turns a conversation shows, newest first.
+
+    Live and not hidden (`recent`). An external agent's hour whose only calls
+    offered is empty: each offer sits on a Turn of its own (R3 TDD 6.1), so it
+    is left out.
+    """
+    has_calls = (
+        select(ToolCall.id)
+        .where(
+            ToolCall.user_id == user_id,
+            ToolCall.turn_id == Turn.id,
+            ToolCall.deleted_at.is_(None),
+        )
+        .exists()
+    )
+    return recent(user_id).where(
+        or_(
+            Turn.author == "person",
+            Turn.agent_id == "koach",
+            Turn.text.is_not(None),
+            has_calls,
+        )
     )

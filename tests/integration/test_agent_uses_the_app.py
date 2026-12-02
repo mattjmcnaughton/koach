@@ -39,6 +39,7 @@ from koach.services.models_stub import _function_model, scripted_model
 from koach.services.tools import ALWAYS_OFFERS, CATALOG
 from tests.integration import test_auth, test_mcp, test_weather
 from tests.integration.conftest import suggestions_settled
+from tests.integration.conversations import all_turns
 from tests.integration.test_agent_instructions import Seen, recording
 from tests.integration.test_weather import BROOKLYN
 
@@ -70,7 +71,8 @@ OATS = {"food": "Rolled oats", "amount": "½ cup dry", "calories": "150"}
 # What changes when an agent writes: every audited table but the record of its
 # calls and Turns.
 WRITTEN = (
-    "SELECT count(*) FROM audit_log WHERE table_name NOT IN ('tool_calls', 'turns')"
+    "SELECT count(*) FROM audit_log WHERE table_name NOT IN"
+    " ('tool_calls', 'turns', 'conversations')"
 )
 
 
@@ -811,7 +813,7 @@ async def test_the_agent_uses_the_app_then_read_only_refuses_every_write(
 
     # Every call shows as a tool call at its Turn: the built-in agent's, one
     # Turn per stage in order, or the key's with its name.
-    turns = (await browser.koach.get("/api/conversation")).json()["turns"]
+    turns = await all_turns(browser.koach)
     if key is None:
         # A session the tour records may be followed by a suggestion (T51).
         agent_turns = [
@@ -956,7 +958,8 @@ async def test_docs_mcp_lists_every_tool_an_external_agent_has():
 # offers, and a key's `last_used_at`.
 OFFERING = (
     "SELECT count(*) FROM audit_log WHERE table_name NOT IN"
-    " ('tool_calls', 'turns', 'offers', 'offer_writes', 'api_keys',"
+    " ('tool_calls', 'turns', 'conversations', 'offers', 'offer_writes',"
+    " 'api_keys',"
     " 'suggestion_runs')"
 )
 # Writes no offer may hold, with the reason Ask first gives.
