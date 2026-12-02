@@ -891,8 +891,20 @@
             "title": "On Date",
             "type": "string"
           },
+          "pace_s_per_km": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pace S Per Km"
+          },
           "value": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,14}|(?=[\\d.]{1,21}0*$)\\d{0,14}\\.\\d{0,6}0*$)",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Value",
             "type": "string"
           }
@@ -1759,7 +1771,14 @@
             "$ref": "#/components/schemas/GoalOut"
           },
           "system": {
-            "$ref": "#/components/schemas/SystemOut"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SystemOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -1803,7 +1822,7 @@
       },
       "GoalIn": {
         "additionalProperties": false,
-        "description": "Add a goal with its first system (SEA-2).",
+        "description": "Add a goal with the systems serving it: a new `first_system`, existing\n`system_ids`, or both; every goal has at least one (T71).",
         "properties": {
           "direction": {
             "enum": [
@@ -1813,6 +1832,21 @@
             ],
             "title": "Direction",
             "type": "string"
+          },
+          "distance_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,14}|(?=[\\d.]{1,21}0*$)\\d{0,14}\\.\\d{0,6}0*$)",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Distance M"
           },
           "end_date": {
             "anyOf": [
@@ -1839,7 +1873,14 @@
             "title": "Exercise Id"
           },
           "first_system": {
-            "$ref": "#/components/schemas/FirstSystemIn"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FirstSystemIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "id": {
             "format": "uuid",
@@ -1885,7 +1926,8 @@
             "enum": [
               "personal_record",
               "body_weight",
-              "goal_values"
+              "goal_values",
+              "best_time"
             ],
             "title": "Reads",
             "type": "string"
@@ -1918,6 +1960,16 @@
               }
             ],
             "title": "Started On"
+          },
+          "system_ids": {
+            "default": [],
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "System Ids",
+            "type": "array"
           },
           "threshold": {
             "anyOf": [
@@ -1971,8 +2023,7 @@
           "reads",
           "direction",
           "threshold",
-          "id",
-          "first_system"
+          "id"
         ],
         "title": "GoalIn",
         "type": "object"
@@ -1999,6 +2050,13 @@
       },
       "GoalOut": {
         "properties": {
+          "counts_from": {
+            "description": "The day it was created: an achievement reads the log from it (T71).",
+            "format": "date",
+            "readOnly": true,
+            "title": "Counts From",
+            "type": "string"
+          },
           "direction": {
             "enum": [
               "at_least",
@@ -2007,6 +2065,18 @@
             ],
             "title": "Direction",
             "type": "string"
+          },
+          "distance_m": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Distance M"
           },
           "end_date": {
             "anyOf": [
@@ -2076,7 +2146,8 @@
             "enum": [
               "personal_record",
               "body_weight",
-              "goal_values"
+              "goal_values",
+              "best_time"
             ],
             "title": "Reads",
             "type": "string"
@@ -2148,16 +2219,28 @@
           "reads",
           "exercise_id",
           "reps",
+          "distance_m",
           "unit",
           "direction",
           "threshold",
-          "threshold_high"
+          "threshold_high",
+          "counts_from"
         ],
         "title": "GoalOut",
         "type": "object"
       },
       "GoalStatusOut": {
         "properties": {
+          "all_time_best": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DayValueOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "as_of": {
             "format": "date",
             "title": "As Of",
@@ -2234,7 +2317,8 @@
           "estimated",
           "weeks",
           "weeks_recorded",
-          "weeks_total"
+          "weeks_total",
+          "all_time_best"
         ],
         "title": "GoalStatusOut",
         "type": "object"
@@ -2452,7 +2536,7 @@
       },
       "HabitEdit": {
         "additionalProperties": false,
-        "description": "A habit's title and cue, or another system of the same goal to move to.",
+        "description": "A habit's title and cue, or another system of its season to move to.",
         "properties": {
           "cue": {
             "anyOf": [
@@ -7843,6 +7927,23 @@
       "SystemEdit": {
         "additionalProperties": false,
         "properties": {
+          "goal_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "maxItems": 50,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Goal Ids"
+          },
           "title": {
             "anyOf": [
               {
@@ -7874,10 +7975,15 @@
       "SystemIn": {
         "additionalProperties": false,
         "properties": {
-          "goal_id": {
-            "format": "uuid",
-            "title": "Goal Id",
-            "type": "string"
+          "goal_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Goal Ids",
+            "type": "array"
           },
           "id": {
             "format": "uuid",
@@ -7915,7 +8021,7 @@
           }
         },
         "required": [
-          "goal_id",
+          "goal_ids",
           "title",
           "id"
         ],
@@ -7956,10 +8062,13 @@
             ],
             "title": "Ended On"
           },
-          "goal_id": {
-            "format": "uuid",
-            "title": "Goal Id",
-            "type": "string"
+          "goal_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Goal Ids",
+            "type": "array"
           },
           "id": {
             "format": "uuid",
@@ -7969,6 +8078,18 @@
           "position": {
             "title": "Position",
             "type": "integer"
+          },
+          "season_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Season Id"
           },
           "started_on": {
             "format": "date",
@@ -7993,7 +8114,8 @@
         },
         "required": [
           "id",
-          "goal_id",
+          "season_id",
+          "goal_ids",
           "title",
           "when_where",
           "position",
@@ -11457,7 +11579,7 @@
     },
     "/api/goals": {
       "post": {
-        "description": "Add a goal and its first system together.",
+        "description": "Add a goal with the systems serving it: a new one, existing ones, or both.",
         "operationId": "add_goal_api_goals_post",
         "requestBody": {
           "content": {
@@ -14782,7 +14904,7 @@
     },
     "/api/systems": {
       "post": {
-        "description": "Add another system to a goal.",
+        "description": "Add a system serving one or more goals of a season.",
         "operationId": "add_system_api_systems_post",
         "requestBody": {
           "content": {
@@ -14834,7 +14956,7 @@
     },
     "/api/systems/{system_id}": {
       "delete": {
-        "description": "End the system and its habits today; never a goal's last live system.",
+        "description": "End the system and its habits today; never a live goal's last system.",
         "operationId": "remove_system_api_systems__system_id__delete",
         "parameters": [
           {
@@ -14886,7 +15008,7 @@
         ]
       },
       "patch": {
-        "description": "Set a system's title or when-and-where line.",
+        "description": "Set a system's title, when-and-where line, or the goals it serves.",
         "operationId": "edit_system_api_systems__system_id__patch",
         "parameters": [
           {

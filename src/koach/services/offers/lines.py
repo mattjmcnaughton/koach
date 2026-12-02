@@ -486,11 +486,24 @@ async def _goal_named(context: LineContext, goal_id: UUID) -> str:
     return _named(goal.title if goal else None, "a goal")
 
 
+async def _goals_named(context: LineContext, goal_ids: Iterable[UUID]) -> str:
+    """“Squat 140 kg” and “Deadlift 180 kg”."""
+    names = [await _goal_named(context, goal_id) for goal_id in goal_ids]
+    return " and ".join([", ".join(names[:-1]), names[-1]] if len(names) > 1 else names)
+
+
 async def _add_goal(context: LineContext, body: Any) -> OfferedLine:
+    # Achievement and State are the screens' names for reach and keep (T71).
+    kind = "Achievement" if body.kind == "reach" else "State"
     season = await _season_named(context, body.season_id)
+    systems = [quoted(body.first_system.title)] if body.first_system else []
+    systems += [await _system_named(context, s) for s in body.system_ids]
+    served = " and ".join(
+        [", ".join(systems[:-1]), systems[-1]] if len(systems) > 1 else systems
+    )
+    word = "systems" if len(systems) > 1 else "system"
     return OfferedLine(
-        f"Goal {quoted(body.title)} in {season}, with the system "
-        f"{quoted(body.first_system.title)}",
+        f"{kind} {quoted(body.title)} in {season}, served by the {word} {served}",
         "goal",
     )
 
@@ -512,13 +525,16 @@ async def _system_named(context: LineContext, system_id: UUID) -> str:
 
 
 async def _add_system(context: LineContext, body: Any) -> OfferedLine:
-    goal = await _goal_named(context, body.goal_id)
-    return OfferedLine(f"System {quoted(body.title)} for {goal}", "system")
+    goals = await _goals_named(context, body.goal_ids)
+    return OfferedLine(f"System {quoted(body.title)} for {goals}", "system")
 
 
 async def _edit_system(context: LineContext, body: Any) -> OfferedLine:
     named = await _system_named(context, body.system_id)
-    changes = _changes(context, body, exclude=("system_id",))
+    changes = _changes(context, body, exclude=("system_id", "goal_ids"))
+    if body.goal_ids is not None:
+        serves = f"goals to {await _goals_named(context, body.goal_ids)}"
+        changes = serves if changes == "no change" else f"{changes}, {serves}"
     return OfferedLine(f"Change system {named}: {changes}", "system")
 
 

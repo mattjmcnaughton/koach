@@ -638,7 +638,7 @@ export interface paths {
     put?: never;
     /**
      * Add Goal
-     * @description Add a goal and its first system together.
+     * @description Add a goal with the systems serving it: a new one, existing ones, or both.
      */
     post: operations["add_goal_api_goals_post"];
     delete?: never;
@@ -1606,7 +1606,7 @@ export interface paths {
     put?: never;
     /**
      * Add System
-     * @description Add another system to a goal.
+     * @description Add a system serving one or more goals of a season.
      */
     post: operations["add_system_api_systems_post"];
     delete?: never;
@@ -1627,14 +1627,14 @@ export interface paths {
     post?: never;
     /**
      * Remove System
-     * @description End the system and its habits today; never a goal's last live system.
+     * @description End the system and its habits today; never a live goal's last system.
      */
     delete: operations["remove_system_api_systems__system_id__delete"];
     options?: never;
     head?: never;
     /**
      * Edit System
-     * @description Set a system's title or when-and-where line.
+     * @description Set a system's title, when-and-where line, or the goals it serves.
      */
     patch: operations["edit_system_api_systems__system_id__patch"];
     trace?: never;
@@ -2209,6 +2209,8 @@ export interface components {
        * Format: date
        */
       on_date: string;
+      /** Pace S Per Km */
+      pace_s_per_km?: string | null;
       /** Value */
       value: string;
     };
@@ -2512,7 +2514,7 @@ export interface components {
     /** GoalAddedOut */
     GoalAddedOut: {
       goal: components["schemas"]["GoalOut"];
-      system: components["schemas"]["SystemOut"];
+      system: components["schemas"]["SystemOut"] | null;
     };
     /**
      * GoalEdit
@@ -2526,7 +2528,8 @@ export interface components {
     };
     /**
      * GoalIn
-     * @description Add a goal with its first system (SEA-2).
+     * @description Add a goal with the systems serving it: a new `first_system`, existing
+     *     `system_ids`, or both; every goal has at least one (T71).
      */
     GoalIn: {
       /**
@@ -2534,11 +2537,13 @@ export interface components {
        * @enum {string}
        */
       direction: "at_least" | "at_most" | "between";
+      /** Distance M */
+      distance_m?: number | string | null;
       /** End Date */
       end_date?: string | null;
       /** Exercise Id */
       exercise_id?: string | null;
-      first_system: components["schemas"]["FirstSystemIn"];
+      first_system?: components["schemas"]["FirstSystemIn"] | null;
       /**
        * Id
        * Format: uuid
@@ -2557,7 +2562,7 @@ export interface components {
        * Reads
        * @enum {string}
        */
-      reads: "personal_record" | "body_weight" | "goal_values";
+      reads: "personal_record" | "body_weight" | "goal_values" | "best_time";
       /** Reps */
       reps?: number | null;
       /**
@@ -2567,6 +2572,11 @@ export interface components {
       season_id: string;
       /** Started On */
       started_on?: string | null;
+      /**
+       * System Ids
+       * @default []
+       */
+      system_ids: string[];
       /** Threshold */
       threshold: number | string;
       /** Threshold High */
@@ -2585,10 +2595,18 @@ export interface components {
     /** GoalOut */
     GoalOut: {
       /**
+       * Counts From
+       * Format: date
+       * @description The day it was created: an achievement reads the log from it (T71).
+       */
+      readonly counts_from: string;
+      /**
        * Direction
        * @enum {string}
        */
       direction: "at_least" | "at_most" | "between";
+      /** Distance M */
+      distance_m: string | null;
       /** End Date */
       end_date: string | null;
       /** Ended On */
@@ -2613,7 +2631,7 @@ export interface components {
        * Reads
        * @enum {string}
        */
-      reads: "personal_record" | "body_weight" | "goal_values";
+      reads: "personal_record" | "body_weight" | "goal_values" | "best_time";
       /** Reps */
       reps: number | null;
       /**
@@ -2637,6 +2655,7 @@ export interface components {
     };
     /** GoalStatusOut */
     GoalStatusOut: {
+      all_time_best: components["schemas"]["DayValueOut"] | null;
       /**
        * As Of
        * Format: date
@@ -2762,7 +2781,7 @@ export interface components {
     };
     /**
      * HabitEdit
-     * @description A habit's title and cue, or another system of the same goal to move to.
+     * @description A habit's title and cue, or another system of its season to move to.
      */
     HabitEdit: {
       /** Cue */
@@ -4527,6 +4546,8 @@ export interface components {
       | components["schemas"]["ErrorEvent"];
     /** SystemEdit */
     SystemEdit: {
+      /** Goal Ids */
+      goal_ids?: string[] | null;
       /** Title */
       title?: string | null;
       /** When Where */
@@ -4534,11 +4555,8 @@ export interface components {
     };
     /** SystemIn */
     SystemIn: {
-      /**
-       * Goal Id
-       * Format: uuid
-       */
-      goal_id: string;
+      /** Goal Ids */
+      goal_ids: string[];
       /**
        * Id
        * Format: uuid
@@ -4561,11 +4579,8 @@ export interface components {
     SystemOut: {
       /** Ended On */
       ended_on: string | null;
-      /**
-       * Goal Id
-       * Format: uuid
-       */
-      goal_id: string;
+      /** Goal Ids */
+      goal_ids: string[];
       /**
        * Id
        * Format: uuid
@@ -4573,6 +4588,8 @@ export interface components {
       id: string;
       /** Position */
       position: number;
+      /** Season Id */
+      season_id: string | null;
       /**
        * Started On
        * Format: date

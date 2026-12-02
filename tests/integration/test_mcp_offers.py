@@ -202,7 +202,7 @@ async def test_a_write_that_needs_another_open_offer_is_refused_with_the_hint(
             "add_system",
             {
                 "id": system,
-                "goal_id": goal["structuredContent"]["goal"]["id"],
+                "goal_ids": [goal["structuredContent"]["goal"]["id"]],
                 "title": "Walk after meals",
             },
         )

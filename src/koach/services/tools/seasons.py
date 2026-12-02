@@ -36,12 +36,12 @@ from koach.dtos.seasons import (
     SeasonFields,
     SystemEdit,
     SystemFields,
-    SystemOut,
     TargetIn,
     TargetOut,
     measure,
     reading,
     season_out,
+    system_out,
     target,
     tree_out,
 )
@@ -189,11 +189,12 @@ class FirstSystemArg(FirstSystemFields):
 
 
 class AddGoalIn(ToolInput, GoalFields):
-    first_system: FirstSystemArg
+    first_system: FirstSystemArg | None = None
 
 
 async def _add_goal(context: ToolCallContext, body: AddGoalIn) -> ToolOutcome:
     goal_id = context.derived_id()
+    first = body.first_system
     goal, system = await seasons.add_goal(
         context.sessions,
         context.actor,
@@ -203,15 +204,19 @@ async def _add_goal(context: ToolCallContext, body: AddGoalIn) -> ToolOutcome:
         identity=body.identity,
         started_on=body.started_on,
         reading=reading(body),
-        system_id=body.first_system.id or uuid.uuid5(goal_id, "first-system"),
-        system_title=body.first_system.title,
-        when_where=body.first_system.when_where,
+        system_id=None
+        if first is None
+        else first.id or uuid.uuid5(goal_id, "first-system"),
+        system_title=None if first is None else first.title,
+        when_where=None if first is None else first.when_where,
+        system_ids=body.system_ids,
     )
     return ToolOutcome(
         _reply(
-            goal=GoalOut.model_validate(goal), system=SystemOut.model_validate(system)
+            goal=GoalOut.model_validate(goal),
+            system=None if system is None else system_out(system),
         ),
-        _refs(goal_id=goal.id, system_id=system.id),
+        _refs(goal_id=goal.id, system_id=None if system is None else system.system.id),
     )
 
 
@@ -252,13 +257,13 @@ async def _add_system(context: ToolCallContext, body: AddSystemIn) -> ToolOutcom
         context.sessions,
         context.actor,
         system_id=context.derived_id(),
-        goal_id=body.goal_id,
+        goal_ids=body.goal_ids,
         title=body.title,
         when_where=body.when_where,
         started_on=body.started_on,
     )
     return ToolOutcome(
-        _reply(system=SystemOut.model_validate(system)), _refs(system_id=system.id)
+        _reply(system=system_out(system)), _refs(system_id=system.system.id)
     )
 
 
@@ -271,7 +276,7 @@ async def _edit_system(context: ToolCallContext, body: EditSystemIn) -> ToolOutc
         context.sessions, context.actor, body.system_id, _changes(body, "system_id")
     )
     return ToolOutcome(
-        _reply(system=SystemOut.model_validate(system)), _refs(system_id=system.id)
+        _reply(system=system_out(system)), _refs(system_id=system.system.id)
     )
 
 
@@ -284,8 +289,8 @@ async def _remove_system(context: ToolCallContext, body: RemoveSystemIn) -> Tool
         context.sessions, context.actor, body.system_id
     )
     return ToolOutcome(
-        _reply(system=SystemOut.model_validate(system)),
-        _refs(system_id=system.id, ended_on=system.ended_on),
+        _reply(system=system_out(system)),
+        _refs(system_id=system.system.id, ended_on=system.system.ended_on),
     )
 
 
@@ -452,13 +457,19 @@ SEASON_TOOLS: tuple[CatalogTool, ...] = (
     ),
     CatalogTool(
         "add_goal",
-        "Add a goal to a season with its first system; give first_system an id "
-        "to add habits to it in the same offer. A reach goal is met once; "
-        "a keep goal holds a number within its threshold over a window. It reads "
-        "body weight (give load_unit kg or lb) or goal values the person records "
-        "(name the unit, such as min or cm). `between` is for keep goals and "
-        "needs threshold_high. Its kind, reading, threshold and end date cannot "
-        "change later.",
+        "Add a goal to a season with the systems serving it: every goal needs at "
+        "least one. Give first_system to create a new one with it (give it an id "
+        "to add habits to it in the same offer), system_ids for existing systems "
+        "of the season, or both. An Achievement (kind reach) is met once; a State "
+        "(kind keep) holds a number within its threshold over a window. It reads "
+        "body weight (give load_unit kg or lb), goal values the person records "
+        "(name the unit, such as min or cm), a personal record (exercise_id and "
+        "reps, load_unit), or best_time: an achievement with direction at_most, "
+        "distance_m in metres and the threshold in seconds, read from logged "
+        "runs at least that long. An achievement counts only what is logged on "
+        "or after started_on, the day it counts from (today by default). "
+        "`between` is for states and needs threshold_high. Its kind, reading, "
+        "distance, threshold and end date cannot change later.",
         "POST /api/goals",
         AddGoalIn,
         _add_goal,
@@ -475,8 +486,9 @@ SEASON_TOOLS: tuple[CatalogTool, ...] = (
     ),
     CatalogTool(
         "remove_goal",
-        "Remove a goal: it, its systems and their habits end today, earlier "
-        "periods still show them, and no entry or goal value is deleted.",
+        "Remove a goal: it, each system serving only it and their habits end "
+        "today; a system also serving another live goal goes on. Earlier periods "
+        "still show them, and no entry or goal value is deleted.",
         "DELETE /api/goals/{goal_id}",
         RemoveGoalIn,
         _remove_goal,
@@ -484,7 +496,8 @@ SEASON_TOOLS: tuple[CatalogTool, ...] = (
     ),
     CatalogTool(
         "add_system",
-        "Add a system, a repeatable way of pursuing a goal, to a goal.",
+        "Add a system, a repeatable way of pursuing goals, serving one or more "
+        "goals of one season (goal_ids).",
         "POST /api/systems",
         AddSystemIn,
         _add_system,
@@ -493,7 +506,9 @@ SEASON_TOOLS: tuple[CatalogTool, ...] = (
     ),
     CatalogTool(
         "edit_system",
-        "Change a system's title or when-and-where line.",
+        "Change a system's title or when-and-where line, or replace the goals it "
+        "serves (goal_ids). Dropping a goal it is the last live system of is "
+        "refused.",
         "PATCH /api/systems/{system_id}",
         EditSystemIn,
         _edit_system,
@@ -501,8 +516,9 @@ SEASON_TOOLS: tuple[CatalogTool, ...] = (
     ),
     CatalogTool(
         "remove_system",
-        "Remove a system and its habits from today. A goal's last system "
-        "cannot be removed; remove the goal instead.",
+        "Remove a system and its habits from today. The last live system "
+        "serving a live goal cannot be removed: add another system to that goal "
+        "first, or remove the goal.",
         "DELETE /api/systems/{system_id}",
         RemoveSystemIn,
         _remove_system,
@@ -525,7 +541,7 @@ SEASON_TOOLS: tuple[CatalogTool, ...] = (
     ),
     CatalogTool(
         "edit_habit",
-        "Change a habit's title or cue, or move it to another system of the same goal.",
+        "Change a habit's title or cue, or move it to another system of its season.",
         "PATCH /api/habits/{habit_id}",
         EditHabitIn,
         _edit_habit,

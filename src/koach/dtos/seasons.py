@@ -16,7 +16,7 @@ from decimal import Decimal
 from typing import TYPE_CHECKING, Annotated
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, computed_field
 
 from koach.domain.seasons import (
     ActivityType,
@@ -38,7 +38,7 @@ from koach.domain.seasons import (
 from koach.models.seasons import Season, Source
 
 if TYPE_CHECKING:
-    from koach.services.seasons import SeasonView
+    from koach.services.seasons import SeasonView, SystemView
 
 Title = Annotated[str, Field(max_length=200)]
 Line = Annotated[str | None, Field(max_length=500)]
@@ -79,7 +79,15 @@ class FirstSystemIn(FirstSystemFields):
 
 
 class GoalFields(_In):
-    """A goal (SEA-2). `reads: personal_record` names an exercise measured by reps."""
+    """A goal (SEA-2). `reads: personal_record` names an exercise measured by reps.
+
+    `kind`: `reach` is an Achievement, met once; `keep` is a State, held over a
+    window. `started_on` is the day it counts from, today by default: an
+    achievement reads only what is logged on or after it (T71).
+    `reads: best_time` is an achievement with `direction: at_most`, a
+    `distance_m` in metres and a `threshold` in seconds, such as a 10K under
+    50:00 (distance_m 10000, threshold 3000).
+    """
 
     season_id: UUID
     title: Title
@@ -95,14 +103,18 @@ class GoalFields(_In):
     unit: Annotated[str | None, Field(max_length=40)] = None
     exercise_id: UUID | None = None
     reps: Annotated[int | None, Field(ge=1)] = None
+    distance_m: Number | None = None
     end_date: date | None = None
+    # Existing systems of the season that also serve it (T71).
+    system_ids: Annotated[list[UUID], Field(max_length=50)] = []
 
 
 class GoalIn(GoalFields):
-    """Add a goal with its first system (SEA-2)."""
+    """Add a goal with the systems serving it: a new `first_system`, existing
+    `system_ids`, or both; every goal has at least one (T71)."""
 
     id: UUID
-    first_system: FirstSystemIn
+    first_system: FirstSystemIn | None = None
 
 
 class GoalEdit(_In):
@@ -113,7 +125,8 @@ class GoalEdit(_In):
 
 
 class SystemFields(_In):
-    goal_id: UUID
+    # The goals it serves: one or more live goals of one season (T71).
+    goal_ids: Annotated[list[UUID], Field(min_length=1, max_length=50)]
     title: Title
     when_where: Line = None
     started_on: date | None = None
@@ -126,6 +139,9 @@ class SystemIn(SystemFields):
 class SystemEdit(_In):
     title: Title | None = None
     when_where: Line = None
+    # Replaces the goals it serves; dropping a goal it is the last live system
+    # of is refused (`last_system`).
+    goal_ids: Annotated[list[UUID] | None, Field(min_length=1, max_length=50)] = None
 
 
 class TargetIn(_In):
@@ -156,7 +172,7 @@ class HabitIn(HabitFields):
 
 
 class HabitEdit(_In):
-    """A habit's title and cue, or another system of the same goal to move to."""
+    """A habit's title and cue, or another system of its season to move to."""
 
     title: Title | None = None
     cue: Line = None
@@ -179,6 +195,7 @@ def reading(body: GoalFields) -> GoalReading:
         unit=body.unit,
         exercise_id=body.exercise_id,
         reps=body.reps,
+        distance_m=body.distance_m,
         end_date=body.end_date,
     )
 
@@ -234,21 +251,47 @@ class GoalOut(_Out):
     reads: GoalReads
     exercise_id: UUID | None
     reps: int | None
+    # best_time: the distance it times, metres.
+    distance_m: Decimal | None
     unit: str | None
     direction: GoalDirection
-    # kg for body weight and loads; the goal's own unit for goal values.
+    # kg for body weight and loads; seconds for best time; the goal's own unit
+    # for goal values.
     threshold: Decimal
     threshold_high: Decimal | None
+
+    @computed_field
+    @property
+    def counts_from(self) -> date:
+        """The day it was created: an achievement reads the log from it (T71)."""
+        return self.started_on
 
 
 class SystemOut(_Out):
     id: UUID
-    goal_id: UUID
+    # Null only for a system the release before T71 added, until T84.
+    season_id: UUID | None
+    # The goals it serves, in the order they were linked (T71).
+    goal_ids: list[UUID]
     title: str
     when_where: str | None
     position: int
     started_on: date
     ended_on: date | None
+
+
+def system_out(view: "SystemView") -> SystemOut:
+    system = view.system
+    return SystemOut(
+        id=system.id,
+        season_id=system.season_id,
+        goal_ids=view.goal_ids,
+        title=system.title,
+        when_where=system.when_where,
+        position=system.position,
+        started_on=system.started_on,
+        ended_on=system.ended_on,
+    )
 
 
 class HabitOut(_Out):
@@ -288,7 +331,8 @@ class CheckInOut(_Out):
 
 class GoalAddedOut(BaseModel):
     goal: GoalOut
-    system: SystemOut
+    # The new system created with it; null when only existing ones serve it.
+    system: SystemOut | None
 
 
 class HabitAddedOut(BaseModel):
@@ -337,7 +381,7 @@ def tree_out(view: "SeasonView") -> SeasonTreeOut:
                 goal=GoalOut.model_validate(g.goal),
                 systems=[
                     SystemNode(
-                        system=SystemOut.model_validate(s.system),
+                        system=system_out(s),
                         habits=[
                             HabitNode(
                                 habit=HabitOut.model_validate(h.habit),

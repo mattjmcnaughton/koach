@@ -67,7 +67,11 @@ async def _goal_with_habits(browser, season_id: str, deadlift: str, n: int) -> N
     system = await _ok(
         await browser.koach.post(
             "/api/systems",
-            json={"id": str(uuid4()), "goal_id": record["id"], "title": f"Lift {n}"},
+            json={
+                "id": str(uuid4()),
+                "goal_ids": [record["id"]],
+                "title": f"Lift {n}",
+            },
         )
     )
     await _habit(browser, system["id"], title=f"Steps {n}")

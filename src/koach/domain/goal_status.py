@@ -7,9 +7,14 @@ day, which the helpers here build:
 - a personal record: per day, the heaviest known load in a working set of the
   goal's exercise with at least `reps` known reps (`personal_records`);
 - body weight: per day, that day's latest weigh-in (`latest_per_day`);
-- goal values: the day's live goal value, one a day already.
+- goal values: the day's live goal value, one a day already;
+- best time: per day, the fastest run at least the goal's distance, its time
+  scaled to that distance at the run's average pace (`best_times`).
 
-Only days from `started_on` to the as-of date count. The as-of date is today,
+Only days from `started_on`, the day the goal was created, to the as-of date
+count (T71): a set or run before it never reaches the goal. An achievement
+(reach goal) also reports its all-time best up to the as-of date, before its
+start too, shown beside it and never deciding it. The as-of date is today,
 or the day before `ended_on` for a removed goal. A day's value **meets** the
 goal when it satisfies the direction against the threshold; `between` includes
 both ends.
@@ -19,7 +24,7 @@ Nothing here counts how long a goal has held or since it slipped (SEA-12);
 """
 
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any, Literal
@@ -110,6 +115,9 @@ class GoalStatus:
     weeks: tuple[WeekMark, ...] = ()
     weeks_recorded: int | None = None
     weeks_total: int | None = None
+    # Achievements: the best value up to the as-of date, from before the goal
+    # started too; None when there is none, and for state (keep) goals.
+    all_time_best: DayValue | None = None
 
 
 # --- series -------------------------------------------------------------------
@@ -152,6 +160,41 @@ def personal_records(
     return [DayValue(day, value) for day, value in sorted(best.items())]
 
 
+@dataclass(frozen=True)
+class RunFact:
+    """A finished run, as a best-time goal reads it (T71).
+
+    `seconds` and `metres` are None when not recorded (constitution 1.1);
+    `estimated` when either is an estimate.
+    """
+
+    day: date
+    seconds: int | None
+    metres: Decimal | None
+    estimated: bool = False
+
+
+def best_times(runs: Iterable[RunFact], distance_m: Decimal) -> list[DayValue]:
+    """Per day, the fastest time over `distance_m` from runs at least that long.
+
+    A longer run's time is scaled to the distance at its average pace, to the
+    nearest second. A run with an unknown time or distance never counts.
+    """
+    best: dict[date, DayValue] = {}
+    for run in runs:
+        if run.seconds is None or run.metres is None or run.metres < distance_m:
+            continue
+        time = (Decimal(run.seconds) * distance_m / run.metres).quantize(Decimal(1))
+        if run.day not in best or time < best[run.day].value:
+            best[run.day] = DayValue(run.day, time, run.estimated)
+    return [best[day] for day in sorted(best)]
+
+
+def pace_s_per_km(seconds: Decimal, distance_m: Decimal) -> Decimal:
+    """Seconds per km over a distance, to a tenth of a second."""
+    return (seconds * 1000 / distance_m).quantize(Decimal("0.1"))
+
+
 def latest_per_day(values: Iterable[DayValue]) -> list[DayValue]:
     """Each day's last value, given in the log's order, oldest first (LOG-5)."""
     latest: dict[date, DayValue] = {}
@@ -171,8 +214,17 @@ def goal_status(rule: GoalRule, series: Sequence[DayValue], today: date) -> Goal
         key=lambda v: v.day,
     )
     if rule.kind == "reach":
-        return _reach(rule, counted, as_of)
+        status = _reach(rule, counted, as_of)
+        ever = sorted((v for v in series if v.day <= as_of), key=lambda v: v.day)
+        return replace(status, all_time_best=_best(rule, ever))
     return _keep(rule, counted, as_of)
+
+
+def _best(rule: GoalRule, values: list[DayValue]) -> DayValue | None:
+    """The highest value for an at-least goal, the lowest for an at-most one;
+    the earliest day wins a tie."""
+    pick = max if rule.direction == "at_least" else min
+    return pick(values, key=lambda v: v.value, default=None)
 
 
 def _decided(
@@ -188,8 +240,7 @@ def _reach(rule: GoalRule, values: list[DayValue], as_of: date) -> GoalStatus:
         if rule.meets(value.value):
             # The earliest day that meets it; it stays reached while it stands.
             return _decided("reached", as_of, value)
-    pick = max if rule.direction == "at_least" else min
-    best = pick(values, key=lambda v: v.value, default=None)
+    best = _best(rule, values)
     late = rule.end_date is not None and as_of > rule.end_date
     return _decided("not_reached_by" if late else "not_yet", as_of, best)
 

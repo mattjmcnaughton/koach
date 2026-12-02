@@ -5,6 +5,7 @@ import { type Units, todayIn } from "@/features/log/measurements";
 import { useOffDay, useOffDays } from "@/features/off-days/offDays";
 import { Answer } from "@/features/season/Answer";
 import type { HabitNode, Target } from "@/features/season/format";
+import { treeHabits } from "@/features/season/format";
 import {
   type HabitProgress,
   compactProgress,
@@ -57,9 +58,7 @@ export function TodayScreen() {
   });
   const byHabit = new Map(progress.data?.habits.map((h) => [h.habit_id, h]));
   const progressOf: ProgressOf = (id) => byHabit.get(id);
-  const { rings, rest } = ringHabits(
-    tree.data?.current?.goals.flatMap((g) => g.systems.flatMap((s) => s.habits)) ?? [],
-  );
+  const { rings, rest } = ringHabits(treeHabits(tree.data?.current?.goals ?? []));
   // The quick-add chips sit above the Tell Koach bar (UI-10): Today mounts
   // them into the dock's slot, so the shared dock knows nothing of Today.
   const [dock, setDock] = useState<Element | null>(null);

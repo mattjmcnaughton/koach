@@ -25,7 +25,7 @@ from koach.domain.units import to_metric
 
 Period = Literal["day", "week"]
 GoalKind = Literal["reach", "keep"]
-GoalReads = Literal["personal_record", "body_weight", "goal_values"]
+GoalReads = Literal["personal_record", "body_weight", "goal_values", "best_time"]
 GoalDirection = Literal["at_least", "at_most", "between"]
 LoadUnit = Literal["kg", "lb"]
 Measure = Literal["check_in", "count", "amount"]
@@ -48,6 +48,7 @@ class HasEffectiveFrom(Protocol):
 # A goal's columns fixed once it is added (SEA-2f); `goal_columns` returns them.
 GOAL_FIXED = (
     "kind",
+    "distance_m",
     "end_date",
     "reads",
     "exercise_id",
@@ -115,6 +116,8 @@ class GoalReading:
     unit: str | None = None
     exercise_id: UUID | None = None
     reps: int | None = None
+    # best_time: the distance it times, in metres.
+    distance_m: Decimal | None = None
     end_date: date | None = None
 
     def problems(self, started_on: date) -> Problems:
@@ -133,6 +136,14 @@ class GoalReading:
                 found.append(("unit", "a goal read from goal values names its unit"))
             if self.load_unit is not None:
                 found.append(("load_unit", "goal values stay in the goal's own unit"))
+        elif self.reads == "best_time":
+            # A time over a distance: the threshold is seconds, never a load.
+            if self.unit is not None:
+                found.append(("unit", "a best time is in seconds"))
+            if self.load_unit is not None:
+                found.append(("load_unit", "a best time is in seconds"))
+            if self.threshold <= 0:
+                found.append(("threshold", "a time in seconds, more than zero"))
         else:
             if self.unit is not None:
                 found.append(("unit", "only goals read from goal values name a unit"))
@@ -151,6 +162,13 @@ class GoalReading:
                 found.append(("reps", "a personal-record goal names reps, 1 or more"))
         elif self.exercise_id is not None or self.reps is not None:
             found.append(("exercise_id", "only personal-record goals name an exercise"))
+        if self.reads == "best_time":
+            if self.kind != "reach" or self.direction != "at_most":
+                found.append(("reads", "a best time is an at-most achievement"))
+            if self.distance_m is None or self.distance_m <= 0:
+                found.append(("distance_m", "a best-time goal names a distance in m"))
+        elif self.distance_m is not None:
+            found.append(("distance_m", "only best-time goals name a distance"))
         if self.end_date is not None and self.end_date < started_on:
             found.append(("end_date", "on or after the day the goal starts"))
         return found
@@ -169,6 +187,7 @@ class GoalReading:
             "reads": self.reads,
             "exercise_id": self.exercise_id,
             "reps": self.reps,
+            "distance_m": self.distance_m,
             "unit": self.unit.strip() if self.unit else None,
             "direction": self.direction,
             "threshold": stored(self.threshold),

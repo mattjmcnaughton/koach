@@ -6,6 +6,7 @@ import {
   type Season,
   goalKindLine,
   goalThreshold,
+  goalValueText,
   habitLine,
   seasonSpan,
   seasonWeek,
@@ -25,6 +26,8 @@ const goal = (overrides: Partial<Goal>): Goal =>
     reads: "body_weight",
     exercise_id: null,
     reps: null,
+    distance_m: null,
+    counts_from: "2026-11-02",
     unit: null,
     direction: "between",
     // 165 and 172 lb, stored in kg exactly.
@@ -68,8 +71,23 @@ describe("goal lines", () => {
       end_date: "2027-01-31",
     });
     expect(goalThreshold(run, "us")).toBe("Values you record at most 25 min");
-    expect(goalKindLine(run)).toBe("Reach goal · by Jan 31");
-    expect(goalKindLine(goal({ end_date: "2027-03-31" }))).toBe("Keep goal · until Mar 31");
+    expect(goalKindLine(run)).toBe("Achievement · counts from Nov 2 · by Jan 31");
+    expect(goalKindLine(goal({ end_date: "2027-03-31" }))).toBe("State · until Mar 31");
+  });
+
+  it("shows a best time with its pace in the person's units (T71)", () => {
+    const tenK = goal({
+      kind: "reach",
+      reads: "best_time",
+      direction: "at_most",
+      distance_m: "10000",
+      threshold: "3000",
+      threshold_high: null,
+    });
+    expect(goalThreshold(tenK, "us")).toBe("10 km in 50:00 or less");
+    // 49:08 over 10 km is 294.8 s/km: 7:54 a mile, 4:55 a km.
+    expect(goalValueText(tenK, "2948", "us")).toBe("49:08 · 7:54/mi");
+    expect(goalValueText(tenK, "2948", "metric")).toBe("49:08 · 4:55/km");
   });
 });
 

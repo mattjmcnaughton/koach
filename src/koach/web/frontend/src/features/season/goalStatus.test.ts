@@ -16,6 +16,8 @@ const goal = (overrides: Partial<Goal>): Goal =>
     reads: "body_weight",
     exercise_id: null,
     reps: null,
+    distance_m: null,
+    counts_from: "2026-11-02",
     unit: null,
     direction: "between",
     threshold: "75",
@@ -32,6 +34,7 @@ const status = (overrides: Partial<GoalStatus>): GoalStatus => ({
   weeks: [],
   weeks_recorded: null,
   weeks_total: null,
+  all_time_best: null,
   ...overrides,
 });
 
@@ -46,7 +49,32 @@ describe("goal status line", () => {
     ).toBe("Not yet · best 25.4 min");
     expect(goalStatusLine(fiveK, status({ state: "not_yet" }), "us")).toBe("Not yet · no values");
     const lift = goal({ kind: "reach", reads: "personal_record" });
-    expect(goalStatusLine(lift, status({ state: "not_yet" }), "metric")).toBe("Not yet · no sets");
+    expect(goalStatusLine(lift, status({ state: "not_yet" }), "metric")).toBe(
+      "Not yet · no sets since Nov 2",
+    );
+  });
+
+  it("shows an achievement's all-time best beside what counts (T71)", () => {
+    const tenK = goal({
+      kind: "reach",
+      reads: "best_time",
+      direction: "at_most",
+      distance_m: "10000",
+      threshold: "3000",
+      threshold_high: null,
+      counts_from: "2026-11-29",
+    });
+    const ever = day("2026-11-28", "2948");
+    expect(goalStatusLine(tenK, status({ state: "not_yet", all_time_best: ever }), "us")).toBe(
+      "Not yet · no runs since Nov 29 · all-time 49:08 · 7:54/mi on Nov 28",
+    );
+    expect(
+      goalStatusLine(tenK, status({ state: "reached", value: ever, all_time_best: ever }), "us"),
+    ).toBe("Reached Nov 28 · 49:08 · 7:54/mi");
+    // When the best that counts is the best ever, it shows once.
+    expect(
+      goalStatusLine(tenK, status({ state: "not_yet", value: ever, all_time_best: ever }), "us"),
+    ).toBe("Not yet · best 49:08 · 7:54/mi");
   });
 
   it("names the reaching day and the end date it missed", () => {

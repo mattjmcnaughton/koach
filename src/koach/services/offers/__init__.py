@@ -476,7 +476,7 @@ class OfferView:
         """How many of each noun, in `lines.NOUN_ORDER`, then as first drafted.
 
         A write counts its line's `count`: a program start, its workouts. A
-        goal comes with its first system, so it counts one of each; making
+        goal with a new first system counts one of each; making
         current a season the same offer creates is not another season.
         """
         found: Counter[str] = Counter()
@@ -487,7 +487,7 @@ class OfferView:
             ):
                 continue
             found[write.noun] += write.count
-            if write.tool == "add_goal":
+            if write.tool == "add_goal" and write.input.get("first_system"):
                 found["system"] += 1
             if write.created_id is not None:
                 created.add(write.created_id)

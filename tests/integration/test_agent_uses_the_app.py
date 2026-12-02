@@ -293,8 +293,23 @@ def _stages() -> list[Callable[[Ids], list[Step]]]:
             ),
             (
                 "add_system",
-                {"goal_id": ids["waist_goal"], "title": "Walk after meals"},
+                {"goal_ids": [ids["waist_goal"]], "title": "Walk after meals"},
                 ("waist_system", ("system", "id")),
+            ),
+            # An achievement read from runs, served by the existing system (T71).
+            (
+                "add_goal",
+                {
+                    "season_id": ids["season"],
+                    "title": "10K under 50:00",
+                    "kind": "reach",
+                    "reads": "best_time",
+                    "direction": "at_most",
+                    "distance_m": "10000",
+                    "threshold": "3000",
+                    "system_ids": [ids["system"]],
+                },
+                ("ten_k", ("goal", "id")),
             ),
             ("edit_goal", {"goal_id": ids["goal"], "identity": "I lift."}),
             ("edit_system", {"system_id": ids["system"], "when_where": "Gym, 7am"}),
@@ -430,6 +445,7 @@ def _stages() -> list[Callable[[Ids], list[Step]]]:
             ("delete_goal_value", {"value_id": ids["goal_value"]}),
             ("remove_system", {"system_id": ids["waist_system"]}),
             ("remove_goal", {"goal_id": ids["waist_goal"]}),
+            ("remove_goal", {"goal_id": ids["ten_k"]}),
             ("remove_template", {"template_id": ids["template"]}),
             ("remove_progression_rule", {"rule_id": ids["rule"]}),
             (

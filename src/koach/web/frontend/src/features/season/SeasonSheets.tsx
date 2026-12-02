@@ -105,7 +105,7 @@ export function SystemSheet({
     const body = { title, when_where: blankToNull(whenWhere) };
     await (system
       ? apiFetch("/api/systems/{system_id}", { method: "patch", params: { system_id: id }, body })
-      : apiFetch("/api/systems", { method: "post", body: { id, goal_id: goalId, ...body } }));
+      : apiFetch("/api/systems", { method: "post", body: { id, goal_ids: [goalId], ...body } }));
     if (rule !== null) {
       await writeRule(existing, { system_id: id }, rule, ruleId);
       await queryClient.invalidateQueries({ queryKey: rulesKey });

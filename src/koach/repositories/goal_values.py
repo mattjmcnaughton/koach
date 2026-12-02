@@ -13,7 +13,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from koach.domain.goal_status import DayValue, SetFact
+from koach.domain.goal_status import DayValue, RunFact, SetFact
 from koach.models.entries import Entry, Measurement
 from koach.models.goal_values import GoalValue
 from koach.models.training import RecordedSet, TrainingSession
@@ -181,4 +181,38 @@ async def working_sets(
     return [
         SetFact(day, exercise_id, load, reps, warm_up=set_type == "warm_up")
         for day, exercise_id, load, reps, set_type in rows
+    ]
+
+
+async def runs(
+    session: AsyncSession, user_id: UUID, first: date, last: date
+) -> list[RunFact]:
+    """Live runs dated `first` to `last`, with their duration and distance (T71).
+
+    One statement, whatever the number of best-time goals.
+    """
+    rows = await session.execute(
+        select(
+            Entry.local_date,
+            TrainingSession.duration_seconds,
+            TrainingSession.distance_m,
+            TrainingSession.estimated,
+        )
+        .join(
+            Entry,
+            (Entry.id == TrainingSession.id)
+            & (Entry.user_id == TrainingSession.user_id),
+        )
+        .where(
+            TrainingSession.user_id == user_id,
+            TrainingSession.deleted_at.is_(None),
+            Entry.deleted_at.is_(None),
+            TrainingSession.activity_type == "run",
+            Entry.local_date.between(first, last),
+        )
+        .order_by(Entry.local_date)
+    )
+    return [
+        RunFact(day, seconds, metres, bool(estimated))
+        for day, seconds, metres, estimated in rows
     ]

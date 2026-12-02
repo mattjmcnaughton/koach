@@ -63,6 +63,7 @@ export function AddGoalSheet({
           exercise_id: record ? (exercise?.id ?? null) : null,
           reps: record ? Number(reps) : null,
           end_date: endDate || null,
+          system_ids: [],
           first_system: { id: ids.system, title: systemTitle, when_where: blankToNull(whenWhere) },
         },
       }),
@@ -82,8 +83,8 @@ export function AddGoalSheet({
         legend="Kind"
         value={kind}
         options={[
-          ["reach", "Reach it once"],
-          ["keep", "Keep it within"],
+          ["reach", "Achievement"],
+          ["keep", "State"],
         ]}
         onChange={(value) => {
           setKind(value);

@@ -4,7 +4,7 @@ import { useOffDay, useOffDays } from "@/features/off-days/offDays";
 import { ProgramsSheet } from "@/features/programs/ProgramsSheet";
 import { RecordMarks } from "@/features/season/RecordMarks";
 import type { HabitNode } from "@/features/season/format";
-import { habitLine } from "@/features/season/format";
+import { habitLine, treeHabits } from "@/features/season/format";
 import {
   type HabitProgress,
   compactProgress,
@@ -414,8 +414,8 @@ function WeekHabits({ start, current }: { start: string; current: boolean }) {
     queryKey: ["entries", "progress", start],
     queryFn: () => apiFetch("/api/progress", { query: { on: start } }),
   });
-  const habits: HabitNode[] = (tree.data?.current?.goals ?? []).flatMap((g) =>
-    g.systems.flatMap((s) => s.habits.filter((h) => h.habit.period === "week")),
+  const habits: HabitNode[] = treeHabits(tree.data?.current?.goals ?? []).filter(
+    (h) => h.habit.period === "week",
   );
   if (tree.isError || progress.isError) {
     return (

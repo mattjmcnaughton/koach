@@ -115,7 +115,10 @@ agent that writes a setup directly is within the mode.
 - **Order.** `create_season`, `make_season_current`, `add_goal`, `add_system`,
   `add_habit`, `set_habit_target`, `add_exercise`, `create_template`,
   `create_program`, `start_program`, then training maxes. Give `add_goal`'s
-  `first_system` an `id` so habits in the same offer can be added to it.
+  `first_system` an `id` so habits in the same offer can be added to it. Every
+  goal needs a system (T71): a later goal that an earlier system also serves
+  names it in `system_ids` instead of a new `first_system`, and `add_system`
+  takes `goal_ids`, one or more goals of the season.
 - **Leaving out the basis** (D39). Inside an offer, `start_program`,
   `set_off_day` and `edit_later_weeks` may leave out `slots`,
   `remove_plan_item_ids` and `planned_workout_ids`: there is no preview yet
@@ -131,7 +134,7 @@ agent that writes a setup directly is within the mode.
   habit target, exercise, template, program, workout, progression rule,
   training max, then the rest ("1 season · 1 goal · 1 system · 2 habits · 2
   habit targets · 2 templates · 1 program · 8 workouts"). A goal counts its
-  first system; making current the season the offer creates is not a second
+  new first system, if it has one; making current the season the offer creates is not a second
   season. `make_season_current`'s line names the season it replaces, which
   then shows under Other seasons.
 - **Size.** At most 50 writes; offer a larger setup in two parts, the second

@@ -15,8 +15,14 @@ A phase of life organized around a few chosen health goals, with a start date an
 _Avoid_: Phase, program, block, quarter
 
 **Goal**:
-A quantifiable result the person wants from a season: one number Koach reads, compared with a threshold, such as "deadlift 140 kg for 1 rep" or "body weight between 75 and 78 kg". The number comes from a personal record, from body weight, or from **goal values** the person records. It is a **reach goal** or a **keep goal**, with an optional **end date**. It can carry an optional **identity**, who the person is becoming, such as "someone who trains", which holds the softer aspiration. A goal is pursued through one or more systems.
+A quantifiable result the person wants from a season: one number Koach reads, compared with a threshold, such as "deadlift 140 kg for 1 rep" or "body weight between 75 and 78 kg". The number comes from a personal record, from body weight, or from **goal values** the person records. It is an **achievement** (stored as a reach goal) or a **state** (stored as a keep goal), with an optional **end date**. An achievement counts only what is logged on or after the day the goal was created; its all-time best shows beside it. A run goal reads the **best time** over its distance from the log. It can carry an optional **identity**, who the person is becoming, such as "someone who trains", which holds the softer aspiration. A goal is pursued through one or more systems.
 _Avoid_: Objective, target, resolution, intent
+
+**Achievement**:
+The screens' and tools' name for a reach goal: a goal met once.
+
+**State**:
+The screens' and tools' name for a keep goal: a goal held within its threshold over a window.
 
 **Reach goal**:
 A goal met once, when its number first reaches the threshold, such as a first unassisted pull-up or a 21.1 km run. It reads not yet until then, then reached on the date it happened. An end date is the date to reach it by; after it, the goal reads not reached by that date and can still be reached. Reaching it ends nothing: its systems continue until the person removes them.
@@ -35,11 +41,11 @@ The optional last day of a goal: the date a reach goal is to be reached by, or t
 _Avoid_: Deadline, by-date
 
 **System**:
-How the person pursues a goal: a named, repeatable process, such as "Lift twice a week" or "Weekday eating", with an optional line on when and where it runs, such as "Mon and Thu at 7, before work". A system holds the habits that run it and, from R2, a program; the person adjusts it as the season shows what works. A goal has at least one system, and each system serves one goal.
+How the person pursues a goal: a named, repeatable process, such as "Lift twice a week" or "Weekday eating", with an optional line on when and where it runs, such as "Mon and Thu at 7, before work". A system holds the habits that run it and, from R2, a program; the person adjusts it as the season shows what works. Goals and systems are peers in a season: every goal has at least one system, and a system serves one or more of its season's goals.
 _Avoid_: Routine, plan, strategy, approach
 
 **Habit**:
-A specific, trackable thing the person does repeatedly as part of a system, such as "8,000 steps a day", "strength sessions, twice a week" or "screens off by 10 pm". A system has zero or more habits; habits can change while the system and goal stay the same. A habit can carry an optional **cue**, when, where or after what it happens, such as "after my morning coffee". Removing a goal, system or habit ends it, and everything under it, from that date: earlier periods still show and judge it.
+A specific, trackable thing the person does repeatedly as part of a system, such as "8,000 steps a day", "strength sessions, twice a week" or "screens off by 10 pm". A system has zero or more habits, and each habit has one home system; habits can change while the system and goal stay the same. A habit can carry an optional **cue**, when, where or after what it happens, such as "after my morning coffee". Removing a goal, system or habit ends it, and everything under it, from that date: earlier periods still show and judge it.
 _Avoid_: Practice, commitment, target, routine, streak
 
 **Measure**:

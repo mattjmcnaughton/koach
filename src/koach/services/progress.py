@@ -89,7 +89,7 @@ async def read_progress(
         if season is None:
             return ProgressView(None, day, [])
         tree = await seasons.season_tree(session, season, day)
-        habits = [h.habit for g in tree.goals for s in g.systems for h in s.habits]
+        habits = [h.habit for h in tree.habits()]
         if not habits:
             return ProgressView(season.id, day, [])
         spans = {h.id: periods(rule_of(h), day) for h in habits}

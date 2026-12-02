@@ -10,6 +10,8 @@ value, a weigh-in and, from T13, a recorded set.
 """
 
 import asyncio
+from datetime import date
+from decimal import Decimal
 from uuid import UUID, uuid4
 
 import pytest
@@ -632,3 +634,128 @@ async def test_delete_all_my_data_removes_goal_values(browsers, owner_engine):
     await _ok(await ada.koach.post("/api/delete-all-my-data"))
     assert await _scalar(owner_engine, count, u=ada_id) == 0
     assert await _scalar(owner_engine, count, u=grace_id) == 1
+
+
+# --- T71: counts from the day a goal was created, and best time ----------------
+
+TEN_K = {
+    "title": "10K under 50:00",
+    "kind": "reach",
+    "reads": "best_time",
+    "direction": "at_most",
+    "threshold": "3000",
+    "threshold_high": None,
+    "load_unit": None,
+    "distance_m": "10000",
+}
+
+
+async def _run(browser, day, seconds: int | None, km: str | None) -> str:
+    body = {
+        "id": str(uuid4()),
+        "local_date": day.isoformat(),
+        "activity_type": "run",
+        "duration_seconds": seconds,
+        "distance": None if km is None else {"value": km, "unit": "km"},
+    }
+    await _ok(await browser.koach.post("/api/training-sessions", json=body))
+    return body["id"]
+
+
+async def test_a_10k_goal_reads_49_08_only_when_created_by_the_day_of_the_run(
+    browsers, monkeypatch
+):
+    """T71's first proof: a 10,000 m run of 49:08 on 28 Nov reads 49:08
+    (7:54/mi) for a 10K goal created on 28 Nov, and none for one created on
+    29 Nov, which still shows 49:08 as its all-time best."""
+    monkeypatch.setattr(seasons, "now", _on(date(2026, 12, 2)))
+    ada, _ = await _signed_in(browsers)
+    season = await _season(ada)
+    on_28 = await _add_goal(ada, season["id"], **TEN_K, started_on="2026-11-28")
+    on_29 = await _add_goal(ada, season["id"], **TEN_K, started_on="2026-11-29")
+    assert on_29["counts_from"] == "2026-11-29"
+    await _run(ada, date(2026, 11, 28), 49 * 60 + 8, "10")
+    # Neither a run too short, nor one without a time, ever counts.
+    await _run(ada, date(2026, 11, 30), 20 * 60, "5")
+    await _run(ada, date(2026, 12, 1), None, "12")
+
+    status = await _status(ada)
+    read = status[on_28["id"]]
+    # 2948 s over 10 km: 294.8 s/km, which is 474.4 s/mi, 7:54/mi.
+    assert read["value"] == {
+        "on_date": "2026-11-28",
+        "value": "2948",
+        "estimated": False,
+        "pace_s_per_km": "294.8",
+    }
+    assert read["state"] == "reached"
+    later = status[on_29["id"]]
+    assert (later["state"], later["value"]) == ("not_yet", None)
+    assert later["all_time_best"]["value"] == "2948"
+    assert later["all_time_best"]["on_date"] == "2026-11-28"
+
+    # A longer run counts at its pace over 10 km: 52:30 for 10.4 km is 50:29.
+    await _run(ada, date(2026, 12, 2), 52 * 60 + 30, "10.4")
+    later = (await _status(ada))[on_29["id"]]
+    assert (later["state"], later["value"]["value"]) == ("not_yet", "3029")
+    assert later["value"]["pace_s_per_km"] == "302.9"
+
+
+async def test_a_squat_before_the_goal_was_created_never_reaches_it(
+    browsers, monkeypatch
+):
+    """T71's second proof: a 245 × 5 squat on 12 Nov does not reach a goal
+    created on 29 Nov, and its all-time best still shows 245 × 5."""
+    monkeypatch.setattr(seasons, "now", _on(date(2026, 12, 2)))
+    ada, _ = await _signed_in(browsers)
+    season = await _season(ada)
+    found = await _ok(await ada.koach.get("/api/exercises"))
+    squat = next(e["id"] for e in found["exercises"] if e["name"] == "Back squat")
+    goal = await _add_goal(
+        ada,
+        season["id"],
+        **_record_goal(
+            squat, title="Squat 245 × 5", threshold="245", load_unit="lb", reps=5
+        ),
+        started_on="2026-11-29",
+    )
+    load = {"value": "245", "unit": "lb"}
+    await _session(
+        ada, date(2026, 11, 12), [{"exercise_id": squat, "reps": 5, "load": load}]
+    )
+    await _session(ada, date(2026, 11, 30), [_lift(squat, "100", 5)])
+
+    status = (await _status(ada))[goal["id"]]
+    assert status["state"] == "not_yet"
+    # Its best since 29 Nov is Monday's 100 kg, never the 12 Nov set.
+    assert (status["value"]["on_date"], status["value"]["value"]) == (
+        "2026-11-30",
+        "100",
+    )
+    assert status["all_time_best"]["on_date"] == "2026-11-12"
+    assert Decimal(status["all_time_best"]["value"]) == Decimal("245") * Decimal(
+        "0.45359237"
+    )
+
+
+async def test_a_best_time_goal_states_its_distance_and_is_fixed(browsers):
+    ada, _ = await _signed_in(browsers)
+    season = await _season(ada)
+    for overrides in (
+        {"distance_m": None},
+        {"kind": "keep"},
+        {"direction": "at_least"},
+        {"threshold": "0"},
+        {"load_unit": "kg"},
+    ):
+        body = _goal(season["id"], **{**TEN_K, **overrides})
+        refused = await ada.koach.post("/api/goals", json=body)
+        assert refused.status_code == 422, (overrides, refused.text)
+    # Only a best-time goal names a distance.
+    body = _goal(season["id"], **{**FIVE_K, "distance_m": "5000"})
+    assert (await ada.koach.post("/api/goals", json=body)).status_code == 422
+    goal = await _add_goal(ada, season["id"], **TEN_K)
+    changed = await ada.koach.patch(
+        f"/api/goals/{goal['id']}", json={"distance_m": "5000"}
+    )
+    assert changed.status_code == 422  # not an editable field

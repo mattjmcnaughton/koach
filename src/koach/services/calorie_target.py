@@ -84,9 +84,7 @@ async def _calorie_habits(
     tree = await season_tree(session, season, today)
     return [
         view
-        for goal in tree.goals
-        for system in goal.systems
-        for view in system.habits
+        for view in tree.habits()
         if view.habit.period == "day"
         and view.habit.matcher == "nutrient"
         and view.habit.nutrient == "calories"

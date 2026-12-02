@@ -6,7 +6,10 @@ export type GoalStatus = ApiResult<"/api/goal-status">["goals"][number];
 export type GoalWeek = GoalStatus["weeks"][number];
 
 function nothingYet(goal: Goal): string {
-  if (goal.reads === "personal_record") return "no sets";
+  // An achievement counts from the day it was created (T71).
+  const since = goal.kind === "reach" ? ` since ${shortDate(goal.counts_from)}` : "";
+  if (goal.reads === "best_time") return `no runs${since}`;
+  if (goal.reads === "personal_record") return `no sets${since}`;
   if (goal.reads === "body_weight") return "no weigh-ins";
   return "no values";
 }
@@ -26,13 +29,23 @@ export function goalStatusLine(goal: Goal, status: GoalStatus, units: Units): st
   const shown = v ? `${approx}${goalValueText(goal, v.value, units)}` : null;
   const on = v ? shortDate(v.on_date) : "";
   const weeks = `${status.weeks_recorded ?? 0} of ${status.weeks_total ?? 0} weeks recorded`;
+  // An achievement counts from the day it was created; a better value from
+  // before then shows beside it and never reaches it (T71).
+  const ever = status.all_time_best;
+  const allTime =
+    ever && (!v || ever.value !== v.value || ever.on_date !== v.on_date)
+      ? ` · all-time ${goalValueText(goal, ever.value, units)} on ${shortDate(ever.on_date)}`
+      : "";
   switch (status.state) {
-    case "reached":
-      return `Reached ${on}${status.estimated ? " ≈" : ""}`.trim();
+    case "reached": {
+      // A best time says what it was: "Reached Nov 28 · 49:08 · 7:54/mi".
+      const time = goal.reads === "best_time" && shown ? ` · ${shown}` : "";
+      return `Reached ${on}${status.estimated ? " ≈" : ""}${time}`.trim();
+    }
     case "not_yet":
-      return `Not yet · ${shown ? `best ${shown}` : nothingYet(goal)}`;
+      return `Not yet · ${shown ? `best ${shown}` : nothingYet(goal)}${allTime}`;
     case "not_reached_by":
-      return `Not reached by ${goal.end_date ? shortDate(goal.end_date) : ""} · ${shown ? `best ${shown}` : nothingYet(goal)}`;
+      return `Not reached by ${goal.end_date ? shortDate(goal.end_date) : ""} · ${shown ? `best ${shown}` : nothingYet(goal)}${allTime}`;
     case "holding":
       return `Holding · ${shown} on ${on}`;
     case "slipped":

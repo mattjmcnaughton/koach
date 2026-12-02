@@ -207,8 +207,8 @@ class Setup:
         return [
             f"Season \u201cWinter base\u201d, from {from_day}",
             "Make \u201cWinter base\u201d current, instead of \u201cAutumn cut\u201d",
-            "Goal \u201cSquat 140 kg by March\u201d in \u201cWinter base\u201d, with"
-            " the system \u201cLift three times a week\u201d",
+            "Achievement \u201cSquat 140 kg by March\u201d in \u201cWinter base\u201d,"
+            " served by the system \u201cLift three times a week\u201d",
             "Habit \u201cStrength sessions\u201d in"
             " \u201cLift three times a week\u201d",
             "Habit \u201cProtein\u201d in \u201cLift three times a week\u201d",

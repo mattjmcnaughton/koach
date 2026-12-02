@@ -143,7 +143,9 @@ async def test_adding_a_goal_creates_its_first_system_and_a_retry_returns_both(
     body = _goal(season["id"], threshold="165", threshold_high="172", load_unit="lb")
 
     added = await _ok(await ada.koach.post("/api/goals", json=body))
-    assert added["system"]["goal_id"] == added["goal"]["id"] == body["id"]
+    assert added["system"]["goal_ids"] == [added["goal"]["id"]] == [body["id"]]
+    assert added["system"]["season_id"] == season["id"]
+    assert added["goal"]["counts_from"] == added["goal"]["started_on"]
     # Stored in kg exactly: 165 lb and 172 lb (constitution 6.2).
     assert added["goal"]["threshold"] == "74.84274105"
     assert added["goal"]["threshold_high"] == "78.01788764"
@@ -185,7 +187,11 @@ async def test_a_goals_last_live_system_cannot_be_removed(browsers, sessions):
     second = await _ok(
         await ada.koach.post(
             "/api/systems",
-            json={"id": str(uuid4()), "goal_id": added["goal"]["id"], "title": "Lift"},
+            json={
+                "id": str(uuid4()),
+                "goal_ids": [added["goal"]["id"]],
+                "title": "Lift",
+            },
         )
     )
     # Two removals at once: the goal is locked, so one of them is refused.
@@ -194,7 +200,10 @@ async def test_a_goals_last_live_system_cannot_be_removed(browsers, sessions):
         seasons.remove_system(sessions, _person(ada_id), UUID(second["id"])),
         return_exceptions=True,
     )
-    assert sorted(type(r).__name__ for r in results) == ["LastSystemError", "System"]
+    assert sorted(type(r).__name__ for r in results) == [
+        "LastSystemError",
+        "SystemView",
+    ]
     assert isinstance(
         next(r for r in results if isinstance(r, Exception)), LastSystemError
     )
@@ -604,7 +613,7 @@ async def test_a_bad_matcher_and_parameter_pair_is_refused(browsers, sessions):
         assert refused.status_code == 422, (overrides, refused.text)
 
 
-async def test_moving_a_habit_keeps_its_history_within_its_goal(browsers):
+async def test_moving_a_habit_keeps_its_history_within_its_season(browsers):
     ada, _ = await _signed_in(browsers)
     season = await _season(ada)
     added = await _ok(await ada.koach.post("/api/goals", json=_goal(season["id"])))
@@ -614,7 +623,11 @@ async def test_moving_a_habit_keeps_its_history_within_its_goal(browsers):
     sibling = await _ok(
         await ada.koach.post(
             "/api/systems",
-            json={"id": str(uuid4()), "goal_id": added["goal"]["id"], "title": "Walk"},
+            json={
+                "id": str(uuid4()),
+                "goal_ids": [added["goal"]["id"]],
+                "title": "Walk",
+            },
         )
     )
     moved = await _ok(
@@ -626,11 +639,19 @@ async def test_moving_a_habit_keeps_its_history_within_its_goal(browsers):
     tree = await _tree(ada, TUESDAY)
     nodes = [n for s in tree["goals"][0]["systems"] for n in s["habits"]]
     assert nodes[0]["target"]["value"] == "8000"
-    other = await _ok(await ada.koach.post("/api/goals", json=_goal(season["id"])))
+    # Another goal's system in the same season is a home too (T71).
+    peer = await _ok(await ada.koach.post("/api/goals", json=_goal(season["id"])))
+    await _ok(
+        await ada.koach.patch(
+            f"/api/habits/{habit['id']}", json={"system_id": peer["system"]["id"]}
+        )
+    )
+    spring = await _season(ada, current=False, name="Spring")
+    other = await _ok(await ada.koach.post("/api/goals", json=_goal(spring["id"])))
     refused = await ada.koach.patch(
         f"/api/habits/{habit['id']}", json={"system_id": other["system"]["id"]}
     )
-    assert refused.json()["error"]["code"] == "system_of_another_goal"
+    assert refused.json()["error"]["code"] == "system_of_another_season"
 
 
 async def _turn(sessions, user_id: UUID) -> UUID:
@@ -793,7 +814,7 @@ async def test_read_only_refuses_every_season_write(browsers, sessions, owner_en
         },
         "edit_goal": {"goal_id": goal, "title": "Steady"},
         "remove_goal": {"goal_id": goal},
-        "add_system": {"goal_id": goal, "title": "Lift"},
+        "add_system": {"goal_ids": [goal], "title": "Lift"},
         "edit_system": {"system_id": system, "title": "Eat"},
         "remove_system": {"system_id": system},
         "add_habit": {
@@ -883,7 +904,11 @@ async def test_another_users_rows_are_not_found(browsers, sessions):
         ("post", "/api/goals", _goal(season["id"])),
         ("patch", f"/api/goals/{goal}", {"title": "Mine"}),
         ("delete", f"/api/goals/{goal}", None),
-        ("post", "/api/systems", {"id": str(uuid4()), "goal_id": goal, "title": "x"}),
+        (
+            "post",
+            "/api/systems",
+            {"id": str(uuid4()), "goal_ids": [goal], "title": "x"},
+        ),
         ("patch", f"/api/systems/{system}", {"title": "Mine"}),
         ("delete", f"/api/systems/{system}", None),
         (
@@ -929,7 +954,7 @@ async def test_a_repeated_create_returns_the_row_after_its_parent_was_removed(br
     season = await _season(ada)
     goal = _goal(season["id"])
     added = await _ok(await ada.koach.post("/api/goals", json=goal))
-    system = {"id": str(uuid4()), "goal_id": goal["id"], "title": "Lift"}
+    system = {"id": str(uuid4()), "goal_ids": [goal["id"]], "title": "Lift"}
     first = await _ok(await ada.koach.post("/api/systems", json=system))
     habit_body = {
         "id": str(uuid4()),
@@ -1012,3 +1037,161 @@ async def test_the_later_of_two_make_currents_wins(browsers, sessions, owner_eng
         u=ada_id,
     )
     assert current == "Winter strength"
+
+
+# --- T71: systems serve goals ----------------------------------------------------
+
+
+async def _system(browser, goal_ids: list[str], title: str = "Lift") -> dict:
+    body = {"id": str(uuid4()), "goal_ids": goal_ids, "title": title}
+    return await _ok(await browser.koach.post("/api/systems", json=body))
+
+
+async def test_every_goal_has_a_system_and_a_system_serves_several_goals(browsers):
+    ada, _ = await _signed_in(browsers)
+    season = await _season(ada)
+    spring = await _season(ada, current=False, name="Spring")
+    # A goal with no system is refused.
+    bare = _goal(season["id"])
+    del bare["first_system"]
+    refused = await ada.koach.post("/api/goals", json=bare)
+    assert refused.status_code == 422, refused.text
+    assert refused.json()["error"]["details"][0]["field"] == "systems"
+
+    squat = await _ok(await ada.koach.post("/api/goals", json=_goal(season["id"])))
+    stronger = squat["system"]
+    # A second goal served only by the existing system: no new system.
+    deadlift = await _ok(
+        await ada.koach.post(
+            "/api/goals", json={**bare, "system_ids": [stronger["id"]]}
+        )
+    )
+    assert deadlift["system"] is None
+    tree = await _tree(ada, WEDNESDAY)
+    serving = {
+        g["goal"]["id"]: [s["system"]["id"] for s in g["systems"]]
+        for g in tree["goals"]
+    }
+    assert serving == {
+        squat["goal"]["id"]: [stronger["id"]],
+        deadlift["goal"]["id"]: [stronger["id"]],
+    }
+    [node] = tree["goals"][1]["systems"]
+    assert node["system"]["goal_ids"] == [squat["goal"]["id"], deadlift["goal"]["id"]]
+    # Its habit shows under both goals, but progress judges it once.
+    habit = await _habit(ada, stronger["id"])
+    progress = await _ok(
+        await ada.koach.get("/api/progress", params={"on": WEDNESDAY.isoformat()})
+    )
+    assert [h["habit_id"] for h in progress["habits"]] == [habit["id"]]
+    # Another season's system cannot serve it.
+    elsewhere = await _ok(await ada.koach.post("/api/goals", json=_goal(spring["id"])))
+    crossed = {**bare, "id": str(uuid4()), "system_ids": [elsewhere["system"]["id"]]}
+    assert (await ada.koach.post("/api/goals", json=crossed)).status_code == 422
+    goals_of_two = [squat["goal"]["id"], elsewhere["goal"]["id"]]
+    across = {"id": str(uuid4()), "goal_ids": goals_of_two, "title": "x"}
+    assert (await ada.koach.post("/api/systems", json=across)).status_code == 422
+
+
+async def test_ending_the_last_system_serving_a_goal_is_refused(browsers):
+    """T71's third proof, for a system serving two goals."""
+    ada, _ = await _signed_in(browsers)
+    season = await _season(ada)
+    squat = await _ok(await ada.koach.post("/api/goals", json=_goal(season["id"])))
+    stronger = squat["system"]
+    bench = await _ok(
+        await ada.koach.post(
+            "/api/goals",
+            json={
+                **_goal(season["id"]),
+                "first_system": None,
+                "system_ids": [stronger["id"]],
+            },
+        )
+    )
+    eating = await _system(ada, [squat["goal"]["id"]], "Weekday eating")
+    # Squat has another system; Bench has only this one, so it stays.
+    refused = await ada.koach.delete(f"/api/systems/{stronger['id']}")
+    assert refused.status_code == 409
+    assert refused.json()["error"]["code"] == "last_system"
+    unlinked = await ada.koach.patch(
+        f"/api/systems/{stronger['id']}", json={"goal_ids": [squat["goal"]["id"]]}
+    )
+    assert unlinked.json()["error"]["code"] == "last_system"
+    # Dropping Squat, which Weekday eating also serves, is fine.
+    edited = await _ok(
+        await ada.koach.patch(
+            f"/api/systems/{stronger['id']}", json={"goal_ids": [bench["goal"]["id"]]}
+        )
+    )
+    assert edited["goal_ids"] == [bench["goal"]["id"]]
+    # Then Weekday eating is Squat's last system.
+    refused = await ada.koach.delete(f"/api/systems/{eating['id']}")
+    assert refused.json()["error"]["code"] == "last_system"
+
+    # Removing a goal ends the systems serving only it, never a shared one.
+    shared = await _system(
+        ada, [squat["goal"]["id"], bench["goal"]["id"]], "Sleep 8 hours"
+    )
+    await _ok(await ada.koach.delete(f"/api/goals/{squat['goal']['id']}"))
+    # Weekday eating served only Squat, so it ended with it.
+    gone = await _ok(await ada.koach.delete(f"/api/systems/{eating['id']}"))
+    assert gone["ended_on"] == WEDNESDAY.isoformat()
+    tree = await _tree(ada, WEDNESDAY)
+    [bench_node] = tree["goals"]
+    ended = {s["system"]["id"]: s["system"]["ended_on"] for s in bench_node["systems"]}
+    assert ended == {stronger["id"]: None, shared["id"]: None}
+    gone = await _ok(await ada.koach.delete(f"/api/systems/{shared['id']}"))
+    assert gone["ended_on"] == WEDNESDAY.isoformat()
+
+
+async def test_a_goal_retried_after_its_system_was_relinked_returns_the_same(
+    browsers,
+):
+    """A repeat of add_goal answers with what is stored, even once its first
+    system serves other goals (constitution 3.4)."""
+    ada, _ = await _signed_in(browsers)
+    season = await _season(ada)
+    body = _goal(season["id"])
+    squat = await _ok(await ada.koach.post("/api/goals", json=body))
+    bench = await _ok(await ada.koach.post("/api/goals", json=_goal(season["id"])))
+    first = squat["system"]["id"]
+    await _system(ada, [squat["goal"]["id"]], "Eat")
+    # Linked to two goals at once, they come back in the order given.
+    order = [bench["goal"]["id"], squat["goal"]["id"]]
+    relinked = await _ok(
+        await ada.koach.patch(f"/api/systems/{first}", json={"goal_ids": order})
+    )
+    assert relinked["goal_ids"] == [squat["goal"]["id"], bench["goal"]["id"]]
+    both = await _system(ada, order, "Sleep")
+    assert both["goal_ids"] == order
+    await _ok(
+        await ada.koach.patch(
+            f"/api/systems/{first}", json={"goal_ids": [bench["goal"]["id"]]}
+        )
+    )
+    again = await _ok(await ada.koach.post("/api/goals", json=body))
+    assert again["goal"] == squat["goal"]
+    assert again["system"]["id"] == first
+    assert again["system"]["goal_ids"] == [bench["goal"]["id"]]
+
+
+async def test_the_release_before_t71_still_adds_and_reads_systems(browsers, sessions):
+    """0031 is expand only: the old release's insert, without season_id or a
+    link, still works as koach_app, and every system keeps its goal_id."""
+    ada, ada_id = await _signed_in(browsers)
+    season = await _season(ada)
+    added = await _ok(await ada.koach.post("/api/goals", json=_goal(season["id"])))
+    goal = UUID(added["goal"]["id"])
+    async with unit_of_work(_person(ada_id), sessions) as session:
+        await session.execute(
+            text(
+                "INSERT INTO systems (id, user_id, goal_id, title, position,"
+                " started_on) VALUES (:s, :u, :g, 'Old', 1, :d)"
+            ),
+            {"s": uuid4(), "u": ada_id, "g": goal, "d": STARTED},
+        )
+        found = await session.scalar(
+            text("SELECT count(*) FROM systems WHERE goal_id = :g"), {"g": goal}
+        )
+    assert found == 2

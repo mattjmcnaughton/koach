@@ -10,14 +10,18 @@ tool catalog (`services/tools/seasons.py`). No operation here checks who
 created a row: the agent mode, which the catalog's write wrapper enforces, is
 the only limit on an agent (ADR 0008, D22).
 
-Rules (D2, D11, D17, D18, SEA-1 to SEA-5), the pure ones in `domain.seasons`:
-- adding a goal creates it and its first system together, with a client-chosen
-  ID for each, so a retry returns both; a goal's last live system cannot be
-  removed on its own;
-- removing a goal, system or habit sets `ended_on` to today on it and on
-  everything live under it; removing it again keeps the earlier date. A parent
-  is locked while something is added under it or it is removed, so nothing
-  live is left under an ended parent;
+Rules (D2, D11, D17, D18, SEA-1 to SEA-5, T71), the pure ones in
+`domain.seasons`:
+- goals and systems are peers in a season; a system serves one or more of its
+  season's goals (`system_goals`), and each habit has one home system;
+- every goal has at least one system: adding a goal names a new system created
+  with it, existing systems of its season, or both, with client-chosen IDs so
+  a retry returns the same rows. Ending or unlinking the last live system of a
+  live goal is refused with `last_system`;
+- removing a goal ends it and each system serving only it, with their habits;
+  removing a system or habit ends it and the habits under it. Removing again
+  keeps the earlier date. A parent is locked while something is added under it
+  or it is removed, so nothing live is left under an ended parent;
 - making another season current changes only which season is current;
 - a goal's kind, end date and reading are fixed once it is added (SEA-2f);
 - a habit target from a date applies to every period whose last day is on or
@@ -31,7 +35,7 @@ measured can't change under it.
 
 import uuid
 from collections import defaultdict
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from typing import Any
@@ -60,6 +64,7 @@ from koach.repositories.seasons import (
     HabitRepository,
     HabitTargetRepository,
     SeasonRepository,
+    SystemGoalRepository,
     SystemRepository,
 )
 from koach.repositories.training import ExerciseRepository
@@ -87,7 +92,11 @@ class LastSystemError(AppError):
     code = "last_system"
 
     def __init__(self) -> None:
-        super().__init__("A goal needs at least one system. Remove the goal instead.")
+        super().__init__(
+            "Every goal needs at least one system, and this is the last one "
+            "serving a goal. Add another system to that goal first, or remove "
+            "the goal instead."
+        )
 
 
 class EndedError(AppError):
@@ -111,12 +120,12 @@ class GoalFixedError(AppError):
         )
 
 
-class OtherGoalSystemError(AppError):
+class OtherSeasonSystemError(AppError):
     status_code = 409
-    code = "system_of_another_goal"
+    code = "system_of_another_season"
 
     def __init__(self) -> None:
-        super().__init__("A habit can move only to another system of its goal.")
+        super().__init__("A habit can move only to another system of its season.")
 
 
 class NotACheckInError(AppError):
@@ -148,6 +157,8 @@ class HabitView:
 @dataclass
 class SystemView:
     system: System
+    # The goals it serves, in the order they were linked (T71).
+    goal_ids: list[UUID]
     habits: list[HabitView] = field(default_factory=list)
 
 
@@ -162,6 +173,16 @@ class SeasonView:
     season: Season
     on: date
     goals: list[GoalView] = field(default_factory=list)
+
+    def habits(self) -> list[HabitView]:
+        """Each habit shown once: a system serving several goals shows under
+        each of them, but its habits are its own (T71)."""
+        seen: dict[UUID, HabitView] = {}
+        for goal in self.goals:
+            for system in goal.systems:
+                for view in system.habits:
+                    seen.setdefault(view.habit.id, view)
+        return list(seen.values())
 
 
 # --- helpers ------------------------------------------------------------------
@@ -344,7 +365,12 @@ async def season_tree(
     user_id = season.user_id
     day = on or await _today(session, user_id)
     goals = await GoalRepository(session, user_id).under([season.id])
-    systems = await SystemRepository(session, user_id).under([g.id for g in goals])
+    systems = await SystemRepository(session, user_id).under([season.id])
+    serves: dict[UUID, list[UUID]] = defaultdict(list)
+    for link in await SystemGoalRepository(session, user_id).of(
+        [s.id for s in systems]
+    ):
+        serves[link.system_id].append(link.goal_id)
     habits = await HabitRepository(session, user_id).under([s.id for s in systems])
     shown = [h for h in habits if shows_in(h.period, day, h.started_on, h.ended_on)]
     targets: dict[UUID, list[HabitTarget]] = defaultdict(list)
@@ -368,22 +394,28 @@ async def season_tree(
                 last,
             )
         )
+    # A system serving several goals shows under each of them.
     systems_of: dict[UUID, list[SystemView]] = defaultdict(list)
     for system in systems:
         if habits_of[system.id] or shows_in(
             "day", day, system.started_on, system.ended_on
         ):
-            systems_of[system.goal_id].append(SystemView(system, habits_of[system.id]))
-    return SeasonView(
-        season,
-        day,
-        [
-            GoalView(goal, systems_of[goal.id])
-            for goal in goals
-            if systems_of[goal.id]
-            or shows_in("day", day, goal.started_on, goal.ended_on)
-        ],
-    )
+            view = SystemView(system, serves[system.id], habits_of[system.id])
+            for goal_id in view.goal_ids:
+                systems_of[goal_id].append(view)
+    views = []
+    for goal in goals:
+        live = shows_in("day", day, goal.started_on, goal.ended_on)
+        # A goal no longer live shows only with systems that ended too, as
+        # earlier periods' habits show; a shared system goes on without it.
+        shown = [
+            view
+            for view in systems_of[goal.id]
+            if live or view.system.ended_on is not None
+        ]
+        if live or shown:
+            views.append(GoalView(goal, shown))
+    return SeasonView(season, day, views)
 
 
 async def _readable_exercise(
@@ -409,6 +441,18 @@ async def _readable_exercise(
 # --- goals --------------------------------------------------------------------
 
 
+async def _season_systems(
+    systems: SystemRepository, season_id: UUID, system_ids: Sequence[UUID]
+) -> None:
+    """Existing systems a new goal names: live systems of the goal's season."""
+    for system_id in system_ids:
+        system = await systems.lock(system_id)
+        if system is None or system.season_id != season_id:
+            _refuse([("system_ids", "a system of this goal's season")])
+        elif system.ended_on is not None:
+            raise EndedError("system")
+
+
 async def add_goal(
     sessions: async_sessionmaker[AsyncSession],
     actor: Actor,
@@ -417,24 +461,35 @@ async def add_goal(
     season_id: UUID,
     title: str,
     reading: GoalReading,
-    system_id: UUID,
-    system_title: str,
+    system_id: UUID | None = None,
+    system_title: str | None = None,
     when_where: str | None = None,
+    system_ids: Sequence[UUID] = (),
     identity: str | None = None,
     started_on: date | None = None,
-) -> tuple[Goal, System]:
-    """Add a goal and its first system in one transaction (SEA-2, D17).
+) -> tuple[Goal, SystemView | None]:
+    """Add a goal with the systems serving it, in one transaction (SEA-2, T71).
 
-    Repeating it returns both; the same IDs with different input conflict.
-    `started_on` defaults to today.
+    Every goal has at least one system: a new one created with it
+    (`system_id`), existing live systems of its season (`system_ids`), or
+    both. Repeating it returns the goal and its new system; the same IDs with
+    different input conflict. `started_on`, the day it counts from, defaults
+    to today.
     """
+    if system_id is None and not system_ids:
+        _refuse([("systems", "a goal needs a system: a new one, or system_ids")])
     async with unit_of_work(actor, sessions) as session:
         if reading.reads == "personal_record":
             await _readable_exercise(session, actor.user_id, reading.exercise_id)
         season = _found(await SeasonRepository(session, actor.user_id).get(season_id))
         goals = GoalRepository(session, actor.user_id)
+        systems = SystemRepository(session, actor.user_id)
+        links = SystemGoalRepository(session, actor.user_id)
+        repeat = await goals.any_with_id(goal_id) is not None
         placed = await _placement(goals, actor, goal_id, season, started_on, "season")
         _refuse(reading.problems(placed["started_on"]))
+        if not repeat:
+            await _season_systems(systems, season.id, system_ids)
         goal = await goals.create(
             goal_id,
             title=_text("title", title, required=True),
@@ -442,16 +497,28 @@ async def add_goal(
             **placed,
             **reading.columns(),
         )
-        systems = SystemRepository(session, actor.user_id)
-        system = await systems.create(
-            system_id,
-            title=_text("system_title", system_title, required=True),
-            when_where=_text("when_where", when_where),
-            **await _placement(
-                systems, actor, system_id, goal, placed["started_on"], "goal"
-            ),
-        )
-    return goal, system
+        first = None
+        if system_id is not None:
+            # A repeat compares with what is stored: the system may serve other
+            # goals since, so its legacy goal_id may have moved.
+            earlier = await systems.any_with_id(system_id) if repeat else None
+            system = await systems.create(
+                system_id,
+                title=_text("system_title", system_title, required=True),
+                when_where=_text("when_where", when_where),
+                goal_id=goal.id if earlier is None else earlier.goal_id,
+                **await _placement(
+                    systems, actor, system_id, season, placed["started_on"], "season"
+                ),
+            )
+            if earlier is None:
+                await links.link(system.id, [goal.id])
+            served = [link.goal_id for link in await links.of([system.id])]
+            first = SystemView(system, served)
+        if not repeat:
+            for existing in system_ids:
+                await links.link(existing, [goal.id])
+    return goal, first
 
 
 async def edit_goal(
@@ -482,9 +549,10 @@ async def edit_goal(
 async def remove_goal(
     sessions: async_sessionmaker[AsyncSession], actor: Actor, goal_id: UUID
 ) -> Goal:
-    """End the goal, its systems and their habits today (D2, SEA-2b).
+    """End the goal today, with each system serving only it and their habits.
 
-    Removing it again keeps the earlier date. Entries and goal values stay.
+    A system that also serves another live goal goes on (T71). Removing it
+    again keeps the earlier date. Entries, goal values and links stay.
     """
     async with unit_of_work(actor, sessions) as session:
         goal = _found(await GoalRepository(session, actor.user_id).lock(goal_id))
@@ -492,14 +560,79 @@ async def remove_goal(
             return goal
         day = await _today(session, actor.user_id)
         goal.ended_on = day
-        systems = SystemRepository(session, actor.user_id)
-        under = [s.id for s in await systems.under([goal_id])]
-        await systems.end_live([goal_id], day)
-        await HabitRepository(session, actor.user_id).end_live(under, day)
+        await session.flush()
+        served = await _served_by(session, actor.user_id, [goal_id])
+        alone = [s.id for s in served if not s.goals]
+        await SystemRepository(session, actor.user_id).end(alone, day)
+        await HabitRepository(session, actor.user_id).end_live(alone, day)
     return goal
 
 
 # --- systems ------------------------------------------------------------------
+
+
+@dataclass
+class _Serving:
+    """A live system serving a goal, and the other live goals it serves."""
+
+    id: UUID
+    goals: set[UUID]
+
+
+async def _served_by(
+    session: AsyncSession, user_id: UUID, goal_ids: Sequence[UUID]
+) -> list[_Serving]:
+    """The live systems serving these goals, each with the other live goals it
+    serves besides `goal_ids`."""
+    # Locked, so two goals sharing a system removed at once run one after the
+    # other, and the second sees the first goal ended.
+    systems = await SystemRepository(session, user_id).serving(goal_ids, locked=True)
+    serves: dict[UUID, set[UUID]] = defaultdict(set)
+    for link in await SystemGoalRepository(session, user_id).of(
+        [s.id for s in systems]
+    ):
+        serves[link.system_id].add(link.goal_id)
+    live = {
+        g.id
+        for g in await GoalRepository(session, user_id).with_ids(
+            list({g for found in serves.values() for g in found})
+        )
+        if g.ended_on is None
+    }
+    return [_Serving(s.id, (serves[s.id] & live) - set(goal_ids)) for s in systems]
+
+
+async def _check_still_served(
+    session: AsyncSession, user_id: UUID, system_id: UUID, goal_ids: Sequence[UUID]
+) -> None:
+    """Refuse leaving a live goal with no live system once `system_id` stops
+    serving it (T71). Each goal is locked first, so two removals at once cannot
+    both pass the check."""
+    goals = GoalRepository(session, user_id)
+    for goal_id in sorted(set(goal_ids)):
+        goal = await goals.lock(goal_id)
+        if goal is None or goal.ended_on is not None:
+            continue
+        others = [
+            s
+            for s in await SystemRepository(session, user_id).serving([goal_id])
+            if s.id != system_id
+        ]
+        if not others:
+            raise LastSystemError()
+
+
+async def _new_goals(
+    session: AsyncSession, user_id: UUID, goal_ids: Sequence[UUID]
+) -> list[Goal]:
+    """Goals a system starts serving: live goals of one season, locked."""
+    goals = GoalRepository(session, user_id)
+    found = [_found(await goals.lock(g)) for g in sorted(set(goal_ids))]
+    if len({g.season_id for g in found}) > 1:
+        _refuse([("goal_ids", "goals of one season")])
+    if any(g.ended_on is not None for g in found):
+        raise EndedError("goal")
+    return found
 
 
 async def add_system(
@@ -507,21 +640,42 @@ async def add_system(
     actor: Actor,
     *,
     system_id: UUID,
-    goal_id: UUID,
+    goal_ids: Sequence[UUID],
     title: str,
     when_where: str | None = None,
     started_on: date | None = None,
-) -> System:
-    """Add another system to a goal that has not been removed (SEA-2a)."""
+) -> SystemView:
+    """Add a system serving one or more live goals of one season (SEA-2a, T71).
+
+    Repeating it returns the system with the goals it serves now.
+    """
+    ordered = list(dict.fromkeys(goal_ids))
+    if not ordered:
+        _refuse([("goal_ids", "a system serves at least one goal")])
     async with unit_of_work(actor, sessions) as session:
-        goal = _found(await GoalRepository(session, actor.user_id).lock(goal_id))
         systems = SystemRepository(session, actor.user_id)
-        return await systems.create(
+        links = SystemGoalRepository(session, actor.user_id)
+        earlier = await systems.any_with_id(system_id)
+        if earlier is None:
+            goals = await _new_goals(session, actor.user_id, ordered)
+            parent: Season | System = _found(
+                await SeasonRepository(session, actor.user_id).get(goals[0].season_id)
+            )
+            first_goal = ordered[0]
+        else:
+            # `_placement` takes a repeat's place from the original.
+            parent, first_goal = earlier, earlier.goal_id
+        system = await systems.create(
             system_id,
             title=_text("title", title, required=True),
             when_where=_text("when_where", when_where),
-            **await _placement(systems, actor, system_id, goal, started_on, "goal"),
+            goal_id=first_goal,
+            **await _placement(systems, actor, system_id, parent, started_on, "season"),
         )
+        if earlier is None:
+            await links.link(system.id, ordered)
+        served = [link.goal_id for link in await links.of([system.id])]
+    return SystemView(system, served)
 
 
 async def edit_system(
@@ -529,37 +683,73 @@ async def edit_system(
     actor: Actor,
     system_id: UUID,
     changes: Mapping[str, Any],
-) -> System:
-    """Set a system's title or its when-and-where line."""
+) -> SystemView:
+    """Set a system's title, its when-and-where line, or the goals it serves.
+
+    `goal_ids` replaces the goals it serves with one or more live goals of its
+    season. Dropping a goal it is the last live system of is refused (T71).
+    """
     async with unit_of_work(actor, sessions) as session:
-        system = _found(await SystemRepository(session, actor.user_id).get(system_id))
+        systems = SystemRepository(session, actor.user_id)
+        links = SystemGoalRepository(session, actor.user_id)
+        system = _found(await systems.get(system_id))
+        served = [link.goal_id for link in await links.of([system_id])]
+        wanted = changes.get("goal_ids")
+        if wanted is not None and set(wanted) != set(served):
+            if not wanted:
+                _refuse([("goal_ids", "a system serves at least one goal")])
+            if system.ended_on is not None:
+                raise EndedError("system")
+            dropped = [g for g in served if g not in set(wanted)]
+            added = [g for g in dict.fromkeys(wanted) if g not in set(served)]
+            # Every goal touched, locked in one order, so two edits swapping
+            # goals cannot deadlock.
+            goals = GoalRepository(session, actor.user_id)
+            for goal_id in sorted({*dropped, *added}):
+                await goals.lock(goal_id)
+            await _check_still_served(session, actor.user_id, system_id, dropped)
+            if added and any(
+                g.season_id != system.season_id
+                for g in await _new_goals(session, actor.user_id, added)
+            ):
+                _refuse([("goal_ids", "goals of the system's season")])
+            system = _found(await systems.lock(system_id))
+            await links.unlink(system_id, dropped)
+            await links.link(system_id, added)
+            served = [g for g in served if g not in dropped] + added
+            # Kept for the release before T71, until T84 drops it.
+            system.goal_id = served[0]
         _set_text(system, changes, "title", required=True)
         _set_text(system, changes, "when_where")
-    return system
+    return SystemView(system, served)
 
 
 async def remove_system(
     sessions: async_sessionmaker[AsyncSession], actor: Actor, system_id: UUID
-) -> System:
-    """End the system and its habits today; never the goal's last live system.
+) -> SystemView:
+    """End the system and its habits today, unless a live goal it serves has no
+    other live system: that is refused with `last_system` (T71).
 
-    The goal is locked first, so two removals at once cannot both pass the
-    check and leave the goal with none.
+    The goals are locked first, so two removals at once cannot both pass the
+    check and leave a goal with none. Removing it again keeps the earlier date.
     """
     async with unit_of_work(actor, sessions) as session:
         systems = SystemRepository(session, actor.user_id)
         system = _found(await systems.get(system_id))
-        await GoalRepository(session, actor.user_id).lock(system.goal_id)
-        system = _found(await systems.lock(system_id))
-        if system.ended_on is not None:
-            return system
-        siblings = await systems.under([system.goal_id])
-        if not any(s.ended_on is None and s.id != system_id for s in siblings):
-            raise LastSystemError()
-        day = await _today(session, actor.user_id)
-        system.ended_on = day
-        await HabitRepository(session, actor.user_id).end_live([system_id], day)
-    return system
+        served = [
+            link.goal_id
+            for link in await SystemGoalRepository(session, actor.user_id).of(
+                [system_id]
+            )
+        ]
+        if system.ended_on is None:
+            await _check_still_served(session, actor.user_id, system_id, served)
+            system = _found(await systems.lock(system_id))
+        if system.ended_on is None:
+            day = await _today(session, actor.user_id)
+            system.ended_on = day
+            await HabitRepository(session, actor.user_id).end_live([system_id], day)
+    return SystemView(system, served)
 
 
 # --- habits -------------------------------------------------------------------
@@ -628,7 +818,7 @@ async def edit_habit(
     habit_id: UUID,
     changes: Mapping[str, Any],
 ) -> Habit:
-    """Set a habit's title or cue, or move it to another system of its goal.
+    """Set a habit's title or cue, or move it to another system of its season.
 
     Moving keeps its history and targets (TDD 5.2).
     """
@@ -641,8 +831,8 @@ async def edit_habit(
             systems = SystemRepository(session, actor.user_id)
             current = _found(await systems.get(habit.system_id))
             target = _found(await systems.lock(moved_to))
-            if target.goal_id != current.goal_id:
-                raise OtherGoalSystemError()
+            if target.season_id != current.season_id:
+                raise OtherSeasonSystemError()
             if target.ended_on is not None:
                 raise EndedError("system")
             habit.system_id = moved_to

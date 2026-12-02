@@ -92,7 +92,7 @@ test("Season: goals with systems and habits, check-ins and other seasons", async
   // A keep goal on body weight, entered in lb and read back in lb.
   await page.getByRole("button", { name: "Add goal" }).click();
   const goal = page.getByRole("dialog", { name: "Add goal" });
-  await goal.getByRole("radio", { name: "Keep it within" }).check();
+  await goal.getByRole("radio", { name: "State" }).check();
   await goal.getByLabel("The result, in your words").fill("Body weight 165 to 172 lb");
   await goal.getByRole("radio", { name: "Body weight" }).check();
   await goal.getByRole("radio", { name: "Between" }).check();
@@ -106,7 +106,7 @@ test("Season: goals with systems and habits, check-ins and other seasons", async
   await expect(goal).toBeHidden();
   const steady = page.getByRole("article", { name: "Body weight 165 to 172 lb" });
   await expect(steady.getByText("Body weight between 165 and 172 lb")).toBeVisible();
-  await expect(steady.getByText("Keep goal")).toBeVisible();
+  await expect(steady.getByText("State", { exact: true })).toBeVisible();
 
   // A reach goal on values the person records, in minutes.
   await page.getByRole("button", { name: "Add goal" }).click();
@@ -119,7 +119,7 @@ test("Season: goals with systems and habits, check-ins and other seasons", async
   await goal.getByRole("button", { name: "Add goal" }).click();
   await expect(goal).toBeHidden();
   const run = page.getByRole("article", { name: "5 km in under 25 minutes" });
-  await expect(run.getByText("Reach goal · by Jan 31")).toBeVisible();
+  await expect(run.getByText(/^Achievement · counts from .+ · by Jan 31$/)).toBeVisible();
 
   const eating = { goal: "Body weight 165 to 172 lb", system: "Weekday eating" };
   await addHabit(
@@ -412,9 +412,9 @@ test("Season: every goal state, each reading, weekly marks and the recent record
   await sheet.getByLabel("First system: how you'll pursue it").fill("Lift three times a week");
   await shot(page, "season-add-goal-record");
   // A keep goal never reads a personal record.
-  await sheet.getByRole("radio", { name: "Keep it within" }).check();
+  await sheet.getByRole("radio", { name: "State" }).check();
   await expect(sheet.getByRole("radio", { name: "Personal record" })).toHaveCount(0);
-  await sheet.getByRole("radio", { name: "Reach it once" }).check();
+  await sheet.getByRole("radio", { name: "Achievement" }).check();
   await sheet.getByRole("radio", { name: "Personal record" }).check();
   await sheet.getByLabel("Reps, at least").fill("3");
   await sheet.getByLabel("Load, at least (kg)").fill("140");

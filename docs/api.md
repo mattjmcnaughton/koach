@@ -284,6 +284,17 @@ answer and keeps the source (constitution 1.4). Nothing here is hard-deleted:
 removing a goal, system or habit sets `ended_on` to today on it and everything
 live under it (D2).
 
+Goals and systems are peers in a season (T71). A system serves one or more of
+its season's goals (`goal_ids`), each habit has one home system, and every goal
+has at least one live system: adding a goal names a new `first_system`,
+existing `system_ids`, or both, and ending or unlinking the last live system of
+a live goal is `409 last_system`. `kind` is stored as `reach` or `keep`; screens
+and tools call them **Achievement** and **State**. An achievement counts only
+what is logged on or after `started_on`, the day the goal was created, returned
+as `counts_from`. A `best_time` goal is an at-most achievement with `distance_m`
+in metres and a threshold in seconds: it reads the fastest logged run at least
+that long, its time scaled to the distance at the run's average pace.
+
 A goal's threshold goes in with `load_unit` (`kg` or `lb`) when it reads body
 weight and comes out in kg; a goal-values threshold is in the goal's own `unit`.
 A personal-record goal is an at-least reach goal with `exercise_id` and `reps`;
@@ -302,14 +313,14 @@ period's check-in answer.
 | Read a season | GET `/api/seasons/{id}?on=` | `read_season` | A read |
 | Edit a season | PATCH `/api/seasons/{id}` `{name?, starts_on?, ends_on?}` | `edit_season` | Sets what is given |
 | Make a season current | POST `/api/seasons/{id}/make-current` | `make_season_current` | Nothing ends and no entry moves (D11); again changes nothing. One current season per User, held by a partial unique index; two at once run one after the other |
-| Add a goal | POST `/api/goals` `{id, season_id, title, identity?, started_on?, kind, reads, direction, threshold, threshold_high?, load_unit?, unit?, end_date?, first_system: {id, title, when_where?}}` | `add_goal` | Goal and first system in one transaction; a retry returns both |
+| Add a goal | POST `/api/goals` `{id, season_id, title, identity?, started_on?, kind, reads, direction, threshold, threshold_high?, load_unit?, unit?, exercise_id?, reps?, distance_m?, end_date?, first_system?: {id, title, when_where?}, system_ids?}` → `{goal, system}` | `add_goal` | The goal, its new system (`null` with none) and its links in one transaction; a retry returns both. With neither `first_system` nor `system_ids` it is `422` naming `systems`; a system of another season is `422` |
 | Edit a goal | PATCH `/api/goals/{id}` `{title?, identity?}` | `edit_goal` | Kind, end date and reading are fixed (SEA-2f): any other field is `422`, and the service refuses a change with `409 goal_fixed` |
-| Remove a goal | DELETE `/api/goals/{id}` → the goal | `remove_goal` | Ends it, its systems and habits today; again keeps the earlier date |
-| Add a system | POST `/api/systems` `{id, goal_id, title, when_where?, started_on?}` | `add_system` | Client `id`; a repeat returns the original even after the goal was removed. A new system under a removed goal is `409 ended` |
-| Edit a system | PATCH `/api/systems/{id}` `{title?, when_where?}` | `edit_system` | Sets what is given |
-| Remove a system | DELETE `/api/systems/{id}` → the system | `remove_system` | Ends it and its habits today. A goal's last live system is `409 last_system`; the goal is locked, so two at once can't both pass |
+| Remove a goal | DELETE `/api/goals/{id}` → the goal | `remove_goal` | Ends it, each system serving only it and their habits today; a system also serving another live goal goes on. Again keeps the earlier date |
+| Add a system | POST `/api/systems` `{id, goal_ids, title, when_where?, started_on?}` → the system with `season_id` and `goal_ids` | `add_system` | Client `id`; a repeat returns the original even after its goals were removed. Goals of two seasons are `422`; a removed goal is `409 ended` |
+| Edit a system | PATCH `/api/systems/{id}` `{title?, when_where?, goal_ids?}` | `edit_system` | Sets what is given; `goal_ids` replaces the goals it serves. Dropping a goal it is the last live system of is `409 last_system` |
+| Remove a system | DELETE `/api/systems/{id}` → the system | `remove_system` | Ends it and its habits today. The last live system of a live goal it serves is `409 last_system`; the goals are locked, so two at once can't both pass |
 | Add a habit | POST `/api/habits` `{id, system_id, title, cue?, started_on?, period, measure, matcher?, activity_type?, nutrient?, food_label?, measurement_kind?, target?}` | `add_habit` | Client `id`. A matcher with the wrong parameter is `422` (and the `CHECK` refuses it) |
-| Edit a habit | PATCH `/api/habits/{id}` `{title?, cue?, system_id?}` | `edit_habit` | Moving keeps its history; another goal's system is `409 system_of_another_goal` |
+| Edit a habit | PATCH `/api/habits/{id}` `{title?, cue?, system_id?}` | `edit_habit` | Moving keeps its history; another season's system is `409 system_of_another_season` |
 | Remove a habit | DELETE `/api/habits/{id}` → the habit | `remove_habit` | Ends it today; again keeps the date |
 | Set a habit target | PUT `/api/habits/{id}/targets/{effective_from}` `{value?, direction?, tolerance?}` | `set_habit_target` | One row per date, so again sets the same value. No value: no target from then. A check-in habit is `409 check_in_has_no_target` |
 | Answer a check-in | PUT `/api/habits/{id}/check-ins/{day}` `{id, answer}` | `answer_check_in` | One answer per period: again replaces the answer and keeps the first source. A period that hasn't started, or the habit doesn't run in, is `422` |
@@ -379,7 +390,10 @@ Status is worked out on every read as of today, or the day before a removed
 goal's `ended_on` (TDD 7.2). `state` is `reached`, `not_yet` or `not_reached_by`
 for a reach goal; `holding`, `slipped`, `kept`, `not_kept` or `not_known` for a
 keep goal. `value` is the value that decided it (kg for body weight and loads,
-the goal's unit for goal values), or `null` when there is none, never 0.
+seconds for a best time, with `pace_s_per_km`, the goal's unit for goal
+values), or `null` when there is none, never 0. An achievement counts only from
+the day it was created (T71); `all_time_best` is its best before that too,
+shown beside it and never reaching it (`null` for a state).
 `estimated` marks a deciding weigh-in that is an estimate. A keep goal adds
 `weeks`, its window's last 8 weeks oldest first (`held`, `slipped` or
 `not_recorded`), and `weeks_recorded` of `weeks_total`. A personal-record goal

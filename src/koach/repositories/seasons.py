@@ -3,13 +3,21 @@
 from collections.abc import Sequence
 from datetime import date
 from typing import Any, ClassVar
-from uuid import UUID
+from uuid import UUID, uuid4
 
-from sqlalchemy import select, text, tuple_, update
+from sqlalchemy import func, select, text, tuple_, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import InstrumentedAttribute
 
-from koach.models.seasons import CheckIn, Goal, Habit, HabitTarget, Season, System
+from koach.models.seasons import (
+    CheckIn,
+    Goal,
+    Habit,
+    HabitTarget,
+    Season,
+    System,
+    SystemGoal,
+)
 from koach.repositories.base import UserRepository
 
 
@@ -60,7 +68,7 @@ class SeasonRepository(UserRepository[Season]):
 class ChildRepository[M: Goal | System | Habit](UserRepository[M]):
     """Goals, systems and habits: ordered under a parent, ended, never deleted."""
 
-    # The column naming the parent: season_id, goal_id or system_id.
+    # The column naming the parent: season_id, or system_id for a habit.
     parent_key: ClassVar[str]
 
     @property
@@ -92,6 +100,13 @@ class ChildRepository[M: Goal | System | Habit](UserRepository[M]):
             )
         ).all()
 
+    async def with_ids(self, ids: Sequence[UUID]) -> Sequence[M]:
+        if not ids:
+            return []
+        return (
+            await self.session.scalars(self.select().where(self.model.id.in_(ids)))
+        ).all()
+
     async def next_position(self, parent: UUID) -> int:
         rows = await self.under([parent])
         return max((row.position for row in rows), default=-1) + 1
@@ -117,8 +132,104 @@ class GoalRepository(ChildRepository[Goal]):
 
 
 class SystemRepository(ChildRepository[System]):
+    """Systems belong to a season, as goals do; links name the goals (T71)."""
+
     model = System
-    parent_key = "goal_id"
+    parent_key = "season_id"
+
+    async def serving(
+        self, goals: Sequence[UUID], *, locked: bool = False
+    ) -> Sequence[System]:
+        """The live systems linked to any of these goals; `locked` takes their
+        row locks, so a later read sees what a concurrent writer committed."""
+        if not goals:
+            return []
+        query = (
+            self.select()
+            .where(
+                System.ended_on.is_(None),
+                System.id.in_(
+                    select(SystemGoal.system_id).where(
+                        SystemGoal.user_id == self.user_id,
+                        SystemGoal.deleted_at.is_(None),
+                        SystemGoal.goal_id.in_(goals),
+                    )
+                ),
+            )
+            .order_by(System.position, System.created_at, System.id)
+        )
+        if locked:
+            query = query.with_for_update()
+        return (await self.session.scalars(query)).all()
+
+    async def end(self, systems: Sequence[UUID], day: date) -> None:
+        """End these systems on `day` where they are live (D2)."""
+        if systems:
+            await self.session.execute(
+                update(System)
+                .where(
+                    System.user_id == self.user_id,
+                    System.id.in_(systems),
+                    System.deleted_at.is_(None),
+                    System.ended_on.is_(None),
+                )
+                .values(ended_on=day)
+            )
+
+
+class SystemGoalRepository(UserRepository[SystemGoal]):
+    """Which goals each system serves: live links only, never hard-deleted."""
+
+    model = SystemGoal
+
+    async def of(self, systems: Sequence[UUID]) -> Sequence[SystemGoal]:
+        """Live links of these systems, in the order they were linked."""
+        if not systems:
+            return []
+        return (
+            await self.session.scalars(
+                self.select()
+                .where(SystemGoal.system_id.in_(systems))
+                .order_by(SystemGoal.created_at, SystemGoal.id)
+            )
+        ).all()
+
+    async def link(self, system_id: UUID, goal_ids: Sequence[UUID]) -> None:
+        """Link the system to each goal; a live link stays as it is."""
+        if goal_ids:
+            await self.session.execute(
+                insert(SystemGoal)
+                .values(
+                    [
+                        {
+                            "id": uuid4(),
+                            "user_id": self.user_id,
+                            "system_id": system_id,
+                            "goal_id": goal_id,
+                            # Per row, so goals linked together keep their order.
+                            "created_at": func.clock_timestamp(),
+                        }
+                        for goal_id in goal_ids
+                    ]
+                )
+                .on_conflict_do_nothing(
+                    index_elements=["system_id", "goal_id"],
+                    index_where=SystemGoal.deleted_at.is_(None),
+                )
+            )
+
+    async def unlink(self, system_id: UUID, goal_ids: Sequence[UUID]) -> None:
+        if goal_ids:
+            await self.session.execute(
+                update(SystemGoal)
+                .where(
+                    SystemGoal.user_id == self.user_id,
+                    SystemGoal.system_id == system_id,
+                    SystemGoal.goal_id.in_(goal_ids),
+                    SystemGoal.deleted_at.is_(None),
+                )
+                .values(deleted_at=func.now())
+            )
 
 
 class HabitRepository(ChildRepository[Habit]):

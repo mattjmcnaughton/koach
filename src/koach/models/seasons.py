@@ -1,7 +1,8 @@
 """Seasons, goals, systems, habits, habit targets and check-ins (T16, TDD 5.2).
 
-A season holds goals; a goal is pursued through one or more systems; a system
-holds zero or more habits (D17). Goals, systems and habits are never
+A season holds goals and systems as peers; a system serves one or more goals
+through `system_goals`, every goal has at least one, and a system holds zero or
+more habits, each in one home system (D17, T71). Goals, systems and habits are never
 hard-deleted: removing one sets `ended_on` (D2). Each child repeats its User
 through a composite foreign key to its parent, so a tree has one owner.
 
@@ -67,6 +68,8 @@ class Goal(UserOwned, Base):
     reads: Mapped[GoalReads] = mapped_column(Text)
     exercise_id: Mapped[UUID | None]
     reps: Mapped[int | None] = mapped_column(Integer)
+    # best_time: the distance it times, metres (T71).
+    distance_m: Mapped[Decimal | None] = mapped_column(Numeric)
     unit: Mapped[str | None] = mapped_column(Text)
     direction: Mapped[GoalDirection] = mapped_column(Text)
     threshold: Mapped[Decimal] = mapped_column(Numeric)
@@ -75,14 +78,32 @@ class Goal(UserOwned, Base):
 
 
 class System(UserOwned, Base):
+    """A system of a season, serving one or more goals through `system_goals`.
+
+    `goal_id` is the first goal it serves, kept written so a rollback to the
+    release before T71 still reads every system; T84 drops it. A system
+    written by that release has no `season_id` until T84's backfill.
+    """
+
     __tablename__ = "systems"
 
-    goal_id: Mapped[UUID]
+    season_id: Mapped[UUID | None]
+    goal_id: Mapped[UUID | None]
     title: Mapped[str] = mapped_column(Text)
     when_where: Mapped[str | None] = mapped_column(Text)
     position: Mapped[int] = mapped_column(Integer)
     started_on: Mapped[date] = mapped_column(Date)
     ended_on: Mapped[date | None] = mapped_column(Date)
+    created_at: Mapped[datetime] = _created_at()
+
+
+class SystemGoal(UserOwned, Base):
+    """A system serves a goal (T71). Unlinking soft-deletes the row."""
+
+    __tablename__ = "system_goals"
+
+    system_id: Mapped[UUID]
+    goal_id: Mapped[UUID]
     created_at: Mapped[datetime] = _created_at()
 
 

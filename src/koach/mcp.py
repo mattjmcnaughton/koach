@@ -67,12 +67,13 @@ sees it whole before anything changes. Give a short message saying why; Koach \
 writes each line itself. Creates in offer_changes take an id you choose, and \
 later writes in the same offer refer to it.
 - A season setup lists its writes in the order they depend on each other: \
-create_season, make_season_current, add_goal (give first_system an id), \
-add_system, add_habit, set_habit_target, add_exercise, create_template, then \
-create_program and start_program. Inside an offer, leave out start_program's \
-slots (and the basis of set_off_day and edit_later_weeks): Koach fills in \
-what the preview lists. At most 50 writes: offer a larger setup in two parts, \
-the second once the first is applied.
+create_season, make_season_current, add_goal (give first_system an id, or \
+name existing systems in system_ids: every goal needs a system), add_system \
+(goal_ids: the goals it serves), add_habit, set_habit_target, add_exercise, \
+create_template, then create_program and start_program. Inside an offer, \
+leave out start_program's slots (and the basis of set_off_day and \
+edit_later_weeks): Koach fills in what the preview lists. At most 50 writes: \
+offer a larger setup in two parts, the second once the first is applied.
 - You cannot apply an offer; the person does, in Koach. read_offers shows what \
 is already open, so do not offer it again; read_offer shows whether it was \
 applied.
@@ -114,6 +115,13 @@ _MESSAGES = {
     ),
     "validation_failed": "The arguments do not fit the tool. Check them and try again.",
     "not_a_measurement": "That entry is not a measurement.",
+    "last_system": (
+        "That is the last system serving a goal, and every goal needs one. Add"
+        " another system to that goal first, or remove the goal."
+    ),
+    "system_of_another_season": (
+        "A habit can move only to another system of its season."
+    ),
 }
 
 

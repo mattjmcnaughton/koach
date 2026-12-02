@@ -126,10 +126,14 @@ GOAL_TOOLS: tuple[CatalogTool, ...] = (
     CatalogTool(
         "read_goal_status",
         "Each current-season goal's status as of today: reached, not yet or not "
-        "reached by its end date for a reach goal; holding, slipped, kept, not "
-        "kept or not known for a keep goal, with its weeks. `value` decided it: kg "
-        "for body weight and loads, the goal's unit for goal values; null means "
-        "no value yet, never 0. Read goals' titles with read_current_season.",
+        "reached by its end date for an Achievement (kind reach); holding, "
+        "slipped, kept, not kept or not known for a State (kind keep), with its "
+        "weeks. `value` decided it: kg for body weight and loads, seconds for a "
+        "best time (with pace_s_per_km), the goal's unit for goal values; null "
+        "means no value yet, never 0. An achievement counts only from the day it "
+        "was created (counts_from); all_time_best is the best before that too, "
+        "shown beside it and never reaching it. Read goals' titles with "
+        "read_current_season.",
         "GET /api/goal-status",
         ReadGoalStatusIn,
         _read_status,

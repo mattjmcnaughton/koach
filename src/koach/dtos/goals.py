@@ -22,12 +22,19 @@ Turn (services/tools/goals.py), so the two cannot drift (ADR 0008).
 """
 
 from datetime import date, datetime
+from decimal import Decimal
 from typing import TYPE_CHECKING
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
 
-from koach.domain.goal_status import DayValue, GoalState, GoalStatus, WeekState
+from koach.domain.goal_status import (
+    DayValue,
+    GoalState,
+    GoalStatus,
+    WeekState,
+    pace_s_per_km,
+)
 from koach.dtos.seasons import GoalOut, Number, SeasonOut, season_out
 from koach.models.seasons import Goal, Source
 
@@ -80,8 +87,12 @@ class GoalValuesOut(BaseModel):
 
 class DayValueOut(BaseModel):
     on_date: date
-    value: Number
+    # As stored, so a load entered in lb keeps every kg decimal; seconds for a
+    # best time.
+    value: Decimal
     estimated: bool
+    # Best time only: the pace over the goal's distance, seconds per km.
+    pace_s_per_km: Decimal | None = None
 
 
 class WeekOut(BaseModel):
@@ -107,6 +118,9 @@ class GoalStatusOut(BaseModel):
     # Keep goals: of all the window's weeks so far, how many have a value.
     weeks_recorded: int | None
     weeks_total: int | None
+    # Achievements: the best up to `as_of`, from before the goal counted
+    # too, shown beside it; it never decides the state (T71).
+    all_time_best: DayValueOut | None
 
 
 class GoalStatusesOut(BaseModel):
@@ -117,10 +131,19 @@ class GoalStatusesOut(BaseModel):
     goals: list[GoalStatusOut]
 
 
-def _day(value: DayValue | None) -> DayValueOut | None:
+def _day(value: DayValue | None, goal: Goal | None = None) -> DayValueOut | None:
     if value is None:
         return None
-    return DayValueOut(on_date=value.day, value=value.value, estimated=value.estimated)
+    pace = None
+    if goal is not None and goal.reads == "best_time":
+        assert goal.distance_m is not None
+        pace = pace_s_per_km(value.value, goal.distance_m)
+    return DayValueOut(
+        on_date=value.day,
+        value=value.value,
+        estimated=value.estimated,
+        pace_s_per_km=pace,
+    )
 
 
 def status_out(goal: Goal, status: GoalStatus) -> GoalStatusOut:
@@ -128,7 +151,7 @@ def status_out(goal: Goal, status: GoalStatus) -> GoalStatusOut:
         goal_id=goal.id,
         state=status.state,
         as_of=status.as_of,
-        value=_day(status.value),
+        value=_day(status.value, goal),
         estimated=status.estimated,
         weeks=[
             WeekOut(first=w.first, last=w.last, state=w.state, value=_day(w.value))
@@ -136,6 +159,7 @@ def status_out(goal: Goal, status: GoalStatus) -> GoalStatusOut:
         ],
         weeks_recorded=status.weeks_recorded,
         weeks_total=status.weeks_total,
+        all_time_best=_day(status.all_time_best, goal),
     )
 
 

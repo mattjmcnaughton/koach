@@ -37,6 +37,7 @@ from koach.dtos.seasons import (
     measure,
     reading,
     season_out,
+    system_out,
     target,
     tree_out,
 )
@@ -145,7 +146,8 @@ async def make_season_current(
 async def add_goal(
     body: GoalIn, user: CurrentUserDep, sessions: Sessions
 ) -> GoalAddedOut:
-    """Add a goal and its first system together."""
+    """Add a goal with the systems serving it: a new one, existing ones, or both."""
+    first = body.first_system
     goal, system = await seasons.add_goal(
         sessions,
         _person(user),
@@ -155,12 +157,14 @@ async def add_goal(
         identity=body.identity,
         started_on=body.started_on,
         reading=reading(body),
-        system_id=body.first_system.id,
-        system_title=body.first_system.title,
-        when_where=body.first_system.when_where,
+        system_id=None if first is None else first.id,
+        system_title=None if first is None else first.title,
+        when_where=None if first is None else first.when_where,
+        system_ids=body.system_ids,
     )
     return GoalAddedOut(
-        goal=GoalOut.model_validate(goal), system=SystemOut.model_validate(system)
+        goal=GoalOut.model_validate(goal),
+        system=None if system is None else system_out(system),
     )
 
 
@@ -193,13 +197,13 @@ async def remove_goal(
 async def add_system(
     body: SystemIn, user: CurrentUserDep, sessions: Sessions
 ) -> SystemOut:
-    """Add another system to a goal."""
-    return SystemOut.model_validate(
+    """Add a system serving one or more goals of a season."""
+    return system_out(
         await seasons.add_system(
             sessions,
             _person(user),
             system_id=body.id,
-            goal_id=body.goal_id,
+            goal_ids=body.goal_ids,
             title=body.title,
             when_where=body.when_where,
             started_on=body.started_on,
@@ -211,8 +215,8 @@ async def add_system(
 async def edit_system(
     system_id: UUID, body: SystemEdit, user: CurrentUserDep, sessions: Sessions
 ) -> SystemOut:
-    """Set a system's title or when-and-where line."""
-    return SystemOut.model_validate(
+    """Set a system's title, when-and-where line, or the goals it serves."""
+    return system_out(
         await seasons.edit_system(
             sessions, _person(user), system_id, body.model_dump(exclude_unset=True)
         )
@@ -223,10 +227,8 @@ async def edit_system(
 async def remove_system(
     system_id: UUID, user: CurrentUserDep, sessions: Sessions
 ) -> SystemOut:
-    """End the system and its habits today; never a goal's last live system."""
-    return SystemOut.model_validate(
-        await seasons.remove_system(sessions, _person(user), system_id)
-    )
+    """End the system and its habits today; never a live goal's last system."""
+    return system_out(await seasons.remove_system(sessions, _person(user), system_id))
 
 
 # --- habits -------------------------------------------------------------------

@@ -22,8 +22,31 @@ function inUnits(kg: string, units: Units): number {
   return displayNumber(kg, units === "us" ? "lb" : "kg");
 }
 
-/** A goal's number as shown: kg in the person's units, goal values in the goal's unit. */
+/** Seconds as "49:08", or "1:52:30" from an hour. */
+export function clock(seconds: number): string {
+  const s = Math.round(seconds);
+  const [h, m, r] = [Math.floor(s / 3600), Math.floor((s % 3600) / 60), s % 60];
+  const two = (n: number) => String(n).padStart(2, "0");
+  return h > 0 ? `${h}:${two(m)}:${two(r)}` : `${m}:${two(r)}`;
+}
+
+const METRES_PER_MILE = 1609.344;
+
+/** A best time's pace in the person's units: "7:54/mi", "4:55/km". */
+export function paceText(seconds: number, metres: number, units: Units): string {
+  const perKm = (seconds * 1000) / metres;
+  return units === "us" ? `${clock((perKm * METRES_PER_MILE) / 1000)}/mi` : `${clock(perKm)}/km`;
+}
+
+/**
+ * A goal's number as shown: kg in the person's units, goal values in the goal's
+ * unit, a best time with its pace ("49:08 · 7:54/mi").
+ */
 export function goalValueText(goal: Goal, value: string, units: Units): string {
+  if (goal.reads === "best_time") {
+    const seconds = Number(value);
+    return `${clock(seconds)} · ${paceText(seconds, Number(goal.distance_m), units)}`;
+  }
   if (goal.reads === "goal_values") return `${number(Number(value))} ${goal.unit ?? ""}`.trim();
   return `${number(inUnits(value, units))} ${units === "us" ? "lb" : "kg"}`;
 }
@@ -35,11 +58,16 @@ export function shortDate(iso: string): string {
   });
 }
 
-/** "Reach goal · by Jan 31", "Keep goal · until Mar 31", or the kind alone. */
+/**
+ * "Achievement · counts from Nov 29 · by Jan 31", "State · until Mar 31": an
+ * achievement counts only what was logged from the day it was created (T71).
+ */
 export function goalKindLine(goal: Goal): string {
-  const kind = goal.kind === "reach" ? "Reach goal" : "Keep goal";
-  if (!goal.end_date) return kind;
-  return `${kind} · ${goal.kind === "reach" ? "by" : "until"} ${shortDate(goal.end_date)}`;
+  if (goal.kind === "keep") {
+    return goal.end_date ? `State · until ${shortDate(goal.end_date)}` : "State";
+  }
+  const from = `Achievement · counts from ${shortDate(goal.counts_from)}`;
+  return goal.end_date ? `${from} · by ${shortDate(goal.end_date)}` : from;
 }
 
 /** "Nov 2, 2026 – Mar 31, 2027", or "Since Nov 2, 2026, no end date". */
@@ -82,6 +110,10 @@ function recordThreshold(goal: Goal, units: Units, exercise: Exercise | undefine
  * "Values you record at most 25 min", "Deadlift: 3 reps or more at 140 kg or more".
  */
 export function goalThreshold(goal: Goal, units: Units, exercises: Exercise[] = []): string {
+  if (goal.reads === "best_time") {
+    const km = number(Number(goal.distance_m) / 1000);
+    return `${km} km in ${clock(Number(goal.threshold))} or less`;
+  }
   if (goal.reads === "personal_record") {
     return recordThreshold(
       goal,
@@ -155,4 +187,16 @@ export function habitLine(habit: Habit, target: Target | null): string {
     return `About ${value} ± ${number(Number(target.tolerance))} ${unit} ${each}`;
   }
   return `${target.direction === "at_least" ? "At least" : "At most"} ${value} ${unit} ${each}`;
+}
+
+/**
+ * Each habit of the tree once: a system serving several goals shows under each
+ * of them, but its habits are its own (T71).
+ */
+export function treeHabits(goals: GoalNode[]): HabitNode[] {
+  const seen = new Map<string, HabitNode>();
+  for (const g of goals)
+    for (const s of g.systems)
+      for (const h of s.habits) if (!seen.has(h.habit.id)) seen.set(h.habit.id, h);
+  return [...seen.values()];
 }

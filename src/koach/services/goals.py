@@ -42,6 +42,7 @@ from koach.domain.goal_status import (
     DayValue,
     GoalRule,
     GoalStatus,
+    best_times,
     goal_status,
     latest_per_day,
     personal_records,
@@ -52,6 +53,7 @@ from koach.models.seasons import Goal, Season
 from koach.repositories.goal_values import (
     GoalValueRepository,
     body_weights,
+    runs,
     working_sets,
 )
 from koach.repositories.seasons import GoalRepository, SeasonRepository
@@ -197,12 +199,14 @@ async def _statuses(
 ) -> list[tuple[Goal, GoalStatus]]:
     """Each goal's status as of its season's day in `as_of`.
 
-    One query each for every goal value, and every weigh-in and working set
-    from the earliest goal's start to the latest as-of day, however many goals.
+    One query each for every goal value, and every weigh-in, working set and
+    run up to the latest as-of day, however many goals. An achievement counts
+    only from its start, but reads from the first day of the log, so its
+    all-time best shows beside it (T71).
     """
     if not goals:
         return []
-    first = min(g.started_on for g in goals)
+    first = min(date.min if g.kind == "reach" else g.started_on for g in goals)
     last = max(as_of.values())
     reading = {g.reads for g in goals}
     values = await GoalValueRepository(session, user_id).for_goals(
@@ -224,6 +228,9 @@ async def _statuses(
         if "personal_record" in reading
         else []
     )
+    run_facts = (
+        await runs(session, user_id, first, last) if "best_time" in reading else []
+    )
 
     def series(goal: Goal) -> list[DayValue]:
         match goal.reads:
@@ -234,6 +241,9 @@ async def _statuses(
             case "personal_record":
                 assert goal.exercise_id is not None and goal.reps is not None
                 return personal_records(sets, goal.exercise_id, goal.reps)
+            case "best_time":
+                assert goal.distance_m is not None
+                return best_times(run_facts, goal.distance_m)
 
     return [
         (goal, goal_status(rule_of(goal), series(goal), as_of[goal.season_id]))
