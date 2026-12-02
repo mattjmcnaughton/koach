@@ -343,7 +343,7 @@ One contribution to the conversation: the person's words, or one reply from an a
 _Avoid_: Message (a Notification is a short message), chat
 
 **Clarifying question**:
-A question the agent asks while recording, such as "about a cup of rice, or more?", when the answer would materially change an estimate. It is part of recording, not a record of its own.
+A question the agent asks while recording, such as "about a cup of rice, or more?", when the answer would materially change an estimate or which meal a listed food belongs to. It is part of recording, not a record of its own.
 _Avoid_: Prompt
 
 **Estimate**:

@@ -22,8 +22,9 @@ NAME = "ask_clarifying_question"
 DESCRIPTION = (
     "Ask the person one question, with two to four short answers to tap, when "
     "the answer would materially change an estimate, such as the amount of rice "
-    "or oil. This ends your reply; their answer is their next message. Ask at "
-    "most one per entry, and never about what you can estimate well."
+    "or oil, or which meal a listed food belongs to. This ends your reply; "
+    "their answer is their next message. Ask about an estimate at most once "
+    "per entry, and never about what you can estimate well."
 )
 
 Option = Annotated[

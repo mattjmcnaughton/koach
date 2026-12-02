@@ -615,3 +615,77 @@ async def test_a_question_after_a_read_takes_the_next_position_and_replays(
         ("ToolCallPart", "ask_clarifying_question"),
         ("TextPart", None),
     ]
+
+
+@pytest.mark.parametrize(
+    ("answer", "after"),
+    [
+        ("A snack later", [["Almonds"], ["Grilled chicken", "White rice"]]),
+        ("With lunch", [["Grilled chicken", "White rice", "Almonds"]]),
+    ],
+)
+async def test_a_food_list_is_recorded_as_meals_and_asks_one_point_at_a_time(
+    browsers, koach_on, answer, after
+):
+    # T83: meals the question doesn't touch are recorded in the reply that
+    # asks, before the question ends it; the answer records the ones it touches.
+    ada, _ = await _signed_in(browsers)
+    shake = {"food": "Protein shake", "amount": "1 scoop", "calories": "120",
+             "protein": "24", "carbs": "3", "fat": "1",
+             "estimated": ALL_MARKS}  # fmt: skip
+    almonds = {"food": "Almonds", "amount": "1 handful", "calories": "160",
+               "protein": "6", "carbs": "6", "fat": "14",
+               "estimated": ALL_MARKS}  # fmt: skip
+    where = {
+        "question": "Were the almonds a snack of their own, or with lunch?",
+        "options": ["A snack later", "With lunch"],
+    }
+    meal = "record_meal"
+
+    def record(description, portions, at=None):
+        args = {"local_date": DAY, "description": description, "portions": portions}
+        return ToolCallPart(meal, args | ({"local_time": at} if at else {}))
+
+    lunch = "Chicken and rice"
+    on_answer = (
+        [record("Almonds", [almonds]), record(lunch, RICE_BOWL)]
+        if answer == "A snack later"
+        else [record(lunch, [*RICE_BOWL, almonds])]
+    )
+    seen = koach_on(
+        [
+            record("Eggs and toast", [EGGS, TOAST]),
+            record("Protein shake", [shake], "10:00"),
+            ToolCallPart("ask_clarifying_question", where),
+        ],
+        on_answer,
+        "Recorded the rest.",
+    )
+
+    asked = await _send(
+        ada,
+        "eggs and toast, then a protein shake at 10, chicken and rice for lunch, "
+        "handful of almonds",
+    )
+    rules = seen.instructions()
+    assert "split them into meals by what they said" in rules
+    assert "record the meals it doesn't touch first" in rules
+    assert "Never put everything in one meal to avoid asking" in rules
+    calls = [(e["position"], e["tool"]) for e in asked if e["type"] == "tool_call"]
+    assert calls == [(0, meal), (1, meal), (2, "ask_clarifying_question")]
+    recorded = await _meals(ada)
+    assert sorted((m["meal"]["description"], m["local_time"]) for m in recorded) == [
+        ("Eggs and toast", None),
+        ("Protein shake", "10:00:00"),
+    ]
+
+    done = await _send(ada, answer)
+    assert [e["tool"] for e in done if e["type"] == "tool_call"] == [meal] * len(after)
+    recorded = await _meals(ada)
+    assert len(recorded) == 2 + len(after)
+    foods = sorted(
+        [p["food"] for p in m["meal"]["portions"]]
+        for m in recorded
+        if m["meal"]["description"] not in ("Eggs and toast", "Protein shake")
+    )
+    assert foods == sorted(after)

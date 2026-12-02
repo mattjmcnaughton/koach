@@ -751,10 +751,17 @@ does, such as `edit_measurement` or `end_goal`.
 ### 6.3 Clarifying questions
 
 - **AGT-9 (R1).** The agent asks a clarifying question only when the answer would
-  materially change an estimate, such as the amount of rice or of oil.
+  materially change an estimate, such as the amount of rice or of oil, or which
+  meal a listed food belongs to (AGT-10a).
 - **AGT-10 (R1).** A clarifying question offers two to four tappable options and
   accepts a typed answer. The agent then continues with the original request. It
-  asks at most one per entry.
+  asks about an estimate at most once per entry.
+- **AGT-10a (T83).** A list of foods is split into meals by what the person said
+  (breakfast, "then at 3", after the run), each with its time when one was
+  given. Meals no question touches are recorded at once. Each unclear point gets
+  one question per reply, and the meals it touches are recorded on the answer.
+  After three such questions for one list, the agent records its best grouping
+  and says so. It never folds everything into one meal to avoid asking.
 
 ### 6.4 Sources and estimates
 
