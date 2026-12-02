@@ -176,51 +176,66 @@ async def set_entry_goals(
     `none` is the explicit No goal and takes no goals. No goals without `none`
     makes the entry undecided again.
     """
+    async with unit_of_work(actor, sessions) as session:
+        return await set_in(
+            session,
+            actor,
+            entry_id,
+            goal_ids=goal_ids,
+            focus_goal_id=focus_goal_id,
+            none=none,
+        )
+
+
+async def set_in(
+    session: AsyncSession,
+    actor: Actor,
+    entry_id: UUID,
+    *,
+    goal_ids: Sequence[UUID] = (),
+    focus_goal_id: UUID | None = None,
+    none: bool = False,
+) -> EntryGoals:
+    """`set_entry_goals` inside the caller's transaction (Finish, T74)."""
     if none and (goal_ids or focus_goal_id is not None):
         raise InvalidFieldError("none", "No goal links no goals; leave them out")
     wanted = counts_toward(focus_goal_id, goal_ids)
-    async with unit_of_work(actor, sessions) as session:
-        entries = EntryRepository(session, actor.user_id)
-        # Locked, so two sets of one entry's goals run one after the other.
-        entry = await session.scalar(
-            entries.select().where(Entry.id == entry_id).with_for_update()
-        )
-        if entry is None:
-            raise NotFoundError()
-        await check_goals(session, actor.user_id, wanted)
-        current = (await links.entry_links(session, actor.user_id, [entry_id]))[
-            entry_id
-        ]
-        keep = {
-            row.goal_id
-            for row in current
-            if row.goal_id in wanted.goal_ids
-            and row.is_focus == (row.goal_id == wanted.focus_goal_id)
-        }
-        dropped = [row for row in current if row.goal_id not in keep]
-        for row in dropped:
-            row.deleted_at = func.now()
-        await session.flush()
-        await links.link_entry(
-            session,
-            actor.user_id,
-            entry_id,
-            [(g, _link_source(actor)) for g in wanted.goal_ids if g not in keep],
-            wanted.focus_goal_id,
-        )
-        status: GoalLinks = (
-            "none" if none else "linked" if wanted.goal_ids else "undecided"
-        )
-        if entry.goal_links != status:
-            await entries.update(entry_id, goal_links=status)
-        await session.refresh(entry)
-        return (await read_entry_goals(session, actor.user_id, [entry]))[entry_id]
+    entries = EntryRepository(session, actor.user_id)
+    # Locked, so two sets of one entry's goals run one after the other.
+    entry = await session.scalar(
+        entries.select().where(Entry.id == entry_id).with_for_update()
+    )
+    if entry is None:
+        raise NotFoundError()
+    await check_goals(session, actor.user_id, wanted)
+    current = (await links.entry_links(session, actor.user_id, [entry_id]))[entry_id]
+    keep = {
+        row.goal_id
+        for row in current
+        if row.goal_id in wanted.goal_ids
+        and row.is_focus == (row.goal_id == wanted.focus_goal_id)
+    }
+    dropped = [row for row in current if row.goal_id not in keep]
+    for row in dropped:
+        row.deleted_at = func.now()
+    await session.flush()
+    await links.link_entry(
+        session,
+        actor.user_id,
+        entry_id,
+        [(g, _link_source(actor)) for g in wanted.goal_ids if g not in keep],
+        wanted.focus_goal_id,
+    )
+    status: GoalLinks = "none" if none else "linked" if wanted.goal_ids else "undecided"
+    if entry.goal_links != status:
+        await entries.update(entry_id, goal_links=status)
+    await session.refresh(entry)
+    return (await read_entry_goals(session, actor.user_id, [entry]))[entry_id]
 
 
-async def link_by_default(
+async def default_links(
     session: AsyncSession,
     user_id: UUID,
-    entry_id: UUID,
     *,
     local_date: date,
     activity_type: ActivityType,
@@ -228,12 +243,11 @@ async def link_by_default(
     distance_m: Decimal | None,
     sets: Sequence[RecordedSet],
     plan_item_id: UUID | None,
-) -> None:
-    """Link a new session to its plan's goals and the achievements it can move.
+) -> tuple[dict[UUID, LinkSource], UUID | None]:
+    """The goals a session links by default, with their sources, and its focus.
 
-    Runs in the session's own transaction, once, when it is recorded. The
-    caller passes `plan_item_id` only for a plan the session fulfils, never one
-    it replaced. Leaves it undecided when nothing links.
+    Reads only: a live workout shows them in Finish before it is finished
+    (T74), and `link_by_default` writes them.
     """
     plan = NO_GOALS
     if plan_item_id is not None:
@@ -268,8 +282,40 @@ async def link_by_default(
         )
         if moves:
             chosen[goal.id] = "inferred"
+    focus = plan.focus_goal_id if plan.focus_goal_id in chosen else None
+    return chosen, focus
+
+
+async def link_by_default(
+    session: AsyncSession,
+    user_id: UUID,
+    entry_id: UUID,
+    *,
+    local_date: date,
+    activity_type: ActivityType,
+    duration_seconds: int | None,
+    distance_m: Decimal | None,
+    sets: Sequence[RecordedSet],
+    plan_item_id: UUID | None,
+) -> None:
+    """Link a new session to its plan's goals and the achievements it can move.
+
+    Runs in the session's own transaction, once, when it is recorded or
+    finished (T74). The caller passes `plan_item_id` only for a plan the
+    session fulfils, never one it replaced. Leaves it undecided when nothing
+    links.
+    """
+    chosen, focus = await default_links(
+        session,
+        user_id,
+        local_date=local_date,
+        activity_type=activity_type,
+        duration_seconds=duration_seconds,
+        distance_m=distance_m,
+        sets=sets,
+        plan_item_id=plan_item_id,
+    )
     if not chosen:
         return
-    focus = plan.focus_goal_id if plan.focus_goal_id in chosen else None
     await links.link_entry(session, user_id, entry_id, list(chosen.items()), focus)
     await EntryRepository(session, user_id).update(entry_id, goal_links="linked")

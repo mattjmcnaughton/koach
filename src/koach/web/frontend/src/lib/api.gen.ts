@@ -1326,6 +1326,29 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/planned-workouts/{plan_item_id}/start": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Start Planned Workout
+     * @description Start the planned workout live; its sets are ticked as they're done.
+     *
+     *     One workout is in progress at a time: another is 409
+     *     `workout_in_progress`. Repeating the same `id` returns it.
+     */
+    post: operations["start_planned_workout_api_planned_workouts__plan_item_id__start_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/profile": {
     parameters: {
       query?: never;
@@ -1759,6 +1782,46 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/training-sessions/in-progress": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read Workout In Progress
+     * @description The workout in progress, to resume on any device; `workout` null without.
+     */
+    get: operations["read_workout_in_progress_api_training_sessions_in_progress_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/training-sessions/start": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Start Unplanned Workout
+     * @description Start a workout that wasn't planned; 409 if another is in progress.
+     */
+    post: operations["start_unplanned_workout_api_training_sessions_start_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/training-sessions/{entry_id}": {
     parameters: {
       query?: never;
@@ -1780,6 +1843,28 @@ export interface paths {
     patch: operations["edit_training_session_api_training_sessions__entry_id__patch"];
     trace?: never;
   };
+  "/api/training-sessions/{entry_id}/finish": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Finish Workout
+     * @description Finish the workout: it enters the log, its plan gets its outcome (the
+     *     suggested one unless given) and it counts toward its goals (the defaults
+     *     unless given). Finishing again returns it.
+     */
+    post: operations["finish_workout_api_training_sessions__entry_id__finish_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/training-sessions/{entry_id}/progression-rules": {
     parameters: {
       query?: never;
@@ -1795,6 +1880,31 @@ export interface paths {
     put?: never;
     post?: never;
     delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/training-sessions/{entry_id}/sets/{set_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Record Set
+     * @description Tick a set of a workout in progress under its own ID; again changes
+     *     nothing, and other values edit it. A finished workout is 409.
+     */
+    put: operations["record_set_api_training_sessions__entry_id__sets__set_id__put"];
+    post?: never;
+    /**
+     * Remove Set
+     * @description Untick a set of a workout in progress; again changes nothing.
+     */
+    delete: operations["remove_set_api_training_sessions__entry_id__sets__set_id__delete"];
     options?: never;
     head?: never;
     patch?: never;
@@ -2578,6 +2688,21 @@ export interface components {
       /** Exercises */
       exercises: components["schemas"]["ExerciseOut"][];
     };
+    /**
+     * FinishGoalsIn
+     * @description Counts toward: goals with an optional focus among them, or `none`.
+     */
+    FinishGoalsIn: {
+      /** Focus Goal Id */
+      focus_goal_id?: string | null;
+      /** Goal Ids */
+      goal_ids?: string[];
+      /**
+       * None
+       * @default false
+       */
+      none: boolean;
+    };
     /** FirstSystemIn */
     FirstSystemIn: {
       /**
@@ -3075,6 +3200,13 @@ export interface components {
       time: string;
     };
     /**
+     * InProgressOut
+     * @description The workout in progress, or null.
+     */
+    InProgressOut: {
+      workout: components["schemas"]["LiveWorkoutOut"] | null;
+    };
+    /**
      * InstructionsIn
      * @description The whole text, replacing what is saved, and the revision it was edited from.
      */
@@ -3095,6 +3227,24 @@ export interface components {
       text: string;
       /** Updated At */
       updated_at: string | null;
+    };
+    /**
+     * LastTimeOut
+     * @description An exercise's sets in the newest finished session that has it.
+     */
+    LastTimeOut: {
+      /**
+       * Exercise Id
+       * Format: uuid
+       */
+      exercise_id: string;
+      /**
+       * Local Date
+       * Format: date
+       */
+      local_date: string;
+      /** Sets */
+      sets: components["schemas"]["RecordedSetOut"][];
     };
     /** LaterWeeksEditedOut */
     LaterWeeksEditedOut: {
@@ -3173,6 +3323,58 @@ export interface components {
        * Format: date
        */
       starts_on: string;
+    };
+    /**
+     * LiveSetIn
+     * @description One ticked set. `position` orders it among the session's sets, as on
+     *     the screen; left out, or already another set's, it goes last.
+     */
+    LiveSetIn: {
+      distance?: components["schemas"]["DistanceIn"] | null;
+      /** Duration Seconds */
+      duration_seconds?: number | null;
+      /** Effort */
+      effort?: number | null;
+      /**
+       * Exercise Id
+       * Format: uuid
+       */
+      exercise_id: string;
+      load?: components["schemas"]["LoadIn"] | null;
+      /** Position */
+      position?: number | null;
+      /** Reps */
+      reps?: number | null;
+      /** Set Target Id */
+      set_target_id?: string | null;
+      /**
+       * Set Type
+       * @default working
+       * @enum {string}
+       */
+      set_type: "warm_up" | "working";
+    };
+    /**
+     * LiveWorkoutOut
+     * @description A live workout: the session (`finished_at` null while in progress), the
+     *     plan it started from as it reads now (null when unplanned), each ticked
+     *     set against its plan, the suggested outcome, and last time. While in
+     *     progress, the session's `goals` are the Counts toward Finish links unless
+     *     changed; `fulfilled` is the plan item a finished one fulfils.
+     */
+    LiveWorkoutOut: {
+      /** Fulfilled */
+      fulfilled: string | null;
+      /** Last Time */
+      last_time: components["schemas"]["LastTimeOut"][];
+      /** Misses */
+      misses: components["schemas"]["MissOut"][];
+      plan_item: components["schemas"]["PlanItemOut"] | null;
+      session: components["schemas"]["TrainingSessionOut"];
+      /** Sets */
+      sets: components["schemas"]["SetFromPlanOut"][];
+      /** Suggested Outcome */
+      suggested_outcome: ("done" | "partly_done") | null;
     };
     /**
      * LoadIn
@@ -4279,6 +4481,11 @@ export interface components {
        * Format: uuid
        */
       exercise_id: string;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
       /** Load Kg */
       load_kg: string | null;
       /** Reps */
@@ -5188,6 +5395,8 @@ export interface components {
       effort: number | null;
       /** Estimated */
       estimated: string[];
+      /** Finished At */
+      finished_at?: string | null;
       /**
        * Goal Links
        * @default undecided
@@ -5219,6 +5428,8 @@ export interface components {
        * @enum {string}
        */
       source: "person" | "agent" | "device";
+      /** Started At */
+      started_at?: string | null;
     };
     /** TrainingSessionsOut */
     TrainingSessionsOut: {
@@ -5298,6 +5509,29 @@ export interface components {
       temperature: string;
       /** Wind */
       wind: string;
+    };
+    /**
+     * UnplannedStartIn
+     * @description Start a workout that wasn't planned.
+     */
+    UnplannedStartIn: {
+      /**
+       * Activity Type
+       * @enum {string}
+       */
+      activity_type: "strength" | "ride" | "run" | "walk" | "ruck" | "other";
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Local Date
+       * Format: date
+       */
+      local_date: string;
+      /** Local Time */
+      local_time?: string | null;
     };
     /** UsualMealEdit */
     UsualMealEdit: {
@@ -5403,6 +5637,40 @@ export interface components {
       exercise_id: string;
       /** Sets */
       sets: components["schemas"]["SetTargetOut"][];
+    };
+    /**
+     * WorkoutFinishIn
+     * @description Finish a live workout. `outcome` left out records the suggested one;
+     *     `goals` left out links the defaults (the plan's, and the achievements it
+     *     can move).
+     */
+    WorkoutFinishIn: {
+      /** Effort */
+      effort?: number | null;
+      goals?: components["schemas"]["FinishGoalsIn"] | null;
+      /** Note */
+      note?: string | null;
+      /** Outcome */
+      outcome?: ("done" | "partly_done") | null;
+    };
+    /**
+     * WorkoutStartIn
+     * @description Start the planned workout live. `local_date` is the day it is done (the
+     *     plan's date when left out); for `auto`, it and `activity_type` pick the one
+     *     unrecorded planned workout. Its outcome is written on Finish.
+     */
+    WorkoutStartIn: {
+      /** Activity Type */
+      activity_type?: ("strength" | "ride" | "run" | "walk" | "ruck" | "other") | null;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Local Date */
+      local_date?: string | null;
+      /** Local Time */
+      local_time?: string | null;
     };
   };
   responses: never;
@@ -8576,6 +8844,50 @@ export interface operations {
       };
     };
   };
+  start_planned_workout_api_planned_workouts__plan_item_id__start_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        plan_item_id: string | "auto";
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["WorkoutStartIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["LiveWorkoutOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
   read_profile_api_profile_get: {
     parameters: {
       query?: never;
@@ -9801,6 +10113,77 @@ export interface operations {
       };
     };
   };
+  read_workout_in_progress_api_training_sessions_in_progress_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["InProgressOut"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  start_unplanned_workout_api_training_sessions_start_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UnplannedStartIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["LiveWorkoutOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
   read_training_session_api_training_sessions__entry_id__get: {
     parameters: {
       query?: never;
@@ -9885,6 +10268,50 @@ export interface operations {
       };
     };
   };
+  finish_workout_api_training_sessions__entry_id__finish_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        entry_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["WorkoutFinishIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["LiveWorkoutOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
   read_rules_for_session_api_training_sessions__entry_id__progression_rules_get: {
     parameters: {
       query?: never;
@@ -9904,6 +10331,90 @@ export interface operations {
         content: {
           "application/json": components["schemas"]["SessionRulesOut"];
         };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  record_set_api_training_sessions__entry_id__sets__set_id__put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        entry_id: string;
+        set_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["LiveSetIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RecordedSetOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  remove_set_api_training_sessions__entry_id__sets__set_id__delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        entry_id: string;
+        set_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       /** @description Validation Error */
       422: {

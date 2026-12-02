@@ -25,13 +25,17 @@ import {
   segmentPace,
 } from "./planText";
 
-export type CardAction = "as_planned" | "record_run" | "open" | "change" | OutcomeKind;
+// The quiet ways to record it, in one line at 390 wide, as in the prototype.
+const row = "min-w-0 px-1.5 text-[0.8125rem] whitespace-nowrap";
+
+export type CardAction = "start" | "as_planned" | "record_run" | "open" | "change" | OutcomeKind;
 
 /**
  * A planned workout on Today (T73), as in the prototype: ◎ its focus goal
  * with best, gap and today's target, the plan in short lines, then the ways
- * to record it. A lift: Did it as planned, Skipped and Something else (Start
- * workout comes with T74). A run: Record run, Did it as planned and Skipped.
+ * to record it. A lift: ▶ Start workout (T74), then Did it as planned, Skipped
+ * and Something else; while its workout is in progress, Resume workout. A
+ * run: Record run, Did it as planned and Skipped.
  * Change the plan… is a quiet link. Recorded, it shows the outcome, what was
  * done (a value off the plan in honey), and the best and gap as they read now.
  */
@@ -44,6 +48,7 @@ export function PlanCard({
   statuses,
   session,
   pending,
+  live,
   onAction,
 }: {
   item: PlanItem;
@@ -53,7 +58,10 @@ export function PlanCard({
   goals: Goal[];
   statuses: GoalStatus[];
   session: Session | undefined;
-  pending: boolean;
+  /** The action in flight for this card, if any. */
+  pending: CardAction | null;
+  /** Its workout is in progress (T74): Resume replaces the ways to record it. */
+  live: boolean;
   onAction: (action: CardAction) => void;
 }) {
   const workout = item.workout;
@@ -85,7 +93,13 @@ export function PlanCard({
             {workout.name}
           </span>
         </span>
-        <OutcomePill item={item} today={today} />
+        {live ? (
+          <span className="shrink-0 rounded-full bg-pine px-2.5 py-1 text-2xs font-semibold text-white">
+            In progress
+          </span>
+        ) : (
+          <OutcomePill item={item} today={today} />
+        )}
       </button>
 
       {focus && (
@@ -120,7 +134,19 @@ export function PlanCard({
         )}
       </div>
 
-      {recorded ? (
+      {live ? (
+        // Before `recorded`: the plan may be marked another way while its
+        // workout is still open, and Resume stays the way back in (T74).
+        <div className="mt-3">
+          <button
+            type="button"
+            onClick={() => onAction("start")}
+            className={`${primaryButton} min-h-12 w-full text-base`}
+          >
+            ▶︎ Resume workout
+          </button>
+        </div>
+      ) : recorded ? (
         <div className="mt-1 text-center">
           <button type="button" onClick={() => onAction("open")} className={changeLink}>
             Open workout
@@ -130,38 +156,37 @@ export function PlanCard({
         <div className="mt-3 space-y-2">
           <button
             type="button"
-            disabled={pending}
-            aria-busy={pending}
-            onClick={() => onAction(run ? "record_run" : "as_planned")}
+            disabled={!!pending}
+            aria-busy={pending === "start"}
+            onClick={() => onAction(run ? "record_run" : "start")}
             className={`${primaryButton} min-h-12 w-full text-base`}
           >
-            {pending && !run ? "Saving…" : run ? "Record run" : "Did it as planned"}
+            {run ? "Record run" : pending === "start" ? "Starting…" : "▶︎ Start workout"}
           </button>
           <div className="flex gap-2">
-            {run && (
-              <button
-                type="button"
-                disabled={pending}
-                onClick={() => onAction("as_planned")}
-                className={`${secondaryButton} min-w-0 flex-[1.4] px-2`}
-              >
-                {pending ? "Saving…" : "Did it as planned"}
-              </button>
-            )}
             <button
               type="button"
-              disabled={pending}
+              disabled={!!pending}
+              aria-busy={pending === "as_planned"}
+              onClick={() => onAction("as_planned")}
+              className={`${secondaryButton} ${row} flex-[1.4]`}
+            >
+              {pending === "as_planned" ? "Saving…" : "Did it as planned"}
+            </button>
+            <button
+              type="button"
+              disabled={!!pending}
               onClick={() => onAction("skipped")}
-              className={`${secondaryButton} min-w-0 flex-1 px-2`}
+              className={`${secondaryButton} ${row} flex-1`}
             >
               Skipped
             </button>
             {!run && (
               <button
                 type="button"
-                disabled={pending}
+                disabled={!!pending}
                 onClick={() => onAction("replaced")}
-                className={`${secondaryButton} min-w-0 flex-[1.4] px-2`}
+                className={`${secondaryButton} ${row} flex-[1.4]`}
               >
                 Something else
               </button>
@@ -193,7 +218,9 @@ function Done({
   units: Units;
 }) {
   const groups: { exercise: Exercise | undefined; sets: RecordedSet[] }[] = [];
-  for (const set of session.sets) {
+  // Warm-ups aside, as the plan's lines read (T74).
+  const working = session.sets.filter((s) => s.set_type !== "warm_up");
+  for (const set of working.length ? working : session.sets) {
     const last = groups[groups.length - 1];
     if (last && last.sets[0].exercise_id === set.exercise_id) last.sets.push(set);
     else groups.push({ exercise: library.get(set.exercise_id), sets: [set] });

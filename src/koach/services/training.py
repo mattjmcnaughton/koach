@@ -417,11 +417,14 @@ async def _follow(
 ) -> bool:
     """Queue the session's progression suggestion once it qualifies (Q8 default).
 
-    In the write's own transaction, whoever recorded it; at most once per
-    session, so later edits and retries add nothing (TDD R2 7). The runner
-    starts it after the commit (services/suggestion_runs.py). True when this
-    write queued it.
+    In the write's own transaction, whoever recorded it, once it is finished
+    (T74); at most once per session, so later edits and retries add nothing
+    (TDD R2 7). The runner starts it after the commit
+    (services/suggestion_runs.py). True when this write queued it.
     """
+    if training.finished_at is None:
+        # A live workout queues it on Finish (T74).
+        return False
     if not suggests_progression(training.activity_type, [_values(s) for s in sets]):
         return False
     return await SuggestionRunRepository(session, user_id).follow_session(training.id)

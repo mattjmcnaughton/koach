@@ -129,7 +129,7 @@ def change_in(
     )
 
 
-def _planned(plan: Plan, library: dict) -> list[PlannedSet]:
+def planned_sets(plan: Plan, library: dict) -> list[PlannedSet]:
     return expand(
         [
             PlannedExercise(
@@ -144,7 +144,7 @@ def _planned(plan: Plan, library: dict) -> list[PlannedSet]:
     )
 
 
-def _account(
+def account(
     planned: Sequence[PlannedSet], rows: Sequence[RecordedSet]
 ) -> tuple[list[RecordedFromPlan], Suggestion]:
     by_target = {p.set_target_id: p for p in planned}
@@ -174,7 +174,7 @@ def _sum(values: Sequence[int | Decimal | None]):
     return sum(values)  # ty: ignore[no-matching-overload]
 
 
-async def _choose(
+async def choose(
     session: AsyncSession,
     actor: Actor,
     plan_item: UUID | Literal["auto"],
@@ -231,15 +231,15 @@ async def record_session_from_plan(
             item = await PlanItemRepository(session, user_id).get(item_id)
             assert item is not None
             plan = (await read_plans(session, user_id, [item]))[0]
-            sets, suggestion = _account(_planned(plan, library), recorded.sets)
+            sets, suggestion = account(planned_sets(plan, library), recorded.sets)
             return PlanRecording(recorded, plan, sets, suggestion)
 
-        item_id = await _choose(session, actor, plan_item, local_date, activity_type)
+        item_id = await choose(session, actor, plan_item, local_date, activity_type)
         item = await outcomes.unrecorded(session, user_id, item_id)
         plan = (await read_plans(session, user_id, [item]))[0]
         if plan.workout is None:
             raise NotAPlannedWorkoutError()
-        planned = _planned(plan, library)
+        planned = planned_sets(plan, library)
         try:
             made = apply(planned, changes)
         except ChangeError as error:
@@ -275,5 +275,5 @@ async def record_session_from_plan(
             fulfils_outcome=chosen,
         )
         plan = (await read_plans(session, user_id, [item]))[0]
-        sets, suggestion = _account(planned, recorded.sets)
+        sets, suggestion = account(planned, recorded.sets)
     return PlanRecording(recorded, plan, sets, suggestion)

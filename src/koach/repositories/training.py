@@ -113,6 +113,19 @@ class TrainingSessionRepository(UserRepository[TrainingSession]):
         )
         return {row.id: row for row in rows}
 
+    async def in_progress(self) -> TrainingSession | None:
+        """The User's one live workout still in progress, if any (T74)."""
+        return await self.session.scalar(
+            self.select().where(TrainingSession.finished_at.is_(None))
+        )
+
+    async def locked(self, entry_id: UUID) -> TrainingSession | None:
+        """The live session, locked until the transaction ends, so a live
+        workout's ticks and its Finish run one after the other (T74)."""
+        return await self.session.scalar(
+            self.select().where(TrainingSession.id == entry_id).with_for_update()
+        )
+
 
 class RecordedSetRepository(UserRepository[RecordedSet]):
     model = RecordedSet
@@ -144,15 +157,11 @@ class RecordedSetRepository(UserRepository[RecordedSet]):
     async def of_exercise(
         self, exercise_id: UUID
     ) -> Sequence[tuple[RecordedSet, Entry]]:
-        """Live sets of an exercise in live sessions, with their entries."""
+        """Live sets of an exercise in live, finished sessions, with their entries."""
         rows = await self.session.execute(
-            select(RecordedSet, Entry)
-            .join(Entry, Entry.id == RecordedSet.session_id)
+            self._finished()
             .where(
-                RecordedSet.user_id == self.user_id,
                 RecordedSet.exercise_id == exercise_id,
-                RecordedSet.deleted_at.is_(None),
-                Entry.deleted_at.is_(None),
             )
             .order_by(Entry.local_date, RecordedSet.position)
         )
@@ -161,16 +170,77 @@ class RecordedSetRepository(UserRepository[RecordedSet]):
     async def of_exercises_between(
         self, exercise_ids: Sequence[UUID], first: date, last: date
     ) -> Sequence[tuple[RecordedSet, Entry]]:
-        """Live sets of these exercises in live sessions dated `first` to `last`."""
+        """Live sets of these exercises in live, finished sessions dated `first`
+        to `last`."""
         rows = await self.session.execute(
-            select(RecordedSet, Entry)
-            .join(Entry, Entry.id == RecordedSet.session_id)
-            .where(
-                RecordedSet.user_id == self.user_id,
+            self._finished().where(
                 RecordedSet.exercise_id.in_(exercise_ids),
-                RecordedSet.deleted_at.is_(None),
-                Entry.deleted_at.is_(None),
                 Entry.local_date.between(first, last),
             )
         )
         return [(row[0], row[1]) for row in rows.all()]
+
+    async def last_time(
+        self, exercise_ids: Sequence[UUID], before: UUID
+    ) -> dict[UUID, tuple[date, list[RecordedSet]]]:
+        """Each exercise's sets in the newest finished session that has it,
+        other than `before`, with that session's date: "last time" (T74)."""
+        found: dict[UUID, tuple[date, list[RecordedSet]]] = {}
+        if not exercise_ids:
+            return found
+        newest = (
+            select(RecordedSet.exercise_id, RecordedSet.session_id)
+            .join(
+                TrainingSession,
+                (TrainingSession.id == RecordedSet.session_id)
+                & (TrainingSession.user_id == RecordedSet.user_id),
+            )
+            .join(Entry, Entry.id == RecordedSet.session_id)
+            .where(
+                *self._live(),
+                RecordedSet.exercise_id.in_(exercise_ids),
+                RecordedSet.session_id != before,
+            )
+            .distinct(RecordedSet.exercise_id)
+            .order_by(
+                RecordedSet.exercise_id,
+                Entry.local_date.desc(),
+                Entry.created_at.desc(),
+            )
+            .subquery()
+        )
+        rows = await self.session.execute(
+            self._finished()
+            .join(
+                newest,
+                (newest.c.exercise_id == RecordedSet.exercise_id)
+                & (newest.c.session_id == RecordedSet.session_id),
+            )
+            .order_by(RecordedSet.position)
+        )
+        for row, entry in rows.tuples():
+            found.setdefault(row.exercise_id, (entry.local_date, []))[1].append(row)
+        return found
+
+    def _live(self):
+        return (
+            RecordedSet.user_id == self.user_id,
+            RecordedSet.deleted_at.is_(None),
+            TrainingSession.deleted_at.is_(None),
+            TrainingSession.finished_at.is_not(None),
+            Entry.deleted_at.is_(None),
+        )
+
+    def _finished(self):
+        """Live sets with their entries, from live sessions finished (T74): a
+        session in progress changes no record until it is finished."""
+        return (
+            select(RecordedSet, Entry)
+            .join(
+                TrainingSession,
+                (TrainingSession.id == RecordedSet.session_id)
+                & (TrainingSession.user_id == RecordedSet.user_id),
+            )
+            .join(Entry, Entry.id == RecordedSet.session_id)
+            .where(*self._live())
+        )

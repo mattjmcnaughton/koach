@@ -31,13 +31,15 @@ from dataclasses import dataclass
 from datetime import date
 from uuid import UUID, uuid4
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from koach.domain.plans import OutcomeKind, outcome_problem
 from koach.domain.training import ActivityType
 from koach.errors import AppError, InvalidFieldError, NotFoundError
+from koach.models.entries import Entry
 from koach.models.plans import Outcome, PlanItem
-from koach.repositories.entries import EntryRepository
+from koach.repositories.entries import EntryRepository, in_progress
 from koach.repositories.plans import OutcomeRepository, PlanItemRepository
 from koach.services.unit_of_work import Actor
 
@@ -127,6 +129,9 @@ async def set_outcome(
         entry = await EntryRepository(session, actor.user_id).shared(entry_id)
         if entry is None or entry.kind != "training_session":
             raise InvalidFieldError("entry_id", "not a training session in your log")
+        if await session.scalar(select(in_progress()).where(Entry.id == entry_id)):
+            # Its Finish records the plan (T74); until then it isn't in the log.
+            raise InvalidFieldError("entry_id", "that workout is still in progress")
     outcomes = OutcomeRepository(session, actor.user_id)
     current = await outcomes.current(item_id)
     if current is not None and (current.outcome, current.reason, current.entry_id) == (

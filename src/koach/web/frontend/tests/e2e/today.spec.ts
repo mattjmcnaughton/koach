@@ -304,6 +304,8 @@ test("Today: rings, habits, the log and the chips through the morning and aftern
       "GET /api/progress",
       "GET /api/seasons/current",
       "GET /api/training-sessions",
+      // The workout in progress, so any device resumes it (T74).
+      "GET /api/training-sessions/in-progress",
       "GET /api/usual-meals",
     ].sort(),
   );

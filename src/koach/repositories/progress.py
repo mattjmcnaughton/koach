@@ -72,8 +72,8 @@ async def log_between(
             )
         )
     ).all()
-    # One statement for the entries counted by date: each training session
-    # with its activity type (T13), and each reflection (T45).
+    # One statement for the entries counted by date: each finished training
+    # session with its activity type (T13), and each reflection (T45).
     counted = (
         await session.execute(
             select(Entry.kind, Entry.local_date, TrainingSession.activity_type)
@@ -81,7 +81,9 @@ async def log_between(
                 TrainingSession,
                 (TrainingSession.id == Entry.id)
                 & (TrainingSession.user_id == Entry.user_id)
-                & TrainingSession.deleted_at.is_(None),
+                & TrainingSession.deleted_at.is_(None)
+                # A session in progress counts once finished (T74).
+                & TrainingSession.finished_at.is_not(None),
             )
             .where(
                 Entry.user_id == user_id,

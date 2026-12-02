@@ -4,10 +4,11 @@ from collections.abc import Sequence
 from datetime import date
 from uuid import UUID
 
-from sqlalchemy import select, text
+from sqlalchemy import exists, select, text
 
 from koach.models.entries import Entry, Measurement, MeasurementKind
 from koach.models.reflections import Reflection
+from koach.models.training import TrainingSession
 from koach.repositories.base import UserRepository
 
 
@@ -28,11 +29,15 @@ class EntryRepository(UserRepository[Entry]):
         )
 
     async def between(self, start: date, end: date) -> Sequence[Entry]:
-        """Live entries dated `start` to `end`, oldest first."""
+        """Live entries dated `start` to `end`, oldest first.
+
+        A training session in progress is not in the log until it is finished
+        (T74): Today, Week, the agent's reads and the log leave it out.
+        """
         return (
             await self.session.scalars(
                 self.select()
-                .where(Entry.local_date.between(start, end))
+                .where(Entry.local_date.between(start, end), ~in_progress())
                 .order_by(
                     Entry.local_date,
                     Entry.local_time.nulls_last(),
@@ -41,6 +46,16 @@ class EntryRepository(UserRepository[Entry]):
                 )
             )
         ).all()
+
+
+def in_progress():
+    """Whether the entry is a training session still in progress (T74)."""
+    return exists().where(
+        TrainingSession.id == Entry.id,
+        TrainingSession.user_id == Entry.user_id,
+        TrainingSession.finished_at.is_(None),
+        TrainingSession.deleted_at.is_(None),
+    )
 
 
 class MeasurementRepository(UserRepository[Measurement]):

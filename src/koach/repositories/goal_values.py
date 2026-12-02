@@ -145,8 +145,9 @@ async def working_sets(
 ) -> list[SetFact]:
     """The live sets of these exercises dated `first` to `last` (TRN-8).
 
-    One statement: each set with its session's date, from live sessions of
-    live entries. Warm-ups come back marked, and the domain skips them.
+    One statement: each set with its session's date, from live, finished
+    sessions of live entries (a session in progress counts once finished,
+    T74). Warm-ups come back marked, and the domain skips them.
     """
     if not exercises:
         return []
@@ -172,6 +173,7 @@ async def working_sets(
             RecordedSet.user_id == user_id,
             RecordedSet.deleted_at.is_(None),
             TrainingSession.deleted_at.is_(None),
+            TrainingSession.finished_at.is_not(None),
             Entry.deleted_at.is_(None),
             RecordedSet.exercise_id.in_(exercises),
             Entry.local_date.between(first, last),
@@ -187,7 +189,8 @@ async def working_sets(
 async def runs(
     session: AsyncSession, user_id: UUID, first: date, last: date
 ) -> list[RunFact]:
-    """Live runs dated `first` to `last`, with their duration and distance (T71).
+    """Live, finished runs dated `first` to `last`, with their duration and
+    distance (T71, T74).
 
     One statement, whatever the number of best-time goals.
     """
@@ -206,6 +209,7 @@ async def runs(
         .where(
             TrainingSession.user_id == user_id,
             TrainingSession.deleted_at.is_(None),
+            TrainingSession.finished_at.is_not(None),
             Entry.deleted_at.is_(None),
             TrainingSession.activity_type == "run",
             Entry.local_date.between(first, last),

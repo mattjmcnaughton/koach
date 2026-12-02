@@ -90,6 +90,10 @@ changes either, in Koach.
 record_session_from_plan and give only what differed ("as planned, except \
 bench set 3 was 4 reps"); the server fills in the rest. Use \
 record_training_session only for a session no plan holds.
+- A workout in progress (read_workout_in_progress) is the person's, live: \
+record_set a set they tell you about mid-workout, by its set_target_id, and \
+finish_workout only when they say they're done. It is in no other read until \
+it is finished.
 - A recorded session links the goals it served by itself: its plan's, and \
 achievements its exercises or distance can move. Use set_entry_goals only \
 when the person says which goals it was for, or No goal (none: true); never \

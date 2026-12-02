@@ -67,6 +67,10 @@ class TrainingSession(UserOwned, Base):
             ondelete="CASCADE",
             onupdate="CASCADE",
         ),
+        ForeignKeyConstraint(
+            ["started_from_plan_item_id", "user_id"],
+            ["plan_items.id", "plan_items.user_id"],
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
@@ -77,6 +81,16 @@ class TrainingSession(UserOwned, Base):
     effort: Mapped[int | None] = mapped_column(Integer)
     note: Mapped[str | None] = mapped_column(Text)
     estimated: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default="{}")
+    # A live workout (T74): started then, and in progress until `finished_at`
+    # is set. A session recorded after the fact has no start and is finished
+    # when recorded. At most one per User is in progress (migration 0034).
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    # The plan item a live workout started from, so Finish writes its outcome.
+    # ON DELETE SET NULL (started_from_plan_item_id) is in migration 0034.
+    started_from_plan_item_id: Mapped[UUID | None] = mapped_column()
 
 
 class RecordedSet(UserOwned, Base):

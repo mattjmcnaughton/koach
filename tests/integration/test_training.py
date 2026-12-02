@@ -181,6 +181,7 @@ async def test_a_set_refuses_a_distance_on_a_reps_exercise_and_accepts_all_unkno
     assert out["source"] == "person"
     assert out["duration_seconds"] is None and out["effort"] is None
     assert out["sets"][0] == {
+        "id": out["sets"][0]["id"],
         "exercise_id": squat,
         "set_type": "working",
         "reps": None,
@@ -643,8 +644,9 @@ async def test_koach_app_cannot_delete_training_rows_or_change_a_seed_key(
         "DELETE FROM exercises",
         "UPDATE exercises SET seed_key = 'x'",
         "UPDATE training_sessions SET local_date = '2026-01-01'",
-        # Sets are replaced, never rewritten in place.
-        "UPDATE recorded_sets SET load_kg = 1",
+        # A set's values may change in place (a live tick, T74); what it is
+        # a set of may not.
+        "UPDATE recorded_sets SET exercise_id = gen_random_uuid()",
     ):
         with pytest.raises(DBAPIError, match="permission denied"):
             async with app_engine.begin() as connection:

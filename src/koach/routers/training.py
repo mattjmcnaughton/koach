@@ -35,7 +35,7 @@ from koach.dtos.training import (
     TrainingSessionsOut,
 )
 from koach.middleware import request_id
-from koach.models.training import Exercise
+from koach.models.training import Exercise, RecordedSet
 from koach.services import suggestion_runs, training
 from koach.services.auth import CurrentUser
 from koach.services.profile import get_profile
@@ -70,38 +70,50 @@ def _distance(value: DistanceIn | None):
     return None if value is None else metres(value.value, value.unit)
 
 
+def set_in(s: RecordedSetIn) -> training.SetIn:
+    return training.set_in(
+        s.exercise_id,
+        set_type=s.set_type,
+        reps=s.reps,
+        duration_seconds=s.duration_seconds,
+        distance=None if s.distance is None else (s.distance.value, s.distance.unit),
+        load=None if s.load is None else (s.load.value, s.load.unit),
+        effort=s.effort,
+        set_target_id=s.set_target_id,
+    )
+
+
 def _sets(sets: list[RecordedSetIn]) -> list[training.SetIn]:
-    return [
-        training.set_in(
-            s.exercise_id,
-            set_type=s.set_type,
-            reps=s.reps,
-            duration_seconds=s.duration_seconds,
-            distance=None
-            if s.distance is None
-            else (s.distance.value, s.distance.unit),
-            load=None if s.load is None else (s.load.value, s.load.unit),
-            effort=s.effort,
-            set_target_id=s.set_target_id,
-        )
-        for s in sets
-    ]
+    return [set_in(s) for s in sets]
+
+
+def set_out(row: RecordedSet, exercises: dict[UUID, Exercise]) -> RecordedSetOut:
+    exercise = exercises.get(row.exercise_id)
+    one_rep_max = (
+        None
+        if exercise is None
+        or exercise.measured_by != "reps"
+        or exercise.load_convention == "bodyweight_plus"
+        else estimated_one_rep_max(row.load_kg, row.reps, row.set_type)
+    )
+    return RecordedSetOut(
+        id=row.id,
+        exercise_id=row.exercise_id,
+        set_type=row.set_type,
+        reps=row.reps,
+        duration_seconds=row.duration_seconds,
+        distance_m=row.distance_m,
+        load_kg=row.load_kg,
+        effort=row.effort,
+        estimated_one_rep_max_kg=one_rep_max,
+        set_target_id=row.set_target_id,
+    )
 
 
 def session_out(
     recorded: training.RecordedSession, exercises: dict[UUID, Exercise]
 ) -> TrainingSessionOut:
     entry, session = recorded.entry, recorded.session
-
-    def one_rep_max(row):
-        exercise = exercises.get(row.exercise_id)
-        if (
-            exercise is None
-            or exercise.measured_by != "reps"
-            or exercise.load_convention == "bodyweight_plus"
-        ):
-            return None
-        return estimated_one_rep_max(row.load_kg, row.reps, row.set_type)
 
     return TrainingSessionOut(
         id=entry.id,
@@ -119,20 +131,9 @@ def session_out(
         replace_rest_offer=recorded.replace_rest_offer,
         goal_links=entry.goal_links,
         goals=[] if recorded.goals is None else entry_goals_out(recorded.goals).goals,
-        sets=[
-            RecordedSetOut(
-                exercise_id=row.exercise_id,
-                set_type=row.set_type,
-                reps=row.reps,
-                duration_seconds=row.duration_seconds,
-                distance_m=row.distance_m,
-                load_kg=row.load_kg,
-                effort=row.effort,
-                estimated_one_rep_max_kg=one_rep_max(row),
-                set_target_id=row.set_target_id,
-            )
-            for row in recorded.sets
-        ],
+        started_at=session.started_at,
+        finished_at=session.finished_at,
+        sets=[set_out(row, exercises) for row in recorded.sets],
     )
 
 

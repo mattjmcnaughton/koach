@@ -919,6 +919,7 @@ async def test_read_only_refuses_every_plan_write_and_stores_nothing(
         ("record_outcome", {"plan_item_id": mine["id"], "outcome": "skipped"}),
         ("clear_outcome", {"plan_item_id": mine["id"]}),
         ("record_session_from_plan", {"plan_item_id": mine["id"]}),
+        ("start_workout", {"plan_item_id": mine["id"]}),
         (
             "record_training_session",
             {"local_date": MONDAY, "activity_type": "run", "fulfils": mine["id"]},
@@ -947,6 +948,11 @@ async def test_read_only_refuses_every_plan_write_and_stores_nothing(
     assert await _read(ada, mine["id"]) == mine
     assert session["replace_rest_offer"] is None
     listed = await call_tool(
-        sessions, agent, turn, 9, "list_plan_items", {"start": MONDAY, "end": SUNDAY}
+        sessions,
+        agent,
+        turn,
+        len(writes),
+        "list_plan_items",
+        {"start": MONDAY, "end": SUNDAY},
     )
     assert listed.status == "done" and len(listed.reply["plan_items"]) == 2

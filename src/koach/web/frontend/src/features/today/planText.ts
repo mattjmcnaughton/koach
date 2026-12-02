@@ -234,9 +234,12 @@ export function missLine(
   library: Map<string, Exercise>,
   units: Units,
   segments: boolean,
+  workout?: Workout | null,
 ): string {
   const name = segments ? "rep" : (library.get(miss.exercise_id)?.name ?? "a set").toLowerCase();
-  const which = segments ? `segment ${miss.set}` : `${name} set ${miss.set}`;
+  const which = segments
+    ? `segment ${miss.set}`
+    : `${name} set ${workingNumber(workout, miss.exercise_id, miss.set)}`;
   const planned = miss.planned == null ? null : Number(miss.planned);
   switch (miss.kind) {
     case "not_done":
@@ -252,4 +255,18 @@ export function missLine(
     case "pace":
       return `${which} ran ${paceClock(Number(miss.actual), units)}${paceUnit(units)}, slower than ${paceClock(planned ?? 0, units)}`;
   }
+}
+
+/**
+ * A planned set's number as the screens show it, among the exercise's working
+ * sets: the server numbers every target, warm-ups too (T74).
+ */
+export function workingNumber(
+  workout: Workout | null | undefined,
+  exerciseId: string,
+  set: number,
+): number {
+  const targets = workout?.exercises.find((e) => e.exercise_id === exerciseId)?.sets ?? [];
+  const warmUps = targets.slice(0, set - 1).filter((t) => t.set_type === "warm_up").length;
+  return set - warmUps;
 }

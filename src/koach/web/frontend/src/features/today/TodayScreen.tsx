@@ -16,6 +16,7 @@ import {
 } from "@/features/season/progress";
 import { ghostButton } from "@/features/season/ui";
 import { TrainingQuickAdd } from "@/features/training/TrainingQuickAdd";
+import { activityLabel } from "@/features/training/training";
 import { PlanItemSheet, PlanRow, outcomeChoices } from "@/features/week/PlanRows";
 import {
   type OutcomeKind,
@@ -24,9 +25,11 @@ import {
   planTitle,
   plansByDate,
 } from "@/features/week/plans";
+import { finished } from "@/features/workout/LiveWorkoutScreen";
+import { IN_PROGRESS } from "@/features/workout/live";
 import { ApiError, apiFetch } from "@/lib/api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { FinishSheet } from "./FinishSheet";
@@ -195,7 +198,36 @@ function Plans({ today, units, goals }: { today: string; units: Units; goals: Go
   const [changing, setChanging] = useState<PlanItem | null>(null);
   const [running, setRunning] = useState<PlanItem | null>(null);
   const [finishing, setFinishing] = useState<PlanRecording | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
+  // A live workout just finished shows its toast here (T74).
+  const [toast, setToast] = useState<string | null>(() => {
+    const message = finished.message;
+    finished.message = null;
+    return message;
+  });
+  const navigate = useNavigate();
+  // The workout in progress, on any device (T74): its card resumes it.
+  const live = useQuery({
+    queryKey: IN_PROGRESS,
+    queryFn: () => apiFetch("/api/training-sessions/in-progress"),
+  });
+  const inProgress = live.data?.workout ?? null;
+  const startIds = useRef(new Map<string, string>());
+  const start = useMutation({
+    mutationFn: (item: PlanItem) => {
+      const id = startIds.current.get(item.id) ?? crypto.randomUUID();
+      startIds.current.set(item.id, id);
+      return apiFetch("/api/planned-workouts/{plan_item_id}/start", {
+        method: "post",
+        params: { plan_item_id: item.id },
+        body: { id, local_date: today },
+      });
+    },
+    onSuccess: (found, item) => {
+      startIds.current.delete(item.id);
+      queryClient.setQueryData(IN_PROGRESS, { workout: found });
+      navigate({ to: "/workout" });
+    },
+  });
   useEffect(() => {
     if (!toast) return;
     const t = setTimeout(() => setToast(null), 2600);
@@ -221,7 +253,10 @@ function Plans({ today, units, goals }: { today: string; units: Units; goals: Go
     },
   });
   const act = (item: PlanItem, action: CardAction) => {
-    if (action === "as_planned") asPlanned.mutate(item);
+    if (action === "start") {
+      if (inProgress) navigate({ to: "/workout" });
+      else start.mutate(item);
+    } else if (action === "as_planned") asPlanned.mutate(item);
     else if (action === "record_run") setRunning(item);
     else if (action === "change") setChanging(item);
     else if (action === "open") setOpen({ item });
@@ -250,6 +285,29 @@ function Plans({ today, units, goals }: { today: string; units: Units; goals: Go
       again.
     </FailureNote>
   );
+  // A workout in progress that today's cards don't hold: unplanned, or from
+  // another day's plan (T74).
+  const resume = inProgress &&
+    !plans.workouts.some((item) => item.id === inProgress.plan_item?.id) && (
+      <article
+        aria-label="Workout in progress"
+        className="flex items-center justify-between gap-3 rounded-3xl bg-card p-4 shadow-soft"
+      >
+        <span>
+          <span className="block text-xs text-muted">In progress</span>
+          <span className="block font-display text-xl font-semibold">
+            {inProgress.plan_item?.workout?.name ?? activityLabel(inProgress.session.activity_type)}
+          </span>
+        </span>
+        <button
+          type="button"
+          onClick={() => navigate({ to: "/workout" })}
+          className={`${primaryButton} shrink-0`}
+        >
+          ▶︎ Resume
+        </button>
+      </article>
+    );
   const sheet = (
     <>
       {open && (
@@ -304,28 +362,33 @@ function Plans({ today, units, goals }: { today: string; units: Units; goals: Go
   );
   if (isOpen(plans) && !off) {
     return (
-      <section aria-label="Today's plan" className="rounded-3xl bg-pine-soft p-4">
-        <p className="font-display text-xl font-semibold text-pine-strong">An open day</p>
-        <p className="text-sm text-pine-strong">
-          Nothing planned. Move, rest, or see what happens.
-        </p>
-        <button
-          type="button"
-          disabled={offDay.set.isPending}
-          onClick={() => offDay.set.mutate()}
-          className={`${ghostButton} mt-1 -mb-2 -ml-3`}
-        >
-          Off day
-        </button>
-        {failed}
-        {offDay.sheet}
-      </section>
+      <>
+        {resume}
+        <section aria-label="Today's plan" className="rounded-3xl bg-pine-soft p-4">
+          <p className="font-display text-xl font-semibold text-pine-strong">An open day</p>
+          <p className="text-sm text-pine-strong">
+            Nothing planned. Move, rest, or see what happens.
+          </p>
+          <button
+            type="button"
+            disabled={offDay.set.isPending}
+            onClick={() => offDay.set.mutate()}
+            className={`${ghostButton} mt-1 -mb-2 -ml-3`}
+          >
+            Off day
+          </button>
+          {failed}
+          {offDay.sheet}
+        </section>
+        {sheet}
+      </>
     );
   }
   // On an off day only plan items with outcomes are left (PLAN-8).
   const items = [...(plans.rest ? [plans.rest] : []), ...plans.workouts];
   return (
     <section aria-label="Today's plan" className="space-y-2">
+      {resume}
       {off && (
         <article aria-label="Off day" className="rounded-3xl bg-stone-soft p-4">
           <p className="font-display text-xl font-semibold">Off day</p>
@@ -352,7 +415,14 @@ function Plans({ today, units, goals }: { today: string; units: Units; goals: Go
             goals={goals}
             statuses={statuses.data?.goals ?? []}
             session={log.data.sessions.get(item.outcome?.entry_id ?? "")}
-            pending={asPlanned.isPending && asPlanned.variables?.id === item.id}
+            pending={
+              asPlanned.isPending && asPlanned.variables?.id === item.id
+                ? "as_planned"
+                : start.isPending && start.variables?.id === item.id
+                  ? "start"
+                  : null
+            }
+            live={inProgress?.plan_item?.id === item.id}
             onAction={(action) => act(item, action)}
           />
         ) : (
@@ -394,6 +464,15 @@ function Plans({ today, units, goals }: { today: string; units: Units; goals: Go
             )}
           </article>
         ),
+      )}
+      {start.isError && (
+        <FailureNote>
+          {start.error instanceof ApiError && start.error.code === "workout_in_progress"
+            ? "Another workout is in progress. Finish it first."
+            : start.error instanceof ApiError && start.error.code === "plan_item_recorded"
+              ? "That workout is already recorded."
+              : "Koach couldn't start it. Try again."}
+        </FailureNote>
       )}
       {asPlanned.isError && (
         <FailureNote>

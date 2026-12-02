@@ -281,6 +281,7 @@ from koach.services.tools.calorie_target import CALORIE_TARGET_TOOLS  # noqa: E4
 from koach.services.tools.entries import ENTRY_TOOLS  # noqa: E402
 from koach.services.tools.food import FOOD_TOOLS  # noqa: E402
 from koach.services.tools.goals import GOAL_TOOLS  # noqa: E402
+from koach.services.tools.live_workouts import LIVE_WORKOUT_TOOLS  # noqa: E402
 from koach.services.tools.off_days import OFF_DAY_TOOLS  # noqa: E402
 from koach.services.tools.offers import OFFER_CHANGES, OFFER_TOOLS  # noqa: E402
 from koach.services.tools.plans import PLAN_TOOLS  # noqa: E402
@@ -311,6 +312,7 @@ CATALOG: dict[str, CatalogTool] = {
         *TRAINING_TOOLS,
         *TEMPLATE_TOOLS,
         *PLAN_TOOLS,
+        *LIVE_WORKOUT_TOOLS,
         *CALORIE_TARGET_TOOLS,
         *OFF_DAY_TOOLS,
         *TRAINING_MAX_TOOLS,
@@ -324,6 +326,7 @@ CATALOG: dict[str, CatalogTool] = {
 # After the catalog's tool modules: drafting runs their tools (TDD R2 6.3).
 from koach.services import offers as offer_service  # noqa: E402
 from koach.services.api_keys import hold_agent  # noqa: E402
+from koach.services.live_workouts import WorkoutInProgressError  # noqa: E402
 from koach.services.offers import external  # noqa: E402
 from koach.services.plan_recording import NoSinglePlanError  # noqa: E402
 
@@ -395,9 +398,13 @@ of `read_profile`, which every agent may call.
 
 def _failure(error: Exception) -> dict[str, Any]:
     # Codes only: an exception's text can carry input values. A refused offer
-    # adds which write it was, and a plan "auto" couldn't pick its choices
-    # (T73): references, never text.
-    if isinstance(error, offer_service.DraftRefusedError | NoSinglePlanError):
+    # adds which write it was, a plan "auto" couldn't pick its choices
+    # (T73), and a start the workout already in progress (T74): references,
+    # never text.
+    if isinstance(
+        error,
+        offer_service.DraftRefusedError | NoSinglePlanError | WorkoutInProgressError,
+    ):
         return {"error": error.code, **error.refs()}
     if isinstance(error, AppError):
         return {"error": error.code}

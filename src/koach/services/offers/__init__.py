@@ -181,8 +181,9 @@ def _resolved(name: str, body: ToolInput, outcome: ToolOutcome) -> ToolInput:
     offer's earlier writes (`outcome.resolved`, D39), so Apply checks that and
     refuses with `changed_since_listed` if it changed. A recorded session's
     `fulfils: "auto"` becomes the plan item it found or none, and a session
-    recorded from its plan's `plan_item_id: "auto"` the plan item it found, so
-    Apply records the workout the line named (T73).
+    recorded from its plan's `plan_item_id: "auto"`, or started live from it,
+    the plan item it found, so Apply records the workout the line named (T73,
+    T74).
     """
     if outcome.resolved:
         return body.model_copy(update=outcome.resolved)

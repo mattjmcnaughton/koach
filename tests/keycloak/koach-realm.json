@@ -897,6 +897,36 @@
           "temporary": false
         }
       ]
+    },
+    {
+      "username": "workout-phone",
+      "email": "workout-phone@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Wren",
+      "lastName": "Synthetic",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "synthetic-password",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "workout-desktop",
+      "email": "workout-desktop@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Wren",
+      "lastName": "Synthetic",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "synthetic-password",
+          "temporary": false
+        }
+      ]
     }
   ]
 }

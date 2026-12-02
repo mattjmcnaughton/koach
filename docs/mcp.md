@@ -233,6 +233,12 @@ one through the conversation and through `/mcp`.
 | `plan_rest` | `POST /api/planned-rest` | write |
 | `remove_plan_item` | `DELETE /api/plan-items/{plan_item_id}` | write, destructive |
 | `record_session_from_plan` | `POST /api/planned-workouts/{plan_item_id}/record` | write |
+| `start_workout` | `POST /api/planned-workouts/{plan_item_id}/start` | write |
+| `start_unplanned_workout` | `POST /api/training-sessions/start` | write |
+| `read_workout_in_progress` | `GET /api/training-sessions/in-progress` | read |
+| `record_set` | `PUT /api/training-sessions/{entry_id}/sets/{set_id}` | write |
+| `remove_set` | `DELETE /api/training-sessions/{entry_id}/sets/{set_id}` | write, destructive |
+| `finish_workout` | `POST /api/training-sessions/{entry_id}/finish` | write |
 | `record_outcome` | `PUT /api/plan-items/{plan_item_id}/outcome` | write |
 | `clear_outcome` | `DELETE /api/plan-items/{plan_item_id}/outcome` | write, destructive |
 | `read_off_days` | `GET /api/off-days` | read |

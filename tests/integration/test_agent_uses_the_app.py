@@ -490,6 +490,39 @@ def _stages() -> list[Callable[[Ids], list[Step]]]:
                     "changes": [{"exercise_id": ids["exercise"], "set": 5, "reps": 2}],
                 },
             ),
+            # The person starts week 1 now, live (T74).
+            (
+                "start_workout",
+                {"plan_item_id": ids["run_week_1"]},
+                ("live", ("entry_id",)),
+            ),
+        ]
+
+    def live(ids: Ids) -> list[Step]:
+        # Mid-workout, the person names a set, takes one back, then finishes;
+        # later they start one no plan holds (T74).
+        set_id = str(uuid4())
+        return [
+            ("read_workout_in_progress", {}),
+            (
+                "record_set",
+                {
+                    "entry_id": ids["live"],
+                    "set_id": set_id,
+                    "exercise_id": ids["exercise"],
+                    "reps": 3,
+                },
+            ),
+            (
+                "record_set",
+                {"entry_id": ids["live"], "exercise_id": ids["exercise"], "reps": 2},
+            ),
+            ("remove_set", {"entry_id": ids["live"], "set_id": set_id}),
+            ("finish_workout", {"entry_id": ids["live"], "effort": 7}),
+            (
+                "start_unplanned_workout",
+                {"local_date": WEDNESDAY, "activity_type": "strength"},
+            ),
         ]
 
     def weather(ids: Ids) -> list[Step]:
@@ -554,6 +587,7 @@ def _stages() -> list[Callable[[Ids], list[Step]]]:
         change,
         tidy,
         later_weeks,
+        live,
         weather,
         offer,
         offers,

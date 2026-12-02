@@ -22,6 +22,7 @@ from koach.routers import (
     food,
     goals,
     health,
+    live_workouts,
     model_keys,
     oauth,
     oauth_requests,
@@ -94,6 +95,8 @@ def create_app() -> FastAPI:
     app.include_router(agent_instructions.router)
     app.include_router(agent_skills.router)
     app.include_router(goals.router)
+    # Before training: its `/training-sessions/{entry_id}` would match first.
+    app.include_router(live_workouts.router)
     app.include_router(training.router)
     app.include_router(templates.router)
     app.include_router(plans.router)

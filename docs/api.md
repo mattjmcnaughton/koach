@@ -589,6 +589,39 @@ after a miss); the person confirms it in Finish. A run's distance and time are
 its segments' sums unless given. Repeating with the same entry `id` returns
 the same session.
 
+### Live workouts (T74)
+
+A workout can be recorded as it happens. POST
+`/api/planned-workouts/{id or auto}/start` `{id, local_date?, activity_type?,
+local_time?}` (or POST `/api/training-sessions/start` `{id, local_date,
+activity_type, local_time?}` for one no plan holds) records a training session
+**in progress**: `started_at` set, `finished_at` null, no sets. It lives on the
+server, so GET `/api/training-sessions/in-progress` → `{workout}` resumes it on
+any device; `workout` is null with none. A person has one in progress at a
+time: another start is `409 workout_in_progress`, naming it.
+
+Each tick is PUT `/api/training-sessions/{id}/sets/{set_id}` with one set
+(`RecordedSetIn` plus an optional `position`), under the client's own `set_id`:
+the same again records it once, other values edit it in place, and DELETE
+unticks it. Pre-filled values are never stored: the live read returns the plan
+as it reads now, each ticked set against it (`sets`, `suggested_outcome`,
+`misses`, as recording from the plan does), `last_time` (each exercise's sets
+in its newest finished session) and, in `session.goals`, the Counts toward that
+Finish links unless told otherwise.
+
+POST `/api/training-sessions/{id}/finish` `{outcome?, effort?, note?, goals?}`
+sets `finished_at`, the duration from the clock unless known, the plan item's
+outcome (the suggested one unless given; nothing when the plan was recorded
+meanwhile), its goals (`{goal_ids, focus_goal_id}` or `{none: true}`; the
+defaults when left out) and queues the progression suggestion, in one
+transaction. Finishing again returns it. A finished session takes no ticks
+(`409 workout_finished`); change it with PATCH as any session.
+
+**Until Finish, no reader of the log sees it:** `GET /api/entries`, `GET
+/api/training-sessions`, habit progress, personal records, goal status and
+readings, and the agent's reads all leave it out. Delete it with DELETE
+`/api/entries/{id}` to discard it.
+
 One-tap Done on a planned workout is POST `/api/training-sessions` with
 `fulfils: <plan item id>` and only the plan's activity type (D13), so the session
 and its outcome are one write, and repeating it with the same entry `id` returns
@@ -701,6 +734,12 @@ changes (constitution 1.2). A workout no run planned is `409 not_in_program`.
 | Start a program | POST `/api/program-runs` `{id, program_id, starts_on, slots}` → `{id, program_id, starts_on, planned}` | person; agents (`start_program`; in an offer, `slots` may be left out: drafting fills in what the preview lists, D39) | The same run ID returns the run and plans nothing new |
 | Preview later weeks | GET `/api/planned-workouts/{id}/later-weeks` → `{plan_item_id, lines, count, basis}` | person; agents (`preview_later_weeks`) | A read |
 | Record from the plan | POST `/api/planned-workouts/{id or auto}/record` `{id, changes?, outcome?, local_date?, activity_type?, local_time?, duration_seconds?, distance?, effort?, note?}` → `{session, plan_item, sets, suggested_outcome, misses}` | person; agents (`record_session_from_plan`) | Client-chosen `id`: repeating returns the original. `409 plan_item_recorded` once the plan item has another outcome (T73) |
+| Start a planned workout live | POST `/api/planned-workouts/{id or auto}/start` `{id, local_date?, activity_type?, local_time?}` → `{session, plan_item, sets, suggested_outcome, misses, last_time, fulfilled}` | person; agents (`start_workout`) | Client-chosen `id`: repeating returns it. `409 workout_in_progress` while another is; `409 plan_item_recorded` once the plan has an outcome (T74) |
+| Start an unplanned workout | POST `/api/training-sessions/start` `{id, local_date, activity_type, local_time?}` | person; agents (`start_unplanned_workout`) | As above (T74) |
+| Read the workout in progress | GET `/api/training-sessions/in-progress` → `{workout}` | person; agents (`read_workout_in_progress`) | A read; `workout` null with none |
+| Tick a set | PUT `/api/training-sessions/{id}/sets/{set_id}` `{exercise_id, set_type?, reps?, duration_seconds?, distance?, load?, effort?, set_target_id?, position?}` → the set | person; agents (`record_set`) | The same again records once; other values edit it. `409 workout_finished` once finished |
+| Untick a set | DELETE `/api/training-sessions/{id}/sets/{set_id}` → `204` | person; agents (`remove_set`) | Again changes nothing |
+| Finish a workout | POST `/api/training-sessions/{id}/finish` `{outcome?, effort?, note?, goals?}` → as start | person; agents (`finish_workout`) | Finishing again returns it as finished |
 | Change later weeks | PUT `/api/planned-workouts/{id}/later-weeks` `{exercises, planned_workout_ids}` → `{plan_items}` | person; agents (`edit_later_weeks`; in an offer, `planned_workout_ids` may be left out, D39) | The same list again changes nothing |
 
 ## Progression rules (T50)

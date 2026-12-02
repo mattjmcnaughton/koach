@@ -41,7 +41,7 @@ from koach.models.progression_rules import ProgressionRule
 from koach.models.reflections import RATINGS
 from koach.models.seasons import Goal, Habit, HabitTarget, Season, System
 from koach.models.templates import SetTargetRow, WorkoutExercise, WorkoutTemplate
-from koach.models.training import Exercise, TrainingSession
+from koach.models.training import Exercise, RecordedSet, TrainingSession
 from koach.models.training_maxes import TrainingMax
 from koach.repositories.progression_rules import scope_filter
 from koach.repositories.seasons import SeasonRepository
@@ -902,6 +902,73 @@ async def _record_session_from_plan(context: LineContext, body: Any) -> OfferedL
     return OfferedLine(line, "session", items, dates)
 
 
+async def _start_workout(context: LineContext, body: Any) -> OfferedLine:
+    """ "Start “Upper A” today, live"."""
+    if isinstance(body.plan_item_id, UUID):
+        named, on = await _plan_item_named(context, body.plan_item_id)
+        items: tuple[UUID, ...] = (body.plan_item_id,)
+    else:
+        on = body.local_date
+        named = f"the planned {body.activity_type or 'workout'}" + (
+            f" {context.day(on)}" if on else ""
+        )
+        items = ()
+    dates = tuple(d for d in (on, body.local_date) if d)
+    return OfferedLine(f"Start {named}, live", "session", items, dates)
+
+
+async def _start_unplanned_workout(context: LineContext, body: Any) -> OfferedLine:
+    return OfferedLine(
+        f"Start a {body.activity_type} workout {context.day(body.local_date)}, live",
+        "session",
+        dates=(body.local_date,),
+    )
+
+
+async def _set_named(context: LineContext, body: Any) -> str:
+    exercise = await context.row(Exercise, body.exercise_id)
+    return exercise.name if exercise else "an exercise"
+
+
+async def _record_set(context: LineContext, body: Any) -> OfferedLine:
+    """ "Bench press set: 4 reps, 175 lb, in Upper A today"."""
+    named, on = await _entry_named(context, body.entry_id)
+    said = [
+        f"{body.reps} reps" if body.reps is not None else "",
+        f"{number(body.load.value)} {body.load.unit}" if body.load else "",
+        f"{number(body.distance.value)} {body.distance.unit}" if body.distance else "",
+        f"{body.duration_seconds} s" if body.duration_seconds is not None else "",
+    ]
+    what = ", ".join(x for x in said if x) or "values unknown"
+    verb = "Change" if body.set_id else "Record"
+    line = f"{verb} a {await _set_named(context, body)} set: {what}, in {named}"
+    return OfferedLine(line, "set", dates=(on,) if on else ())
+
+
+async def _remove_set(context: LineContext, body: Any) -> OfferedLine:
+    named, on = await _entry_named(context, body.entry_id)
+    row = await context.row(RecordedSet, body.set_id)
+    exercise = await context.row(Exercise, row.exercise_id if row else None)
+    name = exercise.name if exercise else "a"
+    return OfferedLine(
+        f"Remove {name} set from {named}", "set", dates=(on,) if on else ()
+    )
+
+
+async def _finish_workout(context: LineContext, body: Any) -> OfferedLine:
+    named, on = await _entry_named(context, body.entry_id)
+    session = await context.row(TrainingSession, body.entry_id)
+    item = session.started_from_plan_item_id if session else None
+    line = f"Finish {named}"
+    if body.outcome:
+        line += f" ({body.outcome.replace('_', ' ')})"
+    if body.effort is not None:
+        line += f", effort {body.effort}"
+    return OfferedLine(
+        line, "session", (item,) if item else (), dates=(on,) if on else ()
+    )
+
+
 async def _edit_training_session(context: LineContext, body: Any) -> OfferedLine:
     named, on = await _entry_named(context, body.entry_id)
     changes = _changes(context, body, exclude=("entry_id",))
@@ -1449,6 +1516,11 @@ LINES: dict[str, LineFunction] = {
     "remove_plan_item": _remove_plan_item,
     "record_outcome": _record_outcome,
     "record_session_from_plan": _record_session_from_plan,
+    "start_workout": _start_workout,
+    "start_unplanned_workout": _start_unplanned_workout,
+    "record_set": _record_set,
+    "remove_set": _remove_set,
+    "finish_workout": _finish_workout,
     "clear_outcome": _clear_outcome,
     "adopt_calorie_target": _adopt_calorie_target,
     "set_training_max": _set_training_max,

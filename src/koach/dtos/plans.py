@@ -19,7 +19,13 @@ from koach.domain.plan_recording import MissKind, SuggestedOutcome
 from koach.domain.plans import OutcomeKind, PlanKind
 from koach.domain.training import ActivityType, SetType
 from koach.dtos.templates import WorkoutExerciseIn, WorkoutExerciseOut
-from koach.dtos.training import DistanceIn, LoadIn, TrainingSessionOut
+from koach.dtos.training import (
+    DistanceIn,
+    LoadIn,
+    RecordedSetIn,
+    RecordedSetOut,
+    TrainingSessionOut,
+)
 from koach.models.entries import Source
 
 _Name = Field(default=None, min_length=1, max_length=80)
@@ -210,3 +216,90 @@ class PlanRecordingOut(BaseModel):
     # Done when every working target was met; the person confirms it.
     suggested_outcome: SuggestedOutcome
     misses: list[MissOut]
+
+
+# --- live workouts (T74) --------------------------------------------------------
+
+
+class WorkoutStartIn(BaseModel):
+    """Start the planned workout live. `local_date` is the day it is done (the
+    plan's date when left out); for `auto`, it and `activity_type` pick the one
+    unrecorded planned workout. Its outcome is written on Finish."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    local_date: date | None = None
+    activity_type: ActivityType | None = None
+    local_time: time | None = None
+
+
+class UnplannedStartIn(BaseModel):
+    """Start a workout that wasn't planned."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    local_date: date
+    activity_type: ActivityType
+    local_time: time | None = None
+
+
+class LiveSetIn(RecordedSetIn):
+    """One ticked set. `position` orders it among the session's sets, as on
+    the screen; left out, or already another set's, it goes last."""
+
+    position: int | None = Field(default=None, ge=0, le=100_000)
+
+
+class FinishGoalsIn(BaseModel):
+    """Counts toward: goals with an optional focus among them, or `none`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    goal_ids: list[UUID] = Field(default_factory=list, max_length=50)
+    focus_goal_id: UUID | None = None
+    none: bool = False
+
+
+class WorkoutFinishIn(BaseModel):
+    """Finish a live workout. `outcome` left out records the suggested one;
+    `goals` left out links the defaults (the plan's, and the achievements it
+    can move)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    outcome: SuggestedOutcome | None = None
+    effort: int | None = Field(default=None, ge=1, le=10)
+    note: str | None = Field(default=None, max_length=4000)
+    goals: FinishGoalsIn | None = None
+
+
+class LastTimeOut(BaseModel):
+    """An exercise's sets in the newest finished session that has it."""
+
+    exercise_id: UUID
+    local_date: date
+    sets: list[RecordedSetOut]
+
+
+class LiveWorkoutOut(BaseModel):
+    """A live workout: the session (`finished_at` null while in progress), the
+    plan it started from as it reads now (null when unplanned), each ticked
+    set against its plan, the suggested outcome, and last time. While in
+    progress, the session's `goals` are the Counts toward Finish links unless
+    changed; `fulfilled` is the plan item a finished one fulfils."""
+
+    session: TrainingSessionOut
+    plan_item: PlanItemOut | None
+    sets: list[SetFromPlanOut]
+    suggested_outcome: SuggestedOutcome | None
+    misses: list[MissOut]
+    last_time: list[LastTimeOut]
+    fulfilled: UUID | None
+
+
+class InProgressOut(BaseModel):
+    """The workout in progress, or null."""
+
+    workout: LiveWorkoutOut | None

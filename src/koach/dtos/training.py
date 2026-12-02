@@ -150,6 +150,8 @@ class TrainingSessionEdit(BaseModel):
 
 
 class RecordedSetOut(BaseModel):
+    # The set's own ID: a live workout ticks, edits and removes it by this (T74).
+    id: UUID
     exercise_id: UUID
     set_type: SetType
     reps: int | None
@@ -182,6 +184,10 @@ class TrainingSessionOut(BaseModel):
     # The goals it served, its focus first, and whether that is settled (T72).
     goal_links: GoalLinks = "undecided"
     goals: list[EntryGoalOut] = Field(default_factory=list)
+    # A live workout (T74): when it started, and when it finished; with no
+    # `finished_at` it is in progress and not yet in the log.
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
 
 
 class TrainingSessionsOut(BaseModel):

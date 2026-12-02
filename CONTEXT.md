@@ -168,6 +168,10 @@ _Avoid_: Swapped, substituted
 A training session recorded as its planned workout's sets, each answering its set target, with only what differed said: "did it as planned" says nothing more, and "as planned, except bench set 3 was 4" says one change. What a plan leaves open, such as a 4–6 rep range, stays unknown until said. Koach suggests the outcome, done when every working set met its target and otherwise partly done, and the person confirms it in Finish.
 _Avoid_: Auto-complete, copy the plan
 
+**In-progress session** (live workout):
+A training session started and not yet finished, recorded as it happens: each set is saved as it is ticked, so any device resumes it. The plan's values are shown to tick, never stored; only ticked sets are recorded. Until Finish it is in no reading of the log, so it moves no record, habit or goal, and Finish writes its plan's outcome.
+_Avoid_: Draft session, active workout
+
 **Fulfil**:
 An entry fulfils a plan item when it is what actually happened for that intention. The entry may fall on a different date from the plan item.
 _Avoid_: Complete, satisfy

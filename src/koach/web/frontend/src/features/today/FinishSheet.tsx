@@ -1,8 +1,13 @@
 import { FailureNote, FoodDialog } from "@/features/food/FoodDialog";
 import type { Goal } from "@/features/season/format";
 import type { SetTargetOut } from "@/features/training/templates";
-import type { Exercise, RecordedSet, Units } from "@/features/training/training";
-import { OUTCOME_LABELS } from "@/features/week/plans";
+import {
+  type Exercise,
+  type RecordedSet,
+  type Units,
+  activityLabel,
+} from "@/features/training/training";
+import { OUTCOME_LABELS, type PlanItem } from "@/features/week/plans";
 import { apiFetch } from "@/lib/api";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
@@ -25,6 +30,15 @@ import {
 type Outcome = PlanRecording["suggested_outcome"];
 type Target = SetTargetOut;
 
+/**
+ * What Finish shows: a session recorded from its plan (T73), or a live
+ * workout still in progress (T74), whose plan may be none.
+ */
+export type FinishFound = Omit<PlanRecording, "plan_item" | "suggested_outcome"> & {
+  plan_item: PlanItem | null;
+  suggested_outcome: Outcome | null;
+};
+
 const chip =
   "inline-flex min-h-11 items-center rounded-xl border px-3 text-sm font-semibold transition-colors duration-150 active:scale-[0.98]";
 const chipOff = `${chip} border-line-strong bg-card text-ink [@media(hover:hover)]:hover:bg-cream`;
@@ -35,6 +49,10 @@ const chipOn = `${chip} border-pine bg-pine-soft text-pine-strong`;
  * suggests for the person to confirm, effort, and Counts toward with ◎ the
  * focus first, + Goal and No goal. The session is already recorded; Save
  * sends only what was changed here, and Close keeps it as recorded.
+ *
+ * `live` (T74): the workout is still in progress, Counts toward shows what
+ * Finish links by default, and Save finishes it in one request with the
+ * outcome, effort and any change to its goals; Keep going closes the sheet.
  */
 export function FinishSheet({
   found,
@@ -43,19 +61,21 @@ export function FinishSheet({
   units,
   onClose,
   onSaved,
+  live = false,
 }: {
-  found: PlanRecording;
+  found: FinishFound;
   library: Map<string, Exercise>;
   goals: Goal[];
   units: Units;
   onClose: () => void;
   onSaved: (message: string) => void;
+  live?: boolean;
 }) {
   const queryClient = useQueryClient();
   const { session, plan_item: item } = found;
-  const workout = item.workout;
-  const name = workout?.name ?? "Workout";
-  const recorded = (item.outcome?.outcome ?? found.suggested_outcome) as Outcome;
+  const workout = item?.workout;
+  const name = workout?.name ?? activityLabel(session.activity_type);
+  const recorded = (item?.outcome?.outcome ?? found.suggested_outcome ?? "done") as Outcome;
   const [outcome, setOutcome] = useState<Outcome>(recorded);
   const [effort, setEffort] = useState<number | null>(session.effort);
   const sources = session.goals ?? [];
@@ -71,9 +91,31 @@ export function FinishSheet({
   );
   const segments = (workout?.exercises ?? []).some((e) => isSegments(library.get(e.exercise_id)));
 
+  const same =
+    !none &&
+    session.goal_links !== "none" &&
+    focus === linkedFocus &&
+    chosen.length === linked.length &&
+    chosen.every((g) => linked.includes(g));
   const save = useMutation({
     mutationFn: async () => {
-      if (outcome !== recorded) {
+      if (live) {
+        await apiFetch("/api/training-sessions/{entry_id}/finish", {
+          method: "post",
+          params: { entry_id: session.id },
+          body: {
+            outcome: item ? outcome : null,
+            effort,
+            goals: same
+              ? null
+              : none
+                ? { none: true }
+                : { none: false, goal_ids: chosen, focus_goal_id: focus },
+          },
+        });
+        return;
+      }
+      if (item && outcome !== recorded) {
         await apiFetch("/api/plan-items/{plan_item_id}/outcome", {
           method: "put",
           params: { plan_item_id: item.id },
@@ -87,12 +129,6 @@ export function FinishSheet({
           body: { effort },
         });
       }
-      const same =
-        !none &&
-        session.goal_links !== "none" &&
-        focus === linkedFocus &&
-        chosen.length === linked.length &&
-        chosen.every((g) => linked.includes(g));
       if (!same) {
         await apiFetch("/api/entries/{entry_id}/goals", {
           method: "put",
@@ -103,11 +139,11 @@ export function FinishSheet({
     },
     onSuccess: async () => {
       await Promise.all(
-        ["entries", "training-sessions", "season"].map((key) =>
+        ["entries", "training-sessions", "season", "workout"].map((key) =>
           queryClient.invalidateQueries({ queryKey: [key] }),
         ),
       );
-      onSaved(`${name} saved · plan marked ${OUTCOME_LABELS[outcome]}`);
+      onSaved(item ? `${name} saved · plan marked ${OUTCOME_LABELS[outcome]}` : `${name} saved`);
     },
   });
 
@@ -146,6 +182,7 @@ export function FinishSheet({
       title={`Finish ${name}`}
       busy={save.isPending}
       onClose={onClose}
+      cancelLabel={live ? "Keep going" : undefined}
       onSubmit={() => save.mutate()}
       submitLabel={save.isPending ? "Saving…" : save.isError ? "Save again" : "Save workout"}
     >
@@ -156,7 +193,14 @@ export function FinishSheet({
           <ExerciseRows found={found} targets={targets} library={library} units={units} />
         )}
         <p className="mt-2 text-xs text-muted">
-          {recordedCount} of {plannedCount} {segments ? "segments" : "sets"} recorded
+          {live && session.started_at && (
+            <>
+              {Math.max(1, Math.round((Date.now() - Date.parse(session.started_at)) / 60_000))} min
+              ·{" "}
+            </>
+          )}
+          {item ? `${recordedCount} of ${plannedCount}` : recordedCount}{" "}
+          {segments ? "segments" : "sets"} recorded
           {unknown.length > 0 && (
             <>
               {" · "}
@@ -168,28 +212,30 @@ export function FinishSheet({
         </p>
       </section>
 
-      <fieldset className="space-y-2">
-        <legend className="text-sm font-semibold">How did the plan go?</legend>
-        <div className="flex flex-wrap gap-2">
-          {(["done", "partly_done"] as const).map((kind) => (
-            <button
-              key={kind}
-              type="button"
-              aria-pressed={outcome === kind}
-              onClick={() => setOutcome(kind)}
-              className={outcome === kind ? chipOn : chipOff}
-            >
-              {OUTCOME_LABELS[kind]}
-            </button>
-          ))}
-        </div>
-        <p className="text-xs text-muted">
-          Koach suggests “{OUTCOME_LABELS[found.suggested_outcome]}”:{" "}
-          {firstMiss
-            ? `${missLine(firstMiss, library, units, segments)}.`
-            : `every ${segments ? "segment" : "set"} met its target.`}
-        </p>
-      </fieldset>
+      {item && found.suggested_outcome && (
+        <fieldset className="space-y-2">
+          <legend className="text-sm font-semibold">How did the plan go?</legend>
+          <div className="flex flex-wrap gap-2">
+            {(["done", "partly_done"] as const).map((kind) => (
+              <button
+                key={kind}
+                type="button"
+                aria-pressed={outcome === kind}
+                onClick={() => setOutcome(kind)}
+                className={outcome === kind ? chipOn : chipOff}
+              >
+                {OUTCOME_LABELS[kind]}
+              </button>
+            ))}
+          </div>
+          <p className="text-xs text-muted">
+            Koach suggests “{OUTCOME_LABELS[found.suggested_outcome]}”:{" "}
+            {firstMiss
+              ? `${missLine(firstMiss, library, units, segments, workout)}.`
+              : `every ${segments ? "segment" : "set"} met its target.`}
+          </p>
+        </fieldset>
+      )}
 
       <fieldset className="space-y-2">
         <legend className="text-sm font-semibold">Effort</legend>
@@ -294,12 +340,12 @@ function ExerciseRows({
   library,
   units,
 }: {
-  found: PlanRecording;
+  found: FinishFound;
   targets: Map<string, Target>;
   library: Map<string, Exercise>;
   units: Units;
 }) {
-  const workout = found.plan_item.workout;
+  const workout = found.plan_item?.workout;
   const byExercise = new Map<string, RecordedSet[]>();
   for (const set of found.session.sets) {
     byExercise.set(set.exercise_id, [...(byExercise.get(set.exercise_id) ?? []), set]);
@@ -316,7 +362,10 @@ function ExerciseRows({
       {order.map((exerciseId) => {
         const exercise = library.get(exerciseId);
         const planned = workout?.exercises.find((e) => e.exercise_id === exerciseId);
-        const sets = byExercise.get(exerciseId) ?? [];
+        // Warm-ups aside when it has working sets, as the plan line reads.
+        const all = byExercise.get(exerciseId) ?? [];
+        const working = all.filter((s) => s.set_type !== "warm_up");
+        const sets = working.length ? working : all;
         const loads = [...new Set(sets.map((s) => s.load_kg))];
         const [load] = loads;
         return (
@@ -356,7 +405,7 @@ function SegmentRows({
   targets,
   units,
 }: {
-  found: PlanRecording;
+  found: FinishFound;
   targets: Map<string, Target>;
   units: Units;
 }) {
