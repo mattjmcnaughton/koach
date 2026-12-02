@@ -303,12 +303,28 @@ One of each, in `prototype/src/ui.tsx`:
   card. You › Daily review holds the switch, the time, the most suggestions and
   the monthly budget, the month's spend in ink ("Spent $2.14 of $10.00 in
   December"), turning honey once used up ("The daily review stops until 1
-  January.", never red), and one line about the last review. Today shows no
-  weather (default (recommendation), awaiting Matt; TDD R4 Q12, Q15).
+  January.", never red), and one line about the last review (default
+  (recommendation), awaiting Matt; TDD R4 Q15).
 - **Home city (R4).** A row in You › Profile opening a sheet with a search field
   and up to 5 places, and the line "Koach sends only this city to Open-Meteo, for
   forecasts." A forecast the agent read is a quiet "Looked at the forecast for
   <city>" line whose detail carries "Weather data by Open-Meteo.com" (TDD R4 9).
+- **The forecast on screen (T78).** Matt chose weather on screen with the core
+  refactor plan (decision 2), which overtakes TDD R4 Q12's "no weather on
+  Today". Today's header carries one line under the date, a sky icon with the
+  high and low and the first wet hour from now ("50° / 36° · Rain from 4 pm"),
+  with "Weather data by Open-Meteo.com" linked beneath it. A planned run's
+  card, until it's recorded, shows the forecast at its planned hour ("At 5 pm:
+  46° · 80% rain · Light rain"), or the day's when it has no time; sky-soft
+  when rain is 50% or likelier, cream otherwise. Each Week day the forecast
+  holds shows a small icon with its high and low before its "+", with the
+  Open-Meteo credit under the days; past days and days beyond the forecast show
+  nothing. With one of the high and low left out, the other is named ("High
+  13°"). Without a home city, Today's line is
+  the link "Set your home city for the forecast" and nothing else shows. With
+  the provider down and nothing cached, Today says "Forecast not available
+  right now." with Try again, and run cards and Week show nothing. A value the
+  forecast left out is never filled in.
 - **Agent mode.** Three radio rows in You, each with one line saying what it
   means, and "Applies to Koach and to external agents. No agent can change it."
   The conversation shows the mode as a pill beside its title. In Ask first, what

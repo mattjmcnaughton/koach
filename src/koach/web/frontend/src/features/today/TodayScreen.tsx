@@ -17,6 +17,7 @@ import {
 import { ghostButton } from "@/features/season/ui";
 import { TrainingQuickAdd } from "@/features/training/TrainingQuickAdd";
 import { activityLabel } from "@/features/training/training";
+import { TodayForecast } from "@/features/weather/Weather";
 import { PlanItemSheet, PlanRow, outcomeChoices } from "@/features/week/PlanRows";
 import {
   type OutcomeKind,
@@ -42,7 +43,8 @@ import { useDayLog } from "./dayLog";
 import type { PlanRecording } from "./planText";
 import { dayLine, ringFill, ringHabits, ringValue, seasonWeek } from "./today";
 
-// Today (UI-2), top to bottom: the day and the season's week, up to four
+// Today (UI-2), top to bottom: the day and the season's week, the forecast
+// line (T78), up to four
 // rings, today's plan items or an open day, the remaining habits, then today's
 // log, with the Food and Training cards that record into it, and the quick-add
 // chips in the dock. The screen makes a
@@ -89,6 +91,8 @@ export function TodayScreen() {
             )}
           </p>
         )}
+        {/* The day's forecast at the home city, or how to get one (T78). */}
+        {today && profile.data && <TodayForecast today={today} zone={profile.data.time_zone} />}
       </header>
       {profile.data && today ? (
         <>

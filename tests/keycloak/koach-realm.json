@@ -957,6 +957,66 @@
           "temporary": false
         }
       ]
+    },
+    {
+      "username": "home-phone",
+      "email": "home-phone@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Hana",
+      "lastName": "Synthetic",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "synthetic-password",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "home-desktop",
+      "email": "home-desktop@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Hana",
+      "lastName": "Synthetic",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "synthetic-password",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "weather-phone",
+      "email": "weather-phone@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Wren",
+      "lastName": "Synthetic",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "synthetic-password",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "weather-desktop",
+      "email": "weather-desktop@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Wren",
+      "lastName": "Synthetic",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "synthetic-password",
+          "temporary": false
+        }
+      ]
     }
   ]
 }

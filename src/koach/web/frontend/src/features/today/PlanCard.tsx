@@ -9,6 +9,7 @@ import {
   type Units,
   activityLabel,
 } from "@/features/training/training";
+import { RunForecast } from "@/features/weather/Weather";
 import { OutcomePill, changeLink } from "@/features/week/PlanRows";
 import type { OutcomeKind, PlanItem } from "@/features/week/plans";
 import {
@@ -35,7 +36,8 @@ export type CardAction = "start" | "as_planned" | "record_run" | "open" | "chang
  * with best, gap and today's target, the plan in short lines, then the ways
  * to record it. A lift: ▶ Start workout (T74), then Did it as planned, Skipped
  * and Something else; while its workout is in progress, Resume workout. A
- * run: Record run, Did it as planned and Skipped.
+ * run: Record run, Did it as planned and Skipped, under the forecast at its
+ * planned hour (T78).
  * Change the plan… is a quiet link. Recorded, it shows the outcome, what was
  * done (a value off the plan in honey), and the best and gap as they read now.
  */
@@ -123,6 +125,9 @@ export function PlanCard({
           </dl>
         </section>
       )}
+
+      {/* The forecast at its planned hour, until it's recorded (T78). */}
+      {run && !recorded && <RunForecast date={item.local_date} localTime={item.local_time} />}
 
       <div className="mt-2 text-sm leading-relaxed text-muted">
         {recorded && session ? (

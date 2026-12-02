@@ -13,6 +13,8 @@ import {
   recordLabel,
 } from "@/features/season/progress";
 import { WorkoutsSheet } from "@/features/training/WorkoutsSheet";
+import { Credit, DayForecast, useForecast } from "@/features/weather/Weather";
+import type { Day } from "@/features/weather/forecast";
 import { apiFetch } from "@/lib/api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -109,6 +111,9 @@ function WeekBody({ start, today, units }: { start: string; today: string; units
   const days = byDate(log.data?.entries ?? []);
   // The week's off days in one range read beside its log (UI-5).
   const offDays = useOffDays(start, end);
+  // Each day the forecast holds shows its icon, high and low (T78).
+  const forecast = useForecast();
+  const weatherOn = (date: string) => (forecast.kind === "ready" ? forecast.day(date) : undefined);
 
   return (
     <>
@@ -144,12 +149,17 @@ function WeekBody({ start, today, units }: { start: string; today: string; units
                 entries={log.data ? (days.get(date) ?? []) : null}
                 sessions={sessions}
                 units={units}
+                weather={weatherOn(date)}
                 onOpen={setOpen}
               />
             ))}
           </ul>
         )}
       </section>
+      {forecast.kind === "ready" &&
+        weekDays(start).some((date) => date >= today && weatherOn(date)) && (
+          <Credit forecast={forecast.forecast} className="-mt-2 px-4" />
+        )}
       <Link
         to="/week/review"
         search={{ week: start }}
@@ -178,6 +188,7 @@ function DayRow({
   entries,
   sessions,
   units,
+  weather,
   onOpen,
 }: {
   date: string;
@@ -189,6 +200,7 @@ function DayRow({
   entries: Entry[] | null;
   sessions: Sessions;
   units: Units;
+  weather: Day | undefined;
   onOpen: (open: Open) => void;
 }) {
   const [showLog, setShowLog] = useState(false);
@@ -248,6 +260,7 @@ function DayRow({
           )}
           {isOpen(plans) && off === false && <span className="text-xs text-faint">Open</span>}
         </div>
+        <DayForecast day={weather} />
         {count > 0 && (
           <button
             type="button"

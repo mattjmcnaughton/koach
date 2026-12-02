@@ -8,6 +8,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { useState } from "react";
+import { HomeCityRow } from "./HomeCityRow";
 import { CalorieInputs } from "./calories/CalorieInputs";
 import { type CalorieDraft, aimValue, draftOf, heightChange } from "./calories/calories";
 
@@ -51,9 +52,18 @@ export function ProfileSection() {
         Profile
       </h2>
       {profile.data ? (
-        // Keyed on the saved values, so newer ones from the server (a change made on
-        // another device) replace the form instead of leaving a stale draft to save.
-        <ProfileForm key={JSON.stringify(profile.data)} saved={profile.data} save={save} />
+        <>
+          {/* Saved on its own from its sheet, so it sits outside the form. */}
+          <HomeCityRow place={profile.data.home_place} />
+          {/* Keyed on the saved values, so newer ones from the server (a change made on
+          another device) replace the form instead of leaving a stale draft to save. The
+          home city is left out: setting it keeps what is being typed here. */}
+          <ProfileForm
+            key={JSON.stringify({ ...profile.data, home_place: null })}
+            saved={profile.data}
+            save={save}
+          />
+        </>
       ) : profile.isError ? (
         <div
           role="alert"

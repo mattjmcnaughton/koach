@@ -9,6 +9,15 @@ export function LinkRow({ to, title, summary }: { to: To; title: string; summary
       to={to}
       className="flex min-h-11 items-center justify-between gap-3 rounded-2xl px-2 py-2.5 transition-colors [@media(hover:hover)]:hover:bg-cream"
     >
+      <RowContent title={title} summary={summary} />
+    </Link>
+  );
+}
+
+/** A You row's title, its one-line summary and the chevron. */
+export function RowContent({ title, summary }: { title: string; summary: string }) {
+  return (
+    <>
       <span className="min-w-0">
         <span className="block text-sm font-semibold">{title}</span>
         <span className="block truncate text-sm text-muted">{summary}</span>
@@ -25,7 +34,7 @@ export function LinkRow({ to, title, summary }: { to: To; title: string; summary
       >
         <path d="m9 6 6 6-6 6" />
       </svg>
-    </Link>
+    </>
   );
 }
 
