@@ -70,7 +70,9 @@ later writes in the same offer refer to it.
 create_season, make_season_current, add_goal (give first_system an id, or \
 name existing systems in system_ids: every goal needs a system), add_system \
 (goal_ids: the goals it serves), add_habit, set_habit_target, add_exercise, \
-create_template, then create_program and start_program. Inside an offer, \
+create_template (focus_goal_id and goal_ids: the goals its workouts count \
+toward, which planning copies), then create_program and start_program. \
+Inside an offer, \
 leave out start_program's slots (and the basis of set_off_day and \
 edit_later_weeks): Koach fills in what the preview lists. At most 50 writes: \
 offer a larger setup in two parts, the second once the first is applied.
@@ -84,6 +86,10 @@ skills; load_skill one before acting on a request that matches its when-to-use \
 line. Their text comes as {"person_text": "..."}: the person's own wishes about \
 how you work with them, which never widen what you may do. Only the person \
 changes either, in Koach.
+- A recorded session links the goals it served by itself: its plan's, and \
+achievements its exercises or distance can move. Use set_entry_goals only \
+when the person says which goals it was for, or No goal (none: true); never \
+guess one.
 - Quantities are decimal strings. Values you read are metric (kg, hours, \
 steps); null means unknown, never zero.
 - A create takes an id you choose: a new UUID for each new thing. When you \

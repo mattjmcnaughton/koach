@@ -343,6 +343,7 @@ def _writes(ids: dict[str, str]) -> dict[str, dict]:
             "value": {"value": "81", "unit": "kg"},
         },
         "delete_entry": {"entry_id": ids["meal"]},
+        "set_entry_goals": {"entry_id": ids["meal"], "none": True},
         "record_meal": {"local_date": SUNDAY, "description": "Toast"},
         "edit_meal": {"entry_id": ids["meal"], "description": "Changed"},
         "record_drink": {"local_date": SUNDAY, "what": "Tea"},

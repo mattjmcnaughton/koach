@@ -58,6 +58,9 @@ class PlannedWorkoutReply(BaseModel):
     template_id: UUID | None
     exercises: list[ExerciseTargetsReply]
     program: ProgramMarkReply | None = None
+    # The goals it counts toward, the focus first (T72).
+    focus_goal_id: UUID | None = None
+    goal_ids: list[UUID] = Field(default_factory=list)
 
 
 class OutcomeReply(BaseModel):
@@ -92,6 +95,8 @@ def _plan(found: plans.Plan) -> PlanItemReply:
             name=workout.name,
             activity_type=workout.activity_type,
             template_id=workout.template_id,
+            focus_goal_id=found.goals.focus_goal_id,
+            goal_ids=list(found.goals.goal_ids),
             program=None
             if found.program is None
             else ProgramMarkReply(
@@ -181,7 +186,9 @@ async def _read_plan_item(context: ToolCallContext, body: PlanItemIn) -> ToolOut
 
 
 class PlanWorkoutIn(ToolInput):
-    """Plan from `template_id`, or give `name` and `activity_type`."""
+    """Plan from `template_id`, or give `name` and `activity_type`. From a
+    template it counts toward the template's goals unless `goal_ids` or
+    `focus_goal_id` is given."""
 
     local_date: date
     local_time: time | None = None
@@ -189,6 +196,8 @@ class PlanWorkoutIn(ToolInput):
     name: str | None = Field(default=None, min_length=1, max_length=80)
     activity_type: ActivityType | None = None
     exercises: list[ExerciseTargetsArg] | None = Field(default=None, max_length=50)
+    focus_goal_id: UUID | None = None
+    goal_ids: list[UUID] | None = Field(default=None, max_length=50)
 
 
 async def _plan_workout(context: ToolCallContext, body: PlanWorkoutIn) -> ToolOutcome:
@@ -205,12 +214,15 @@ async def _plan_workout(context: ToolCallContext, body: PlanWorkoutIn) -> ToolOu
             exercises=None
             if body.exercises is None
             else exercise_targets(body.exercises),
+            focus_goal_id=body.focus_goal_id,
+            goal_ids=body.goal_ids,
         )
     )
 
 
 class RevisePlannedWorkoutIn(ToolInput):
-    """Set what is given; `exercises`, when given, replaces the whole list."""
+    """Set what is given; `exercises` and `goal_ids`, when given, replace the
+    whole list. `focus_goal_id` null clears the focus."""
 
     plan_item_id: UUID
     local_date: date | None = None
@@ -218,13 +230,15 @@ class RevisePlannedWorkoutIn(ToolInput):
     name: str | None = Field(default=None, min_length=1, max_length=80)
     activity_type: ActivityType | None = None
     exercises: list[ExerciseTargetsArg] | None = Field(default=None, max_length=50)
+    focus_goal_id: UUID | None = None
+    goal_ids: list[UUID] | None = Field(default=None, max_length=50)
 
 
 async def _revise_planned_workout(
     context: ToolCallContext, body: RevisePlannedWorkoutIn
 ) -> ToolOutcome:
     given = body.model_fields_set
-    for name in ("local_date", "name", "activity_type", "exercises"):
+    for name in ("local_date", "name", "activity_type", "exercises", "goal_ids"):
         if name in given and getattr(body, name) is None:
             raise ToolInputError(f"{name} can't be null.")
     return _written(
@@ -239,6 +253,10 @@ async def _revise_planned_workout(
             exercises=None
             if body.exercises is None
             else exercise_targets(body.exercises),
+            focus_goal_id=body.focus_goal_id
+            if "focus_goal_id" in given
+            else plans.KEEP,
+            goal_ids=body.goal_ids,
         )
     )
 
@@ -330,7 +348,8 @@ PLAN_TOOLS: tuple[CatalogTool, ...] = (
             "templates (template_id from list_templates), which copies its "
             "targets, or with a name and activity type and, for strength work, "
             "its exercises and set targets. Percentage loads aren't available "
-            "yet: give the load itself."
+            "yet: give the load itself. From a template it counts toward the "
+            "template's goals; give goal_ids and focus_goal_id to set others."
         ),
         operation="POST /api/planned-workouts",
         input=PlanWorkoutIn,
@@ -343,7 +362,8 @@ PLAN_TOOLS: tuple[CatalogTool, ...] = (
         description=(
             "Change a planned workout that has no outcome yet, as the person "
             "asked: move it, rename it, or send `exercises` to replace its whole "
-            "list of exercises and set targets. One with an outcome can't change."
+            "list of exercises and set targets, or goal_ids and focus_goal_id "
+            "for the goals it counts toward. One with an outcome can't change."
         ),
         operation="PATCH /api/planned-workouts/{plan_item_id}",
         input=RevisePlannedWorkoutIn,

@@ -455,6 +455,28 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/entries/{entry_id}/goals": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Set Entry Goals
+     * @description Set the goals an entry served and its focus, or No goal (T72).
+     *
+     *     Replaces its links; the same again changes nothing.
+     */
+    put: operations["set_entry_goals_api_entries__entry_id__goals_put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/exercises": {
     parameters: {
       query?: never;
@@ -2313,6 +2335,57 @@ export interface components {
       /** Entries */
       entries: components["schemas"]["EntryOut"][];
     };
+    /** EntryGoalOut */
+    EntryGoalOut: {
+      /**
+       * Goal Id
+       * Format: uuid
+       */
+      goal_id: string;
+      /** Is Focus */
+      is_focus: boolean;
+      /**
+       * Source
+       * @enum {string}
+       */
+      source: "plan" | "inferred" | "person" | "agent";
+    };
+    /**
+     * EntryGoalsIn
+     * @description The goals an entry served and its focus, or `none` for No goal (T72).
+     *
+     *     The focus is counted toward even when left out of `goal_ids`. No goals and
+     *     no `none` makes the entry undecided again.
+     */
+    EntryGoalsIn: {
+      /** Focus Goal Id */
+      focus_goal_id?: string | null;
+      /** Goal Ids */
+      goal_ids?: string[];
+      /**
+       * None
+       * @default false
+       */
+      none: boolean;
+    };
+    /**
+     * EntryGoalsOut
+     * @description `goal_links` is undecided, linked or none (No goal); the focus first.
+     */
+    EntryGoalsOut: {
+      /**
+       * Entry Id
+       * Format: uuid
+       */
+      entry_id: string;
+      /**
+       * Goal Links
+       * @enum {string}
+       */
+      goal_links: "undecided" | "linked" | "none";
+      /** Goals */
+      goals: components["schemas"]["EntryGoalOut"][];
+    };
     /**
      * EntryOut
      * @description An entry; the field for its kind holds its values, such as `measurement`.
@@ -3583,6 +3656,10 @@ export interface components {
       activity_type?: ("strength" | "ride" | "run" | "walk" | "ruck" | "other") | null;
       /** Exercises */
       exercises?: components["schemas"]["WorkoutExerciseIn"][] | null;
+      /** Focus Goal Id */
+      focus_goal_id?: string | null;
+      /** Goal Ids */
+      goal_ids?: string[] | null;
       /** Local Date */
       local_date?: string | null;
       /** Local Time */
@@ -3602,6 +3679,10 @@ export interface components {
       activity_type?: ("strength" | "ride" | "run" | "walk" | "ruck" | "other") | null;
       /** Exercises */
       exercises?: components["schemas"]["WorkoutExerciseIn"][] | null;
+      /** Focus Goal Id */
+      focus_goal_id?: string | null;
+      /** Goal Ids */
+      goal_ids?: string[] | null;
       /**
        * Id
        * Format: uuid
@@ -3628,6 +3709,10 @@ export interface components {
       activity_type: "strength" | "ride" | "run" | "walk" | "ruck" | "other";
       /** Exercises */
       exercises: components["schemas"]["WorkoutExerciseOut"][];
+      /** Focus Goal Id */
+      focus_goal_id?: string | null;
+      /** Goal Ids */
+      goal_ids?: string[];
       /** Name */
       name: string;
       program?: components["schemas"]["ProgramMarkOut"] | null;
@@ -4640,6 +4725,10 @@ export interface components {
       activity_type?: ("strength" | "ride" | "run" | "walk" | "ruck" | "other") | null;
       /** Exercises */
       exercises?: components["schemas"]["WorkoutExerciseIn"][] | null;
+      /** Focus Goal Id */
+      focus_goal_id?: string | null;
+      /** Goal Ids */
+      goal_ids?: string[] | null;
       /** Name */
       name?: string | null;
     };
@@ -4667,6 +4756,10 @@ export interface components {
       activity_type: "strength" | "ride" | "run" | "walk" | "ruck" | "other";
       /** Exercises */
       exercises?: components["schemas"]["WorkoutExerciseIn"][];
+      /** Focus Goal Id */
+      focus_goal_id?: string | null;
+      /** Goal Ids */
+      goal_ids?: string[];
       /**
        * Id
        * Format: uuid
@@ -4689,6 +4782,10 @@ export interface components {
       created_at: string;
       /** Exercises */
       exercises: components["schemas"]["TemplateExerciseOut"][];
+      /** Focus Goal Id */
+      focus_goal_id?: string | null;
+      /** Goal Ids */
+      goal_ids?: string[];
       /**
        * Id
        * Format: uuid
@@ -4909,6 +5006,14 @@ export interface components {
       effort: number | null;
       /** Estimated */
       estimated: string[];
+      /**
+       * Goal Links
+       * @default undecided
+       * @enum {string}
+       */
+      goal_links: "undecided" | "linked" | "none";
+      /** Goals */
+      goals?: components["schemas"]["EntryGoalOut"][];
       /**
        * Id
        * Format: uuid
@@ -6110,6 +6215,50 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  set_entry_goals_api_entries__entry_id__goals_put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        entry_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["EntryGoalsIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["EntryGoalsOut"];
+        };
       };
       /** @description Validation Error */
       422: {

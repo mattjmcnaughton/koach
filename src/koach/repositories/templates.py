@@ -23,6 +23,16 @@ class TemplateRepository(UserRepository[WorkoutTemplate]):
             )
         ).all()
 
+    async def locked(self, template_id: UUID) -> WorkoutTemplate | None:
+        """The live template, locked FOR UPDATE, so its goals change one
+        edit at a time and planning from it waits (T72)."""
+        return await self.session.scalar(
+            self.select()
+            .where(WorkoutTemplate.id == template_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+
     async def live_locked(self, ids: Sequence[UUID]) -> dict[UUID, WorkoutTemplate]:
         """These live templates, share-locked so none is removed meanwhile."""
         if not ids:

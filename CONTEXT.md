@@ -24,6 +24,14 @@ The screens' and tools' name for a reach goal: a goal met once.
 **State**:
 The screens' and tools' name for a keep goal: a goal held within its threshold over a window.
 
+**Counts toward**:
+The goals a session served, or a template or planned workout is for. A session links them when it is recorded: its plan's goals, and achievements its exercises or distance can move, never a state. The person or an agent can change them. A session's goals are *undecided* until something links them, or until the person says **No goal**, which is an answer and never the same as undecided. A goal's number never depends on a link.
+_Avoid_: Tags, attribution
+
+**Focus goal**:
+The one goal a session, template or planned workout is mainly for, shown ◎ first among the goals it counts toward. At most one.
+_Avoid_: Primary goal, main goal
+
 **Reach goal**:
 A goal met once, when its number first reaches the threshold, such as a first unassisted pull-up or a 21.1 km run. It reads not yet until then, then reached on the date it happened. An end date is the date to reach it by; after it, the goal reads not reached by that date and can still be reached. Reaching it ends nothing: its systems continue until the person removes them.
 _Avoid_: Milestone, achievement, target

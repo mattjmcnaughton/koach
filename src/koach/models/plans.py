@@ -66,6 +66,20 @@ class PlannedWorkout(UserOwned, Base):
     template_id: Mapped[UUID | None] = mapped_column()
     program_run_id: Mapped[UUID | None] = mapped_column()
     program_week: Mapped[int | None] = mapped_column(Integer)
+    # The goal it is mainly for, one of `planned_workout_goals` (T72).
+    focus_goal_id: Mapped[UUID | None] = mapped_column()
+
+
+class PlannedWorkoutGoal(UserOwned, Base):
+    """A goal a planned workout counts toward, copied from its template (T72)."""
+
+    __tablename__ = "planned_workout_goals"
+
+    planned_workout_id: Mapped[UUID] = mapped_column()
+    goal_id: Mapped[UUID] = mapped_column()
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
 
 
 class Outcome(UserOwned, Base):

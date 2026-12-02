@@ -41,6 +41,20 @@ class WorkoutTemplate(UserOwned, Base):
 
     name: Mapped[str] = mapped_column(Text)
     activity_type: Mapped[ActivityType] = mapped_column(Text)
+    # The goal it is mainly for, one of `template_goals` (T72).
+    focus_goal_id: Mapped[UUID | None] = mapped_column()
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class TemplateGoal(UserOwned, Base):
+    """A goal a template's workouts count toward by default (T72)."""
+
+    __tablename__ = "template_goals"
+
+    template_id: Mapped[UUID] = mapped_column()
+    goal_id: Mapped[UUID] = mapped_column()
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

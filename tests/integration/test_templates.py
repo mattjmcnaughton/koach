@@ -362,8 +362,8 @@ async def test_listing_templates_takes_the_same_queries_for_any_number(
             await _create(ada, name=f"T{n}", exercises=[_five(squat), _five(bench)])
         )
     assert await count() == few
-    # Templates, their exercises and their set targets: three reads.
-    assert few <= 3, few
+    # Templates, their exercises, their set targets and their goals (T72).
+    assert few <= 4, few
 
 
 async def test_every_template_operation_is_an_agent_tool():

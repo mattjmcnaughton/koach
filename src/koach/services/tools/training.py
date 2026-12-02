@@ -31,6 +31,8 @@ from koach.domain.training import (
     SetType,
     metres,
 )
+from koach.dtos.entries import EntryGoalOut, entry_goals_out
+from koach.models.entries import GoalLinks
 from koach.models.training import Exercise
 from koach.services import training
 from koach.services.profile import get_profile
@@ -136,6 +138,10 @@ class SessionReply(BaseModel):
     # pick from with one tap when "auto" found more than one, or `other` ones.
     fulfilled: UUID | None = None
     fulfil_choices: list[UUID] = Field(default_factory=list)
+    # The goals it served, focus first, and whether that is settled (T72):
+    # undecided, linked, or none (the person's No goal).
+    goal_links: GoalLinks = "undecided"
+    goals: list[EntryGoalOut] = Field(default_factory=list)
 
 
 def _session(recorded: training.RecordedSession) -> SessionReply:
@@ -153,6 +159,8 @@ def _session(recorded: training.RecordedSession) -> SessionReply:
         replace_rest_offer=recorded.replace_rest_offer,
         fulfilled=recorded.fulfilled,
         fulfil_choices=list(recorded.fulfil_choices),
+        goal_links=entry.goal_links,
+        goals=[] if recorded.goals is None else entry_goals_out(recorded.goals).goals,
         sets=[
             SetReply(
                 exercise_id=row.exercise_id,

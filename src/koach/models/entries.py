@@ -20,6 +20,7 @@ from uuid import UUID
 
 from sqlalchemy import (
     ARRAY,
+    Boolean,
     Date,
     DateTime,
     ForeignKeyConstraint,
@@ -36,6 +37,11 @@ from koach.models.base import UserOwned
 
 EntryKind = Literal["training_session", "meal", "drink", "measurement", "reflection"]
 Source = Literal["person", "agent", "device"]
+# Whether an entry's goals are settled (T72): `none` is the person's explicit
+# No goal, never the same as `undecided` (constitution 1.1).
+GoalLinks = Literal["undecided", "linked", "none"]
+# Where an entry's goal link came from (T72).
+LinkSource = Literal["plan", "inferred", "person", "agent"]
 
 # Day totals: a date has at most one of each (LOG-5).
 DAY_TOTALS: frozenset[MeasurementKind] = frozenset({"steps", "sleep"})
@@ -51,6 +57,25 @@ class Entry(UserOwned, Base):
     local_time: Mapped[time | None] = mapped_column(Time)
     source: Mapped[Source] = mapped_column(Text)
     agent_id: Mapped[str | None] = mapped_column(Text)
+    goal_links: Mapped[GoalLinks] = mapped_column(Text, server_default="undecided")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class EntryGoal(UserOwned, Base):
+    """An entry served a goal (T72); at most one live focus per entry.
+
+    Never updated: changing an entry's goals soft-deletes links and adds new
+    ones, so each row keeps who or what linked it.
+    """
+
+    __tablename__ = "entry_goals"
+
+    entry_id: Mapped[UUID]
+    goal_id: Mapped[UUID]
+    is_focus: Mapped[bool] = mapped_column(Boolean, server_default="false")
+    source: Mapped[LinkSource] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

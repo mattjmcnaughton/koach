@@ -666,8 +666,9 @@ async def test_a_week_of_plan_items_takes_the_same_queries_however_full(
         await _ok(await _outcome(ada, planned["id"], outcome="skipped"))
         await _ok(await _rest(ada, day))
     assert await count() == few
-    # Plan items, workouts, their exercises, set targets, outcomes with entries.
-    assert few <= 5, few
+    # Plan items, workouts, their exercises, set targets, outcomes with entries,
+    # and the workouts' goals (T72).
+    assert few <= 6, few
 
 
 async def test_every_plan_operation_is_an_agent_tool():

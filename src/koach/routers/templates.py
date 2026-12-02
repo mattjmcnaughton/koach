@@ -79,6 +79,8 @@ def template_out(found: templates.Template) -> TemplateOut:
         name=t.name,
         activity_type=t.activity_type,
         created_at=t.created_at,
+        focus_goal_id=found.goals.focus_goal_id,
+        goal_ids=list(found.goals.goal_ids),
         exercises=[
             TemplateExerciseOut(
                 id=e.row.id,
@@ -122,6 +124,8 @@ async def create_template(
         name=body.name,
         activity_type=body.activity_type,
         exercises=exercises_in(body.exercises),
+        focus_goal_id=body.focus_goal_id,
+        goal_ids=body.goal_ids,
     )
     return template_out(created)
 
@@ -141,6 +145,10 @@ async def edit_template(
         name=body.name,
         activity_type=body.activity_type,
         exercises=None if body.exercises is None else exercises_in(body.exercises),
+        focus_goal_id=body.focus_goal_id
+        if "focus_goal_id" in body.model_fields_set
+        else templates.KEEP,
+        goal_ids=body.goal_ids,
     )
     return template_out(edited)
 

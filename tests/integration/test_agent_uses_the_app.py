@@ -324,6 +324,8 @@ def _stages() -> list[Callable[[Ids], list[Step]]]:
                             "sets": [{"reps_min": 5, "reps_max": 5}] * 5,
                         },
                     ],
+                    # Its workouts count toward the weight goal (T72).
+                    "focus_goal_id": ids["goal"],
                 },
             ),
             ("list_training_sessions", {"start": SUNDAY, "end": SUNDAY}),
@@ -424,6 +426,11 @@ def _stages() -> list[Callable[[Ids], list[Step]]]:
 
     def tidy(ids: Ids) -> list[Step]:
         return [
+            # The person says Sunday's squats were for the weight goal (T72).
+            (
+                "set_entry_goals",
+                {"entry_id": ids["session"], "focus_goal_id": ids["goal"]},
+            ),
             # The rule set in the stage before, read before it is removed (T50).
             ("read_progression_rules", {}),
             ("read_rules_for_session", {"entry_id": ids["session"]}),

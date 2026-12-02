@@ -18,6 +18,7 @@ from koach.dependencies import CurrentUserDep, Sessions
 from koach.domain.one_rep_max import estimated_one_rep_max
 from koach.domain.personal_records import PersonalRecords
 from koach.domain.training import metres
+from koach.dtos.entries import entry_goals_out
 from koach.dtos.training import (
     DistanceIn,
     ExerciseEdit,
@@ -115,6 +116,8 @@ def _session_out(
         note=session.note,
         estimated=list(session.estimated),
         replace_rest_offer=recorded.replace_rest_offer,
+        goal_links=entry.goal_links,
+        goals=[] if recorded.goals is None else entry_goals_out(recorded.goals).goals,
         sets=[
             RecordedSetOut(
                 exercise_id=row.exercise_id,

@@ -21,8 +21,12 @@ from pydantic import BaseModel, Field, RootModel
 from pydantic_core import to_jsonable_python
 
 from koach.domain.measurements import MeasurementKind, MeasurementUnit
-from koach.dtos.entries import MeasurementEdit, entry_out
-from koach.services import entries
+from koach.dtos.entries import (
+    MeasurementEdit,
+    entry_goals_out,
+    entry_out,
+)
+from koach.services import entries, goal_links
 from koach.services.tools import (
     UNTRUSTED_KEY,
     CatalogTool,
@@ -231,6 +235,33 @@ async def _delete_entry(context: ToolCallContext, body: DeleteEntryIn) -> ToolOu
     )
 
 
+class SetEntryGoalsIn(ToolInput):
+    """The goals an entry served and its focus, or `none: true` for No goal.
+    The focus counts toward too; no goals and no `none` is undecided."""
+
+    entry_id: UUID
+    goal_ids: list[UUID] = Field(default_factory=list, max_length=50)
+    focus_goal_id: UUID | None = None
+    none: bool = False
+
+
+async def _set_entry_goals(
+    context: ToolCallContext, body: SetEntryGoalsIn
+) -> ToolOutcome:
+    found = await goal_links.set_entry_goals(
+        context.sessions,
+        context.actor,
+        body.entry_id,
+        goal_ids=body.goal_ids,
+        focus_goal_id=body.focus_goal_id,
+        none=body.none,
+    )
+    return ToolOutcome(
+        reply=entry_goals_out(found),
+        result={"entry_id": str(body.entry_id), "goal_links": found.goal_links},
+    )
+
+
 ENTRY_TOOLS: tuple[CatalogTool, ...] = (
     CatalogTool(
         name="list_entries",
@@ -290,5 +321,19 @@ ENTRY_TOOLS: tuple[CatalogTool, ...] = (
         run=_delete_entry,
         writes=True,
         deletes=True,
+    ),
+    CatalogTool(
+        name="set_entry_goals",
+        description=(
+            "Set the goals a session (or any entry) served, as the person said: "
+            "goal_ids from read_current_season, and focus_goal_id for the one "
+            "it was mainly for. This replaces its links. none: true records "
+            "the person's explicit No goal. Never guess: a session they said "
+            "nothing about stays as it is."
+        ),
+        operation="PUT /api/entries/{entry_id}/goals",
+        input=SetEntryGoalsIn,
+        run=_set_entry_goals,
+        writes=True,
     ),
 )

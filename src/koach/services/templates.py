@@ -48,7 +48,13 @@ from koach.domain.training import (
     metres,
 )
 from koach.errors import InvalidFieldError, NotFoundError
-from koach.models.templates import SetTargetRow, WorkoutExercise, WorkoutTemplate
+from koach.models.templates import (
+    SetTargetRow,
+    TemplateGoal,
+    WorkoutExercise,
+    WorkoutTemplate,
+)
+from koach.repositories import goal_links as links
 from koach.repositories.base import ConflictError
 from koach.repositories.progression_rules import ProgressionRuleRepository
 from koach.repositories.templates import (
@@ -57,6 +63,14 @@ from koach.repositories.templates import (
     WorkoutExerciseRepository,
 )
 from koach.repositories.training import ExerciseRepository
+from koach.services.entries import KEEP, _Keep
+from koach.services.goal_links import (
+    NO_GOALS,
+    WorkoutGoals,
+    check_goals,
+    counts_toward,
+    edit_workout_goals,
+)
 from koach.services.training import kilograms
 from koach.services.training_maxes import DatedTarget, resolve_loads
 from koach.services.unit_of_work import Actor, unit_of_work
@@ -82,6 +96,8 @@ class Template:
     exercises: list[SavedExercise]
     # Each percentage target's load as of today, by set target ID (TRN-7).
     loads: Mapping[UUID, PercentLoad]
+    # The goals its workouts count toward by default, focus first (T72).
+    goals: WorkoutGoals = NO_GOALS
 
 
 def targets_on(saved: Sequence[SavedExercise], on: date | None) -> list[DatedTarget]:
@@ -98,7 +114,13 @@ async def _read(
         user_id,
         [target for t in templates for target in targets_on(lists[t.id], None)],
     )
-    return [Template(t, lists[t.id], loads) for t in templates]
+    goals = await links.workout_goals(
+        session, user_id, TemplateGoal, [t.id for t in templates]
+    )
+    return [
+        Template(t, lists[t.id], loads, counts_toward(t.focus_goal_id, goals[t.id]))
+        for t in templates
+    ]
 
 
 def workout_name(name: str) -> str:
@@ -304,22 +326,40 @@ async def create_template(
     name: str,
     activity_type: ActivityType,
     exercises: Sequence[ExerciseTargets] = (),
+    focus_goal_id: UUID | None = None,
+    goal_ids: Sequence[UUID] = (),
 ) -> Template:
-    """Create a template with its whole exercise and set list (TRN-3)."""
+    """Create a template with its whole exercise and set list (TRN-3), and the
+    goals its workouts count toward, its focus among them (T72)."""
+    goals = counts_toward(focus_goal_id, goal_ids)
     async with unit_of_work(actor, sessions) as session:
         await check_list(ExerciseRepository(session, actor.user_id), exercises)
         templates = TemplateRepository(session, actor.user_id)
         repeat = await templates.get(template_id)
+        if repeat is None:
+            await check_goals(session, actor.user_id, goals)
         template = await templates.create(
-            template_id, name=workout_name(name), activity_type=activity_type
+            template_id,
+            name=workout_name(name),
+            activity_type=activity_type,
+            focus_goal_id=goals.focus_goal_id,
         )
         if repeat is None:
             await write_list(session, actor.user_id, exercises, template_id=template_id)
+            await links.write_workout_goals(
+                session, actor.user_id, TemplateGoal, template_id, goals.goal_ids
+            )
         found = (await template_lists(session, actor.user_id, [template_id]))[
             template_id
         ]
         if repeat is not None and not same_list(found, exercises):
             raise ConflictError(f"{template_id} already exists with other targets")
+        if repeat is not None:
+            saved = await links.workout_goals(
+                session, actor.user_id, TemplateGoal, [template_id]
+            )
+            if counts_toward(template.focus_goal_id, saved[template_id]) != goals:
+                raise ConflictError(f"{template_id} already exists with other goals")
         return (await _read(session, actor.user_id, [template]))[0]
 
 
@@ -331,16 +371,36 @@ async def edit_template(
     name: str | None = None,
     activity_type: ActivityType | None = None,
     exercises: Sequence[ExerciseTargets] | None = None,
+    focus_goal_id: UUID | None | _Keep = KEEP,
+    goal_ids: Sequence[UUID] | None = None,
 ) -> Template:
     """Set what is given; `exercises`, when given, replaces the whole list.
 
-    Plans made from the template keep their own copy (TRN-4, constitution 1.7).
+    `goal_ids` replaces the goals it counts toward and `focus_goal_id` sets its
+    focus, None clearing it (T72). Plans made from the template keep their
+    own copy (TRN-4, constitution 1.7).
     """
     async with unit_of_work(actor, sessions) as session:
         templates = TemplateRepository(session, actor.user_id)
         template = await templates.get(template_id)
         if template is None:
             raise NotFoundError()
+        if goal_ids is not None or not isinstance(focus_goal_id, _Keep):
+            # Locked: overlapping goal edits, and planning from it, take turns.
+            template = await templates.locked(template_id)
+            if template is None:
+                raise NotFoundError()
+            goals = await edit_workout_goals(
+                session,
+                actor.user_id,
+                TemplateGoal,
+                template_id,
+                template.focus_goal_id,
+                focus_goal_id=focus_goal_id,
+                goal_ids=goal_ids,
+            )
+            if goals is not None and goals.focus_goal_id != template.focus_goal_id:
+                await templates.update(template_id, focus_goal_id=goals.focus_goal_id)
         if exercises is not None:
             await check_list(ExerciseRepository(session, actor.user_id), exercises)
             current = (await template_lists(session, actor.user_id, [template_id]))[

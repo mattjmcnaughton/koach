@@ -118,7 +118,13 @@ agent that writes a setup directly is within the mode.
   `first_system` an `id` so habits in the same offer can be added to it. Every
   goal needs a system (T71): a later goal that an earlier system also serves
   names it in `system_ids` instead of a new `first_system`, and `add_system`
-  takes `goal_ids`, one or more goals of the season.
+  takes `goal_ids`, one or more goals of the season. `create_template` takes
+  `focus_goal_id` and `goal_ids`, the goals its workouts count toward (T72);
+  planning a workout from it copies them, as it copies set targets.
+- **Session goals** (T72). A recorded session links its plan's goals and the
+  achievements its exercises or distance can move, never a state goal.
+  `set_entry_goals` replaces them when the person says which goals a session
+  was for, or records No goal with `none: true`.
 - **Leaving out the basis** (D39). Inside an offer, `start_program`,
   `set_off_day` and `edit_later_weeks` may leave out `slots`,
   `remove_plan_item_ids` and `planned_workout_ids`: there is no preview yet
@@ -164,6 +170,7 @@ one through the conversation and through `/mcp`.
 | `record_entry` | `POST /api/measurements` | write |
 | `edit_measurement` | `PATCH /api/measurements/{entry_id}` | write |
 | `delete_entry` | `DELETE /api/entries/{entry_id}` | write, destructive |
+| `set_entry_goals` | `PUT /api/entries/{entry_id}/goals` | write |
 | `record_meal` | `POST /api/meals` | write |
 | `edit_meal` | `PATCH /api/meals/{entry_id}` | write |
 | `record_drink` | `POST /api/drinks` | write |

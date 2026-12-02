@@ -135,6 +135,9 @@ class TemplateReply(BaseModel):
     name: UntrustedText
     activity_type: ActivityType
     exercises: list[TemplateExerciseReply]
+    # The goals its workouts count toward, the focus first (T72).
+    focus_goal_id: UUID | None = None
+    goal_ids: list[UUID] = Field(default_factory=list)
 
 
 def _template(found: templates.Template) -> TemplateReply:
@@ -142,6 +145,8 @@ def _template(found: templates.Template) -> TemplateReply:
         id=found.template.id,
         name=found.template.name,
         activity_type=found.template.activity_type,
+        focus_goal_id=found.goals.focus_goal_id,
+        goal_ids=list(found.goals.goal_ids),
         exercises=[
             TemplateExerciseReply(
                 id=e.row.id,
@@ -196,9 +201,14 @@ async def _read_template(context: ToolCallContext, body: ReadTemplateIn) -> Tool
 
 
 class CreateTemplateIn(ToolInput):
+    """`goal_ids` are goals its workouts count toward; `focus_goal_id` is the
+    one it is mainly for, counted toward too."""
+
     name: str = Field(min_length=1, max_length=80)
     activity_type: ActivityType
     exercises: list[ExerciseTargetsArg] = Field(default_factory=list, max_length=50)
+    focus_goal_id: UUID | None = None
+    goal_ids: list[UUID] = Field(default_factory=list, max_length=50)
 
 
 async def _create_template(
@@ -212,21 +222,26 @@ async def _create_template(
             name=body.name,
             activity_type=body.activity_type,
             exercises=exercise_targets(body.exercises),
+            focus_goal_id=body.focus_goal_id,
+            goal_ids=body.goal_ids,
         )
     )
 
 
 class EditTemplateIn(ToolInput):
-    """Set what is given; `exercises`, when given, replaces the whole list."""
+    """Set what is given; `exercises` and `goal_ids`, when given, replace the
+    whole list. `focus_goal_id` null clears the focus."""
 
     template_id: UUID
     name: str | None = Field(default=None, min_length=1, max_length=80)
     activity_type: ActivityType | None = None
     exercises: list[ExerciseTargetsArg] | None = Field(default=None, max_length=50)
+    focus_goal_id: UUID | None = None
+    goal_ids: list[UUID] | None = Field(default=None, max_length=50)
 
 
 async def _edit_template(context: ToolCallContext, body: EditTemplateIn) -> ToolOutcome:
-    for name in ("name", "activity_type", "exercises"):
+    for name in ("name", "activity_type", "exercises", "goal_ids"):
         if name in body.model_fields_set and getattr(body, name) is None:
             raise ToolInputError(f"{name} can't be null.")
     return _written(
@@ -239,6 +254,10 @@ async def _edit_template(context: ToolCallContext, body: EditTemplateIn) -> Tool
             exercises=None
             if body.exercises is None
             else exercise_targets(body.exercises),
+            focus_goal_id=body.focus_goal_id
+            if "focus_goal_id" in body.model_fields_set
+            else templates.KEEP,
+            goal_ids=body.goal_ids,
         )
     )
 
@@ -288,7 +307,9 @@ TEMPLATE_TOOLS: tuple[CatalogTool, ...] = (
             "Create a workout template as the person asked: a name, an activity "
             "type and, for strength work, its exercises in order, each with its "
             "set targets. Use exercise IDs from list_exercises. Percentage loads "
-            "aren't available yet: give the load itself."
+            "aren't available yet: give the load itself. Give the goals its "
+            "workouts count toward (goal IDs from read_season) and its focus, "
+            "if the person said."
         ),
         operation="POST /api/templates",
         input=CreateTemplateIn,
@@ -300,8 +321,9 @@ TEMPLATE_TOOLS: tuple[CatalogTool, ...] = (
         name="edit_template",
         description=(
             "Change a workout template as the person asked. `exercises` replaces "
-            "the whole list of exercises and set targets, so send all of them. "
-            "Workouts already planned from it keep their own copy."
+            "the whole list of exercises and set targets, so send all of them; "
+            "`goal_ids` replaces the goals it counts toward. Workouts already "
+            "planned from it keep their own copy."
         ),
         operation="PATCH /api/templates/{template_id}",
         input=EditTemplateIn,

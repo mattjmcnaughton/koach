@@ -47,6 +47,7 @@ from koach.repositories.progression_rules import scope_filter
 from koach.repositories.seasons import SeasonRepository
 from koach.services import weather
 from koach.services.calorie_target import DEFAULT_TOLERANCE, calorie_target_view
+from koach.services.goal_links import counts_toward
 from koach.services.programs import start_preview
 from koach.services.templates import target_in
 
@@ -298,6 +299,29 @@ async def _edit_measurement(context: LineContext, body: Any) -> OfferedLine:
         f"{_capital(named)}: {', '.join(parts)}",
         "measurement",
         dates=tuple(d for d in (on, body.local_date) if d),
+    )
+
+
+async def _set_entry_goals(context: LineContext, body: Any) -> OfferedLine:
+    named, on = await _entry_named(context, body.entry_id)
+    dates = (on,) if on else ()
+    if body.none:
+        return OfferedLine(f"{_capital(named)}: No goal", "session goals", dates=dates)
+    ids = counts_toward(body.focus_goal_id, body.goal_ids).goal_ids
+    if not ids:
+        return OfferedLine(
+            f"{_capital(named)}: goals not decided", "session goals", dates=dates
+        )
+    goals = await _goals_named(context, ids)
+    focus = (
+        f", focus {await _goal_named(context, body.focus_goal_id)}"
+        if body.focus_goal_id
+        else ""
+    )
+    return OfferedLine(
+        f"{_capital(named)} counts toward {goals}{focus}",
+        "session goals",
+        dates=dates,
     )
 
 
@@ -1342,6 +1366,7 @@ LINES: dict[str, LineFunction] = {
     "record_entry": _record_entry,
     "edit_measurement": _edit_measurement,
     "delete_entry": _delete_entry,
+    "set_entry_goals": _set_entry_goals,
     "record_meal": _record_meal,
     "edit_meal": _edit_meal,
     "record_drink": _record_drink,

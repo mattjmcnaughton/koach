@@ -61,6 +61,8 @@ def plan_item_out(found: plans.Plan) -> PlanItemOut:
             name=workout.name,
             activity_type=workout.activity_type,
             template_id=workout.template_id,
+            focus_goal_id=found.goals.focus_goal_id,
+            goal_ids=list(found.goals.goal_ids),
             program=None
             if found.program is None
             else ProgramMarkOut(
@@ -135,6 +137,8 @@ async def plan_workout(
             name=body.name,
             activity_type=body.activity_type,
             exercises=None if body.exercises is None else exercises_in(body.exercises),
+            focus_goal_id=body.focus_goal_id,
+            goal_ids=body.goal_ids,
         )
     )
 
@@ -158,6 +162,10 @@ async def revise_planned_workout(
             name=body.name,
             activity_type=body.activity_type,
             exercises=None if body.exercises is None else exercises_in(body.exercises),
+            focus_goal_id=body.focus_goal_id
+            if "focus_goal_id" in given
+            else plans.KEEP,
+            goal_ids=body.goal_ids,
         )
     )
 

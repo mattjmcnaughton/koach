@@ -78,7 +78,7 @@ from koach.repositories.training import (
     TrainingSessionRepository,
 )
 from koach.repositories.training_maxes import TrainingMaxRepository
-from koach.services import outcomes
+from koach.services import goal_links, outcomes
 from koach.services.unit_of_work import Actor, unit_of_work
 
 # Distances with a heaviest-load record for US units: 25, 50, 75 and 100 yd.
@@ -110,6 +110,8 @@ class RecordedSession:
     # This write queued the session's progression suggestion (TDD R2 7): the
     # caller starts it once the write has committed.
     suggestion_queued: bool = False
+    # The goals it served and its focus (T72); read with the session.
+    goals: "goal_links.EntryGoals | None" = None
 
 
 class InvalidSetError(AppError):
@@ -478,10 +480,30 @@ async def record_training_session(
                 )
                 auto = outcomes.AutoFulfil(fulfilled=fulfils)
         found = (await recorded_sets.for_sessions([entry_id]))[entry_id]
+        if not repeat:
+            # Its plan's goals and the achievements it can move (T72).
+            await goal_links.link_by_default(
+                session,
+                actor.user_id,
+                entry_id,
+                local_date=local_date,
+                activity_type=activity_type,
+                duration_seconds=duration_seconds,
+                distance_m=distance_m,
+                sets=found,
+                # A session that replaced a plan never served its goals.
+                plan_item_id=None
+                if fulfils_outcome == "replaced" and fulfils != "auto"
+                else auto.fulfilled,
+            )
+            await session.refresh(entry)
         queued = await _follow(session, actor.user_id, training, found)
         rest = await outcomes.rest_to_replace(session, actor.user_id, local_date)
+        goals = (await goal_links.read_entry_goals(session, actor.user_id, [entry]))[
+            entry_id
+        ]
     return RecordedSession(
-        entry, training, found, rest, auto.fulfilled, list(auto.choices), queued
+        entry, training, found, rest, auto.fulfilled, list(auto.choices), queued, goals
     )
 
 
@@ -537,7 +559,12 @@ async def edit_training_session(
         await session.refresh(training)
         found = (await recorded_sets.for_sessions([entry_id]))[entry_id]
         queued = await _follow(session, actor.user_id, training, found)
-    return RecordedSession(entry, training, found, suggestion_queued=queued)
+        goals = (await goal_links.read_entry_goals(session, actor.user_id, [entry]))[
+            entry_id
+        ]
+    return RecordedSession(
+        entry, training, found, suggestion_queued=queued, goals=goals
+    )
 
 
 async def list_training_sessions(
@@ -556,8 +583,11 @@ async def list_training_sessions(
         ids = [entry.id for entry in entries]
         trainings = await TrainingSessionRepository(session, user_id).for_entries(ids)
         sets = await RecordedSetRepository(session, user_id).for_sessions(ids)
+        goals = await goal_links.read_entry_goals(session, user_id, entries)
     return [
-        RecordedSession(entry, trainings[entry.id], sets[entry.id])
+        RecordedSession(
+            entry, trainings[entry.id], sets[entry.id], goals=goals[entry.id]
+        )
         for entry in entries
         if entry.id in trainings
     ]
@@ -574,4 +604,5 @@ async def get_training_session(
         sets = (await RecordedSetRepository(session, user_id).for_sessions([entry_id]))[
             entry_id
         ]
-    return RecordedSession(entry, training, sets)
+        goals = (await goal_links.read_entry_goals(session, user_id, [entry]))[entry_id]
+    return RecordedSession(entry, training, sets, goals=goals)

@@ -16,10 +16,11 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from koach.domain.measurements import MeasurementKind, MeasurementUnit, metric_value
 from koach.dtos.food import DrinkOut, MealOut
 from koach.dtos.reflections import ReflectionOut
-from koach.models.entries import EntryKind, Source
+from koach.models.entries import EntryKind, GoalLinks, LinkSource, Source
 
 if TYPE_CHECKING:
     from koach.services.entries import RecordedEntry
+    from koach.services.goal_links import EntryGoals
 
 
 class MeasurementValueIn(BaseModel):
@@ -123,4 +124,50 @@ def entry_out(recorded: "RecordedEntry") -> EntryOut:
         reflection=None
         if recorded.reflection is None
         else ReflectionOut.of(recorded.reflection),
+    )
+
+
+class EntryGoalsIn(BaseModel):
+    """The goals an entry served and its focus, or `none` for No goal (T72).
+
+    The focus is counted toward even when left out of `goal_ids`. No goals and
+    no `none` makes the entry undecided again.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    goal_ids: list[UUID] = Field(default_factory=list, max_length=50)
+    focus_goal_id: UUID | None = None
+    none: bool = False
+
+    @model_validator(mode="after")
+    def _none_has_no_goals(self) -> Self:
+        if self.none and (self.goal_ids or self.focus_goal_id is not None):
+            raise ValueError("No goal links no goals; leave goal_ids out")
+        return self
+
+
+class EntryGoalOut(BaseModel):
+    goal_id: UUID
+    is_focus: bool
+    # plan, inferred, person or agent.
+    source: LinkSource
+
+
+class EntryGoalsOut(BaseModel):
+    """`goal_links` is undecided, linked or none (No goal); the focus first."""
+
+    entry_id: UUID
+    goal_links: GoalLinks
+    goals: list[EntryGoalOut]
+
+
+def entry_goals_out(found: "EntryGoals") -> EntryGoalsOut:
+    return EntryGoalsOut(
+        entry_id=found.entry_id,
+        goal_links=found.goal_links,
+        goals=[
+            EntryGoalOut(goal_id=row.goal_id, is_focus=row.is_focus, source=row.source)
+            for row in found.links
+        ],
     )

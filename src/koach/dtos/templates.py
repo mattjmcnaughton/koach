@@ -56,6 +56,10 @@ class TemplateIn(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     activity_type: ActivityType
     exercises: list[WorkoutExerciseIn] = Field(default_factory=list, max_length=50)
+    # The goals its workouts count toward by default, and the focus among
+    # them; a focus is counted toward even when left out of goal_ids (T72).
+    focus_goal_id: UUID | None = None
+    goal_ids: list[UUID] = Field(default_factory=list, max_length=50)
 
 
 class TemplateEdit(BaseModel):
@@ -66,10 +70,13 @@ class TemplateEdit(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=80)
     activity_type: ActivityType | None = None
     exercises: list[WorkoutExerciseIn] | None = Field(default=None, max_length=50)
+    # `goal_ids` replaces the list; `focus_goal_id: null` clears the focus.
+    focus_goal_id: UUID | None = None
+    goal_ids: list[UUID] | None = Field(default=None, max_length=50)
 
     @model_validator(mode="after")
     def _never_null(self) -> Self:
-        for name in ("name", "activity_type", "exercises"):
+        for name in ("name", "activity_type", "exercises", "goal_ids"):
             if name in self.model_fields_set and getattr(self, name) is None:
                 raise ValueError(f"{name} can't be null")
         return self
@@ -106,6 +113,9 @@ class TemplateOut(BaseModel):
     activity_type: ActivityType
     created_at: datetime
     exercises: list[TemplateExerciseOut]
+    # The goals its workouts count toward, the focus first (T72).
+    focus_goal_id: UUID | None = None
+    goal_ids: list[UUID] = Field(default_factory=list)
 
 
 class TemplatesOut(BaseModel):

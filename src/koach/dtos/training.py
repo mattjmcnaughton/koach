@@ -23,7 +23,8 @@ from koach.domain.training import (
     MeasuredBy,
     SetType,
 )
-from koach.models.entries import Source
+from koach.dtos.entries import EntryGoalOut
+from koach.models.entries import GoalLinks, Source
 
 # Room for every metric value Koach stores, so one read back is accepted as
 # sent: an exact lb-to-kg conversion adds up to 8 decimal places (135 lb is
@@ -173,6 +174,9 @@ class TrainingSessionOut(BaseModel):
     # Set only when a session is recorded on a date with unrecorded planned
     # rest: Koach offers to mark that rest replaced in one tap (PLAN-11).
     replace_rest_offer: UUID | None = None
+    # The goals it served, its focus first, and whether that is settled (T72).
+    goal_links: GoalLinks = "undecided"
+    goals: list[EntryGoalOut] = Field(default_factory=list)
 
 
 class TrainingSessionsOut(BaseModel):

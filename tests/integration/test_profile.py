@@ -258,7 +258,7 @@ async def test_delete_all_my_data_removes_everything_of_that_user_only(
         )
         assert drink.status_code == 200, drink.text
         # A season with a goal, its system, a habit, its target and a check-in (T16).
-        await _season_with_a_check_in(browser)
+        goal_id = await _season_with_a_check_in(browser)
         # An API key (T21), so its table is covered too.
         created = await browser.koach.post(
             "/api/api-keys", json={"id": str(uuid4()), "name": "Synthetic agent"}
@@ -291,7 +291,14 @@ async def test_delete_all_my_data_removes_everything_of_that_user_only(
             },
         )
         assert trained.status_code == 200, trained.text
-        # A workout template with an exercise and a set target (T14).
+        # The goal it served (T72).
+        linked = await browser.koach.put(
+            f"/api/entries/{trained.json()['id']}/goals",
+            json={"focus_goal_id": goal_id},
+        )
+        assert linked.status_code == 200, linked.text
+        # A workout template with an exercise, a set target and a focus goal
+        # (T14, T72), which the workout planned from it copies.
         template = await browser.koach.post(
             "/api/templates",
             json={
@@ -304,6 +311,7 @@ async def test_delete_all_my_data_removes_everything_of_that_user_only(
                         "sets": [{"reps_min": 5, "reps_max": 5}],
                     }
                 ],
+                "focus_goal_id": goal_id,
             },
         )
         assert template.status_code == 200, template.text
@@ -457,7 +465,7 @@ def _person(user_id: UUID) -> Actor:
     return Actor(user_id=user_id, source="person", interface="web")
 
 
-async def _season_with_a_check_in(browser) -> None:
+async def _season_with_a_check_in(browser) -> str:
     async def post(path: str, body: dict, method: str = "post") -> dict:
         response = await getattr(browser.koach, method)(path, json=body)
         assert response.status_code == 200, response.text
@@ -523,3 +531,5 @@ async def _season_with_a_check_in(browser) -> None:
                 {"id": str(uuid4()), "answer": True},
                 method="put",
             )
+
+    return goal["goal"]["id"]

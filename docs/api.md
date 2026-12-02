@@ -445,6 +445,30 @@ known, none for bodyweight plus added), derived on read.
 | Record a session | POST `/api/training-sessions` `{id, local_date, activity_type, local_time?, duration_seconds?, distance?, effort?, note?, sets?, fulfils?, fulfils_outcome?}` | person; agents (`record_training_session`) | Client-chosen `id`: repeating returns the original, different input or sets is `409 conflict`. `fulfils` records the outcome in the same write (T15) |
 | Edit a session | PATCH `/api/training-sessions/{id}` `{local_date?, local_time?, activity_type?, duration_seconds?, distance?, effort?, note?, sets?}` | person; agents (`edit_training_session`) | Sets what is given; `null` clears a value. `sets` is the whole list and replaces it; sending the same list again changes nothing. The person's value clears its estimate mark |
 | Delete a session | DELETE `/api/entries/{id}` → `204` | person; agents (`delete_entry`) | Soft delete; again changes nothing |
+| Set a session's goals | PUT `/api/entries/{id}/goals` `{goal_ids?, focus_goal_id?, none?}` → `{entry_id, goal_links, goals}` | person; agents (`set_entry_goals`) | Replaces its links; the same again changes nothing. See below |
+
+### Session → goal links and focus (T72)
+
+A session (any entry, in the model) links to the goals it served, with at most
+one **focus**. `goal_links` says whether that is settled: `undecided` (the
+default, and every entry recorded before T72), `linked`, or `none`, the
+person's explicit **No goal**. Unknown is never no. Each link in `goals` has
+`goal_id`, `is_focus` and `source`: `plan`, `inferred`, `person` or `agent`.
+Session reads and writes return `goal_links` and `goals`, the focus first. A
+goal's reading never depends on a link: best and gap are read from the log.
+
+- **Defaults on record:** a new session links the goals of the planned workout
+  it fulfils, with its focus (`plan`), and achievement goals it can move
+  (`inferred`): a personal-record goal whose exercise has a working set in it,
+  or a best-time goal a run with a known time and at least that long could
+  time, among goals started by the session's date and not removed. A plan the
+  session replaced lends it no goals. **State goals are never linked automatically**, a
+  plan's included. With nothing to link it stays `undecided`; edits never
+  relink.
+- **PUT** replaces the links. `focus_goal_id` counts toward too, listed first;
+  `none: true` takes no goals (with goals, `422`); no goals and no `none` is
+  `undecided` again. A goal that is not the User's, or removed, is `422`
+  naming `goal_ids` or `focus_goal_id`; another User's entry is `404`.
 
 ## Workout templates and set targets (T14)
 
@@ -478,8 +502,8 @@ template never changes a workout already planned from it (TRN-4).
 | --------- | --------------- | ---------- | ----------- |
 | Read templates | GET `/api/templates` → `{templates}` | person; agents (`list_templates`) | A read, by name, each with its whole list |
 | Read a template | GET `/api/templates/{id}` | person; agents (`read_template`) | A read; another User's or a removed one is `404` |
-| Create a template | POST `/api/templates` `{id, name, activity_type, exercises?}` | person; agents (`create_template`) | Client-chosen `id`: repeating returns the original, different input or targets is `409 conflict` |
-| Edit a template | PATCH `/api/templates/{id}` `{name?, activity_type?, exercises?}` | person; agents (`edit_template`) | Sets what is given. `exercises` is the whole list and replaces it; the same list again changes no row. Of two overlapping saves the later is `409 conflict`, and its retry replaces the list again |
+| Create a template | POST `/api/templates` `{id, name, activity_type, exercises?, focus_goal_id?, goal_ids?}` | person; agents (`create_template`) | Client-chosen `id`: repeating returns the original, different input or targets is `409 conflict` |
+| Edit a template | PATCH `/api/templates/{id}` `{name?, activity_type?, exercises?, focus_goal_id?, goal_ids?}` | person; agents (`edit_template`) | Sets what is given. `exercises` is the whole list and replaces it; the same list again changes no row. `goal_ids` replaces the goals it counts toward (a list without the focus drops it); `focus_goal_id: null` clears the focus (T72). Of two overlapping saves the later is `409 conflict`, and its retry replaces the list again |
 | Remove a template | DELETE `/api/templates/{id}` → `204` | person; agents (`remove_template`) | Soft delete; again changes nothing |
 
 ## Training maxes and percentage loads (T47)
@@ -553,8 +577,8 @@ replaced?", and only the person's tap (PUT outcome `replaced` with the session's
 | --------- | --------------- | ---------- | ----------- |
 | Read plan items | GET `/api/plan-items?from&to` → `{plan_items}` | person; agents (`list_plan_items`) | A read, by date, at most a year; each with its targets and outcome, in a fixed number of queries |
 | Read a plan item | GET `/api/plan-items/{id}` | person; agents (`read_plan_item`) | A read; another User's or a removed one is `404` |
-| Plan a workout | POST `/api/planned-workouts` `{id, local_date, local_time?, template_id?, name?, activity_type?, exercises?}` | person; agents (`plan_workout`) | Client-chosen `id`: repeating returns the original, even after its template changed; other input is `409 conflict` |
-| Revise a planned workout | PATCH `/api/planned-workouts/{id}` `{local_date?, local_time?, name?, activity_type?, exercises?}` | person; agents (`revise_planned_workout`) | Sets what is given; `exercises` replaces the whole list, and the same list changes no row. `409 plan_item_recorded` once it has an outcome |
+| Plan a workout | POST `/api/planned-workouts` `{id, local_date, local_time?, template_id?, name?, activity_type?, exercises?, focus_goal_id?, goal_ids?}` | person; agents (`plan_workout`) | Client-chosen `id`: repeating returns the original, even after its template changed; other input is `409 conflict`. From a template it copies the template's live goals and focus unless given (T72) |
+| Revise a planned workout | PATCH `/api/planned-workouts/{id}` `{local_date?, local_time?, name?, activity_type?, exercises?, focus_goal_id?, goal_ids?}` | person; agents (`revise_planned_workout`) | Sets what is given; `exercises` replaces the whole list, and the same list changes no row. `goal_ids` and `focus_goal_id` as for a template (T72). `409 plan_item_recorded` once it has an outcome |
 | Plan rest | POST `/api/planned-rest` `{id, local_date}` | person; agents (`plan_rest`) | Client-chosen `id`; a date already resting returns that rest |
 | Remove a plan item | DELETE `/api/plan-items/{id}` → `204` | person; agents (`remove_plan_item`) | Soft delete; again changes nothing. `409 plan_item_recorded` with an outcome |
 | Record an outcome | PUT `/api/plan-items/{id}/outcome` `{outcome, reason?, entry_id?}` | person; agents (`record_outcome`) | The same outcome again changes nothing; another replaces it. Two at once leave one current outcome |

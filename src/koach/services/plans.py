@@ -42,8 +42,9 @@ from koach.domain.plans import OutcomeKind
 from koach.domain.training import ActivityType
 from koach.errors import AppError, InvalidFieldError, NotFoundError
 from koach.models.entries import Entry
-from koach.models.plans import Outcome, PlanItem, PlannedWorkout
+from koach.models.plans import Outcome, PlanItem, PlannedWorkout, PlannedWorkoutGoal
 from koach.models.templates import WorkoutTemplate
+from koach.repositories import goal_links as links
 from koach.repositories.base import ConflictError
 from koach.repositories.off_days import OffDayRepository
 from koach.repositories.plans import (
@@ -60,6 +61,14 @@ from koach.repositories.templates import (
 from koach.repositories.training import ExerciseRepository
 from koach.services import outcomes
 from koach.services.entries import KEEP, _Keep
+from koach.services.goal_links import (
+    NO_GOALS,
+    WorkoutGoals,
+    check_goals,
+    counts_toward,
+    edit_workout_goals,
+    template_defaults,
+)
 from koach.services.outcomes import PlanItemRecordedError, unrecorded
 from koach.services.templates import (
     ExerciseTargets,
@@ -96,6 +105,8 @@ class Plan:
     # The program run that planned it and its week (T48), shown "Strength
     # block · week 4"; it stays when the program is removed (Q17 default).
     program: "ProgramMark | None" = None
+    # The goals it counts toward, focus first (T72).
+    goals: WorkoutGoals = NO_GOALS
 
 
 @dataclass(frozen=True)
@@ -154,6 +165,9 @@ async def read_plans(
         ],
     )
     marks = await _program_marks(session, user_id, list(workouts.values()))
+    goals = await links.workout_goals(
+        session, user_id, PlannedWorkoutGoal, list(workouts)
+    )
     return [
         Plan(
             item,
@@ -162,6 +176,9 @@ async def read_plans(
             *recorded.get(item.id, (None, None)),
             loads,
             marks.get(item.id),
+            NO_GOALS
+            if item.id not in workouts
+            else counts_toward(workouts[item.id].focus_goal_id, goals[item.id]),
         )
         for item in items
     ]
@@ -223,13 +240,21 @@ async def plan_workout(
     name: str | None = None,
     activity_type: ActivityType | None = None,
     exercises: Sequence[ExerciseTargets] | None = None,
+    focus_goal_id: UUID | None = None,
+    goal_ids: Sequence[UUID] | None = None,
 ) -> Plan:
     """Plan a workout on a date, from a template or as given (PLAN-1).
 
     From a template, the workout takes the template's activity type and a copy
     of its list, and its name unless one is given. Otherwise it needs a name
-    and an activity type, and its list is optional.
+    and an activity type, and its list is optional. Its goals and focus (T72)
+    are copied from the template unless given.
     """
+    given_goals = (
+        None
+        if goal_ids is None and focus_goal_id is None
+        else counts_toward(focus_goal_id, goal_ids or ())
+    )
     async with unit_of_work(actor, sessions) as session:
         if template_id is not None and (
             activity_type is not None or exercises is not None
@@ -264,7 +289,12 @@ async def plan_workout(
                 found = await planned_lists(session, actor.user_id, [plan_item_id])
                 if not same_list(found[plan_item_id], exercises):
                     raise ConflictError(f"{plan_item_id} already has other targets")
-            return await _one(session, actor.user_id, plan_item_id)
+            planned = await _one(session, actor.user_id, plan_item_id)
+            if given_goals is not None and planned.goals != given_goals:
+                raise ConflictError(f"{plan_item_id} already has other goals")
+            return planned
+        if given_goals is not None:
+            await check_goals(session, actor.user_id, given_goals)
         await not_off_day(session, actor.user_id, local_date)
         if template_id is not None:
             template = await TemplateRepository(session, actor.user_id).get(template_id)
@@ -278,6 +308,7 @@ async def plan_workout(
                 local_time=local_time,
                 template=template,
                 name=name,
+                goals=given_goals,
             )
             return await _one(session, actor.user_id, plan_item_id)
         item = await items.create(
@@ -286,13 +317,18 @@ async def plan_workout(
         assert name is not None and activity_type is not None
         given = list(exercises or ())
         await check_list(ExerciseRepository(session, actor.user_id), given)
+        goals = given_goals or NO_GOALS
         await workouts.create(
             plan_item_id,
             name=workout_name(name),
             activity_type=activity_type,
             template_id=template_id,
+            focus_goal_id=goals.focus_goal_id,
         )
         await write_list(session, actor.user_id, given, planned_workout_id=item.id)
+        await links.write_workout_goals(
+            session, actor.user_id, PlannedWorkoutGoal, plan_item_id, goals.goal_ids
+        )
         return await _one(session, actor.user_id, plan_item_id)
 
 
@@ -307,15 +343,23 @@ async def plan_from_template(
     name: str | None = None,
     program_run_id: UUID | None = None,
     program_week: int | None = None,
+    goals: WorkoutGoals | None = None,
 ) -> None:
     """Plan a workout from a live template, copying its list now (1.7).
 
-    The caller has checked the date is not an off day, under its lock. A
-    program run passes its run and week (T48, TDD R2 5.5).
+    Its goals and focus are the template's, copied too, unless `goals` gives
+    them (T72). The caller has checked the date is not an off day, under its
+    lock, and any `goals`. A program run passes its run and week (T48, TDD R2
+    5.5).
     """
     # Copied in this transaction: the template as it is now (1.7).
     listed = await template_lists(session, user_id, [template.id])
     exercises = targets_of(listed[template.id])
+    if goals is None:
+        # Share-locked, so a goal edit can't land between its focus and list.
+        locked = await TemplateRepository(session, user_id).live_locked([template.id])
+        focus = locked[template.id].focus_goal_id if template.id in locked else None
+        goals = await template_defaults(session, user_id, template.id, focus)
     await PlanItemRepository(session, user_id).create(
         plan_item_id, kind="workout", local_date=local_date, local_time=local_time
     )
@@ -327,8 +371,12 @@ async def plan_from_template(
         template_id=template.id,
         program_run_id=program_run_id,
         program_week=program_week,
+        focus_goal_id=goals.focus_goal_id,
     )
     await write_list(session, user_id, exercises, planned_workout_id=plan_item_id)
+    await links.write_workout_goals(
+        session, user_id, PlannedWorkoutGoal, plan_item_id, goals.goal_ids
+    )
 
 
 async def plan_rest(
@@ -364,11 +412,14 @@ async def revise_planned_workout(
     name: str | None = None,
     activity_type: ActivityType | None = None,
     exercises: Sequence[ExerciseTargets] | None = None,
+    focus_goal_id: UUID | None | _Keep = KEEP,
+    goal_ids: Sequence[UUID] | None = None,
 ) -> Plan:
     """Revise an unrecorded planned workout: move it, rename it, replace its list.
 
     `exercises` replaces the whole exercise and set list, as a template's does
-    (D3); the same list again changes nothing.
+    (D3); the same list again changes nothing. `goal_ids` replaces the goals it
+    counts toward and `focus_goal_id` sets its focus, None clearing it (T72).
     """
     async with unit_of_work(actor, sessions) as session:
         if isinstance(local_date, date):
@@ -397,6 +448,17 @@ async def revise_planned_workout(
         if exercises is not None:
             await check_list(ExerciseRepository(session, actor.user_id), exercises)
             await replace_list(session, actor.user_id, item_id, exercises)
+        goals = await edit_workout_goals(
+            session,
+            actor.user_id,
+            PlannedWorkoutGoal,
+            item_id,
+            workout.focus_goal_id,
+            focus_goal_id=focus_goal_id,
+            goal_ids=goal_ids,
+        )
+        if goals is not None and goals.focus_goal_id != workout.focus_goal_id:
+            await workouts.update(item_id, focus_goal_id=goals.focus_goal_id)
         return await _one(session, actor.user_id, item_id)
 
 

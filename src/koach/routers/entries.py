@@ -15,14 +15,17 @@ from fastapi.exceptions import RequestValidationError
 from koach.dependencies import CurrentUserDep, Sessions
 from koach.dtos.entries import (
     EntriesOut,
+    EntryGoalsIn,
+    EntryGoalsOut,
     EntryOut,
     MeasurementEdit,
     MeasurementIn,
     MeasurementValueIn,
+    entry_goals_out,
     entry_out,
 )
 from koach.middleware import request_id
-from koach.services import entries
+from koach.services import entries, goal_links
 from koach.services.auth import CurrentUser
 from koach.services.unit_of_work import Actor
 
@@ -77,6 +80,26 @@ async def delete_entry(
 ) -> None:
     """Delete an entry of any kind. Deleting again changes nothing."""
     await entries.delete_entry(sessions, _person(user), entry_id)
+
+
+@router.put("/entries/{entry_id}/goals")
+async def set_entry_goals(
+    entry_id: UUID, body: EntryGoalsIn, user: CurrentUserDep, sessions: Sessions
+) -> EntryGoalsOut:
+    """Set the goals an entry served and its focus, or No goal (T72).
+
+    Replaces its links; the same again changes nothing.
+    """
+    return entry_goals_out(
+        await goal_links.set_entry_goals(
+            sessions,
+            _person(user),
+            entry_id,
+            goal_ids=body.goal_ids,
+            focus_goal_id=body.focus_goal_id,
+            none=body.none,
+        )
+    )
 
 
 @router.post("/measurements")
