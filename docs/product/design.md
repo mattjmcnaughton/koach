@@ -239,16 +239,30 @@ One of each, in `prototype/src/ui.tsx`:
   the goal's unit, and the values recorded so far beneath. Tapping one edits or
   deletes it. A date holds one value, and the sheet says when saving replaces one.
 - **Weekly marks.** Under a keep goal's status (see Components).
-- **System.** An inset inside the goal card: its title, its when-and-where line,
-  and its progression rule if it has one. Tap the heading to edit it.
-- **Habit.** A row inside its system: title and cue on the left, compact number
-  and recent record on the right. Tap to edit.
-- **Adding.** "Add goal" asks, in one sheet, for the kind (reach or keep), the
-  result, what it reads (values I record, with a unit; body weight; or, for a
-  reach goal, a personal record), the direction and number, an optional end date
-  ("Reach it by" or "Keep it until"), an identity, and its first system. Kind,
-  reading, threshold and end date are fixed afterwards and shown read-only when
-  editing; the sheet says to remove the goal and add another to change them.
+- **Peers (T75).** Goals and systems are peers: a Goals section, then a Systems
+  section, each system once however many goals it serves. A goal card adds the
+  gap left ("20 lb to go"), **Served by** with its systems as chips, and **This
+  week** with the sessions that served it, ◎ on the ones it was the focus of.
+- **System.** A card of its own: its title in the serif, its when-and-where
+  line, its progression rule if it has one, **Serves** with its goals as chips,
+  then its habits. Tap the heading to edit it.
+- **Links in place.** Change on Served by or Serves turns the chips into
+  toggles that save on the tap; the server confirms, and a refusal or failure
+  is named beside them with Try again. A goal's last system and a system's last
+  goal can't be unlinked, and the card says so without asking the server.
+- **Habit.** A row inside its home system: title and cue on the left, compact
+  number and recent record on the right. Tap to edit. A system with no habits
+  offers common ones (Lift 3× a week, Run 3× a week, 8,000 steps, 7 h sleep)
+  to add in one tap; Add habit's sheet starts from the same ones.
+- **Adding.** "Add goal" asks, in one sheet, for the kind (Achievement or
+  State), the result, what it reads (values I record, with a unit; body weight;
+  or, for an achievement, a personal record or a best time over a distance), the
+  direction and number, an optional end date ("Reach it by" or "Keep it until"),
+  an identity, and the systems serving it: existing ones as chips, a new one, or
+  both. A personal record or best time names itself when the result is left
+  blank. Kind, reading, threshold and end date are fixed afterwards and shown
+  read-only when editing; the sheet says to remove the goal and add another to
+  change them.
 
 ## Offers, the agent mode and confirmations
 

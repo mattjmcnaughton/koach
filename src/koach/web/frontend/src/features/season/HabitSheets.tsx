@@ -136,19 +136,44 @@ function targetBody(direction: Direction, value: string, tolerance: string) {
   };
 }
 
-// "Add habit" sits on the goal and asks which system when it has more than
-// one (UI-7); it starts on the system it was opened from.
+type Preset = {
+  title: string;
+  period: HabitIn["period"];
+  tracks: Tracks;
+  activity?: NonNullable<HabitIn["activity_type"]>;
+  value: string;
+};
+
+// The habits most seasons start with, filled in with one tap (T75); every
+// field stays editable before adding.
+export const PRESETS: Preset[] = [
+  { title: "Lift 3× a week", period: "week", tracks: "training", activity: "strength", value: "3" },
+  { title: "Run 3× a week", period: "week", tracks: "training", activity: "run", value: "3" },
+  { title: "8,000 steps", period: "day", tracks: "steps", value: "8000" },
+  { title: "7 h sleep", period: "day", tracks: "sleep", value: "7" },
+];
+
+/** A preset as the habit it adds, with no cue (T75). */
+export function presetHabit(preset: Preset, id: string, systemId: string): HabitIn {
+  return {
+    id,
+    system_id: systemId,
+    title: preset.title,
+    period: preset.period,
+    ...measureOf(preset.tracks, preset.activity ?? "", "vegetable"),
+    target: { value: preset.value, direction: "at_least" },
+  };
+}
+
+// "Add habit" sits on its system, which becomes the habit's home (T75).
 export function AddHabitSheet({
-  systems,
-  systemId: initial,
+  system,
   onClose,
 }: {
-  systems: { id: string; title: string }[];
-  systemId: string;
+  system: { id: string; title: string };
   onClose: () => void;
 }) {
   const [id] = useState(() => crypto.randomUUID());
-  const [systemId, setSystemId] = useState(initial);
   const [title, setTitle] = useState("");
   const [cue, setCue] = useState("");
   const [period, setPeriod] = useState<HabitIn["period"]>("day");
@@ -158,13 +183,21 @@ export function AddHabitSheet({
   const [direction, setDirection] = useState<Direction>("at_least");
   const [value, setValue] = useState("");
   const [tolerance, setTolerance] = useState("");
+  const usePreset = (preset: Preset) => {
+    setTitle(preset.title);
+    setPeriod(preset.period);
+    setTracks(preset.tracks);
+    setActivity(preset.activity ?? "");
+    setDirection("at_least");
+    setValue(preset.value);
+  };
   const save = useSave(
     () =>
       apiFetch("/api/habits", {
         method: "post",
         body: {
           id,
-          system_id: systemId,
+          system_id: system.id,
           title,
           cue: blankToNull(cue),
           period,
@@ -186,24 +219,27 @@ export function AddHabitSheet({
       onSubmit={() => save.mutate()}
       onClose={onClose}
     >
-      {systems.length > 1 && (
-        <Field label="System">
-          {(fid) => (
-            <select
-              id={fid}
-              value={systemId}
-              onChange={(e) => setSystemId(e.target.value)}
-              className={inputClass}
+      <p className="-mt-2 text-sm text-muted">In {system.title}</p>
+      <fieldset>
+        <legend className="mb-1.5 text-sm font-semibold">Start from</legend>
+        <div className="flex flex-wrap gap-2">
+          {PRESETS.map((preset) => (
+            <button
+              key={preset.title}
+              type="button"
+              aria-pressed={title === preset.title}
+              onClick={() => usePreset(preset)}
+              className={`inline-flex min-h-11 items-center rounded-full border px-3.5 text-sm font-semibold transition-[background-color,border-color,color,transform] duration-300 active:scale-95 ${
+                title === preset.title
+                  ? "border-pine bg-pine-soft text-pine-strong"
+                  : "border-edge bg-card text-ink [@media(hover:hover)]:hover:bg-cream"
+              }`}
             >
-              {systems.map((system) => (
-                <option key={system.id} value={system.id}>
-                  {system.title}
-                </option>
-              ))}
-            </select>
-          )}
-        </Field>
-      )}
+              {preset.title}
+            </button>
+          ))}
+        </div>
+      </fieldset>
       <Field label="Habit">
         {(fid) => (
           <input

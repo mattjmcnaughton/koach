@@ -192,6 +192,8 @@ test("Season: each habit's progress and recent record from the log", async ({ br
       "GET /api/progression-rules",
       "GET /api/seasons",
       "GET /api/seasons/current",
+      // The sessions that served each goal this week (T75).
+      "GET /api/training-sessions",
     ].sort(),
   );
   await shot(page, "progress");

@@ -190,6 +190,90 @@ export function habitLine(habit: Habit, target: Target | null): string {
 }
 
 /**
+ * Each system of the tree once, in its season's order: the tree reaches a
+ * system through every goal it serves, but on Season it is a peer (T75).
+ */
+export function treeSystems(goals: GoalNode[]): SystemNode[] {
+  const seen = new Map<string, SystemNode>();
+  for (const g of goals)
+    for (const s of g.systems) if (!seen.has(s.system.id)) seen.set(s.system.id, s);
+  return [...seen.values()].sort((a, b) => a.system.position - b.system.position);
+}
+
+type Reading = { value: string } | null;
+
+/**
+ * How far an achievement's best is from its threshold, or a slipped state from
+ * its bound: "20 lb", "1:08", "2.5 min". Null when there is no value to
+ * measure from or nothing is left to close (constitution 1.1).
+ */
+export function goalGap(goal: Goal, state: string, value: Reading, units: Units): string | null {
+  if (!value || !["not_yet", "not_reached_by", "slipped"].includes(state)) return null;
+  const v = Number(value.value);
+  const lo = Number(goal.threshold);
+  const hi = goal.threshold_high == null ? null : Number(goal.threshold_high);
+  let gap: number;
+  if (goal.reads === "best_time" || goal.direction === "at_most") gap = v - lo;
+  else if (goal.direction === "at_least") gap = lo - v;
+  else gap = v < lo ? lo - v : hi != null && v > hi ? v - hi : 0;
+  if (!(gap > 0)) return null;
+  if (goal.reads === "best_time") return clock(gap);
+  if (goal.reads === "goal_values") return `${number(gap)} ${goal.unit ?? ""}`.trim();
+  const shown = inUnits(String(gap), units);
+  return shown > 0 ? `${number(shown)} ${units === "us" ? "lb" : "kg"}` : null;
+}
+
+/** "49:08" or "1:52:30" in seconds; null when it isn't a time. */
+export function parseClock(text: string): number | null {
+  const parts = text.trim().split(":");
+  if (parts.length < 2 || parts.length > 3 || parts.some((p) => !/^\d+$/.test(p))) return null;
+  const n = parts.map(Number);
+  if (n.slice(1).some((p) => p >= 60)) return null;
+  return n.reduce((total, p) => total * 60 + p, 0);
+}
+
+const DISTANCE_NAMES: Record<string, string> = {
+  "5000": "5K",
+  "10000": "10K",
+  "21097.5": "Half marathon",
+  "42195": "Marathon",
+};
+
+/** "10K", "Half marathon", "8 km": the name a runner gives the distance. */
+export function distanceName(metres: number): string {
+  return DISTANCE_NAMES[String(metres)] ?? `${number(metres / 1000)} km`;
+}
+
+/**
+ * The title a goal gets when the person leaves it blank, from its reading:
+ * "10K under 50:00", "Bench Press 225 lb × 1". Other readings need words.
+ */
+export function defaultGoalTitle(
+  reading:
+    | { reads: "best_time"; metres: number; seconds: number }
+    | { reads: "personal_record"; exercise: string; load: string; unit: string; reps: number },
+): string {
+  if (reading.reads === "best_time") {
+    return `${distanceName(reading.metres)} under ${clock(reading.seconds)}`;
+  }
+  return `${reading.exercise} ${reading.load} ${reading.unit} × ${reading.reps}`;
+}
+
+/** "Winter 2026", named for the season of the year `today` falls in, to edit or keep. */
+export function defaultSeasonName(today: string): string {
+  const [year, month] = today.split("-").map(Number);
+  const name = ["Winter", "Spring", "Summer", "Autumn"][Math.floor((month % 12) / 3)];
+  return `${name} ${year}`;
+}
+
+/** Monday of the week holding `today`, as YYYY-MM-DD. */
+export function weekStart(today: string): string {
+  const day = new Date(`${today}T12:00:00Z`);
+  day.setUTCDate(day.getUTCDate() - ((day.getUTCDay() + 6) % 7));
+  return day.toISOString().slice(0, 10);
+}
+
+/**
  * Each habit of the tree once: a system serving several goals shows under each
  * of them, but its habits are its own (T71).
  */

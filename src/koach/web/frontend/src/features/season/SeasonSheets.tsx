@@ -2,7 +2,8 @@ import { MAX_RULE, ruleFor, rulesKey, useRules, writeRule } from "@/features/pro
 import { apiFetch } from "@/lib/api";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Field, Sheet, blankToNull, inputClass, useSave } from "./ui";
+import { defaultSeasonName } from "./format";
+import { Chips, Field, Sheet, blankToNull, inputClass, useSave } from "./ui";
 
 export function SeasonSheet({
   season,
@@ -14,7 +15,7 @@ export function SeasonSheet({
   onClose: () => void;
 }) {
   const [id] = useState(() => season?.id ?? crypto.randomUUID());
-  const [name, setName] = useState(season?.name ?? "");
+  const [name, setName] = useState(season?.name ?? defaultSeasonName(today));
   const [startsOn, setStartsOn] = useState(season?.starts_on ?? today);
   const [endsOn, setEndsOn] = useState(season?.ends_on ?? "");
   const save = useSave(
@@ -80,16 +81,21 @@ export function SeasonSheet({
   );
 }
 
+// Adding a system picks the goals it serves with chips in the same sheet;
+// once added, its goals change in place on its card (T75).
 export function SystemSheet({
-  goalId,
+  goals,
+  goalIds,
   system,
   onClose,
 }: {
-  goalId: string;
+  goals: { id: string; title: string }[];
+  goalIds: string[];
   system?: { id: string; title: string; when_where: string | null };
   onClose: () => void;
 }) {
   const [id] = useState(() => system?.id ?? crypto.randomUUID());
+  const [serves, setServes] = useState(goalIds);
   const [title, setTitle] = useState(system?.title ?? "");
   const [whenWhere, setWhenWhere] = useState(system?.when_where ?? "");
   const [removing, setRemoving] = useState(false);
@@ -105,7 +111,7 @@ export function SystemSheet({
     const body = { title, when_where: blankToNull(whenWhere) };
     await (system
       ? apiFetch("/api/systems/{system_id}", { method: "patch", params: { system_id: id }, body })
-      : apiFetch("/api/systems", { method: "post", body: { id, goal_ids: [goalId], ...body } }));
+      : apiFetch("/api/systems", { method: "post", body: { id, goal_ids: serves, ...body } }));
     if (rule !== null) {
       await writeRule(existing, { system_id: id }, rule, ruleId);
       await queryClient.invalidateQueries({ queryKey: rulesKey });
@@ -153,6 +159,7 @@ export function SystemSheet({
               />
             )}
           </Field>
+          {!system && <Chips legend="Serves" items={goals} chosen={serves} onChange={setServes} />}
           {rules.isError ? (
             <p className="text-sm text-muted">
               Koach couldn't load this system's progression rule. Close and open this again to

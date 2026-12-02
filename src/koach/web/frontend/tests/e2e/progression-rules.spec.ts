@@ -104,7 +104,7 @@ test("a system's rule reads under its title on Season, and clearing it removes i
   });
 
   await page.goto("/season");
-  const system = page.getByRole("region", { name: "Lift twice a week" });
+  const system = page.getByRole("article", { name: "Lift twice a week" });
   await expect(system.getByText("Mon and Thu at 7, before work")).toBeVisible();
   await expect(system.getByText(/^Progression:/)).toHaveCount(0);
 
@@ -131,7 +131,7 @@ test("a system's rule reads under its title on Season, and clearing it removes i
   await sheet.getByLabel("System").fill("Lift twice a week, heavy");
   await sheet.getByRole("button", { name: "Save" }).click();
   await expect(sheet).toBeHidden();
-  const renamed = page.getByRole("region", { name: "Lift twice a week, heavy" });
+  const renamed = page.getByRole("article", { name: "Lift twice a week, heavy" });
   await expect(renamed.getByText(/^Progression: Add 5 lb a week/)).toBeVisible();
   expect((await rules(page))[0].id).toBe(set[0].id);
 

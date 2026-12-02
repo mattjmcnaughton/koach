@@ -2,17 +2,37 @@ import { apiFetch } from "@/lib/api";
 import type { components } from "@/lib/api.gen";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { type Exercise, type Goal, type Units, goalKindLine, goalThreshold } from "./format";
-import { Choice, Field, Sheet, blankToNull, decimal, inputClass, useSave } from "./ui";
+import {
+  type Exercise,
+  type Goal,
+  type Units,
+  defaultGoalTitle,
+  goalKindLine,
+  goalThreshold,
+  parseClock,
+} from "./format";
+import { Chips, Choice, Field, Sheet, blankToNull, decimal, inputClass, useSave } from "./ui";
 
 type GoalIn = components["schemas"]["GoalIn"];
 
+const DISTANCES: [string, string][] = [
+  ["5000", "5K"],
+  ["10000", "10K"],
+  ["21097.5", "Half"],
+  ["42195", "Marathon"],
+];
+
+// Add goal (T75): the systems serving it are chosen with chips from the
+// season's systems, a new one typed in, or both. A best time or a personal
+// record names itself when the title is left blank.
 export function AddGoalSheet({
   seasonId,
+  systems,
   units,
   onClose,
 }: {
   seasonId: string;
+  systems: { id: string; title: string }[];
   units: Units;
   onClose: () => void;
 }) {
@@ -30,6 +50,9 @@ export function AddGoalSheet({
   const [whenWhere, setWhenWhere] = useState("");
   const [exerciseId, setExerciseId] = useState("");
   const [reps, setReps] = useState("1");
+  const [serves, setServes] = useState<string[]>([]);
+  const [distance, setDistance] = useState("10000");
+  const [time, setTime] = useState("");
   // A personal record reads the heaviest load for some reps (SEA-2d), so only
   // exercises measured by reps; the library loads with the sheet.
   const library = useQuery({ queryKey: ["exercises"], queryFn: () => apiFetch("/api/exercises") });
@@ -38,6 +61,20 @@ export function AddGoalSheet({
   const record = reads === "personal_record";
   const weightUnit = units === "us" ? "lb" : "kg";
   const between = direction === "between" && kind === "keep";
+  const timed = reads === "best_time";
+  const seconds = parseClock(time);
+  const named =
+    timed && seconds !== null
+      ? defaultGoalTitle({ reads, metres: Number(distance), seconds })
+      : record && exercise && threshold.trim()
+        ? defaultGoalTitle({
+            reads,
+            exercise: exercise.name,
+            load: decimal(threshold),
+            unit: weightUnit,
+            reps: Number(reps),
+          })
+        : "";
   const save = useSave(
     () =>
       apiFetch("/api/goals", {
@@ -45,26 +82,32 @@ export function AddGoalSheet({
         body: {
           id: ids.goal,
           season_id: seasonId,
-          title,
+          title: title.trim() || named,
           identity: blankToNull(identity),
           kind,
           reads,
-          direction: record
-            ? "at_least"
-            : between
-              ? "between"
-              : direction === "between"
-                ? "at_least"
-                : direction,
-          threshold: decimal(threshold),
+          direction: timed
+            ? "at_most"
+            : record
+              ? "at_least"
+              : between
+                ? "between"
+                : direction === "between"
+                  ? "at_least"
+                  : direction,
+          threshold: timed ? (seconds === null ? "" : String(seconds)) : decimal(threshold),
           threshold_high: between && !record ? decimal(high) : null,
-          load_unit: reads === "goal_values" ? null : weightUnit,
+          load_unit: reads === "goal_values" || timed ? null : weightUnit,
           unit: reads === "goal_values" ? unit : null,
           exercise_id: record ? (exercise?.id ?? null) : null,
           reps: record ? Number(reps) : null,
+          distance_m: timed ? distance : null,
           end_date: endDate || null,
-          system_ids: [],
-          first_system: { id: ids.system, title: systemTitle, when_where: blankToNull(whenWhere) },
+          system_ids: serves,
+          first_system:
+            systemTitle.trim() || serves.length === 0
+              ? { id: ids.system, title: systemTitle, when_where: blankToNull(whenWhere) }
+              : null,
         },
       }),
     onClose,
@@ -89,8 +132,8 @@ export function AddGoalSheet({
         onChange={(value) => {
           setKind(value);
           if (value === "reach" && direction === "between") setDirection("at_least");
-          // A personal record is reached once; it is never kept.
-          if (value === "keep" && reads === "personal_record") setReads("goal_values");
+          // A personal record or a best time is reached once; it is never kept.
+          if (value === "keep" && (reads === "personal_record" || timed)) setReads("goal_values");
         }}
       />
       <Field label="The result, in your words">
@@ -100,23 +143,53 @@ export function AddGoalSheet({
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             className={inputClass}
-            placeholder={kind === "reach" ? "5 km in under 25 minutes" : "Body weight 75 to 78 kg"}
+            placeholder={
+              named || (kind === "reach" ? "5 km in under 25 minutes" : "Body weight 75 to 78 kg")
+            }
           />
         )}
       </Field>
       <Choice
         legend="What it reads"
-        columns={kind === "reach" ? 3 : 2}
         value={reads}
         options={[
           ["goal_values", "Values I record"],
           ["body_weight", "Body weight"],
           ...(kind === "reach"
-            ? ([["personal_record", "Personal record"]] as [GoalIn["reads"], string][])
+            ? ([
+                ["personal_record", "Personal record"],
+                ["best_time", "Best time"],
+              ] as [GoalIn["reads"], string][])
             : []),
         ]}
         onChange={setReads}
       />
+      {timed && (
+        <div className="space-y-3 rounded-2xl bg-cream p-3">
+          <Choice
+            legend="Distance"
+            columns={4}
+            value={distance}
+            options={DISTANCES}
+            onChange={setDistance}
+          />
+          <Field
+            label="Under (h:mm:ss or mm:ss)"
+            hint="Read from your runs at least that long, logged from today."
+          >
+            {(fid) => (
+              <input
+                id={fid}
+                inputMode="numeric"
+                value={time}
+                onChange={(e) => setTime(e.target.value)}
+                className={`${inputClass} tabular-nums`}
+                placeholder="50:00"
+              />
+            )}
+          </Field>
+        </div>
+      )}
       {record && (
         <RecordFields
           lifts={lifts}
@@ -142,7 +215,7 @@ export function AddGoalSheet({
           )}
         </Field>
       )}
-      {!record && (
+      {!record && !timed && (
         <>
           <Choice
             legend="Direction"
@@ -208,7 +281,16 @@ export function AddGoalSheet({
         )}
       </Field>
       <div className="space-y-3 rounded-2xl bg-cream p-3">
-        <Field label="First system: how you'll pursue it">
+        {systems.length > 0 && (
+          <Chips legend="Served by" items={systems} chosen={serves} onChange={setServes} />
+        )}
+        <Field
+          label={
+            systems.length > 0
+              ? "New system (optional if you chose one)"
+              : "First system: how you'll pursue it"
+          }
+        >
           {(fid) => (
             <input
               id={fid}
@@ -219,17 +301,19 @@ export function AddGoalSheet({
             />
           )}
         </Field>
-        <Field label="When and where (optional)">
-          {(fid) => (
-            <input
-              id={fid}
-              value={whenWhere}
-              onChange={(e) => setWhenWhere(e.target.value)}
-              className={inputClass}
-              placeholder="Tue, Thu and Sat mornings"
-            />
-          )}
-        </Field>
+        {(systems.length === 0 || systemTitle.trim() !== "") && (
+          <Field label="When and where (optional)">
+            {(fid) => (
+              <input
+                id={fid}
+                value={whenWhere}
+                onChange={(e) => setWhenWhere(e.target.value)}
+                className={inputClass}
+                placeholder="Tue, Thu and Sat mornings"
+              />
+            )}
+          </Field>
+        )}
       </div>
       <p className="text-xs text-muted">
         Its kind, what it reads, the number and the date are fixed once added.

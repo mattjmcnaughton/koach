@@ -4,12 +4,15 @@ import {
   type Goal,
   type Habit,
   type Season,
+  goalGap,
   goalKindLine,
   goalThreshold,
   goalValueText,
   habitLine,
+  parseClock,
   seasonSpan,
   seasonWeek,
+  weekStart,
 } from "./format";
 
 const goal = (overrides: Partial<Goal>): Goal =>
@@ -220,5 +223,70 @@ describe("habit lines", () => {
         value: "30",
       }),
     ).toBe("At least 30 g fibre a day");
+  });
+});
+
+describe("the gap left (T75)", () => {
+  const at = (value: string) => ({ value });
+  it("is what's left to close, in the direction the goal reads", () => {
+    const fiveK = goal({
+      kind: "reach",
+      reads: "goal_values",
+      unit: "min",
+      direction: "at_most",
+      threshold: "25",
+      threshold_high: null,
+    });
+    expect(goalGap(fiveK, "not_yet", at("27.5"), "us")).toBe("2.5 min");
+    const more = { ...fiveK, direction: "at_least" as const };
+    expect(goalGap(more, "not_yet", at("21"), "us")).toBe("4 min");
+  });
+  it("is a time for a best time and a load in the person's units for a record", () => {
+    const tenK = goal({
+      kind: "reach",
+      reads: "best_time",
+      direction: "at_most",
+      distance_m: "10000",
+      threshold: "3000",
+      threshold_high: null,
+    });
+    expect(goalGap(tenK, "not_yet", at("3068"), "us")).toBe("1:08");
+    // 225 lb and 205 lb, in kg.
+    const bench = goal({
+      kind: "reach",
+      reads: "personal_record",
+      direction: "at_least",
+      threshold: "102.0582",
+      threshold_high: null,
+    });
+    expect(goalGap(bench, "not_yet", at("92.98652"), "us")).toBe("20 lb");
+    expect(goalGap(bench, "not_yet", at("92.98652"), "metric")).toBe("9.07 kg");
+  });
+  it("measures a slipped range from the bound it left", () => {
+    // 172 to 180 lb, at 181.5 lb.
+    const weight = goal({ threshold: "78.01788764", threshold_high: "81.6466266" });
+    expect(goalGap(weight, "slipped", at("82.32702"), "us")).toBe("1.5 lb");
+    expect(goalGap(weight, "slipped", at("76.65709"), "us")).toBe("3 lb");
+  });
+  it("is nothing once reached or held, or with no value (constitution 1.1)", () => {
+    const weight = goal({});
+    expect(goalGap(weight, "holding", at("76"), "us")).toBeNull();
+    expect(goalGap(weight, "reached", at("90"), "us")).toBeNull();
+    expect(goalGap(weight, "not_yet", null, "us")).toBeNull();
+  });
+});
+
+describe("dates and times typed or counted", () => {
+  it("reads a typed time, refusing what isn't one", () => {
+    expect(parseClock("49:08")).toBe(2948);
+    expect(parseClock("1:52:30")).toBe(6750);
+    expect(parseClock("50")).toBeNull();
+    expect(parseClock("49:60")).toBeNull();
+    expect(parseClock("4a:00")).toBeNull();
+  });
+  it("starts a week on Monday, a Sunday belonging to the week before it", () => {
+    expect(weekStart("2026-12-02")).toBe("2026-11-30");
+    expect(weekStart("2026-11-30")).toBe("2026-11-30");
+    expect(weekStart("2026-12-06")).toBe("2026-11-30");
   });
 });

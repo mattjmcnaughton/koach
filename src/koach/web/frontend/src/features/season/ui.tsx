@@ -131,6 +131,54 @@ export function Choice<T extends string>({
   );
 }
 
+/**
+ * Several of a few things, chosen by tapping chips inside a sheet (T75): the
+ * goals a new system serves, the systems serving a new goal.
+ */
+export function Chips({
+  legend,
+  items,
+  chosen,
+  onChange,
+  children,
+}: {
+  legend: string;
+  items: { id: string; title: string }[];
+  chosen: string[];
+  onChange: (chosen: string[]) => void;
+  children?: ReactNode;
+}) {
+  return (
+    <fieldset>
+      <legend className="mb-1.5 text-sm font-semibold">{legend}</legend>
+      <div className="flex flex-wrap gap-2">
+        {items.map((item) => {
+          const on = chosen.includes(item.id);
+          return (
+            <button
+              key={item.id}
+              type="button"
+              aria-pressed={on}
+              onClick={() =>
+                onChange(on ? chosen.filter((c) => c !== item.id) : [...chosen, item.id])
+              }
+              className={`inline-flex min-h-11 items-center gap-1 rounded-full border px-3.5 text-sm font-semibold transition-[background-color,border-color,color,transform] duration-300 active:scale-95 ${
+                on
+                  ? "border-pine bg-pine-soft text-pine-strong"
+                  : "border-edge bg-card text-ink [@media(hover:hover)]:hover:bg-cream"
+              }`}
+            >
+              {on && <span aria-hidden="true">✓</span>}
+              {item.title}
+            </button>
+          );
+        })}
+        {children}
+      </div>
+    </fieldset>
+  );
+}
+
 /** What went wrong with a save, in one sentence; what was typed stays (NFR-3). */
 export function failureText(error: unknown): string {
   if (error instanceof ApiError) {

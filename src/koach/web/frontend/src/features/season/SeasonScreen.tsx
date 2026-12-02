@@ -9,7 +9,7 @@ import { AddHabitSheet, EditHabitSheet } from "./HabitSheets";
 import { OtherSeasons } from "./OtherSeasons";
 import { RecordKey } from "./RecordMarks";
 import { SeasonSheet, SystemSheet } from "./SeasonSheets";
-import type { ProgressOf } from "./SystemBlock";
+import { type ProgressOf, SystemCard } from "./SystemCard";
 import {
   type Goal,
   type Habit,
@@ -17,7 +17,10 @@ import {
   type Target,
   seasonSpan,
   seasonWeek,
+  treeSystems,
+  weekStart,
 } from "./format";
+import { servedByGoal } from "./served";
 import { Icon, IconButton, primaryButton, secondaryButton } from "./ui";
 
 type Open =
@@ -25,15 +28,17 @@ type Open =
   | { kind: "add-goal" }
   | { kind: "goal"; goal: Goal }
   | { kind: "goal-value"; goal: Goal }
-  | { kind: "system"; goalId: string; system?: SystemNode["system"] }
-  | { kind: "add-habit"; systems: SystemNode["system"][]; systemId: string }
+  | { kind: "system"; system?: SystemNode["system"]; goalIds: string[] }
+  | { kind: "add-habit"; system: SystemNode["system"] }
   | { kind: "habit"; habit: Habit; target: Target | null };
 
-// Season (UI-7, SEA-1 to SEA-2g, SEA-11): the current season, then each goal
-// with how it stands, its systems and their habits, then other seasons. Every
-// status, number and mark is worked out by the server from the log (T17,
-// T18). The screen reads a fixed set of endpoints however many goals, systems
-// and habits it shows; nothing loads per goal or per habit.
+// Season (UI-7, SEA-1 to SEA-2g, SEA-11, T75): the current season, then its
+// goals and its systems as peers, each system with its habits, then other
+// seasons. A system serving several goals shows once, and the links between
+// goals and systems are edited in place on either card. Every status, number
+// and mark is worked out by the server from the log (T17, T18). The screen
+// reads a fixed set of endpoints however many goals, systems and habits it
+// shows; nothing loads per goal or per habit.
 export function SeasonScreen() {
   const profile = useQuery({ queryKey: ["profile"], queryFn: () => apiFetch("/api/profile") });
   const today = profile.data ? todayIn(profile.data.time_zone) : null;
@@ -56,11 +61,24 @@ export function SeasonScreen() {
     queryFn: () => apiFetch("/api/goal-status"),
   });
   const tree = current.data?.current;
-  // A personal-record goal names its exercise; the library is read once, and
-  // only when such a goal is on the screen.
+  // This week's sessions, for what served each goal (T72, T75). Under
+  // "season", so a link changed anywhere refreshes it too.
+  const week = useQuery({
+    queryKey: ["season", "sessions", today],
+    enabled: today !== null && (tree?.goals.length ?? 0) > 0,
+    queryFn: () =>
+      apiFetch("/api/training-sessions", {
+        query: { from: weekStart(today ?? ""), to: today ?? "" },
+      }),
+  });
+  // A personal-record goal and a session's sets name exercises; the library is
+  // read once, and only when one is on the screen.
   const exercises = useQuery({
     queryKey: ["exercises"],
-    enabled: tree?.goals.some((g) => g.goal.reads === "personal_record") ?? false,
+    enabled:
+      (tree?.goals.some((g) => g.goal.reads === "personal_record") ?? false) ||
+      (week.data?.training_sessions.some((s) => s.goal_links === "linked" && s.sets.length > 0) ??
+        false),
     queryFn: () => apiFetch("/api/exercises"),
   });
   const [open, setOpen] = useState<Open | null>(null);
@@ -95,12 +113,17 @@ export function SeasonScreen() {
   const progressOf: ProgressOf = (id) => byHabit.get(id);
   const byGoal = new Map(status.data?.goals.map((g) => [g.goal_id, g]));
   const weeksShown = [...byGoal.values()].some((g) => g.weeks.length > 0);
+  const served = week.data ? servedByGoal(week.data.training_sessions, library, units) : undefined;
+  const goals = tree?.goals.map((g) => g.goal) ?? [];
+  const systems = tree ? treeSystems(tree.goals) : [];
+  // A goal or system removed today still shows this period, but links to nothing new.
+  const liveGoals = goals.filter((g) => g.ended_on === null);
+  const liveSystems = systems.map((s) => s.system).filter((s) => s.ended_on === null);
+  const liveGoalIds = new Set(liveGoals.map((g) => g.id));
   const actions: GoalActions = {
     editGoal: (goal) => setOpen({ kind: "goal", goal }),
     addValue: (goal) => setOpen({ kind: "goal-value", goal }),
-    editSystem: (goalId, system) => setOpen({ kind: "system", goalId, system }),
-    addHabit: (systems, systemId) => setOpen({ kind: "add-habit", systems, systemId }),
-    editHabit: (habit, target) => setOpen({ kind: "habit", habit, target }),
+    addSystem: (goalIds) => setOpen({ kind: "system", goalIds }),
   };
   const startSeason = () => setOpen({ kind: "season", edit: false });
 
@@ -126,7 +149,7 @@ export function SeasonScreen() {
               />
             </div>
           </section>
-          {(progress.isError || status.isError || exercises.isError) && (
+          {(progress.isError || status.isError || exercises.isError || week.isError) && (
             <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">
               Koach couldn't load your progress.{" "}
               <button
@@ -135,6 +158,7 @@ export function SeasonScreen() {
                   progress.refetch();
                   status.refetch();
                   if (exercises.isError) exercises.refetch();
+                  if (week.isError) week.refetch();
                 }}
                 className="inline-flex min-h-11 items-center font-semibold underline underline-offset-2"
               >
@@ -142,34 +166,73 @@ export function SeasonScreen() {
               </button>
             </p>
           )}
-          {tree.goals.map((node) => (
-            <GoalCard
-              key={node.goal.id}
-              node={node}
-              units={units}
-              today={today}
-              exercises={library}
-              status={byGoal.get(node.goal.id)}
-              progressOf={progressOf}
-              actions={actions}
-            />
-          ))}
-          {tree.goals.length === 0 && (
-            <section className="rounded-3xl bg-pine-soft p-4">
-              <p className="font-display text-xl font-semibold text-pine-strong">No goals yet</p>
-              <p className="text-sm text-pine-strong">
-                A goal is a number to reach or keep, with a system for getting there.
-              </p>
+          <section aria-labelledby="season-goals" className="space-y-3">
+            <SectionHeading id="season-goals" title="Goals" />
+            {goals.map((goal) => (
+              <GoalCard
+                key={goal.id}
+                goal={goal}
+                systems={liveSystems}
+                liveGoals={liveGoalIds}
+                units={units}
+                exercises={library}
+                status={byGoal.get(goal.id)}
+                served={served ? (served.get(goal.id) ?? []) : undefined}
+                actions={actions}
+              />
+            ))}
+            {goals.length === 0 && (
+              <div className="rounded-3xl bg-pine-soft p-4">
+                <p className="font-display text-xl font-semibold text-pine-strong">No goals yet</p>
+                <p className="text-sm text-pine-strong">
+                  A goal is a number to reach or keep, with a system for getting there.
+                </p>
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={() => setOpen({ kind: "add-goal" })}
+              className={`${secondaryButton} w-full gap-1.5`}
+            >
+              <Icon name="plus" /> Add goal
+            </button>
+          </section>
+          {systems.length > 0 && (
+            <section aria-labelledby="season-systems" className="space-y-3">
+              <SectionHeading
+                id="season-systems"
+                title="Systems"
+                hint="How you pursue your goals. Each habit lives in one."
+              />
+              {systems.map((node) => (
+                <SystemCard
+                  key={node.system.id}
+                  node={node}
+                  goals={liveGoals}
+                  today={today}
+                  progressOf={progressOf}
+                  onEdit={() =>
+                    setOpen({ kind: "system", system: node.system, goalIds: node.system.goal_ids })
+                  }
+                  onAddHabit={() => setOpen({ kind: "add-habit", system: node.system })}
+                  onEditHabit={(habit, target) => setOpen({ kind: "habit", habit, target })}
+                />
+              ))}
+              <button
+                type="button"
+                onClick={() =>
+                  setOpen({
+                    kind: "system",
+                    goalIds: liveGoals.length === 1 ? [liveGoals[0].id] : [],
+                  })
+                }
+                className={`${secondaryButton} w-full gap-1.5`}
+              >
+                <Icon name="plus" /> Add system
+              </button>
             </section>
           )}
           {(byHabit.size > 0 || weeksShown) && <RecordKey weeks={weeksShown} />}
-          <button
-            type="button"
-            onClick={() => setOpen({ kind: "add-goal" })}
-            className={`${secondaryButton} w-full gap-1.5`}
-          >
-            <Icon name="plus" /> Add goal
-          </button>
         </>
       ) : (
         <section className="space-y-3 rounded-3xl bg-pine-soft p-4">
@@ -201,7 +264,12 @@ export function SeasonScreen() {
         />
       )}
       {open?.kind === "add-goal" && tree && (
-        <AddGoalSheet seasonId={tree.season.id} units={units} onClose={close} />
+        <AddGoalSheet
+          seasonId={tree.season.id}
+          systems={liveSystems}
+          units={units}
+          onClose={close}
+        />
       )}
       {open?.kind === "goal" && (
         <EditGoalSheet goal={open.goal} units={units} exercises={library} onClose={close} />
@@ -210,14 +278,28 @@ export function SeasonScreen() {
         <GoalValueSheet goal={open.goal} units={units} today={today} onClose={close} />
       )}
       {open?.kind === "system" && (
-        <SystemSheet goalId={open.goalId} system={open.system} onClose={close} />
+        <SystemSheet
+          goals={liveGoals}
+          goalIds={open.goalIds}
+          system={open.system}
+          onClose={close}
+        />
       )}
-      {open?.kind === "add-habit" && (
-        <AddHabitSheet systems={open.systems} systemId={open.systemId} onClose={close} />
-      )}
+      {open?.kind === "add-habit" && <AddHabitSheet system={open.system} onClose={close} />}
       {open?.kind === "habit" && (
         <EditHabitSheet habit={open.habit} target={open.target} today={today} onClose={close} />
       )}
+    </div>
+  );
+}
+
+function SectionHeading({ id, title, hint }: { id: string; title: string; hint?: string }) {
+  return (
+    <div className="pt-2">
+      <h2 id={id} className="font-display text-lg font-semibold">
+        {title}
+      </h2>
+      {hint && <p className="text-xs text-muted">{hint}</p>}
     </div>
   );
 }

@@ -1,13 +1,11 @@
+import { LinkChips, useServe } from "./Links";
 import { RecordMarks } from "./RecordMarks";
-import { type ProgressOf, SystemBlock } from "./SystemBlock";
 import {
   type Exercise,
   type Goal,
-  type GoalNode,
-  type Habit,
   type SystemNode,
-  type Target,
   type Units,
+  goalGap,
   goalKindLine,
   goalThreshold,
 } from "./format";
@@ -19,44 +17,49 @@ import {
   weeksCaption,
   weeksLabel,
 } from "./goalStatus";
-import { Icon, IconButton, ghostButton, secondaryButton } from "./ui";
+import type { Served } from "./served";
+import { Icon, IconButton, secondaryButton } from "./ui";
 
 export type GoalActions = {
   editGoal: (goal: Goal) => void;
   addValue: (goal: Goal) => void;
-  editSystem: (goalId: string, system?: SystemNode["system"]) => void;
-  addHabit: (systems: SystemNode["system"][], systemId: string) => void;
-  editHabit: (habit: Habit, target: Target | null) => void;
+  /** Add a system, already serving these goals. */
+  addSystem: (goalIds: string[]) => void;
 };
 
 /**
- * A goal (design.md, Goal card): its kind and end date, the result it states,
- * who the person is becoming, what it reads, how it stands, then its systems
- * and their habits. The status is worked out from one number, so there is
- * nothing to press but "Add value" on a goal that reads goal values.
+ * A goal on Season (T75): its kind and the day it counts from, the result it
+ * states, who the person is becoming, what it reads, how it stands with its
+ * best and the gap left, the systems serving it, edited in place, and the
+ * sessions that served it this week. Its systems are peers further down.
  */
 export function GoalCard({
-  node,
+  goal,
+  systems,
+  liveGoals,
   units,
-  today,
   exercises,
   status,
-  progressOf,
+  served,
   actions,
 }: {
-  node: GoalNode;
+  goal: Goal;
+  /** The season's live systems, to link from. */
+  systems: SystemNode["system"][];
+  /** The season's live goals. */
+  liveGoals: Set<string>;
   units: Units;
-  today: string;
   exercises: Exercise[];
   status: GoalStatus | undefined;
-  progressOf: ProgressOf;
+  /** Undefined until this week's sessions are read. */
+  served: Served[] | undefined;
   actions: GoalActions;
 }) {
-  const { goal } = node;
-  const systems = node.systems.map((s) => s.system);
+  const serve = useServe();
   // A removed goal still shows in earlier periods, but takes no new value.
   const takesValues = goal.reads === "goal_values" && goal.ended_on === null;
-  const anyHabits = node.systems.some((s) => s.habits.length > 0);
+  const gap = status ? goalGap(goal, status.state, status.value, units) : null;
+  const linked = new Set(systems.filter((s) => s.goal_ids.includes(goal.id)).map((s) => s.id));
   return (
     <article aria-label={goal.title} className="rounded-3xl bg-card p-4 shadow-soft">
       <div className="flex items-start gap-1">
@@ -80,11 +83,14 @@ export function GoalCard({
       </div>
       {(status || takesValues) && (
         <div className="mt-1.5 flex min-h-11 items-center gap-3">
-          <p
-            className={`min-w-0 flex-1 text-sm font-semibold tabular-nums ${status ? goalStatusTone(status) : ""}`}
-          >
-            {status && goalStatusLine(goal, status, units)}
-          </p>
+          <div className="min-w-0 flex-1">
+            <p
+              className={`text-sm font-semibold tabular-nums ${status ? goalStatusTone(status) : ""}`}
+            >
+              {status && goalStatusLine(goal, status, units)}
+            </p>
+            {gap && <p className="text-xs text-muted tabular-nums">{gap} to go</p>}
+          </div>
           {takesValues && (
             <button
               type="button"
@@ -105,33 +111,66 @@ export function GoalCard({
           <span aria-hidden="true">{weeksCaption(goal, status)}</span>
         </p>
       )}
-      <div className="mt-2 space-y-2">
-        {node.systems.map((system) => (
-          <SystemBlock
-            key={system.system.id}
-            node={system}
-            today={today}
-            progressOf={progressOf}
-            onEdit={() => actions.editSystem(goal.id, system.system)}
-            onAddHabit={() => actions.addHabit(systems, system.system.id)}
-            onEditHabit={actions.editHabit}
-          />
-        ))}
-      </div>
-      <div className="mt-1.5 -mb-2 -ml-3 flex flex-wrap">
-        {anyHabits && systems.length > 0 && (
-          <button
-            type="button"
-            onClick={() => actions.addHabit(systems, systems[0].id)}
-            className={ghostButton}
-          >
-            <Icon name="plus" /> Add habit
-          </button>
-        )}
-        <button type="button" onClick={() => actions.editSystem(goal.id)} className={ghostButton}>
-          <Icon name="plus" /> Add system
-        </button>
+      <div className="mt-2 border-t border-line pt-1">
+        <LinkChips
+          label="Served by"
+          name={goal.title}
+          items={systems}
+          linked={linked}
+          // Every goal keeps a system; the server says so too (T71).
+          guard={(systemId, on, shown) => {
+            if (on) return null;
+            if (shown.size === 1)
+              return "Every goal needs at least one system. Link another first.";
+            // Only live goals count: a system left serving only ended ones vanishes.
+            const system = systems.find((s) => s.id === systemId);
+            const alone = system?.goal_ids.every((g) => g === goal.id || !liveGoals.has(g));
+            return alone
+              ? `${system?.title} serves only this goal. Remove the system instead.`
+              : null;
+          }}
+          save={(systemId, on) => serve(systemId, goal.id, on)}
+          extra={
+            <button
+              type="button"
+              onClick={() => actions.addSystem([goal.id])}
+              className="inline-flex min-h-9 items-center gap-1 rounded-full px-2 text-xs font-semibold text-pine-strong tap-44"
+            >
+              <Icon name="plus" className="size-3.5" /> New system
+            </button>
+          }
+        />
+        <ServedThisWeek served={served} />
       </div>
     </article>
+  );
+}
+
+// The sessions that served the goal this week, ◎ where it was the focus.
+// Nothing served reads as such, never as a zero (constitution 1.1).
+function ServedThisWeek({ served }: { served: Served[] | undefined }) {
+  if (served === undefined) return null;
+  return (
+    <div className="mt-1.5 flex gap-2 text-xs">
+      <span className="shrink-0 text-muted">This week</span>
+      {served.length === 0 ? (
+        <span className="text-faint">No sessions yet</span>
+      ) : (
+        <ul className="min-w-0 space-y-0.5" aria-label="Sessions this week">
+          {served.map((s) => (
+            <li key={s.id} className="tabular-nums">
+              <span className="font-semibold">{s.day}</span> · {s.what}
+              {s.focus && (
+                <span className="text-pine-strong">
+                  {" "}
+                  <span aria-hidden="true">◎</span>
+                  <span className="sr-only">(focus)</span>
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }

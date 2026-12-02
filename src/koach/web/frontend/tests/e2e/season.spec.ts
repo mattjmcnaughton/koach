@@ -41,11 +41,11 @@ async function freshUser(browser: Browser): Promise<Page> {
   return page;
 }
 
-// "Add its first habit" sits in an empty system; once a goal has habits,
-// "Add habit" sits on the goal and asks which system when it has several.
+// "Add habit" sits on each system, the habit's home (T75), so it never asks
+// which system.
 async function addHabit(
   page: Page,
-  where: { goal: string; system: string; first?: boolean; pick?: boolean },
+  system: string,
   fill: {
     title: string;
     each?: "Day" | "Week";
@@ -54,18 +54,9 @@ async function addHabit(
     target?: string;
   },
 ) {
-  const card = page.getByRole("article", { name: where.goal });
-  if (where.first) {
-    await card
-      .getByRole("region", { name: where.system })
-      .getByRole("button", { name: "Add its first habit" })
-      .click();
-  } else {
-    await card.getByRole("button", { name: "Add habit", exact: true }).click();
-  }
+  await page.getByRole("button", { name: `Add habit to ${system}` }).click();
   const sheet = page.getByRole("dialog", { name: "Add habit" });
-  if (where.pick) await sheet.getByLabel("System").selectOption({ label: where.system });
-  else await expect(sheet.getByLabel("System")).toHaveCount(0);
+  await expect(sheet.getByText(`In ${system}`)).toBeVisible();
   await sheet.getByLabel("Habit", { exact: true }).fill(fill.title);
   if (fill.each) await sheet.getByRole("radio", { name: fill.each }).check();
   await sheet.getByLabel("What it tracks").selectOption({ label: fill.tracks });
@@ -115,59 +106,56 @@ test("Season: goals with systems and habits, check-ins and other seasons", async
   await goal.getByRole("radio", { name: "At most" }).check();
   await goal.getByLabel("Number (min)").fill("25");
   await goal.getByLabel("Reach it by (optional)").fill("2027-01-31");
-  await goal.getByLabel("First system: how you'll pursue it").fill("Run three times a week");
+  await goal.getByLabel("New system (optional if you chose one)").fill("Run three times a week");
   await goal.getByRole("button", { name: "Add goal" }).click();
   await expect(goal).toBeHidden();
   const run = page.getByRole("article", { name: "5 km in under 25 minutes" });
   await expect(run.getByText(/^Achievement · counts from .+ · by Jan 31$/)).toBeVisible();
 
-  const eating = { goal: "Body weight 165 to 172 lb", system: "Weekday eating" };
-  await addHabit(
-    page,
-    { ...eating, first: true },
-    { title: "8,000 steps", tracks: "Steps", target: "8000" },
-  );
-  await addHabit(page, eating, {
+  await addHabit(page, "Weekday eating", {
+    title: "8,000 steps",
+    tracks: "Steps",
+    target: "8000",
+  });
+  await addHabit(page, "Weekday eating", {
     title: "Alcohol-free",
     tracks: "Yes or no (a check-in)",
   });
-  await addHabit(
-    page,
-    { goal: "5 km in under 25 minutes", system: "Run three times a week", first: true },
-    {
-      title: "Runs",
-      each: "Week",
-      tracks: "Training sessions",
-      activity: "Run",
-      target: "3",
-    },
-  );
+  await addHabit(page, "Run three times a week", {
+    title: "Runs",
+    each: "Week",
+    tracks: "Training sessions",
+    activity: "Run",
+    target: "3",
+  });
   await expect(page.getByText("At least 8,000 steps a day")).toBeVisible();
   await expect(page.getByText("At least 3 runs a week")).toBeVisible();
 
-  // With a second system, the goal's Add habit asks which one (UI-7).
-  await steady.getByRole("button", { name: "Add system" }).click();
+  // A second system from the goal's Served by, already serving it (T75).
+  await steady.getByRole("button", { name: /^Change served by/ }).click();
+  await steady.getByRole("button", { name: "New system" }).click();
   const added = page.getByRole("dialog", { name: "Add system" });
+  await expect(added.getByRole("button", { name: "Body weight 165 to 172 lb" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
   await added.getByLabel("System", { exact: true }).fill("Weekend walks");
   await added.getByRole("button", { name: "Add system" }).click();
   await expect(added).toBeHidden();
-  await addHabit(
-    page,
-    { ...eating, system: "Weekend walks", pick: true },
-    {
-      title: "Long walk",
-      each: "Week",
-      tracks: "Training sessions",
-      activity: "Walk",
-      target: "1",
-    },
+  await expect(steady.getByRole("button", { name: "Weekend walks", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
   );
-  await expect(
-    steady.getByRole("region", { name: "Weekend walks" }).getByText("Long walk"),
-  ).toBeVisible();
-  await expect(
-    steady.getByRole("region", { name: "Weekday eating" }).getByText("Long walk"),
-  ).toHaveCount(0);
+  await addHabit(page, "Weekend walks", {
+    title: "Long walk",
+    each: "Week",
+    tracks: "Training sessions",
+    activity: "Walk",
+    target: "1",
+  });
+  const system = (title: string) => page.getByRole("article", { name: title });
+  await expect(system("Weekend walks").getByText("Long walk")).toBeVisible();
+  await expect(system("Weekday eating").getByText("Long walk")).toHaveCount(0);
 
   // A check-in answered Yes, then pressed again: unanswered, never No (SEA-5).
   const answer = page.getByRole("group", { name: "Alcohol-free, today" });
@@ -191,15 +179,15 @@ test("Season: goals with systems and habits, check-ins and other seasons", async
   await expect(page.getByText("At least 9,000 steps a day")).toBeVisible();
 
   // A goal's last system can't be removed on its own; Koach says why.
-  await run.getByRole("button", { name: "Edit system: Run three times a week" }).click();
-  const system = page.getByRole("dialog", { name: "Edit system" });
-  await system.getByRole("button", { name: "Remove system" }).click();
+  await page.getByRole("button", { name: "Edit system: Run three times a week" }).click();
+  const editSystem = page.getByRole("dialog", { name: "Edit system" });
+  await editSystem.getByRole("button", { name: "Remove system" }).click();
   const confirm = page.getByRole("dialog", { name: "Remove this system?" });
   await confirm.getByRole("button", { name: "Remove system" }).click();
   await expect(confirm.getByRole("alert")).toHaveText(/at least one system/);
   await shot(page, "season-last-system");
   await confirm.getByRole("button", { name: "Cancel" }).click();
-  await system.getByRole("button", { name: "Cancel" }).click();
+  await editSystem.getByRole("button", { name: "Cancel" }).click();
 
   // The goal's fixed fields are read-only when editing it.
   await run.getByRole("button", { name: "Edit goal 5 km in under 25 minutes" }).click();
@@ -393,6 +381,7 @@ test("Season: every goal state, each reading, weekly marks and the recent record
     "GET /api/progression-rules",
     "GET /api/seasons",
     "GET /api/seasons/current",
+    "GET /api/training-sessions",
   ];
   expect([...reads].sort()).toEqual(seasonReads);
 
@@ -409,7 +398,7 @@ test("Season: every goal state, each reading, weekly marks and the recent record
   await sheet.getByLabel("Exercise").selectOption({ label: "Deadlift" });
   await sheet.getByLabel("Reps, at least").fill("3");
   await sheet.getByLabel("Load, at least (kg)").fill("140");
-  await sheet.getByLabel("First system: how you'll pursue it").fill("Lift three times a week");
+  await sheet.getByLabel("New system (optional if you chose one)").fill("Lift three times a week");
   await shot(page, "season-add-goal-record");
   // A keep goal never reads a personal record.
   await sheet.getByRole("radio", { name: "State" }).check();
@@ -491,12 +480,19 @@ test("Season: every goal state, each reading, weekly marks and the recent record
     "Reached, or a week held",
   );
   // A habit's recent record: one mark per day, in words for screen readers.
-  const steps = card("Body weight 75 to 78 kg").getByRole("img", { name: /^Last 7 days: / });
+  // The habit lives in its system, a peer of the goal (T75).
+  const home = page
+    .getByRole("article", { name: "Steady weeks" })
+    .filter({ hasText: "Daily steps" });
+  const steps = home.getByRole("img", { name: /^Last 7 days: / });
   await expect(steps).toHaveAttribute("aria-label", /reached/);
   await expect(steps).toHaveAttribute("aria-label", /recorded, not reached/);
   await expect(steps).toHaveAttribute("aria-label", /not recorded/);
   await card("Body weight 75 to 78 kg").screenshot({
-    path: test.info().outputPath(`${test.info().project.name}-season-weekly-marks-and-record.png`),
+    path: test.info().outputPath(`${test.info().project.name}-season-weekly-marks.png`),
+  });
+  await home.screenshot({
+    path: test.info().outputPath(`${test.info().project.name}-season-recent-record.png`),
   });
   await page.evaluate(() => window.scrollTo(0, 0));
   await shot(page, "season-goal-states");
@@ -614,5 +610,139 @@ test("Season: other seasons with their goals and status", async ({ browser }) =>
   await expect(listed("Winter strength")).toContainText("5 km in 24 minutes");
   await expect(listed("Autumn 10 km")).toContainText(`Reached ${short(isoIn(-3))}`);
   await expect(listed("Summer base")).toHaveCount(0);
+  await page.close();
+});
+
+// T75's proof: goals and systems are peers. A three-goal season with two
+// systems and two habits is set up in 24 taps (a focused field, a chip, a
+// radio or a button each; a picker two). Before T75 the nearest equivalent took
+// 45 by the same count: season 3, each goal 7 to 9 with its own system (none
+// shared, and the 10K only as typed values), each habit 9 through the full
+// sheet. A system's goals
+// change in place on either card, and each goal lists the sessions that served
+// it this week.
+test("Season: goals and systems as peers, linked in place, set up in few taps", async ({
+  browser,
+}) => {
+  const page = await freshUser(browser);
+  let taps = 0;
+  const tap = async (target: ReturnType<Page["getByRole"]>) => {
+    taps += 1;
+    await target.click();
+  };
+  const type = async (target: ReturnType<Page["getByLabel"]>, text: string) => {
+    taps += 1;
+    await target.fill(text);
+  };
+  const pick = async (target: ReturnType<Page["getByLabel"]>, label: string) => {
+    taps += 2;
+    await target.selectOption({ label });
+  };
+
+  await page.getByRole("link", { name: "Season" }).first().click();
+  await tap(page.getByRole("button", { name: "Start a season" }));
+  const start = page.getByRole("dialog", { name: "Start a season" });
+  await expect(start.getByLabel("Name")).toHaveValue(/^(Winter|Spring|Summer|Autumn) \d{4}$/);
+  await tap(start.getByRole("button", { name: "Start season" }));
+  await expect(start).toBeHidden();
+
+  const sheet = page.getByRole("dialog", { name: "Add goal" });
+  // Bench 225 × 1, with a new system; the title names itself.
+  await tap(page.getByRole("button", { name: "Add goal" }));
+  await tap(sheet.getByRole("radio", { name: "Personal record" }));
+  await pick(sheet.getByLabel("Exercise"), "Bench press");
+  await type(sheet.getByLabel("Load, at least (lb)"), "225");
+  await type(sheet.getByLabel("First system: how you'll pursue it"), "Get stronger");
+  await tap(sheet.getByRole("button", { name: "Add goal" }));
+  await expect(sheet).toBeHidden();
+  // Squat 275 × 5, served by the same system.
+  await tap(page.getByRole("button", { name: "Add goal" }));
+  await tap(sheet.getByRole("radio", { name: "Personal record" }));
+  await pick(sheet.getByLabel("Exercise"), "Back squat");
+  await type(sheet.getByLabel("Reps, at least"), "5");
+  await type(sheet.getByLabel("Load, at least (lb)"), "275");
+  await tap(sheet.getByRole("button", { name: "Get stronger" }));
+  await tap(sheet.getByRole("button", { name: "Add goal" }));
+  await expect(sheet).toBeHidden();
+  // 10K under 50:00, a best time, with a new system.
+  await tap(page.getByRole("button", { name: "Add goal" }));
+  await tap(sheet.getByRole("radio", { name: "Best time" }));
+  await expect(sheet.getByRole("radio", { name: "10K" })).toBeChecked();
+  await type(sheet.getByLabel("Under (h:mm:ss or mm:ss)"), "50:00");
+  await type(sheet.getByLabel("New system (optional if you chose one)"), "Run faster");
+  await tap(sheet.getByRole("button", { name: "Add goal" }));
+  await expect(sheet).toBeHidden();
+
+  const goal = (title: string) => page.getByRole("article", { name: title });
+  const system = (title: string) => page.getByRole("article", { name: title });
+  // A new system's first habit, in one tap.
+  await tap(system("Get stronger").getByRole("button", { name: "Lift 3× a week" }));
+  await expect(
+    system("Get stronger").getByText("At least 3 strength sessions a week"),
+  ).toBeVisible();
+  await tap(system("Run faster").getByRole("button", { name: "Run 3× a week" }));
+  await expect(system("Run faster").getByText("At least 3 runs a week")).toBeVisible();
+  expect(taps).toBeLessThanOrEqual(24);
+
+  // Peers: one system serving two goals shows once, with both.
+  await expect(page.getByRole("article", { name: "Get stronger" })).toHaveCount(1);
+  await expect(system("Get stronger")).toContainText("Serves");
+  await expect(system("Get stronger")).toContainText("Bench press 225 lb × 1");
+  await expect(system("Get stronger")).toContainText("Back squat 275 lb × 5");
+  const tenK = goal("10K under 50:00");
+  await expect(tenK).toContainText("Achievement · counts from");
+  await expect(tenK).toContainText("Not yet · no runs since");
+  await expect(tenK).toContainText("This weekNo sessions yet");
+  await shot(page, "season-peers");
+
+  // A 10 km run today reaches it and is listed as having served it.
+  await api(page, "post", "/api/training-sessions", {
+    id: crypto.randomUUID(),
+    local_date: isoIn(0),
+    activity_type: "run",
+    duration_seconds: 2910,
+    distance: { value: "10", unit: "km" },
+  });
+  await page.reload();
+  await expect(tenK).toContainText(`Reached ${short(isoIn(0))} · 48:30`);
+  await expect(tenK.getByRole("list", { name: "Sessions this week" })).toContainText("Run 6.2 mi");
+
+  // Linked in place: two quick taps on Run faster link Bench and Squat both;
+  // the second never overwrites the first.
+  const runFaster = system("Run faster");
+  await runFaster.getByRole("button", { name: "Change serves for Run faster" }).click();
+  const benchChip = runFaster.getByRole("button", { name: "Bench press 225 lb × 1" });
+  const squatChip = runFaster.getByRole("button", { name: "Back squat 275 lb × 5" });
+  await benchChip.click();
+  await squatChip.click();
+  await expect(benchChip).toHaveAttribute("aria-pressed", "true");
+  await expect(squatChip).toHaveAttribute("aria-pressed", "true");
+  const bench = goal("Bench press 225 lb × 1");
+  await expect(bench.getByText("Run faster", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(bench.getByText("Run faster", { exact: true })).toBeVisible();
+  await expect(
+    goal("Back squat 275 lb × 5").getByText("Run faster", { exact: true }),
+  ).toBeVisible();
+  await shot(page, "season-linked-in-place");
+
+  // From the goal's side: unlinking Get stronger from Bench leaves Run faster,
+  // but the 10K's only system can't go, and Koach says why before asking.
+  await bench.getByRole("button", { name: /^Change served by/ }).click();
+  await bench.getByRole("button", { name: "Get stronger" }).click();
+  await expect(bench.getByRole("button", { name: "Get stronger" })).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+  await expect(system("Get stronger")).not.toContainText("Bench press 225 lb × 1");
+  await tenK.getByRole("button", { name: /^Change served by/ }).click();
+  await tenK.getByRole("button", { name: "Run faster" }).click();
+  await expect(tenK.getByRole("alert")).toHaveText(/Every goal needs at least one system/);
+  await expect(tenK.getByRole("alert").getByRole("button", { name: "Try again" })).toHaveCount(0);
+  await expect(tenK.getByRole("button", { name: "Run faster" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await shot(page, "season-last-link");
   await page.close();
 });
