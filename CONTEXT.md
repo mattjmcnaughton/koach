@@ -347,7 +347,7 @@ An offer the agent makes on its own rather than at the person's request, such as
 _Avoid_: Recommendation, nudge
 
 **Suggestion run**:
-One piece of agent work Koach starts on its own, such as following a recorded strength session with a progression suggestion, or the daily review. It runs as its own turn, can only offer, never runs on an off day or in Read only, and shows nothing when it has nothing to offer (default (recommendation), awaiting Matt; TDD R2 D27).
+One piece of agent work Koach starts on its own, such as following a recorded strength session, or a timed run against planned paces (T85), with a progression suggestion, or the daily review. It runs as its own turn, can only offer, never runs on an off day or in Read only, and shows nothing when it has nothing to offer (default (recommendation), awaiting Matt; TDD R2 D27).
 _Avoid_: Job, background task, automation
 
 **Daily review**:

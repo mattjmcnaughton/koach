@@ -164,4 +164,32 @@ def _sets(count: int, reps: int, lb: str | None, set_type: str = "working") -> l
     ],
 )
 def test_a_workouts_exercise_change_names_its_values(before, after, line):
-    assert exercise_change("“Bench press”", "lb", before, after) == line
+    assert exercise_change("“Bench press”", "lb", before, after, "mi") == line
+
+
+def _segments(low: int, high: int) -> list:
+    """Warm-up mile, 2 × 1 mi reps at low–high s/mi with a 2:00 jog."""
+    mile = (Decimal(1), "mi")
+    rep = target_in(
+        distance=mile, pace=(Decimal(low), Decimal(high), "mi"), label="rep"
+    )
+    return [
+        target_in(set_type="warm_up", distance=mile, label="warm_up"),
+        rep,
+        target_in(duration_seconds=120, label="jog"),
+        rep,
+    ]
+
+
+def test_a_runs_pace_change_names_only_the_reps_it_moves_in_the_persons_units():
+    before, after = _segments(455, 465), _segments(450, 460)
+    assert (
+        exercise_change("“Run”", "lb", before, after, "mi")
+        == "“Run” 2 reps 7:35–7:45 → 7:30–7:40/mi"
+    )
+    # 7:35/mi is 4:42.7/km, so per km the same change reads in km.
+    assert (
+        exercise_change("“Run”", "kg", before, after, "km")
+        == "“Run” 2 reps 4:43–4:49 → 4:40–4:46/km"
+    )
+    assert exercise_change("“Run”", "lb", before, before, "mi") is None

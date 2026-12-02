@@ -126,33 +126,38 @@ async def rules_for_session(
 ) -> SessionRules:
     """Which rule fits each exercise of a training session (TRN-9)."""
     async with sessions() as session:
-        entry = await EntryRepository(session, user_id).get(entry_id)
-        training = await TrainingSessionRepository(session, user_id).get(entry_id)
-        if entry is None or training is None:
-            raise NotFoundError()
-        sets = (await RecordedSetRepository(session, user_id).for_sessions([entry_id]))[
-            entry_id
-        ]
-        plan_item_id = await OutcomeRepository(session, user_id).plan_item_of(entry_id)
-        workout = (
-            None
-            if plan_item_id is None
-            else (
-                await PlannedWorkoutRepository(session, user_id).for_items(
-                    [plan_item_id]
-                )
-            ).get(plan_item_id)
-        )
-        run_id = workout.program_run_id if workout else None
-        system_id = (
-            None
-            if run_id is None
-            else await ProgramRunRepository(session, user_id).system_of(run_id)
-        )
-        template_id = workout.template_id if workout else None
-        rules = await ProgressionRuleRepository(session, user_id).for_session(
-            training.activity_type, system_id, template_id
-        )
+        return await session_rules(session, user_id, entry_id)
+
+
+async def session_rules(
+    session: AsyncSession, user_id: UUID, entry_id: UUID
+) -> SessionRules:
+    """`rules_for_session` inside the caller's transaction (T85)."""
+    entry = await EntryRepository(session, user_id).get(entry_id)
+    training = await TrainingSessionRepository(session, user_id).get(entry_id)
+    if entry is None or training is None:
+        raise NotFoundError()
+    sets = (await RecordedSetRepository(session, user_id).for_sessions([entry_id]))[
+        entry_id
+    ]
+    plan_item_id = await OutcomeRepository(session, user_id).plan_item_of(entry_id)
+    workout = (
+        None
+        if plan_item_id is None
+        else (
+            await PlannedWorkoutRepository(session, user_id).for_items([plan_item_id])
+        ).get(plan_item_id)
+    )
+    run_id = workout.program_run_id if workout else None
+    system_id = (
+        None
+        if run_id is None
+        else await ProgramRunRepository(session, user_id).system_of(run_id)
+    )
+    template_id = workout.template_id if workout else None
+    rules = await ProgressionRuleRepository(session, user_id).for_session(
+        training.activity_type, system_id, template_id
+    )
     exercise_ids = list(dict.fromkeys(s.exercise_id for s in sets))
     return SessionRules(
         session_id=entry_id,

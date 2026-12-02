@@ -45,6 +45,7 @@ from koach.domain.personal_records import (
     PersonalRecords,
     personal_records,
 )
+from koach.domain.plan_recording import is_rep, paces_known
 from koach.domain.plans import FulfilOutcome
 from koach.domain.training import (
     ActivityType,
@@ -81,7 +82,7 @@ from koach.repositories.training import (
     TrainingSessionRepository,
 )
 from koach.repositories.training_maxes import TrainingMaxRepository
-from koach.services import goal_links, outcomes
+from koach.services import goal_links, outcomes, progression_rules
 from koach.services.unit_of_work import Actor, unit_of_work
 
 # Distances with a heaviest-load record for US units: 25, 50, 75 and 100 yd.
@@ -425,9 +426,57 @@ async def _follow(
     if training.finished_at is None:
         # A live workout queues it on Finish (T74).
         return False
-    if not suggests_progression(training.activity_type, [_values(s) for s in sets]):
+    if not await qualifies(session, user_id, training, sets):
         return False
     return await SuggestionRunRepository(session, user_id).follow_session(training.id)
+
+
+async def qualifies(
+    session: AsyncSession,
+    user_id: UUID,
+    training: TrainingSession,
+    sets: Sequence[RecordedSet],
+) -> bool:
+    """Whether a session is followed by a progression suggestion.
+
+    A strength session with a working set whose reps are known (Q8). A run
+    (T85) that answered every rep its plan gives a pace range, each with its
+    time and distance known, and that a progression rule fits: a run with a
+    rep left out or untimed, no planned paces or no rule queues nothing, so
+    no Turn is spent on it. Read when queued and again when claimed
+    (services/suggestion_runs.py).
+    """
+    if training.activity_type != "run":
+        return suggests_progression(training.activity_type, [_values(s) for s in sets])
+    rules = await progression_rules.session_rules(session, user_id, training.id)
+    if rules.planned_workout_id is None:
+        return False
+    exercises = (
+        await WorkoutExerciseRepository(session, user_id).for_planned_workouts(
+            [rules.planned_workout_id]
+        )
+    )[rules.planned_workout_id]
+    targets = await SetTargetRepository(session, user_id).for_workout_exercises(
+        [e.id for e in exercises]
+    )
+    # Every rep the plan gives a pace range, by set target, with its exercise.
+    paced = {
+        t.id: e.exercise_id
+        for e in exercises
+        for t in targets[e.id]
+        if t.pace_max_s_per_km is not None and is_rep(t.set_type, t.label)
+    }
+    answered = {
+        s.set_target_id: _values(s)
+        for s in sets
+        if s.set_target_id is not None and s.set_target_id in paced
+    }
+    if not paces_known(list(paced), answered):
+        return False
+    return any(
+        fit.rule is not None and fit.exercise_id in set(paced.values())
+        for fit in rules.exercises
+    )
 
 
 def _marks(marked: Collection[str]) -> Collection[str]:

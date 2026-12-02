@@ -7,7 +7,8 @@ suggestion Turn whatever the agent mode, so the rule holds on the server
 (U2). Traces keep no conversation text (constitution 8.2).
 
 R2 has one kind, the progression suggestion after a strength session (AGT-15,
-AGT-18). What it changes follows Q9's default, awaiting Matt.
+AGT-18); T85 adds runs, whose pace ranges it offers to change. What it changes
+follows Q9's default, awaiting Matt.
 """
 
 from dataclasses import dataclass
@@ -33,7 +34,7 @@ def instructions(context: RunContext[SuggestionDeps]) -> str:
     rules = [
         "You are Koach, a calm, encouraging coach inside the person's health "
         "log. The person did not write to you: Koach started this Turn on its "
-        "own after they recorded a strength session. "
+        "own after they recorded a training session. "
         "Keep the reply to one or two short sentences.",
         f"Today is {deps.today.isoformat()} in {deps.time_zone}.",
         "You can only offer. Your one write tool is offer_changes, and nothing "
@@ -51,6 +52,20 @@ def instructions(context: RunContext[SuggestionDeps]) -> str:
         "Change later workouts only when the rule says so, with "
         "preview_later_weeks then edit_later_weeks. Change the template, with "
         "edit_template, only when no planned workout from it follows.",
+        "A run progresses its pace ranges, not its distances. Read its "
+        "plan with read_plan_item: each recorded segment names the planned "
+        "segment it answered (set_target_id). A rep's pace is its time over "
+        "its distance; compare each rep's pace with its planned range. A rep "
+        "with an unknown time or distance is never on pace and never slow. "
+        "Offer new pace ranges, and nothing else, for each planned rep the "
+        "rule moves, on the next planned workout without an outcome from the "
+        "same template, or with the same name when the run had no template, "
+        "with revise_planned_workout, giving every segment of that workout "
+        "with its other values unchanged. Give each pace in the person's "
+        "units (read_profile): seconds per mile with unit mi for US units, "
+        "otherwise per km, so a step the rule gives per mile stays exact. In "
+        "your reply, give each rep's pace against its range, as in "
+        '"7:41 in 7:35–7:45".',
         "Offer everything in one offer_changes call with a short title, and "
         "say in your reply which rule it follows and what it changes.",
         "When no change is due, reply with one short sentence and call no "

@@ -19,8 +19,8 @@ them as `untrusted_text`, since names in them are the person's words.
 from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
-from decimal import Decimal
-from typing import Any, Protocol
+from decimal import ROUND_HALF_UP, Decimal
+from typing import Any, Literal, Protocol
 from uuid import UUID
 
 from pydantic import BaseModel
@@ -29,6 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from koach.domain.programs import LeftOut
 from koach.domain.progression_rules import RuleScope
+from koach.domain.training import metres
 from koach.domain.units import Unit, Units, from_metric
 from koach.models.agent_instructions import AgentSkill
 from koach.models.base import UserOwned
@@ -1051,6 +1052,34 @@ class _Target(Protocol):
     @property
     def load_percent(self) -> Decimal | None: ...
 
+    @property
+    def pace_min_s_per_km(self) -> Decimal | None: ...
+
+    @property
+    def pace_max_s_per_km(self) -> Decimal | None: ...
+
+    @property
+    def label(self) -> str | None: ...
+
+
+PaceUnit = Literal["km", "mi"]
+
+
+def _pace(seconds_per_km: Decimal, unit: PaceUnit) -> str:
+    """Seconds per km as "7:35" per `unit`, to the nearest second."""
+    per_unit = seconds_per_km * metres(Decimal(1), unit) / 1000
+    seconds = int(per_unit.quantize(Decimal(1), ROUND_HALF_UP))
+    return f"{seconds // 60}:{seconds % 60:02d}"
+
+
+def _target_pace(target: _Target, unit: PaceUnit) -> str:
+    """A run segment's pace range, as "7:35–7:45"; empty without one (T85)."""
+    low, high = target.pace_min_s_per_km, target.pace_max_s_per_km
+    if low is None or high is None:
+        return ""
+    fast, slow = _pace(low, unit), _pace(high, unit)
+    return fast if fast == slow else f"{fast}–{slow}"
+
 
 def _amount(target: _Target) -> str:
     if target.amrap:
@@ -1076,47 +1105,88 @@ def _target_load(target: _Target, unit: Unit) -> str:
     return ""
 
 
-def _sets_summary(sets: Sequence[_Target], unit: Unit, *, loads: bool = True) -> str:
-    """ "1×5 warm-up, 3×5 @ 135 lb": runs of alike sets, in order."""
+def _sets_summary(
+    sets: Sequence[_Target],
+    unit: Unit,
+    *,
+    loads: bool = True,
+    paces: PaceUnit | None,
+) -> str:
+    """ "1×5 warm-up, 3×5 @ 135 lb": runs of alike sets, in order.
+
+    A run segment's pace range reads "4×1,609.344 m @ 7:35–7:45/mi".
+    """
     runs: list[list[Any]] = []
     for target in sets:
         key = (
             target.set_type,
             _amount(target),
             _target_load(target, unit) if loads else "",
+            f"{pace}/{paces}"
+            if paces and (pace := _target_pace(target, paces))
+            else "",
         )
         if runs and runs[-1][0] == key:
             runs[-1][1] += 1
         else:
             runs.append([key, 1])
     words = []
-    for (set_type, amount, load), count in runs:
+    for (set_type, amount, load, pace), count in runs:
         word = (
             f"{count}×{amount}" if amount else f"{count} set{'s' if count != 1 else ''}"
         )
         if load:
             word += f" @ {load}"
+        if pace:
+            word += f" @ {pace}"
         if set_type != "working":
             word += f" {set_type.replace('_', '-')}"
         words.append(word)
     return ", ".join(words) or "no sets"
 
 
+def _paces_change(
+    name: str, before: Sequence[_Target], after: Sequence[_Target], unit: PaceUnit
+) -> str:
+    """Only paces change: "“Run” 4 reps 7:35–7:45 → 7:30–7:40/mi" (T85)."""
+    groups: dict[tuple[str, str, str], int] = {}
+    for was, now in zip(before, after, strict=True):
+        old, new = _target_pace(was, unit), _target_pace(now, unit)
+        if old != new:
+            label = (was.label or "set").replace("_", "-")
+            key = (label, old or "no pace", new or "no pace")
+            groups[key] = groups.get(key, 0) + 1
+    return f"{name} " + ", ".join(
+        f"{count} {label}{'s' if count != 1 else ''} {old} → {new}/{unit}"
+        for (label, old, new), count in groups.items()
+    )
+
+
 def exercise_change(
-    name: str, unit: Unit, before: Sequence[_Target], after: Sequence[_Target]
+    name: str,
+    unit: Unit,
+    before: Sequence[_Target],
+    after: Sequence[_Target],
+    pace_unit: PaceUnit,
 ) -> str | None:
     """How one exercise's sets change, with values; None when they do not.
 
-    A change of load alone reads "“Bench press” 135 → 140 lb".
+    A change of load alone reads "“Bench press” 135 → 140 lb", and of run
+    paces alone "“Run” 4 reps 7:35–7:45 → 7:30–7:40/mi".
     """
-    old, new = _sets_summary(before, unit), _sets_summary(after, unit)
+    old = _sets_summary(before, unit, paces=pace_unit)
+    new = _sets_summary(after, unit, paces=pace_unit)
     if old == new:
         return None
+    if len(before) == len(after) and _sets_summary(
+        before, unit, paces=None
+    ) == _sets_summary(after, unit, paces=None):
+        return _paces_change(name, before, after, pace_unit)
     old_loads = {_target_load(t, unit) for t in before} - {""}
     new_loads = {_target_load(t, unit) for t in after} - {""}
-    same_sets = _sets_summary(before, unit, loads=False) == _sets_summary(
-        after, unit, loads=False
-    )
+    same_sets = _sets_summary(
+        before, unit, loads=False, paces=pace_unit
+    ) == _sets_summary(after, unit, loads=False, paces=pace_unit)
     if same_sets and len(old_loads) == len(new_loads) == 1:
         [was], [now] = old_loads, new_loads
         if was.endswith(f" {unit}") and now.endswith(f" {unit}"):
@@ -1174,6 +1244,7 @@ async def _exercises_change(
             for s in given.sets
         )
     fallback: Unit = "lb" if context.units == "us" else "kg"
+    pace_unit: PaceUnit = "mi" if context.units == "us" else "km"
     parts = []
     for exercise_id in [*after, *(e for e in before if e not in after)]:
         exercise = await context.row(Exercise, exercise_id)
@@ -1182,9 +1253,12 @@ async def _exercises_change(
         if exercise_id not in after:
             parts.append(f"remove {name}")
         elif exercise_id not in before:
-            parts.append(f"add {name} {_sets_summary(after[exercise_id], unit)}")
+            parts.append(
+                f"add {name} "
+                + _sets_summary(after[exercise_id], unit, paces=pace_unit)
+            )
         elif changed := exercise_change(
-            name, unit, before[exercise_id], after[exercise_id]
+            name, unit, before[exercise_id], after[exercise_id], pace_unit
         ):
             parts.append(changed)
     return "; ".join(parts) or "exercises unchanged"

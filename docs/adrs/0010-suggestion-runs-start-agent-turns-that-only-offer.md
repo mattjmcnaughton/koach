@@ -6,7 +6,8 @@ ADR 0004, ADR 0007, ADR 0008, ADR 0009
 
 In R1 the built-in agent runs only when the person writes to it. R2's progression
 suggestion follows a recorded strength session in a Turn of its own (AGT-15,
-AGT-18), and R4's daily review runs on a schedule. Both are agent work with no
+AGT-18); T85 adds a run timed against planned pace ranges that a rule fits,
+whose suggestion offers new paces. R4's daily review runs on a schedule. Both are agent work with no
 person's Turn behind them, so nothing the person said can authorize a write
 (constitution 2.1, ADR 0008).
 

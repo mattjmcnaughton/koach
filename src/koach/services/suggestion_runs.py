@@ -1,7 +1,8 @@
 """Suggestion runs: agent Turns the server starts on its own (T51, ADR 0010).
 
 Implements TDD R2 7. R2 has one kind, the progression suggestion after a
-strength session; R4's daily review reuses this runner.
+strength session; T85 adds runs (services/training.qualifies); R4's daily
+review reuses this runner.
 
 - **Due.** The write that makes a strength session qualify (Q8 default,
   awaiting Matt) inserts a `waiting` run in its own transaction, once per
@@ -14,8 +15,10 @@ strength session; R4's daily review reuses this runner.
   reply: then the run stays waiting, and that reply's end starts it. Two kicks
   at once claim it once (constitution 3.4).
 - **Skipped**, with its reason and no Turn, when claimed: the session was
-  deleted, has no working set with known reps, is on an off day (PLAN-9), the
-  agent mode is Read only (AGT-20), or there is no model key.
+  deleted, no longer qualifies (`no_sets`: no working set with known reps,
+  or for a run (T85) no timed paced rep or no rule that fits it), is on an
+  off day (PLAN-9), the agent mode is Read only (AGT-20), or there is no
+  model key.
 - **Running** is an ordinary agent Turn of kind `suggestion` with no
   `reply_to`, under the whole-reply timeout, with the suggestion agent's tools:
   reads and `offer_changes` only. The write wrapper drafts any write in such a
@@ -40,7 +43,6 @@ from sqlalchemy import distinct, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from koach.domain.dates import local_date
-from koach.domain.training import SetValues, suggests_progression
 from koach.models.suggestion_runs import SkippedReason, SuggestionRun
 from koach.repositories.conversation import TurnRepository
 from koach.repositories.entries import EntryRepository
@@ -54,6 +56,7 @@ from koach.services import conversation, offers
 from koach.services.agent_instructions import get_instructions
 from koach.services.agent_mode import mode_for_write
 from koach.services.profile import get_profile
+from koach.services.training import qualifies
 from koach.services.unit_of_work import Actor, unit_of_work
 
 if TYPE_CHECKING:
@@ -146,8 +149,9 @@ async def _skip_reason(
     sets = (await RecordedSetRepository(session, user_id).for_sessions([session_id]))[
         session_id
     ]
-    values = [SetValues(set_type=s.set_type, reps=s.reps) for s in sets]
-    if not suggests_progression(training.activity_type, values):
+    if not await qualifies(session, user_id, training, sets):
+        # It stopped qualifying: no known working set, or a run's paces or
+        # rule are gone (T85).
         return "no_sets"
     if await OffDayRepository(session, user_id).on(entry.local_date) is not None:
         return "off_day"

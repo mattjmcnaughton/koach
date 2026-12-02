@@ -347,6 +347,29 @@ def _miss(p: PlannedSet, actual: SetValues) -> Miss | None:
 _EASY = ("warm_up", "jog", "cool_down")
 
 
+def is_rep(set_type: SetType, label: str | None) -> bool:
+    """A target that decides the outcome: a working set, and not a run's
+    warm-up, jog or cool-down, whatever set type it was planned with."""
+    return set_type == "working" and label not in _EASY
+
+
+def paces_known(paced: Sequence[UUID], answered: Mapping[UUID, SetValues]) -> bool:
+    """Whether a run's paces are known well enough to progress (T85).
+
+    `paced` are the plan's reps with a pace range, by set target ID, and
+    `answered` the recorded segment answering each. Every one answered, each
+    with its time and distance: a rep left out or untimed has an unknown
+    pace, and unknown is never on pace (constitution 1.1).
+    """
+    return bool(paced) and all(
+        (s := answered.get(t)) is not None
+        and s.duration_seconds is not None
+        and s.distance_m is not None
+        and s.distance_m > 0
+        for t in paced
+    )
+
+
 def suggest(
     planned: Sequence[PlannedSet], recorded: Mapping[UUID, SetValues]
 ) -> Suggestion:
@@ -356,9 +379,7 @@ def suggest(
     """
     misses: list[Miss] = []
     for p in planned:
-        # Warm-ups decide nothing, and nor do a run's warm-up, jog and
-        # cool-down segments, whatever set type they were planned with.
-        if p.target.set_type != "working" or p.target.label in _EASY:
+        if not is_rep(p.target.set_type, p.target.label):
             continue
         actual = recorded.get(p.set_target_id)
         if actual is None:
