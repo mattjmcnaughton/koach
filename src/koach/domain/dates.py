@@ -6,6 +6,7 @@ timestamp, so changing the time zone moves no entry. What the zone decides is
 System timestamps are UTC.
 """
 
+import re
 from datetime import date, datetime, timedelta
 from functools import cache
 from zoneinfo import ZoneInfo, available_timezones
@@ -28,3 +29,34 @@ def week_of(day: date) -> tuple[date, date]:
     """The Monday and Sunday of the week holding `day`."""
     monday = day - timedelta(days=day.weekday())
     return monday, monday + timedelta(days=6)
+
+
+def _clock(local: datetime) -> str:
+    half = "am" if local.hour < 12 else "pm"
+    return f"{local.hour % 12 or 12}:{local.minute:02d} {half}"
+
+
+def stamp(instant: datetime, time_zone: str) -> str:
+    """`instant` as the person reads it, such as "Monday 30 November 2026, 7:02 am"."""
+    local = instant.astimezone(ZoneInfo(time_zone))
+    return f"{local:%A} {local.day} {local:%B %Y}, {_clock(local)}"
+
+
+# What a person's message to the model starts with: when it was sent (T82).
+SENT_LINE = re.compile(r"\A\[Sent [^\]\n]*\]\n?")
+
+
+def sent_line(instant: datetime, time_zone: str) -> str:
+    """The line before a person's words in the model's history (T82)."""
+    return f"[Sent {stamp(instant, time_zone)}]"
+
+
+def now_line(now: datetime, time_zone: str) -> str:
+    """The agent's sense of now: the weekday, date, time and this week (T82)."""
+    today = now.astimezone(ZoneInfo(time_zone)).date()
+    monday, sunday = week_of(today)
+    return (
+        f"Today is {stamp(now, time_zone)} ({today.isoformat()}), in {time_zone}. "
+        f"This week is Mon {monday.day} {monday:%b} – Sun {sunday.day} {sunday:%b} "
+        f"({monday.isoformat()} to {sunday.isoformat()})."
+    )

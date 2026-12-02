@@ -315,7 +315,7 @@ async def seed_season(
         "/api/systems",
         {
             "id": move,
-            "goal_id": weight_goal,
+            "goal_ids": [weight_goal],
             "title": "Move every day",
             "when_where": "A walk after lunch, around the park",
             "started_on": start.isoformat(),

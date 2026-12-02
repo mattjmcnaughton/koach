@@ -7,17 +7,16 @@ metric, with derived values (estimated one-rep max, personal records) computed
 on read (constitution 1.6).
 """
 
-from datetime import date, timedelta
+from datetime import date
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Query, Response
-from fastapi.exceptions import RequestValidationError
 
 from koach.dependencies import CurrentUserDep, Sessions
 from koach.domain.one_rep_max import estimated_one_rep_max
 from koach.domain.personal_records import PersonalRecords
-from koach.domain.training import metres
+from koach.domain.training import ActivityType, metres
 from koach.dtos.entries import entry_goals_out
 from koach.dtos.training import (
     DistanceIn,
@@ -42,8 +41,6 @@ from koach.services.profile import get_profile
 from koach.services.unit_of_work import Actor
 
 router = APIRouter(prefix="/api", tags=["training"])
-
-_MAX_SPAN = timedelta(days=366)
 
 
 def _person(user: CurrentUser) -> Actor:
@@ -271,16 +268,32 @@ async def read_training_sessions(
     user: CurrentUserDep,
     sessions: Sessions,
     response: Response,
-    start: Annotated[date, Query(alias="from")],
-    end: Annotated[date, Query(alias="to")],
+    start: Annotated[date | None, Query(alias="from")] = None,
+    end: Annotated[date | None, Query(alias="to")] = None,
+    before: date | None = None,
+    limit: Annotated[int | None, Query(ge=1, le=50)] = None,
+    activity_type: ActivityType | None = None,
+    exercise_id: UUID | None = None,
+    exercise: Annotated[str | None, Query(min_length=1, max_length=100)] = None,
 ) -> TrainingSessionsOut:
-    """The User's training sessions dated `from` to `to` inclusive, oldest first."""
-    if end < start or end - start > _MAX_SPAN:
-        raise RequestValidationError(
-            [{"loc": ("query", "to"), "msg": "on or after from, at most a year later"}]
-        )
+    """The User's finished training sessions matching every filter given.
+
+    With `from` and `to`, those dated between them inclusive, oldest first.
+    Without them, the newest `limit` (default 10) dated before `before`,
+    newest first (T82). `exercise` matches an exercise name, ignoring case.
+    """
     response.headers["Cache-Control"] = "no-store"
-    found = await training.list_training_sessions(sessions, user.user_id, start, end)
+    found = await training.list_training_sessions(
+        sessions,
+        user.user_id,
+        start=start,
+        end=end,
+        before=before,
+        limit=limit,
+        activity_type=activity_type,
+        exercise_id=exercise_id,
+        exercise=exercise,
+    )
     library = await exercise_library(sessions, user)
     return TrainingSessionsOut(
         training_sessions=[session_out(s, library) for s in found]

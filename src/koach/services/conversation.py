@@ -51,7 +51,7 @@ from sqlalchemy import text as sql
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from koach.domain.conversations import REPLY_TIMEOUT, STALE_AFTER
-from koach.domain.dates import local_date
+from koach.domain.dates import sent_line
 from koach.domain.prompt_blocks import Starter
 from koach.errors import AppError, NotFoundError
 from koach.models.conversation import ToolCall, Turn, TurnStatus
@@ -705,11 +705,12 @@ async def _converse(
             actor.user_id,
             person_turn_id,
             reply.agent_turn_id,
+            time_zone=profile.time_zone,
             photos=photos,
         )
     deps = KoachDeps(
         agent_mode=profile.agent_mode,
-        today=local_date(datetime.now(UTC), profile.time_zone),
+        now=datetime.now(UTC),
         time_zone=profile.time_zone,
         instructions=person_instructions.text,
         skills=tuple(skills),
@@ -921,6 +922,7 @@ async def history_for(
     agent_turn_id: UUID,
     now: datetime | None = None,
     *,
+    time_zone: str,
     photos: Sequence[bytes] = (),
 ) -> list["ModelMessage"]:
     """The model's messages: the conversation's Turns, then the one being answered.
@@ -931,7 +933,8 @@ async def history_for(
     calls of its failed replies, so the model continues from what they already
     recorded instead of recording it again. `photos` go with the person's Turn
     being answered; an earlier Turn's photos are gone, so they read as a note
-    that some were sent.
+    that some were sent. Each person's Turn starts with when it was sent, in
+    `time_zone`, so an old "yesterday" reads from its own day (T82).
     """
     from pydantic_ai.messages import (
         BinaryContent,
@@ -971,14 +974,15 @@ async def history_for(
     for view in views:
         turn = view.turn
         if turn.author == "person":
-            words = turn.text or ""
+            sent = sent_line(turn.started_at, time_zone)
+            words = f"{sent}\n{turn.text}" if turn.text else sent
             if turn.id == person_turn_id and photos:
                 content: Any = [
-                    *([words] if words else []),
+                    words,
                     *(BinaryContent(p, media_type=MEDIA_TYPE) for p in photos),
                 ]
             elif turn.photo_count:
-                content = f"{words}\n{photo_gone(turn.photo_count)}".strip()
+                content = f"{words}\n{photo_gone(turn.photo_count)}"
             else:
                 content = words
             messages.append(ModelRequest(parts=[UserPromptPart(content)]))

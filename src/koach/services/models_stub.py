@@ -55,6 +55,8 @@ from pydantic_ai.models.function import (
     FunctionModel,
 )
 
+from koach.domain.dates import SENT_LINE
+
 FORCE_FAILURE = "[force-model-failure]"
 STUB_CALLS = "[stub-calls]"
 STUB_REPLY = "[stub-reply]"
@@ -191,13 +193,15 @@ def _cued(text: str) -> bool:
 
 def _latest_user_text(messages: list[ModelMessage]) -> str:
     # Only this Turn's prompt counts, so an earlier Turn's sentinel in the
-    # history does not fire again.
+    # history does not fire again. Without its sent line (T82), so a reply does
+    # not change with the clock.
     for message in reversed(messages):
         if not isinstance(message, ModelRequest):
             continue
         for part in reversed(message.parts):
             if isinstance(part, UserPromptPart):
-                if isinstance(part.content, str):
-                    return part.content
-                return " ".join(c for c in part.content if isinstance(c, str))
+                content = part.content
+                if not isinstance(content, str):
+                    content = " ".join(c for c in content if isinstance(c, str))
+                return SENT_LINE.sub("", content)
     return ""

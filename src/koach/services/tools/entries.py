@@ -26,7 +26,7 @@ from koach.dtos.entries import (
     entry_goals_out,
     entry_out,
 )
-from koach.services import entries, goal_links
+from koach.services import entries, food, goal_links
 from koach.services.tools import (
     UNTRUSTED_KEY,
     CatalogTool,
@@ -113,6 +113,34 @@ async def _read_entry(context: ToolCallContext, body: ReadEntryIn) -> ToolOutcom
     return ToolOutcome(
         reply=log_reply(entry=entry_out(found)),
         result={"read": "entry", "entry_id": str(body.entry_id)},
+    )
+
+
+class ListMealsIn(ToolInput):
+    """The newest meals dated before `before`, newest first; `q` matches a
+    meal's description or one of its foods, ignoring case."""
+
+    q: str | None = Field(default=None, min_length=1, max_length=100)
+    before: date | None = None
+    limit: int = Field(default=10, ge=1, le=50)
+
+
+async def _list_meals(context: ToolCallContext, body: ListMealsIn) -> ToolOutcome:
+    found = await food.list_meals(
+        context.sessions,
+        context.actor.user_id,
+        q=body.q,
+        before=body.before,
+        limit=body.limit,
+    )
+    return ToolOutcome(
+        reply=log_reply(entries=[entry_out(recorded) for recorded in found]),
+        # References only: `q` is the person's words.
+        result={
+            "read": "meals",
+            **body.model_dump(mode="json", exclude_none=True, exclude={"q"}),
+            "found": len(found),
+        },
     )
 
 
@@ -273,6 +301,19 @@ ENTRY_TOOLS: tuple[CatalogTool, ...] = (
         operation="GET /api/entries",
         input=ListEntriesIn,
         run=_list_entries,
+        writes=False,
+    ),
+    CatalogTool(
+        name="list_meals",
+        description=(
+            "The person's meals, newest first, with their foods: the newest "
+            "before a date, or those whose description or a food contains q, "
+            "such as the last time they ate salmon. Use it instead of guessing "
+            "a date range for list_entries."
+        ),
+        operation="GET /api/meals",
+        input=ListMealsIn,
+        run=_list_meals,
         writes=False,
     ),
     CatalogTool(

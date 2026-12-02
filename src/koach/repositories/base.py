@@ -7,11 +7,20 @@ from collections.abc import Sequence
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Select, func, select, update
+from sqlalchemy import ColumnElement, Select, SQLColumnExpression, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from koach.models.base import UserOwned
+
+
+def contains(
+    column: SQLColumnExpression[str | None], words: str
+) -> ColumnElement[bool]:
+    """Whether `column` contains `words` as given, ignoring case: `%` and `_`
+    are literal characters, not wildcards."""
+    escaped = words.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return column.ilike(f"%{escaped}%", escape="\\")
 
 
 class ConflictError(Exception):

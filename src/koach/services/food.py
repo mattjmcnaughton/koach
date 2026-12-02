@@ -62,6 +62,7 @@ from koach.services.entries import (
     KEEP,
     RecordedEntry,
     _Keep,
+    recorded_entries,
 )
 from koach.services.unit_of_work import Actor, unit_of_work
 
@@ -671,3 +672,20 @@ async def get_usual_meal(
             [usual_meal_id]
         )
     return RecordedUsualMeal(usual, portions[usual_meal_id])
+
+
+async def list_meals(
+    sessions: async_sessionmaker[AsyncSession],
+    user_id: UUID,
+    *,
+    q: str | None = None,
+    before: date | None = None,
+    limit: int = 10,
+) -> list[RecordedEntry]:
+    """The newest `limit` meals dated before `before`, newest first, whose
+    description or a food contains `q` (T82)."""
+    async with sessions() as session:
+        found = await MealRepository(session, user_id).newest(
+            q=q, before=before, limit=limit
+        )
+        return await recorded_entries(session, user_id, found)

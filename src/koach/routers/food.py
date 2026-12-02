@@ -3,15 +3,18 @@
 Agents record through the tool catalog (T19, T20), which calls the same
 services with an agent actor; these routes are the person's, so every write
 here has the person as its source (constitution 1.4). Reading and deleting a
-meal or drink are the shared `/api/entries` routes.
+meal or drink are the shared `/api/entries` routes; `GET /api/meals` finds
+meals by their words, newest first (T82).
 """
 
+from datetime import date
+from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Response, status
+from fastapi import APIRouter, Query, Response, status
 
 from koach.dependencies import CurrentUserDep, Sessions
-from koach.dtos.entries import EntryOut, entry_out
+from koach.dtos.entries import EntriesOut, EntryOut, entry_out
 from koach.dtos.food import (
     DrinkEdit,
     DrinkIn,
@@ -40,6 +43,26 @@ def _changes(portions: list[PortionEdit]) -> list[food.PortionChange]:
 
 def _usual(saved: food.RecordedUsualMeal) -> UsualMealOut:
     return UsualMealOut.of(saved.usual_meal, saved.portions)
+
+
+@router.get("/meals")
+async def read_meals(
+    user: CurrentUserDep,
+    sessions: Sessions,
+    response: Response,
+    q: Annotated[str | None, Query(min_length=1, max_length=100)] = None,
+    before: date | None = None,
+    limit: Annotated[int, Query(ge=1, le=50)] = 10,
+) -> EntriesOut:
+    """The newest `limit` meals dated before `before`, newest first (T82).
+
+    `q` matches a meal's description or one of its foods, ignoring case.
+    """
+    response.headers["Cache-Control"] = "no-store"
+    found = await food.list_meals(
+        sessions, user.user_id, q=q, before=before, limit=limit
+    )
+    return EntriesOut(entries=[entry_out(recorded) for recorded in found])
 
 
 @router.post("/meals")

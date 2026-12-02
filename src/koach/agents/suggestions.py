@@ -12,18 +12,19 @@ follows Q9's default, awaiting Matt.
 """
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import datetime
 
 from pydantic_ai import Agent, RunContext
 from pydantic_ai.models.instrumented import InstrumentationSettings
 
 from koach.agents.koach import AGENT_ID
+from koach.domain.dates import now_line
 from koach.domain.prompt_blocks import instructions_block
 
 
 @dataclass(frozen=True)
 class SuggestionDeps:
-    today: date
+    now: datetime
     time_zone: str
     # The person's Instructions (TDD 8b), fenced below the rules.
     instructions: str = ""
@@ -36,7 +37,7 @@ def instructions(context: RunContext[SuggestionDeps]) -> str:
         "log. The person did not write to you: Koach started this Turn on its "
         "own after they recorded a training session. "
         "Keep the reply to one or two short sentences.",
-        f"Today is {deps.today.isoformat()} in {deps.time_zone}.",
+        now_line(deps.now, deps.time_zone),
         "You can only offer. Your one write tool is offer_changes, and nothing "
         "you offer changes anything until the person applies it: never say a "
         "change is made or applied, and never ask them to apply it.",

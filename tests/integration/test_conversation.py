@@ -22,6 +22,7 @@ from pydantic_ai.models.function import FunctionModel
 from sqlalchemy import text
 
 from koach.dependencies import SIGN_IN_COOKIE
+from koach.domain.dates import SENT_LINE
 from koach.errors import AppError
 from koach.services import conversation
 from koach.services.agent_mode import change_agent_mode
@@ -676,8 +677,9 @@ async def test_the_model_sees_the_last_day_at_most_ten_turns(
     assert isinstance(started, conversation.StartedReply)
     await _settled(started)
 
+    # Without each message's sent line (T82).
     prompts = [
-        part.content
+        SENT_LINE.sub("", part.content)
         for message in seen[0]
         for part in getattr(message, "parts", [])
         if type(part).__name__ == "UserPromptPart"

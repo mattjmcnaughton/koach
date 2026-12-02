@@ -31,7 +31,7 @@ Estimated one-rep max and personal records are derived on read (1.6).
 
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
-from datetime import date, time
+from datetime import date, time, timedelta
 from decimal import Decimal
 from typing import Literal
 from uuid import UUID, uuid4
@@ -680,29 +680,70 @@ async def edit_training_session(
     )
 
 
+class InvalidWindowError(AppError):
+    """A sessions read that mixes or half-gives its two ways (T82)."""
+
+    status_code = 422
+    code = "validation_failed"
+
+    def __init__(self, field: str, problem: str) -> None:
+        super().__init__(
+            "The request is not valid.", [ErrorDetail(field=field, problem=problem)]
+        )
+
+
+# The longest dated window one read returns, as Earlier pages a week at a time.
+MAX_SPAN = timedelta(days=366)
+# How many sessions a newest-first read returns when no limit is given.
+NEWEST_LIMIT = 10
+
+
 async def list_training_sessions(
     sessions: async_sessionmaker[AsyncSession],
     user_id: UUID,
-    start: date,
-    end: date,
+    *,
+    start: date | None = None,
+    end: date | None = None,
+    before: date | None = None,
+    limit: int | None = None,
+    activity_type: ActivityType | None = None,
+    exercise_id: UUID | None = None,
+    exercise: str | None = None,
 ) -> list[RecordedSession]:
-    """The User's live training sessions dated `start` to `end`, oldest first."""
+    """The User's finished training sessions matching every filter given.
+
+    With `start` and `end` (at most a year apart), those dated between them,
+    oldest first. Otherwise the newest `limit` (default 10) dated before
+    `before`, newest first (T82). The two ways do not mix.
+    """
+    if (start is None) != (end is None):
+        raise InvalidWindowError("end", "start and end go together")
+    filters = {
+        "activity_type": activity_type,
+        "exercise_id": exercise_id,
+        "exercise": exercise,
+    }
     async with sessions() as session:
-        entries = [
-            entry
-            for entry in await EntryRepository(session, user_id).between(start, end)
-            if entry.kind == "training_session"
-        ]
+        repository = TrainingSessionRepository(session, user_id)
+        if start is not None and end is not None:
+            if end < start or end - start > MAX_SPAN:
+                raise InvalidWindowError(
+                    "end", "on or after start, at most a year later"
+                )
+            if before is not None or limit is not None:
+                raise InvalidWindowError(
+                    "before", "use start and end, or before and limit"
+                )
+            found = await repository.between(start, end, **filters)
+        else:
+            found = await repository.newest(before, limit or NEWEST_LIMIT, **filters)
+        entries = [entry for entry, _ in found]
         ids = [entry.id for entry in entries]
-        trainings = await TrainingSessionRepository(session, user_id).for_entries(ids)
         sets = await RecordedSetRepository(session, user_id).for_sessions(ids)
         goals = await goal_links.read_entry_goals(session, user_id, entries)
     return [
-        RecordedSession(
-            entry, trainings[entry.id], sets[entry.id], goals=goals[entry.id]
-        )
-        for entry in entries
-        if entry.id in trainings
+        RecordedSession(entry, training, sets[entry.id], goals=goals[entry.id])
+        for entry, training in found
     ]
 
 

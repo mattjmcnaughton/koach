@@ -168,6 +168,7 @@ one through the conversation and through `/mcp`.
 | `search_places` | `GET /api/places` | read |
 | `read_weather` | `GET /api/weather` | read |
 | `list_entries` | `GET /api/entries` | read |
+| `list_meals` | `GET /api/meals` | read |
 | `read_entry` | `GET /api/entries/{entry_id}` | read |
 | `record_entry` | `POST /api/measurements` | write |
 | `edit_measurement` | `PATCH /api/measurements/{entry_id}` | write |

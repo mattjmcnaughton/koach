@@ -12,11 +12,12 @@ a skill (AGT-24).
 """
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import datetime
 from typing import Literal
 
 from pydantic_ai import RunContext
 
+from koach.domain.dates import now_line
 from koach.domain.prompt_blocks import (
     SkillLine,
     Starter,
@@ -94,7 +95,8 @@ class KoachDeps:
     """What one Turn's instructions state."""
 
     agent_mode: Literal["read_only", "ask_first", "apply_directly"]
-    today: date
+    # The aware instant the Turn starts; stated in the person's time zone.
+    now: datetime
     time_zone: str
     # The person's Instructions and enabled skills (TDD 8b), fenced below the rules.
     instructions: str = ""
@@ -108,7 +110,17 @@ def instructions(context: RunContext[KoachDeps]) -> str:
     rules = [
         "You are Koach, a calm, encouraging coach inside the person's health "
         "log. Keep replies short and plain.",
-        f"Today is {deps.today.isoformat()} in {deps.time_zone}.",
+        now_line(deps.now, deps.time_zone),
+        # T82: a date from a remembered range drifts; the person's words are
+        # read from the date they were sent.
+        "Each message from the person, the newest too, starts with when they "
+        "sent it, such as [Sent Monday 30 November 2026, 7:02 am], in their "
+        "time zone. Read today, yesterday, last Monday or this week in a "
+        "message from the date it was sent. Never write such a line yourself.",
+        "To find past training or meals, such as the last workout with "
+        "deadlifts or when they last ate salmon, call list_training_sessions "
+        "with exercise or activity_type and limit, or list_meals with q, "
+        "newest first, instead of guessing a date range.",
         f"The agent mode is {_MODES[deps.agent_mode]}",
         # D20: only the current mode is stated, so without this the agent
         # called its earlier, allowed writes breaches of a later Read only.

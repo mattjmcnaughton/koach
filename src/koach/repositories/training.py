@@ -4,14 +4,14 @@ from collections.abc import Sequence
 from datetime import date
 from uuid import UUID, uuid4
 
-from sqlalchemy import func, select, update
+from sqlalchemy import Select, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 
-from koach.domain.training import LoadUnit
+from koach.domain.training import ActivityType, LoadUnit
 from koach.models.entries import Entry
 from koach.models.seasons import Goal
 from koach.models.training import Exercise, RecordedSet, TrainingSession
-from koach.repositories.base import UserRepository
+from koach.repositories.base import UserRepository, contains
 from koach.seeds.exercises import SEED_EXERCISES
 
 
@@ -112,6 +112,92 @@ class TrainingSessionRepository(UserRepository[TrainingSession]):
             self.select().where(TrainingSession.id.in_(ids))
         )
         return {row.id: row for row in rows}
+
+    def _finished(
+        self,
+        activity_type: ActivityType | None,
+        exercise_id: UUID | None,
+        exercise: str | None,
+    ) -> Select[tuple[Entry, TrainingSession]]:
+        """Live, finished sessions with their entries, matching every filter
+        given; `exercise` matches the name of an exercise with a live set."""
+        statement = (
+            select(Entry, TrainingSession)
+            .join(
+                TrainingSession,
+                (TrainingSession.id == Entry.id)
+                & (TrainingSession.user_id == Entry.user_id),
+            )
+            .where(
+                Entry.user_id == self.user_id,
+                Entry.deleted_at.is_(None),
+                TrainingSession.deleted_at.is_(None),
+                TrainingSession.finished_at.is_not(None),
+            )
+        )
+        if activity_type is not None:
+            statement = statement.where(TrainingSession.activity_type == activity_type)
+        if exercise_id is None and exercise is None:
+            return statement
+        sets = select(RecordedSet.id).where(
+            RecordedSet.user_id == self.user_id,
+            RecordedSet.session_id == TrainingSession.id,
+            RecordedSet.deleted_at.is_(None),
+        )
+        if exercise_id is not None:
+            sets = sets.where(RecordedSet.exercise_id == exercise_id)
+        if exercise is not None:
+            sets = sets.join(
+                Exercise,
+                (Exercise.id == RecordedSet.exercise_id)
+                & (Exercise.user_id == RecordedSet.user_id),
+            ).where(contains(Exercise.name, exercise))
+        return statement.where(sets.exists())
+
+    async def between(
+        self,
+        start: date,
+        end: date,
+        *,
+        activity_type: ActivityType | None = None,
+        exercise_id: UUID | None = None,
+        exercise: str | None = None,
+    ) -> Sequence[tuple[Entry, TrainingSession]]:
+        """Finished sessions dated `start` to `end`, oldest first."""
+        rows = await self.session.execute(
+            self._finished(activity_type, exercise_id, exercise)
+            .where(Entry.local_date.between(start, end))
+            .order_by(
+                Entry.local_date,
+                Entry.local_time.nulls_last(),
+                Entry.created_at,
+                Entry.id,
+            )
+        )
+        return rows.tuples().all()
+
+    async def newest(
+        self,
+        before: date | None,
+        limit: int,
+        *,
+        activity_type: ActivityType | None = None,
+        exercise_id: UUID | None = None,
+        exercise: str | None = None,
+    ) -> Sequence[tuple[Entry, TrainingSession]]:
+        """The newest `limit` finished sessions dated before `before` (T82)."""
+        statement = self._finished(activity_type, exercise_id, exercise)
+        if before is not None:
+            statement = statement.where(Entry.local_date < before)
+        rows = await self.session.execute(
+            statement.order_by(
+                Entry.local_date.desc(),
+                Entry.local_time.desc().nulls_last(),
+                Entry.created_at.desc(),
+                Entry.id.desc(),
+            ).limit(limit)
+        )
+        return rows.tuples().all()
 
     async def in_progress(self) -> TrainingSession | None:
         """The User's one live workout still in progress, if any (T74)."""

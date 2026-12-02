@@ -180,6 +180,8 @@ def _stages() -> list[Callable[[Ids], list[Step]]]:
     def season(ids: Ids) -> list[Step]:
         squat = ids["exercise"]
         return [
+            # The meal setup recorded, found by its words (T82).
+            ("list_meals", {"q": "oats", "limit": 5}),
             ("make_season_current", {"season_id": ids["season"]}),
             ("edit_season", {"season_id": ids["season"], "name": "Cutting season"}),
             ("read_season", {"season_id": ids["season"]}),

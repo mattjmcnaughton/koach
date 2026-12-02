@@ -293,10 +293,18 @@ async def _read_exercise_records(
 
 
 class ListTrainingSessionsIn(ToolInput):
-    """Sessions dated `start` to `end` inclusive, at most a year apart."""
+    """Either `start` and `end` (inclusive, at most a year apart, oldest
+    first), or the newest `limit` sessions dated before `before`, newest
+    first. The other filters apply either way; `exercise` matches an exercise
+    name, ignoring case."""
 
-    start: date
-    end: date
+    start: date | None = None
+    end: date | None = None
+    before: date | None = None
+    limit: int | None = Field(default=None, ge=1, le=50)
+    activity_type: ActivityType | None = None
+    exercise_id: UUID | None = None
+    exercise: str | None = Field(default=None, min_length=1, max_length=100)
 
 
 class SessionsReply(BaseModel):
@@ -306,17 +314,18 @@ class SessionsReply(BaseModel):
 async def _list_training_sessions(
     context: ToolCallContext, body: ListTrainingSessionsIn
 ) -> ToolOutcome:
-    if body.end < body.start or (body.end - body.start).days > 366:
-        raise ToolInputError("end is on or after start, at most a year later.")
     found = await training.list_training_sessions(
-        context.sessions, context.actor.user_id, body.start, body.end
+        context.sessions,
+        context.actor.user_id,
+        **body.model_dump(exclude_none=True),
     )
     return ToolOutcome(
         reply=SessionsReply(training_sessions=[session_reply(s) for s in found]),
         result={
             "read": "training_sessions",
-            "from": body.start.isoformat(),
-            "to": body.end.isoformat(),
+            # References only: `exercise` is the person's words.
+            **body.model_dump(mode="json", exclude_none=True, exclude={"exercise"}),
+            "found": len(found),
         },
     )
 
@@ -492,7 +501,10 @@ TRAINING_TOOLS: tuple[CatalogTool, ...] = (
     CatalogTool(
         name="list_training_sessions",
         description=(
-            "The person's training sessions between two dates, with their sets. "
+            "The person's finished training sessions with their sets: between "
+            "two dates, oldest first, or the newest ones before a date, newest "
+            "first. Filter by activity_type, exercise_id or exercise (a name). "
+            "For the last session with an exercise, give exercise and limit 1. "
             "Loads in kg, distances in metres, durations in seconds."
         ),
         operation="GET /api/training-sessions",

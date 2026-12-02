@@ -42,7 +42,6 @@ import structlog
 from sqlalchemy import distinct, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from koach.domain.dates import local_date
 from koach.models.suggestion_runs import SkippedReason, SuggestionRun
 from koach.repositories.conversation import TurnRepository
 from koach.repositories.entries import EntryRepository
@@ -253,7 +252,7 @@ async def _suggest(
     profile = await get_profile(sessions, actor.user_id)
     person_instructions = await get_instructions(sessions, actor.user_id)
     deps = SuggestionDeps(
-        today=local_date(datetime.now(UTC), profile.time_zone),
+        now=datetime.now(UTC),
         time_zone=profile.time_zone,
         instructions=person_instructions.text,
     )

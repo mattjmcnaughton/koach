@@ -12,6 +12,7 @@ import pytest
 from pydantic_ai.messages import ModelRequest, TextPart, ToolCallPart, UserPromptPart
 from sqlalchemy import text
 
+from koach.domain.dates import SENT_LINE
 from koach.services import conversation
 from koach.services.models_stub import scripted_model
 from tests.integration import test_auth
@@ -39,9 +40,10 @@ pytestmark = pytest.mark.anyio
 
 
 def _said(messages) -> list[str]:
-    """The person's words the model was given, in order."""
+    """The person's words the model was given, in order, without their
+    sent lines (T82)."""
     return [
-        part.content
+        SENT_LINE.sub("", part.content)
         for message in messages
         if isinstance(message, ModelRequest)
         for part in message.parts

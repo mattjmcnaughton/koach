@@ -22,7 +22,7 @@ keeps the entry's source, and the audit log names who made it (1.4).
 Estimate marks follow `domain.estimates`: an agent's write never clears one.
 """
 
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field
 from datetime import date, time
 from decimal import Decimal
@@ -291,15 +291,22 @@ async def list_entries(
     """The User's live entries dated `start` to `end`, oldest first (LOG-1)."""
     async with sessions() as session:
         entries = await EntryRepository(session, user_id).between(start, end)
-        ids = [entry.id for entry in entries]
-        measurements = await MeasurementRepository(session, user_id).for_entries(ids)
-        meals = await MealRepository(session, user_id).for_entries(ids)
-        portions = await PortionRepository(session, user_id).for_meals(list(meals))
-        drinks = await DrinkRepository(session, user_id).for_entries(ids)
-        reflections = await ReflectionRepository(session, user_id).for_entries(ids)
-        names = await agent_names(
-            session, user_id, {e.agent_id for e in entries if e.agent_id}
-        )
+        return await recorded_entries(session, user_id, entries)
+
+
+async def recorded_entries(
+    session: AsyncSession, user_id: UUID, entries: Sequence[Entry]
+) -> list[RecordedEntry]:
+    """`entries` with their kinds' values, in the order given."""
+    ids = [entry.id for entry in entries]
+    measurements = await MeasurementRepository(session, user_id).for_entries(ids)
+    meals = await MealRepository(session, user_id).for_entries(ids)
+    portions = await PortionRepository(session, user_id).for_meals(list(meals))
+    drinks = await DrinkRepository(session, user_id).for_entries(ids)
+    reflections = await ReflectionRepository(session, user_id).for_entries(ids)
+    names = await agent_names(
+        session, user_id, {e.agent_id for e in entries if e.agent_id}
+    )
     return [
         RecordedEntry(
             entry,

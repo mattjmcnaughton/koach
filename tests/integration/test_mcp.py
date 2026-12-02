@@ -311,7 +311,7 @@ async def test_external_turns_stay_out_of_the_built_in_agents_history(
     for n in range(3):
         await agents(created["key"]).call("record_entry", _steps(uuid4(), str(n)))
     async with sessions() as session:
-        messages = await history_for(session, user_id, asked, uuid4())
+        messages = await history_for(session, user_id, asked, uuid4(), time_zone="UTC")
     # Only the person's Turn: no external tool calls replayed to the model.
     assert len(messages) == 1
     assert "record_entry" not in str(messages)

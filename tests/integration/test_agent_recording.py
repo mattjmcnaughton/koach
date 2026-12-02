@@ -40,6 +40,7 @@ from pydantic_ai.models.instrumented import InstrumentationSettings
 from sqlalchemy import text
 
 from koach.agents import koach as koach_agent
+from koach.domain.dates import SENT_LINE
 from koach.services import conversation
 from koach.services.agent_mode import change_agent_mode
 from koach.services.models_stub import scripted_model
@@ -510,7 +511,9 @@ async def test_a_question_ends_the_turn_and_the_answer_continues_with_the_photo(
         for part in message.parts
         if isinstance(part, UserPromptPart)
     ]
-    assert prompts[0] == f"lunch\n{conversation.photo_gone(1)}"
+    # After its sent line (T82), the words and a note that the photo is gone.
+    assert SENT_LINE.match(prompts[0])
+    assert SENT_LINE.sub("", prompts[0]) == f"lunch\n{conversation.photo_gone(1)}"
     assert len(_photos_sent(seen, 1)) == 1
     # A reply that only asked adds no empty words to the history.
     assert not any(

@@ -430,3 +430,17 @@ async def test_the_stub_makes_each_list_in_turn_naming_what_earlier_calls_create
     )
     assert seen == [("create_template", "Upper"), ("plan_workout", "id-Upper")]
     assert result.output == "Planned."
+
+
+@pytest.mark.anyio
+async def test_a_sent_line_does_not_change_the_stub_reply():
+    # History starts each person's message with when it was sent (T82); the
+    # stub's reply must not change with that clock.
+    agent = Agent(stub_model())
+    plain = (await agent.run("I did legs yesterday")).output
+    for sent in (
+        "Monday 30 November 2026, 11:30 pm",
+        "Friday 4 December 2026, 6:02 am",
+    ):
+        stamped = await agent.run(f"[Sent {sent}]\nI did legs yesterday")
+        assert stamped.output == plain

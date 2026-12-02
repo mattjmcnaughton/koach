@@ -1,7 +1,7 @@
 """Meals, portions, drinks and usual meals, one User's, without deleted ones."""
 
 from collections.abc import Sequence
-from datetime import time
+from datetime import date, time
 from uuid import UUID
 
 from sqlalchemy import func, select, update
@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from koach.models.entries import Entry
 from koach.models.food import Drink, Meal, Portion, UsualMeal, UsualMealPortion
-from koach.repositories.base import UserRepository
+from koach.repositories.base import UserRepository, contains
 
 
 class MealRepository(UserRepository[Meal]):
@@ -20,6 +20,42 @@ class MealRepository(UserRepository[Meal]):
             return {}
         rows = await self.session.scalars(self.select().where(Meal.id.in_(ids)))
         return {row.id: row for row in rows}
+
+    async def newest(
+        self, *, q: str | None, before: date | None, limit: int
+    ) -> Sequence[Entry]:
+        """The entries of the newest `limit` live meals dated before `before`
+        whose description or a live portion's food contains `q`, ignoring
+        case (T82)."""
+        statement = (
+            select(Entry)
+            .join(Meal, (Meal.id == Entry.id) & (Meal.user_id == Entry.user_id))
+            .where(
+                Entry.user_id == self.user_id,
+                Entry.deleted_at.is_(None),
+                Meal.deleted_at.is_(None),
+            )
+        )
+        if before is not None:
+            statement = statement.where(Entry.local_date < before)
+        if q is not None:
+            foods = select(Portion.id).where(
+                Portion.user_id == self.user_id,
+                Portion.meal_id == Meal.id,
+                Portion.deleted_at.is_(None),
+                contains(Portion.food, q),
+            )
+            statement = statement.where(contains(Meal.description, q) | foods.exists())
+        return (
+            await self.session.scalars(
+                statement.order_by(
+                    Entry.local_date.desc(),
+                    Entry.local_time.desc().nulls_last(),
+                    Entry.created_at.desc(),
+                    Entry.id.desc(),
+                ).limit(limit)
+            )
+        ).all()
 
 
 class PortionRepository(UserRepository[Portion]):

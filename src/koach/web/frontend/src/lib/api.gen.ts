@@ -879,7 +879,13 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    get?: never;
+    /**
+     * Read Meals
+     * @description The newest `limit` meals dated before `before`, newest first (T82).
+     *
+     *     `q` matches a meal's description or one of its foods, ignoring case.
+     */
+    get: operations["read_meals_api_meals_get"];
     put?: never;
     /**
      * Record Meal
@@ -1931,7 +1937,11 @@ export interface paths {
     };
     /**
      * Read Training Sessions
-     * @description The User's training sessions dated `from` to `to` inclusive, oldest first.
+     * @description The User's finished training sessions matching every filter given.
+     *
+     *     With `from` and `to`, those dated between them inclusive, oldest first.
+     *     Without them, the newest `limit` (default 10) dated before `before`,
+     *     newest first (T82). `exercise` matches an exercise name, ignoring case.
      */
     get: operations["read_training_sessions_api_training_sessions_get"];
     put?: never;
@@ -8377,6 +8387,48 @@ export interface operations {
       };
     };
   };
+  read_meals_api_meals_get: {
+    parameters: {
+      query?: {
+        q?: string | null;
+        before?: string | null;
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["EntriesOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
   record_meal_api_meals_post: {
     parameters: {
       query?: never;
@@ -11047,9 +11099,14 @@ export interface operations {
   };
   read_training_sessions_api_training_sessions_get: {
     parameters: {
-      query: {
-        from: string;
-        to: string;
+      query?: {
+        from?: string | null;
+        to?: string | null;
+        before?: string | null;
+        limit?: number | null;
+        activity_type?: ("strength" | "ride" | "run" | "walk" | "ruck" | "other") | null;
+        exercise_id?: string | null;
+        exercise?: string | null;
       };
       header?: never;
       path?: never;
