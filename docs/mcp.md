@@ -73,7 +73,8 @@ header.
 - It can see the offers it and Koach's agent made with `read_offers` and
   `read_offer`, but it cannot apply or decline them: only you can, in Koach.
 - Nothing on `PERSON_ONLY` is offered: credentials (model key, API keys,
-  sign-in), the agent mode, Delete all my data and the conversation's routes.
+  sign-in), the agent mode, Delete all my data, the conversation's routes and
+  reminders (their times and Devices).
 - What it records shows its key's name, and each call appears in that key's
   own conversation in Koach, named after it, on its Turn for the hour (AGT-2,
   ADR 0017). Revoking the key leaves the conversation readable.

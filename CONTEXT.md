@@ -123,12 +123,16 @@ Koach added to the phone's Home Screen: the same web app, opened full screen fro
 _Avoid_: PWA, native app
 
 **Notification**:
-A short message Koach sends to a Device, of a fixed set of kinds. It carries no personal health data and links back into Koach.
+A short message Koach sends to a Device, of a fixed set of kinds, and links back into Koach. It may name what is still open today ("protein not recorded"), so it is encrypted end to end to the Device: the push service carries it but can't read it (ADR 0018).
 _Avoid_: Push, alert, prompt
 
+**Reminder**:
+A Notification sent at a time the person set, only when something is missing: a planned workout not done (a workout in progress isn't done), or no food or a daily habit not recorded today. Never on an off day, at most once a day each, and never more than 2 hours late.
+_Avoid_: Nudge, alarm, streak warning
+
 **Device**:
-One browser or Home Screen app where the person allowed Notifications.
-_Avoid_: Subscription, endpoint
+One browser or Home Screen app where the person allowed Notifications; stored in `push_devices`.
+_Avoid_: Subscription, endpoint, push device
 
 ### Plans
 

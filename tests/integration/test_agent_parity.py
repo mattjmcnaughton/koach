@@ -25,6 +25,7 @@ from koach.services import (
     model_keys,
     oauth,
     offers,
+    reminders,
     series,
 )
 from koach.services.delete_user import delete_all_my_data
@@ -489,6 +490,21 @@ async def test_every_person_only_service_refuses_an_agent_actor(
             sessions, agent, uuid4(), CATALOG
         ),
         "POST /api/offers/{offer_id}/decline": lambda: offers.decline_offer(
+            sessions, agent, uuid4()
+        ),
+        "GET /api/reminders": lambda: reminders.read_settings(sessions, agent),
+        "PUT /api/reminders": lambda: reminders.set_times(
+            sessions, agent, workout_at=None, logging_at=None
+        ),
+        "POST /api/push-devices": lambda: reminders.register_device(
+            sessions,
+            agent,
+            endpoint="https://web.push.apple.com/synthetic",
+            p256dh="x",
+            auth="x",
+            user_agent=None,
+        ),
+        "DELETE /api/push-devices/{device_id}": lambda: reminders.remove_device(
             sessions, agent, uuid4()
         ),
         "POST /api/delete-all-my-data": lambda: delete_all_my_data(

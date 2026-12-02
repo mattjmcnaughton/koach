@@ -20,6 +20,12 @@ NOT_USER_DATA = {
     # Sign-in state like sign_in_starts: who answered a connect request, not
     # their data; it cascades with the User (R3 TDD 5.1).
     "oauth_requests",
+    # A browser's Web Push subscription: its endpoint and keys are capabilities
+    # never copied into the audit log, and it moves to whoever registers it
+    # again (T79). It cascades with the User.
+    "push_devices",
+    # The once-a-day claim of a reminder, not anything the User recorded (T79).
+    "reminder_sends",
 }
 
 

@@ -66,6 +66,14 @@ deployment `koach`). Changes apply on the next deploy.
   Koach provisions nothing and Users paste their own. Anyone who reads the Box's
   environment can mint keys with it, so keep the OpenRouter balance low and auto
   top-up off (ADR 0007).
+- `VAPID_PRIVATE_KEY`: the Web Push key reminders are signed with (ADR 0018),
+  a P-256 private key in base64url, from `uv run python -c "from
+  koach.domain.push import new_private_key; print(new_private_key())"`. Koach
+  refuses to start with a value that isn't one. Without it Koach sends no
+  reminder and You › Reminders says Notifications aren't set up. Changing it
+  invalidates every Device: each browser subscribes again on its next launch,
+  so a reminder can be missed until the person opens Koach. Notification links
+  use `PUBLIC_ORIGIN`.
 
 ## Model keys
 

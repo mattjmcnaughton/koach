@@ -231,6 +231,28 @@ async def test_delete_all_my_data_removes_everything_of_that_user_only(
                 ),
                 {"id": uuid4(), "u": user_id, "o": offer},
             )
+            # A reminder sent (T79).
+            await session.execute(
+                text(
+                    "INSERT INTO reminder_sends (user_id, kind, local_date, sent_at,"
+                    " outcome) VALUES (:u, 'workout', '2026-11-30', now(),"
+                    " 'delivered')"
+                ),
+                {"u": user_id},
+            )
+        # This browser's push subscription (T79).
+        device = await browser.koach.post(
+            "/api/push-devices",
+            json={
+                "endpoint": f"https://web.push.apple.com/{uuid4()}",
+                "keys": {
+                    "p256dh": "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcx"
+                    "aOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4",
+                    "auth": "BTBZMqHH6r4Tts7J_aSIgg",
+                },
+            },
+        )
+        assert device.status_code == 200, device.text
         # An entry and its measurement (T11), recorded as the person would.
         recorded = await browser.koach.post(
             "/api/measurements",
@@ -423,8 +445,10 @@ async def test_delete_all_my_data_removes_everything_of_that_user_only(
         "progression_rules",
         "portions",
         "profiles",
+        "push_devices",
         "recorded_sets",
         "reflections",
+        "reminder_sends",
         "seasons",
         "set_targets",
         "sign_ins",

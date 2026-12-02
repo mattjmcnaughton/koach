@@ -24,7 +24,7 @@ from koach.domain.units import Units
 from koach.errors import AppError, InvalidFieldError, NotFoundError
 from koach.models.profiles import Profile
 from koach.repositories.profiles import ProfileRepository
-from koach.services import seasons, weather
+from koach.services import reminders, seasons, weather
 from koach.services.unit_of_work import Actor, unit_of_work
 
 
@@ -102,7 +102,8 @@ async def update_profile(
     )
     async with unit_of_work(actor, sessions) as session:
         profile = _found(await ProfileRepository(session, actor.user_id).current())
-        if time_zone is not None and time_zone != profile.time_zone:
+        moved = time_zone is not None and time_zone != profile.time_zone
+        if moved:
             profile.time_zone = time_zone
         if units is not None and units != profile.units:
             profile.units = units
@@ -117,4 +118,7 @@ async def update_profile(
                 setattr(profile, column, value)
         if home_place != "keep" and place != profile.home_place:
             profile.home_place = place
+    if moved:
+        # Reminder times follow the new zone (T79).
+        reminders.changed()
     return profile

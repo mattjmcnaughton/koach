@@ -714,6 +714,21 @@ for 3 hours, shared between Users in one city, and hold no User ID. Show
 | Search places | GET `/api/places?q=` → `{places: [{id, name, area}]}` | person; agents (`search_places`) | A read; `q` is 2 to 60 characters; at most 5 places; `502 weather_unavailable` when the provider cannot be reached |
 | Read the forecast | GET `/api/weather?days=` → `{place, fetched_at, attribution, days, units}` | person; agents (`read_weather`) | A read; `days` 1 to 7 (default 7) from today in the profile's time zone, each `{date, summary, high, low, rain, rain_chance, wind, gusts, hours: [{time, rain_chance, temperature, summary}]}` in the person's units (`units`: °C, mm, km/h or °F, in, mph). A day or value the provider left out is `null`, never 0. `409 home_location_needed` without a home city; `502 weather_unavailable` with the provider down, a timeout or an unreadable reply, unless a forecast younger than 12 hours is cached, which is served instead |
 
+## Reminders (T79)
+
+Browser only, with the sign-in rules above, and on `PERSON_ONLY`: a Device
+belongs to the browser that allowed Notifications, and the times are the
+person's (ADR 0018). The services refuse any agent actor (`403 browser_only`).
+Reminders go over Web Push: a tick every 5 minutes sends each one, at most once
+a day, from its time to 2 hours after, and only when something is missing.
+
+| Operation | Method and path | Who | Repeat-safe |
+| --------- | --------------- | --- | ----------- |
+| Read reminders | GET `/api/reminders` → `{workout_at, logging_at, vapid_public_key}` | person, browser only | A read. Times are local `HH:MM:SS` in the profile's zone; `null` is off, every profile's start. `vapid_public_key` is the key a browser subscribes with, `null` when the server has no `VAPID_PRIVATE_KEY` and sends nothing |
+| Set reminders | PUT `/api/reminders` `{workout_at, logging_at}` → as read | person, browser only | Both times, whole minutes; `null` turns one off. The same times again write nothing |
+| Register this Device | POST `/api/push-devices` `{endpoint, keys: {p256dh, auth}}` → `{id}` | person, browser only | A `PushSubscription.toJSON()`. Registering an endpoint again refreshes its keys. It moves to another person only with the same keys (the same browser, signed in as them); other keys are `409 conflict`. A person keeps their 10 most recently seen Devices. `422 push_endpoint_not_allowed` unless HTTPS on Apple's, Google's, Mozilla's or Microsoft's push service; `422 validation_failed` for keys that aren't a P-256 point and a 16-byte secret |
+| Forget a Device | DELETE `/api/push-devices/{device_id}` → 204 | person, browser only | One already gone, or another person's, changes nothing. A push service's 404 or 410 deletes it too |
+
 ## Off days (T42)
 
 An off day is a local date the person sets aside from the season (PLAN-8 to

@@ -1,5 +1,7 @@
 """FastAPI application factory."""
 
+import asyncio
+import contextlib
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -35,6 +37,7 @@ from koach.routers import (
     progress,
     progression_rules,
     reflections,
+    reminders,
     seasons,
     series,
     templates,
@@ -43,6 +46,7 @@ from koach.routers import (
     weather,
     weekly_review,
 )
+from koach.services import reminders as reminders_service
 from koach.services import suggestion_runs
 from koach.services.conversation import shutdown_replies
 from koach.telemetry import configure_telemetry
@@ -54,11 +58,19 @@ async def lifespan(app: FastAPI):
     """Application lifespan handler."""
     configure_logging()
     # Suggestion runs left waiting by the last process start now (TDD R2 7).
-    suggestion_runs.kick_all(app.dependency_overrides.get(get_sessions, get_sessions)())
-    async with app.state.mcp.serving():
-        yield
-        # Replies still running are saved as failed before the process goes (5.7).
-        await shutdown_replies()
+    sessions = app.dependency_overrides.get(get_sessions, get_sessions)()
+    suggestion_runs.kick_all(sessions)
+    # Reminders tick every 5 minutes in each process (T79, ADR 0014's pattern).
+    ticking = asyncio.create_task(reminders_service.run(sessions))
+    try:
+        async with app.state.mcp.serving():
+            yield
+            # Replies still running are saved as failed before the process goes (5.7).
+            await shutdown_replies()
+    finally:
+        ticking.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await ticking
 
 
 def create_app() -> FastAPI:
@@ -118,6 +130,8 @@ def create_app() -> FastAPI:
     # Home city and the forecast (R4 TDD 6).
     app.include_router(places.router)
     app.include_router(weather.router)
+    # Reminders over Web Push (T79).
+    app.include_router(reminders.router)
 
     # Mount frontend static files (only serves if dist/ exists)
     mount_frontend(app)

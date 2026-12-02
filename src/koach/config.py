@@ -7,6 +7,8 @@ from cryptography.fernet import Fernet
 from pydantic import AliasChoices, Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings
 
+from koach.domain.push import load_private_key
+
 # The model value that resolves to the deterministic stub (ADR 0003).
 STUB_MODEL = "stub"
 
@@ -73,6 +75,9 @@ class Settings(BaseSettings):
     # loopback address, for R3's end-to-end test only (T62); production
     # refuses to start with it (R3 TDD 5.3, constitution 5.5).
     oauth_allow_loopback_metadata: bool = False
+    # Reminders over Web Push (T79): the VAPID private key, a P-256 scalar in
+    # base64url. Without it Koach sends no push and You › Reminders says so.
+    vapid_private_key: SecretStr = SecretStr("")
 
     # Refusals must not echo secrets such as the database password.
     model_config = {
@@ -115,6 +120,16 @@ class Settings(BaseSettings):
                 ) from None
         elif self.environment == "production":
             raise ValueError("production MODEL_KEY_ENCRYPTION_KEY is not set")
+        return self
+
+    @model_validator(mode="after")
+    def _check_vapid_key(self) -> Self:
+        """Refuse a VAPID key that isn't one, rather than fail at the first send."""
+        if key := self.vapid_private_key.get_secret_value():
+            try:
+                load_private_key(key)
+            except ValueError:
+                raise ValueError("VAPID_PRIVATE_KEY is not a P-256 key") from None
         return self
 
     @model_validator(mode="after")

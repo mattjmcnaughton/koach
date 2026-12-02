@@ -393,6 +393,12 @@ PERSON_ONLY: dict[str, str] = {
     # Applying an agent's offer is the person's (constitution 2.2, AGT-22).
     "POST /api/offers/{offer_id}/apply": "offer decision",
     "POST /api/offers/{offer_id}/decline": "offer decision",
+    # Reminders (T79): a device belongs to the browser that allowed
+    # notifications, and the times are the person's to set.
+    "GET /api/reminders": "reminders",
+    "PUT /api/reminders": "reminders",
+    "POST /api/push-devices": "reminders",
+    "DELETE /api/push-devices/{device_id}": "reminders",
 }
 """Operations no agent reaches, in any mode, and why (ADR 0008, TDD 8).
 

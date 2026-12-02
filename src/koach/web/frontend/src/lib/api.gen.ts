@@ -1603,6 +1603,49 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/push-devices": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Register Push Device
+     * @description Keep this browser's push subscription; repeating it refreshes its keys.
+     *
+     *     The endpoint must be HTTPS on Apple's, Google's, Mozilla's or Microsoft's
+     *     push service (`422 push_endpoint_not_allowed`).
+     */
+    post: operations["register_push_device_api_push_devices_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/push-devices/{device_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * Remove Push Device
+     * @description Stop sending to a device. One already gone changes nothing.
+     */
+    delete: operations["remove_push_device_api_push_devices__device_id__delete"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/reflections": {
     parameters: {
       query?: never;
@@ -1641,6 +1684,35 @@ export interface paths {
      * @description Change a reflection's date, time, ratings or note; `null` clears one.
      */
     patch: operations["edit_reflection_api_reflections__entry_id__patch"];
+    trace?: never;
+  };
+  "/api/reminders": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read Reminders
+     * @description The workout and logging reminder times (null is off), and the key a
+     *     browser subscribes with (null when this server sends no push).
+     */
+    get: operations["read_reminders_api_reminders_get"];
+    /**
+     * Set Reminders
+     * @description Set both reminder times, local in the profile's time zone; null is off.
+     *
+     *     Each reminder is sent at most once a day, from its time to 2 hours after,
+     *     and only when something is missing: a workout on today's plan not done, or
+     *     no food or a daily habit not recorded. Never on an off day.
+     */
+    put: operations["set_reminders_api_reminders_put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
     trace?: never;
   };
   "/api/seasons": {
@@ -4620,6 +4692,30 @@ export interface components {
       /** Rules */
       rules: components["schemas"]["ProgressionRuleOut"][];
     };
+    /**
+     * PushDeviceIn
+     * @description A `PushSubscription.toJSON()`; `expirationTime` is ignored.
+     */
+    PushDeviceIn: {
+      /** Endpoint */
+      endpoint: string;
+      keys: components["schemas"]["PushKeys"];
+    };
+    /** PushDeviceOut */
+    PushDeviceOut: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+    };
+    /** PushKeys */
+    PushKeys: {
+      /** Auth */
+      auth: string;
+      /** P256Dh */
+      p256dh: string;
+    };
     /** ReadingOut */
     ReadingOut: {
       /** Answer */
@@ -4816,6 +4912,25 @@ export interface components {
       soreness: number | null;
       /** Stress */
       stress: number | null;
+    };
+    /**
+     * RemindersIn
+     * @description Both reminder times, local in the profile's time zone; null is off.
+     */
+    RemindersIn: {
+      /** Logging At */
+      logging_at: string | null;
+      /** Workout At */
+      workout_at: string | null;
+    };
+    /** RemindersOut */
+    RemindersOut: {
+      /** Logging At */
+      logging_at: string | null;
+      /** Vapid Public Key */
+      vapid_public_key: string | null;
+      /** Workout At */
+      workout_at: string | null;
     };
     /**
      * ResolvedLoadOut
@@ -10065,6 +10180,86 @@ export interface operations {
       };
     };
   };
+  register_push_device_api_push_devices_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PushDeviceIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PushDeviceOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  remove_push_device_api_push_devices__device_id__delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        device_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
   record_reflection_api_reflections_post: {
     parameters: {
       query?: never;
@@ -10129,6 +10324,77 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["EntryOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  read_reminders_api_reminders_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RemindersOut"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  set_reminders_api_reminders_put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["RemindersIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RemindersOut"];
         };
       };
       /** @description Validation Error */

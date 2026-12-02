@@ -7,11 +7,11 @@ Maintenance calories and the suggested target are never stored: they are
 worked out on read (`domain/calories.py`, constitution 1.6).
 """
 
-from datetime import date
+from datetime import date, time
 from decimal import Decimal
 from typing import Literal
 
-from sqlalchemy import BigInteger, Date, Integer, Numeric, Text
+from sqlalchemy import BigInteger, Date, Integer, Numeric, Text, Time
 from sqlalchemy.orm import Mapped, mapped_column
 
 from koach.db import Base
@@ -48,6 +48,10 @@ class Profile(UserOwned, Base):
     home_place_area: Mapped[str | None] = mapped_column(Text)
     home_latitude: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
     home_longitude: Mapped[Decimal | None] = mapped_column(Numeric(6, 2))
+    # Reminder times (T79), local in `time_zone`; null is off. Only the person
+    # sets them, in You › Reminders (PERSON_ONLY), so `edit_profile` can't.
+    workout_reminder_at: Mapped[time | None] = mapped_column(Time)
+    logging_reminder_at: Mapped[time | None] = mapped_column(Time)
 
     @property
     def home_place(self) -> Place | None:

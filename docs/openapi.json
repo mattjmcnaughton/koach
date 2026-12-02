@@ -7296,6 +7296,59 @@
         "title": "ProgressionRulesOut",
         "type": "object"
       },
+      "PushDeviceIn": {
+        "description": "A `PushSubscription.toJSON()`; `expirationTime` is ignored.",
+        "properties": {
+          "endpoint": {
+            "maxLength": 2048,
+            "title": "Endpoint",
+            "type": "string"
+          },
+          "keys": {
+            "$ref": "#/components/schemas/PushKeys"
+          }
+        },
+        "required": [
+          "endpoint",
+          "keys"
+        ],
+        "title": "PushDeviceIn",
+        "type": "object"
+      },
+      "PushDeviceOut": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "PushDeviceOut",
+        "type": "object"
+      },
+      "PushKeys": {
+        "properties": {
+          "auth": {
+            "maxLength": 100,
+            "title": "Auth",
+            "type": "string"
+          },
+          "p256dh": {
+            "maxLength": 200,
+            "title": "P256Dh",
+            "type": "string"
+          }
+        },
+        "required": [
+          "p256dh",
+          "auth"
+        ],
+        "title": "PushKeys",
+        "type": "object"
+      },
       "ReadingOut": {
         "properties": {
           "answer": {
@@ -7985,6 +8038,88 @@
           "estimated"
         ],
         "title": "ReflectionOut",
+        "type": "object"
+      },
+      "RemindersIn": {
+        "additionalProperties": false,
+        "description": "Both reminder times, local in the profile's time zone; null is off.",
+        "properties": {
+          "logging_at": {
+            "anyOf": [
+              {
+                "format": "time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Logging At"
+          },
+          "workout_at": {
+            "anyOf": [
+              {
+                "format": "time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workout At"
+          }
+        },
+        "required": [
+          "workout_at",
+          "logging_at"
+        ],
+        "title": "RemindersIn",
+        "type": "object"
+      },
+      "RemindersOut": {
+        "properties": {
+          "logging_at": {
+            "anyOf": [
+              {
+                "format": "time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Logging At"
+          },
+          "vapid_public_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vapid Public Key"
+          },
+          "workout_at": {
+            "anyOf": [
+              {
+                "format": "time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workout At"
+          }
+        },
+        "required": [
+          "workout_at",
+          "logging_at",
+          "vapid_public_key"
+        ],
+        "title": "RemindersOut",
         "type": "object"
       },
       "ResolvedLoadOut": {
@@ -17333,6 +17468,105 @@
         ]
       }
     },
+    "/api/push-devices": {
+      "post": {
+        "description": "Keep this browser's push subscription; repeating it refreshes its keys.\n\nThe endpoint must be HTTPS on Apple's, Google's, Mozilla's or Microsoft's\npush service (`422 push_endpoint_not_allowed`).",
+        "operationId": "register_push_device_api_push_devices_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PushDeviceIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushDeviceOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Register Push Device",
+        "tags": [
+          "reminders"
+        ]
+      }
+    },
+    "/api/push-devices/{device_id}": {
+      "delete": {
+        "description": "Stop sending to a device. One already gone changes nothing.",
+        "operationId": "remove_push_device_api_push_devices__device_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "device_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Device Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Remove Push Device",
+        "tags": [
+          "reminders"
+        ]
+      }
+    },
     "/api/reflections": {
       "post": {
         "description": "Record a reflection. Only its date is needed; a day may hold several.",
@@ -17446,6 +17680,88 @@
         "summary": "Edit Reflection",
         "tags": [
           "reflections"
+        ]
+      }
+    },
+    "/api/reminders": {
+      "get": {
+        "description": "The workout and logging reminder times (null is off), and the key a\nbrowser subscribes with (null when this server sends no push).",
+        "operationId": "read_reminders_api_reminders_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemindersOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Read Reminders",
+        "tags": [
+          "reminders"
+        ]
+      },
+      "put": {
+        "description": "Set both reminder times, local in the profile's time zone; null is off.\n\nEach reminder is sent at most once a day, from its time to 2 hours after,\nand only when something is missing: a workout on today's plan not done, or\nno food or a daily habit not recorded. Never on an off day.",
+        "operationId": "set_reminders_api_reminders_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemindersIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemindersOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Set Reminders",
+        "tags": [
+          "reminders"
         ]
       }
     },

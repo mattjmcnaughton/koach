@@ -1077,6 +1077,36 @@
           "temporary": false
         }
       ]
+    },
+    {
+      "username": "reminders-phone",
+      "email": "reminders-phone@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Rhea",
+      "lastName": "Synthetic",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "synthetic-password",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "reminders-desktop",
+      "email": "reminders-desktop@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Remy",
+      "lastName": "Synthetic",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "synthetic-password",
+          "temporary": false
+        }
+      ]
     }
   ]
 }

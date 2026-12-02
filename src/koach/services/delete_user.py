@@ -15,6 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from koach.models.sign_ins import SignIn
+from koach.services import reminders
 from koach.services.auth import OIDCProvider
 from koach.services.model_keys import revoke_provisioned
 from koach.services.profile import require_person_in_browser
@@ -54,6 +55,8 @@ async def delete_all_my_data(
             )
         )
         await delete_user(session, actor.user_id)
+    # The reminder tick's schedule no longer holds them (T79).
+    reminders.changed()
     try:
         return await provider.end_session_url(id_token)
     except (httpx.HTTPError, ValueError):
