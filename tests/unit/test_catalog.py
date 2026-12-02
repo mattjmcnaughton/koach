@@ -6,8 +6,10 @@ Every catalog tool names one documented operation, and every /api operation in
 
 import json
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
+from pydantic import ValidationError
 
 from koach.services.offers.lines import LINES
 from koach.services.tools import (
@@ -110,6 +112,21 @@ def test_tool_inputs_refuse_unknown_fields():
         assert issubclass(tool.input, ToolInput)
         schema = tool.input.model_json_schema()
         assert schema.get("additionalProperties") is False
+
+
+def test_an_agents_meal_title_is_short_and_can_still_be_cleared():
+    title = "x" * 60
+    story = title + " after workout; estimated from yesterday's shake"
+    record, edit = CATALOG["record_meal"].input, CATALOG["edit_meal"].input
+    known = {"entry_id": str(uuid4())}
+    assert record.model_validate({"local_date": "2026-12-02", "description": title})
+    assert edit.model_validate({**known, "description": f"  {title}  "})
+    for tool, base in ((record, {"local_date": "2026-12-02"}), (edit, known)):
+        with pytest.raises(ValidationError):
+            tool.model_validate({**base, "description": story})
+    cleared = edit.model_validate({**known, "description": None})
+    assert "description" in cleared.model_fields_set
+    assert cleared.model_dump()["description"] is None
 
 
 def test_free_text_reaches_the_model_wrapped_as_untrusted():

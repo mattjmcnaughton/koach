@@ -16,15 +16,14 @@ altered on the way. Replies wrap the person's words as untrusted data (4.3).
 """
 
 from datetime import date, time
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 
 from koach.domain.food import Nutrient
 from koach.dtos.food import (
     Amount,
-    Description,
     DrinkEdit,
     MealEdit,
     Name,
@@ -81,13 +80,26 @@ def _changes(portions: list[PortionEditArg]) -> list[food.PortionChange]:
 
 # --- meals --------------------------------------------------------------------
 
+# Tighter than the API's limit, which the person's own form keeps.
+MealName = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, max_length=60),
+    Field(
+        description=(
+            "The log's title for the meal: a few words naming the food, such "
+            'as "Fairlife protein shake". Never how you estimated it or what '
+            "the person said."
+        )
+    ),
+]
+
 
 class RecordMealIn(ToolInput):
     """Portions, totals only, or `usual_meal_id`; only `local_date` is needed."""
 
     local_date: date
     local_time: time | None = None
-    description: Description | None = None
+    description: MealName | None = None
     totals: Nutrients | None = None
     portions: list[PortionArg] = Field(default_factory=list, max_length=50)
     usual_meal_id: UUID | None = None
@@ -116,6 +128,7 @@ class EditMealIn(ToolInput, MealEdit):
     """Set the fields given; `portions`, when given, is the whole new list."""
 
     entry_id: UUID
+    description: MealName | None = None
     portions: list[PortionEditArg] | None = Field(default=None, max_length=50)
     totals_estimated: list[Nutrient] = Field(default_factory=list)
 
@@ -308,9 +321,11 @@ FOOD_TOOLS: tuple[CatalogTool, ...] = (
     CatalogTool(
         name="record_meal",
         description=(
-            "Record a meal the person asked you to record: its portions (each a "
-            "food with what they said of its amount, nutrients and labels), or "
-            "totals only, or a usual meal by `usual_meal_id`. Calories in kcal, "
+            "Record a meal the person asked you to record: a short description "
+            "naming the food, which the log shows as its title, and its portions "
+            "(each a food with what they said of its amount, nutrients and "
+            "labels), or totals only, or a usual meal by `usual_meal_id`. "
+            "Calories in kcal, "
             "protein, carbs and fat in grams, fibre_g, sugar_g and "
             "saturated_fat_g in grams and sodium_mg in milligrams. Mark your "
             "estimates; leave out what is unknown."

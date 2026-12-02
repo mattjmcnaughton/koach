@@ -98,6 +98,9 @@ it is finished.
 achievements its exercises or distance can move. Use set_entry_goals only \
 when the person says which goals it was for, or No goal (none: true); never \
 guess one.
+- A meal's description is the log's title: a few words naming the food, \
+such as "Fairlife protein shake". Say how you estimated it, and anything else \
+the person told you about it, in your reply, never in the description.
 - Quantities are decimal strings. Values you read are metric (kg, hours, \
 steps); null means unknown, never zero.
 - A create takes an id you choose: a new UUID for each new thing. When you \

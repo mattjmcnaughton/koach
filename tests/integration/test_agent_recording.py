@@ -205,6 +205,45 @@ async def test_two_eggs_and_toast_records_a_meal_of_estimates(
     assert "calories" in totals["estimated"]
 
 
+async def test_an_agents_meal_title_names_the_food_not_how_it_was_estimated(
+    browsers, sessions, run_turn
+):
+    ada, user_id = await _signed_in(browsers)
+    shake = {"food": "Fairlife protein shake", "calories": "230", "protein": "42",
+             "estimated": ["calories", "protein"]}  # fmt: skip
+    story = (
+        "Fairlife protein shake after workout; estimated using the Core Power "
+        "shake logged yesterday."
+    )
+    seen = await run_turn(
+        sessions,
+        user_id,
+        ToolCallPart(
+            "record_meal",
+            {"local_date": DAY, "description": story, "portions": [shake]},
+        ),
+        ToolCallPart(
+            "record_meal",
+            {
+                "local_date": DAY,
+                "description": "Fairlife protein shake",
+                "portions": [shake],
+            },
+        ),
+        "Recorded your Fairlife shake, estimated from yesterday's Core Power.",
+        said="fairlife shake after my workout, same as the core power yesterday",
+    )
+    assert "the log's title" in seen.instructions()
+    refused, recorded = seen.returns()
+    assert refused.content == {"error": "validation_failed"}
+    assert "error" not in str(recorded.content)
+    [meal] = await _meals(ada)
+    assert meal["meal"]["description"] == "Fairlife protein shake"
+    # The person's own form keeps the API's longer limit.
+    body = {"id": str(uuid4()), "local_date": DAY, "description": story}
+    assert (await ada.koach.post("/api/meals", json=body)).status_code == 200
+
+
 async def test_asked_only_to_record_lunch_it_records_it_and_offers_the_rest(
     browsers, sessions, owner_engine, run_turn
 ):

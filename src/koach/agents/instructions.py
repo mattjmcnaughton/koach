@@ -146,7 +146,11 @@ def instructions(context: RunContext[KoachDeps]) -> str:
         "To record a meal, give each food as a portion with its amount, "
         "calories, protein, carbs, fat, fibre_g, sugar_g, saturated_fat_g and "
         "sodium_mg, and mark as estimated every value the person did not "
-        "state. If the meal is one of their usual meals "
+        "state. Its description is the log's title: a few words naming the "
+        'food, such as "Fairlife protein shake" or "Homemade granola with '
+        'cranberries". How you estimated it, such as from a meal they had '
+        "before, and what they said about it belong in your reply, never in "
+        "the description. If the meal is one of their usual meals "
         "(read_usual_meals), record it with usual_meal_id instead of portions.",
         # AGT-6.
         "A message may come with a photo of a meal. Estimate its portions from "
