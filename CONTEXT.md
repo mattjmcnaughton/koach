@@ -303,7 +303,7 @@ An AI acting for the person: the **built-in agent** or an **external agent**. It
 _Avoid_: Bot, assistant
 
 **Agent mode**:
-How far the person lets agents write, set in You and enforced by the server for the built-in agent and external agents alike: **Read only** (agents read and answer; every write is refused), **Ask first** (every write is an offer), or **Apply directly**, the default (what the person asks for is written at once, whatever it changes; anything the agent starts on its own is an offer). No agent can change the mode.
+How far the person lets agents write, set in You and enforced by the server. The built-in agent and **external agents** each have their own (T80, ADR 0020), so the person can let Claude Code apply directly while Koach asks first: **Read only** (agents read and answer; every write is refused), **Ask first** (every write is an offer), or **Apply directly**, the default (what the person asks for is written at once, whatever it changes; anything the agent starts on its own is an offer). Changes to Instructions and skills are offers in every mode. No agent can change either mode.
 
 **Instructions**:
 The person's own Markdown document of how they want agents to work with them, written in You. The built-in agent follows it every Turn, below its own rules, and every agent can read it. It never widens what an agent may do. Only the person writes it; from R2 an agent can offer a change, which always waits for the person's Apply, and the person can start an interview from You that ends in such an offer (default (recommendation), awaiting Matt; TDD R2 Q12).

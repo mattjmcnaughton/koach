@@ -112,7 +112,9 @@ async def test_read_only_refuses_a_connections_write(
     browsers, token_client, agents, owner_engine
 ):
     browser, _, tokens = await connected(browsers, token_client)
-    mode = await browser.koach.put("/api/agent-mode", json={"agent_mode": "read_only"})
+    mode = await browser.koach.put(
+        "/api/agent-mode/external", json={"external_agent_mode": "read_only"}
+    )
     assert mode.status_code == 200
     agent = agents(tokens["access_token"])
     refused = await agent.call("record_entry", _steps(uuid4()))

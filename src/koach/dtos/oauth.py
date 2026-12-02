@@ -35,6 +35,7 @@ class OAuthRequestOut(BaseModel):
     redirect_host: str
     # Every redirect is loopback: the app runs on a computer (Q13 default).
     loopback: bool
+    # Outside agents' mode, which the connection will write under (T80).
     agent_mode: AgentMode
     status: RequestStatus
 

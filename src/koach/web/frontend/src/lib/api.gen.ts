@@ -33,16 +33,36 @@ export interface paths {
     };
     /**
      * Read Agent Mode
-     * @description How far agents may write: `read_only` or `apply_directly`.
+     * @description How far agents may write: the built-in agent's mode and outside agents'.
      */
     get: operations["read_agent_mode_api_agent_mode_get"];
     /**
      * Set Agent Mode
-     * @description Set the agent mode for Koach and every external agent.
-     *
-     *     Waits for an agent write in flight.
+     * @description Set the built-in agent's mode. Waits for one of its writes in flight.
      */
     put: operations["set_agent_mode_api_agent_mode_put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/agent-mode/external": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Set External Agent Mode
+     * @description Set outside agents' mode, for every API key and connection over MCP.
+     *
+     *     Waits for an outside agent's write in flight.
+     */
+    put: operations["set_external_agent_mode_api_agent_mode_external_put"];
     post?: never;
     delete?: never;
     options?: never;
@@ -2266,13 +2286,21 @@ export interface components {
        */
       agent_mode: "read_only" | "ask_first" | "apply_directly";
     };
-    /** AgentModeOut */
+    /**
+     * AgentModeOut
+     * @description The built-in agent's mode, and outside agents' own mode over MCP (T80).
+     */
     AgentModeOut: {
       /**
        * Agent Mode
        * @enum {string}
        */
       agent_mode: "read_only" | "ask_first" | "apply_directly";
+      /**
+       * External Agent Mode
+       * @enum {string}
+       */
+      external_agent_mode: "read_only" | "ask_first" | "apply_directly";
     };
     /**
      * AnsweredOut
@@ -2483,7 +2511,8 @@ export interface components {
     };
     /**
      * ConversationOut
-     * @description One conversation: its Turns oldest first, and the agent mode beside it.
+     * @description One conversation: its Turns oldest first, and the agent mode beside it:
+     *     outside agents' own mode in an outside agent's conversation (T80).
      */
     ConversationOut: {
       /**
@@ -2988,6 +3017,14 @@ export interface components {
     ExercisesOut: {
       /** Exercises */
       exercises: components["schemas"]["ExerciseOut"][];
+    };
+    /** ExternalAgentModeIn */
+    ExternalAgentModeIn: {
+      /**
+       * External Agent Mode
+       * @enum {string}
+       */
+      external_agent_mode: "read_only" | "ask_first" | "apply_directly";
     };
     /**
      * FinishGoalsIn
@@ -4524,6 +4561,11 @@ export interface components {
       birth_date: string | null;
       /** Calorie Aim */
       calorie_aim: number | null;
+      /**
+       * External Agent Mode
+       * @enum {string}
+       */
+      external_agent_mode: "read_only" | "ask_first" | "apply_directly";
       /** Height Cm */
       height_cm: string | null;
       home_place: components["schemas"]["PlaceOut"] | null;
@@ -6413,6 +6455,48 @@ export interface operations {
     requestBody: {
       content: {
         "application/json": components["schemas"]["AgentModeIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AgentModeOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  set_external_agent_mode_api_agent_mode_external_put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ExternalAgentModeIn"];
       };
     };
     responses: {

@@ -68,7 +68,12 @@ async def _ada(browsers, mode: str):
 
 
 async def _mode(browser, mode: str) -> None:
+    """Outside agents' mode, which governs /mcp (T80); the built-in's matches."""
     changed = await browser.koach.put("/api/agent-mode", json={"agent_mode": mode})
+    assert changed.status_code == 200, changed.text
+    changed = await browser.koach.put(
+        "/api/agent-mode/external", json={"external_agent_mode": mode}
+    )
     assert changed.status_code == 200, changed.text
 
 
@@ -491,6 +496,99 @@ async def test_revoking_the_key_closes_its_open_offers(
     assert (closed["status"], closed["disconnected"]) == ("declined", True)
 
 
+# --- Outside agents' own mode (T80, ADR 0020) ---------------------------------------
+
+
+async def _external(browser, mode: str) -> None:
+    changed = await browser.koach.put(
+        "/api/agent-mode/external", json={"external_agent_mode": mode}
+    )
+    assert changed.status_code == 200, changed.text
+
+
+def _goal(season: str, title: str) -> dict:
+    return {
+        "id": str(uuid4()),
+        "season_id": season,
+        "title": title,
+        "kind": "reach",
+        "reads": "goal_values",
+        "direction": "at_most",
+        "threshold": "86",
+        "unit": "cm",
+        "started_on": "2026-11-23",
+        "first_system": {"title": "Measure on Sundays"},
+    }
+
+
+async def test_outside_agents_mode_is_their_own_and_apply_directly_writes_at_once(
+    browsers, agents, owner_engine
+):
+    """Plan 4.1: Apply directly by default whatever the built-in agent's mode;
+    Ask first offers; Read only refuses; the audit names the key."""
+    # The built-in agent is in Ask first; outside agents keep their default.
+    ada, user_id, _ = await _ada(browsers, "ask_first")
+    await _external(ada, "apply_directly")
+    profile = (await ada.koach.get("/api/profile")).json()
+    assert (profile["agent_mode"], profile["external_agent_mode"]) == (
+        "ask_first",
+        "apply_directly",
+    )
+    key = await _key(ada)
+    agent = agents(key["key"])
+    assert _made(await agent.call("read_profile", {}))["external_agent_mode"] == (
+        "apply_directly"
+    )
+
+    # Apply directly: a season and a goal exist at once, with no offer.
+    season = _made(
+        await agent.call(
+            "create_season",
+            {"id": str(uuid4()), "name": "Winter cut", "starts_on": "2026-11-23"},
+        )
+    )["season"]["id"]
+    made = _made(await agent.call("add_goal", _goal(season, "Waist at most 86 cm")))
+    goal_id = made["goal"]["id"]
+    assert "offered" not in made
+    goals = (await ada.koach.get(f"/api/seasons/{season}")).json()["goals"]
+    assert [g["goal"]["title"] for g in goals] == ["Waist at most 86 cm"]
+    assert await _offers(ada, status="open") == []
+    # The audit row names the agent: its key, over MCP.
+    audited = await _scalar(
+        owner_engine,
+        "SELECT source || ' ' || agent_id || ' ' || interface FROM audit_log"
+        " WHERE table_name = 'goals' AND operation = 'INSERT'"
+        " AND after->>'id' = :g",
+        g=goal_id,
+    )
+    assert audited == f"agent {key['id']} mcp"
+
+    # Ask first: the same kind of write is an offer of one write (T59).
+    await _external(ada, "ask_first")
+    before = await _scalar(owner_engine, WRITTEN)
+    second = _goal(season, "Waist at most 84 cm")
+    offered = _made(await agent.call("add_goal", second))
+    assert offered["offered"] is True, offered
+    assert "waiting in Koach" in offered["note"]
+    assert await _scalar(owner_engine, WRITTEN) == before
+    [card] = await _offers(ada, status="open")
+    assert card["id"] == offered["offer_id"]
+    # Once applied, a retry returns it as it stands, no longer "waiting".
+    applied = await ada.koach.post(f"/api/offers/{card['id']}/apply")
+    assert applied.json()["offer"]["status"] == "applied", applied.text
+    again = _made(await agent.call("add_goal", second))
+    assert (again["status"], again["note"]) == ("applied", None)
+
+    # Read only: refused with the named error, and nothing changes.
+    await _external(ada, "read_only")
+    before = await _scalar(owner_engine, WRITTEN)
+    refused = await agent.call("add_goal", _goal(season, "Waist at most 82 cm"))
+    assert "You › External agents" in _error(refused)
+    assert _error(refused).startswith("agent_mode_read_only:")
+    assert await _scalar(owner_engine, WRITTEN) == before
+    assert await _offers(ada, status="open") == []
+
+
 # --- ALWAYS_OFFERS: Instructions and skills (T52) ---------------------------------
 
 
@@ -508,6 +606,8 @@ async def test_edit_instructions_is_offered_over_mcp_in_either_mode(
     )
     offer_id = made["structuredContent"]["offer_id"]
     assert made["structuredContent"]["offered"] is True, made
+    # The reply tells the agent the change waits in Koach (T80).
+    assert "waiting in Koach" in made["structuredContent"]["note"]
     assert await _scalar(owner_engine, WRITTEN) == before
     assert (await ada.koach.get("/api/agent/instructions")).json()["revision"] == 0
     applied = await ada.koach.post(f"/api/offers/{offer_id}/apply")

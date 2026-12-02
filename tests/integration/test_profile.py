@@ -40,6 +40,7 @@ async def test_the_person_changes_time_zone_and_units(browsers, owner_engine):
         "time_zone": "America/New_York",
         "units": "us",
         "agent_mode": "apply_directly",
+        "external_agent_mode": "apply_directly",
         **UNSET_PROFILE_FIELDS,
     }
     changed = await ada.koach.patch(
@@ -50,6 +51,7 @@ async def test_the_person_changes_time_zone_and_units(browsers, owner_engine):
         "time_zone": "Europe/London",
         "units": "metric",
         "agent_mode": "apply_directly",
+        "external_agent_mode": "apply_directly",
         **UNSET_PROFILE_FIELDS,
     }
     # A field left out keeps its value.
@@ -58,6 +60,7 @@ async def test_the_person_changes_time_zone_and_units(browsers, owner_engine):
         "time_zone": "Europe/London",
         "units": "us",
         "agent_mode": "apply_directly",
+        "external_agent_mode": "apply_directly",
         **UNSET_PROFILE_FIELDS,
     }
     assert (await ada.me()).json()["profile"] == only_units.json()

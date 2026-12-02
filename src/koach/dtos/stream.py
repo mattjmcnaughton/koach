@@ -165,7 +165,8 @@ class ConversationPatchIn(BaseModel):
 
 
 class ConversationOut(BaseModel):
-    """One conversation: its Turns oldest first, and the agent mode beside it."""
+    """One conversation: its Turns oldest first, and the agent mode beside it:
+    outside agents' own mode in an outside agent's conversation (T80)."""
 
     id: UUID
     title: str
@@ -187,8 +188,17 @@ class AgentModeIn(BaseModel):
     agent_mode: AgentMode
 
 
+class ExternalAgentModeIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    external_agent_mode: AgentMode
+
+
 class AgentModeOut(BaseModel):
+    """The built-in agent's mode, and outside agents' own mode over MCP (T80)."""
+
     agent_mode: AgentMode
+    external_agent_mode: AgentMode
 
 
 # --- stream events ------------------------------------------------------------

@@ -16,7 +16,10 @@ class ProfileOut(BaseModel):
     time_zone: str
     units: Literal["metric", "us"]
     # How far agents may write (D20); changed only through /api/agent-mode.
+    # `agent_mode` is the built-in agent's; `external_agent_mode` outside
+    # agents' over MCP (T80).
     agent_mode: AgentMode
+    external_agent_mode: AgentMode
     # The calorie inputs (ACC-3), each null until set.
     birth_date: date | None
     sex: Sex | None

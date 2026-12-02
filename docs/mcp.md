@@ -24,7 +24,8 @@ Connect. An app that runs on your computer shows a note to connect only if you
 just started it. Everything the app reads goes to its provider (PRIV-5).
 
 A connection acts exactly as a key does: its name is on what it records, your
-agent mode applies (Read only refuses every write), and the audit log names it.
+external agents' mode applies (Read only refuses every write), and the audit
+log names it.
 It is listed in You › External agents beside keys; Disconnect stops it at once.
 Its access token lasts an hour and refreshes; a connection unused for 90 days
 lapses.
@@ -51,7 +52,9 @@ header.
 
 - Use every tool the built-in agent has, under the same rules (ADR 0008):
   it makes the writes you ask for, and its source and audit rows name it.
-- Your agent mode applies (R3 TDD 6.2, ADR 0012):
+- External agents have their own mode, apart from Koach's own agent's, set in
+  You › External agents and shared by every key and connection (T80, ADR 0020,
+  `external_agent_mode` in `read_profile`):
   - **Read only:** every write, and `offer_changes`, is refused with
     `agent_mode_read_only`. Reads work.
   - **Ask first:** each write becomes an offer of one write, a card in Koach
@@ -61,19 +64,21 @@ header.
     other, such as a habit in a system not yet applied, must come together
     through `offer_changes`; offered alone, the second is `404 not_found` with
     that hint.
-  - **Apply directly:** writes run at once. `offer_changes` still makes an
-    offer.
+  - **Apply directly**, the default: writes run at once, through the same
+    rules as the app, and the audit names the agent. `offer_changes` still
+    makes an offer.
 - Changes to your Instructions and skills (`edit_instructions`,
   `create_skill`, `edit_skill`, `delete_skill`) are always offers, in Ask
-  first and Apply directly alike (TDD R2 6.6): each is an offer of one write on
-  a Turn of its own, and nothing changes until you apply it. Read only refuses
+  first and Apply directly alike (TDD R2 6.6, ADR 0020): each is an offer of
+  one write on a Turn of its own, and nothing changes until you apply it. Its
+  reply's `note` tells the agent it waits in Koach. Read only refuses
   them. `edit_instructions` and `edit_skill` name the revision they read; an
   edit you make by hand before applying refuses the offer with
   `stale_revision`.
 - It can see the offers it and Koach's agent made with `read_offers` and
   `read_offer`, but it cannot apply or decline them: only you can, in Koach.
 - Nothing on `PERSON_ONLY` is offered: credentials (model key, API keys,
-  sign-in), the agent mode, Delete all my data, the conversation's routes and
+  sign-in), both agent modes, Delete all my data, the conversation's routes and
   reminders (their times and Devices).
 - What it records shows its key's name, and each call appears in that key's
   own conversation in Koach, named after it, on its Turn for the hour (AGT-2,
@@ -106,11 +111,10 @@ An external agent's offer is drafted whole in one `offer_changes` call:
 
 A **season setup** is an ordinary `offer_changes` call whose writes create a
 season and what it holds, in order: `create_season`, `make_season_current`,
-`add_goal`, `add_system`, `add_habit`, and so on. The server instructions ask
-agents to offer a setup, or anything that changes more than a handful of things,
-this way in any mode but Read only, so you see it whole before anything
-changes (Q11 default, awaiting Matt). Nothing enforces it: in Apply directly an
-agent that writes a setup directly is within the mode.
+`add_goal`, `add_system`, `add_habit`, and so on. In Apply directly the server
+instructions tell agents to make those same writes as ordinary creates, each
+with the ID it chose so later ones refer to it (T80, ADR 0020), and to use
+`offer_changes` in Ask first or when you ask to review the setup first.
 
 ### Season setup (T61)
 

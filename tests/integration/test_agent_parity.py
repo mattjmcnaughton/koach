@@ -449,7 +449,10 @@ async def test_every_person_only_service_refuses_an_agent_actor(
             SecretStr("not-a-model-key"),
         ),
         "DELETE /api/model-key": lambda: model_keys.remove_own(sessions, agent),
-        "GET /api/agent-mode": lambda: agent_mode.read_agent_mode(sessions, agent),
+        "GET /api/agent-mode": lambda: agent_mode.read_agent_modes(sessions, agent),
+        "PUT /api/agent-mode/external": lambda: agent_mode.change_agent_mode(
+            sessions, agent, "apply_directly", external=True
+        ),
         # Season's batch of goal charts (T87); agents use read_series.
         "GET /api/goal-series": lambda: series.read_goal_series(sessions, agent),
         "POST /api/conversation/turns/{agent_turn_id}/stop": lambda: (

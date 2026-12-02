@@ -848,8 +848,13 @@ async def test_the_agent_uses_the_app_then_read_only_refuses_every_write(
             "revision"
         ] == 0
 
-    # In Read only, each write is refused and nothing changes.
+    # In Read only, each write is refused and nothing changes: the built-in
+    # agent's mode, and outside agents' own (T80).
     mode = await browser.koach.put("/api/agent-mode", json={"agent_mode": "read_only"})
+    assert mode.status_code == 200
+    mode = await browser.koach.put(
+        "/api/agent-mode/external", json={"external_agent_mode": "read_only"}
+    )
     assert mode.status_code == 200
     before = await _scalar(owner_engine, WRITTEN)
     writes = [(name, args) for name, args in calls if CATALOG[name].writes]
@@ -982,7 +987,9 @@ async def test_in_ask_first_each_write_over_mcp_drafts_one_offer_and_nothing_els
     agent = agents(created.json()["key"])
 
     async def mode(value: str) -> None:
-        changed = await browser.koach.put("/api/agent-mode", json={"agent_mode": value})
+        changed = await browser.koach.put(
+            "/api/agent-mode/external", json={"external_agent_mode": value}
+        )
         assert changed.status_code == 200, changed.text
 
     drafted: set[str] = set()

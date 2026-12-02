@@ -169,6 +169,7 @@ async def test_first_sign_in_creates_one_user_with_the_browsers_profile(
         "time_zone": "America/Denver",
         "units": "us",
         "agent_mode": "apply_directly",
+        "external_agent_mode": "apply_directly",
         **UNSET_PROFILE_FIELDS,
     }
 
@@ -178,6 +179,7 @@ async def test_first_sign_in_creates_one_user_with_the_browsers_profile(
         "time_zone": "Europe/London",
         "units": "metric",
         "agent_mode": "apply_directly",
+        "external_agent_mode": "apply_directly",
         **UNSET_PROFILE_FIELDS,
     }
 

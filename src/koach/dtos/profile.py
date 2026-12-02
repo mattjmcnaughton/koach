@@ -96,6 +96,7 @@ def profile_out(profile: Profile) -> ProfileOut:
         time_zone=profile.time_zone,
         units=profile.units,
         agent_mode=profile.agent_mode,
+        external_agent_mode=profile.external_agent_mode,
         birth_date=profile.birth_date,
         sex=profile.sex,
         height_cm=profile.height_cm,

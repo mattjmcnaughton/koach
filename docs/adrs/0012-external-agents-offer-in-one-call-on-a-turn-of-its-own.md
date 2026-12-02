@@ -1,7 +1,9 @@
 # External agents offer in one call, on a Turn of its own
 
 **Status:** default (recommendation), awaiting Matt: proposed by the AI 2026-11-29 and adopted as the default R3 builds to while the owner is away; the owner may veto it; built in T59 (2026-11-29), except the `ALWAYS_OFFERS` tools, which wait on R2 T52 · **Builds on:**
-ADR 0008, ADR 0009, D15
+ADR 0008, ADR 0009, D15 · **Partly superseded by:** ADR 0020 (T80): outside
+agents have their own mode, defaulting to Apply directly; Ask first below is
+that mode's
 **Applies to:** R3 onward · **Constitution:** 2.1, 2.2, 3.4, 4.1 to 4.3, 8.2 · **PRD:** AGT-1, AGT-2, AGT-20, PLAT-5, PROP-3, PROP-5 · **TDD:** [R3](../technical/tdd-r3.md) 6 and 7, D37 to D39
 
 R2's offers gather the writes an agent drafts in one Turn and open when the Turn

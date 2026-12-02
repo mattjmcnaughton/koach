@@ -63,13 +63,21 @@ async def test_apply_directly_is_the_default_and_the_person_changes_it(
 ):
     ada, _ = await _signed_in(browsers)
     assert (await ada.koach.get("/api/agent-mode")).json() == {
-        "agent_mode": "apply_directly"
+        "agent_mode": "apply_directly",
+        "external_agent_mode": "apply_directly",
     }
     assert (await ada.me()).json()["profile"]["agent_mode"] == "apply_directly"
+    assert (await ada.me()).json()["profile"]["external_agent_mode"] == (
+        "apply_directly"
+    )
 
     changed = await ada.koach.put("/api/agent-mode", json={"agent_mode": "read_only"})
     assert changed.status_code == 200, changed.text
-    assert changed.json() == {"agent_mode": "read_only"}
+    # The built-in agent's mode only: outside agents keep their own (T80).
+    assert changed.json() == {
+        "agent_mode": "read_only",
+        "external_agent_mode": "apply_directly",
+    }
     assert (await ada.koach.get("/api/profile")).json()["agent_mode"] == "read_only"
 
     audited = "SELECT count(*) FROM audit_log WHERE table_name = 'profiles'"
@@ -79,10 +87,29 @@ async def test_apply_directly_is_the_default_and_the_person_changes_it(
     assert await _scalar(owner_engine, audited) == before
     # Ask first is the third mode (T40); nothing else is one.
     asked = await ada.koach.put("/api/agent-mode", json={"agent_mode": "ask_first"})
-    assert asked.json() == {"agent_mode": "ask_first"}
+    assert asked.json()["agent_mode"] == "ask_first"
     assert (await ada.koach.get("/api/profile")).json()["agent_mode"] == "ask_first"
     response = await ada.koach.put("/api/agent-mode", json={"agent_mode": "anything"})
     assert response.status_code == 422
+
+    # Outside agents' mode changes on its own, and leaves the built-in one.
+    external = await ada.koach.put(
+        "/api/agent-mode/external", json={"external_agent_mode": "read_only"}
+    )
+    assert external.status_code == 200, external.text
+    assert external.json() == {
+        "agent_mode": "ask_first",
+        "external_agent_mode": "read_only",
+    }
+    profile = (await ada.koach.get("/api/profile")).json()
+    assert (profile["agent_mode"], profile["external_agent_mode"]) == (
+        "ask_first",
+        "read_only",
+    )
+    wrong = await ada.koach.put(
+        "/api/agent-mode/external", json={"external_agent_mode": "anything"}
+    )
+    assert wrong.status_code == 422
 
 
 async def test_an_agent_credential_cannot_change_the_mode(browsers, sessions):
@@ -97,6 +124,14 @@ async def test_an_agent_credential_cannot_change_the_mode(browsers, sessions):
     )
     assert refused.status_code == 403
     assert refused.json()["error"]["code"] == "browser_session_required"
+    with pytest.raises(BrowserOnlyError):
+        await change_agent_mode(sessions, _agent(user_id), "read_only", external=True)
+    refused = await ada.koach.put(
+        "/api/agent-mode/external",
+        json={"external_agent_mode": "read_only"},
+        headers={"Authorization": "Bearer koach-key"},
+    )
+    assert refused.status_code == 403
     assert (await ada.koach.get("/api/agent-mode")).json()["agent_mode"] == (
         "apply_directly"
     )
@@ -161,7 +196,7 @@ async def test_changing_the_mode_waits_for_a_write_in_flight(
 
     finish_write.set()
     assert (await writing).status == "done"
-    assert await changing == "read_only"
+    assert (await changing).agent_mode == "read_only"
     # The write committed under the mode it read; the next one is refused.
     assert (
         await _scalar(

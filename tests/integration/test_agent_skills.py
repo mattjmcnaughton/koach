@@ -341,6 +341,7 @@ async def test_list_and_load_work_in_read_only_for_every_agent(sessions, owner_e
     on = await _skill(sessions, user_id, "Deload week")
     off = await _skill(sessions, user_id, "Long ride", enabled=False)
     await change_agent_mode(sessions, person(user_id), "read_only")
+    await change_agent_mode(sessions, person(user_id), "read_only", external=True)
     turn = await agent_turn(sessions, user_id)
     position = 0
     for actor in agents(user_id):

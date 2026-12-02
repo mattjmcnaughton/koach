@@ -34,9 +34,9 @@ const modes: Record<AgentMode, string> = {
   apply_directly: "Apply directly",
 };
 
-/** "Agent mode: Read only. Change it in You." */
+/** "External agents' mode: Read only. Change it in You › External agents." (T80) */
 export function modeLine(mode: AgentMode): string {
-  return `Agent mode: ${modes[mode]}. Change it in You.`;
+  return `External agents' mode: ${modes[mode]}. Change it in You › External agents.`;
 }
 
 /** Why the consent page can't ask, each with its own wording (R3 TDD 9). */

@@ -309,6 +309,13 @@ async def test_a_loopback_redirect_on_another_port_is_accepted_and_flagged(brows
         "agent_mode": "apply_directly",
         "status": "pending",
     }
+    # It is outside agents' mode, which the connection will write under (T80).
+    await browser.koach.put("/api/agent-mode", json={"agent_mode": "ask_first"})
+    await browser.koach.put(
+        "/api/agent-mode/external", json={"external_agent_mode": "read_only"}
+    )
+    shown = (await browser.koach.get(f"/api/oauth/requests/{rid}")).json()
+    assert shown["agent_mode"] == "read_only"
 
 
 # --- consent -------------------------------------------------------------------

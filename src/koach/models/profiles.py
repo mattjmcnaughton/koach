@@ -32,6 +32,11 @@ class Profile(UserOwned, Base):
     time_zone: Mapped[str] = mapped_column(Text)
     units: Mapped[Units] = mapped_column(Text)
     agent_mode: Mapped[AgentMode] = mapped_column(Text, server_default="apply_directly")
+    # Outside agents' own mode, over MCP (T80, ADR 0020); `agent_mode` is the
+    # built-in agent's.
+    external_agent_mode: Mapped[AgentMode] = mapped_column(
+        Text, server_default="apply_directly"
+    )
     birth_date: Mapped[date | None] = mapped_column(Date)
     sex: Mapped[Sex | None] = mapped_column(Text)
     # Exact metric; entered in cm or in feet and inches (U9).

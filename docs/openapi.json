@@ -86,6 +86,7 @@
         "type": "object"
       },
       "AgentModeOut": {
+        "description": "The built-in agent's mode, and outside agents' own mode over MCP (T80).",
         "properties": {
           "agent_mode": {
             "enum": [
@@ -95,10 +96,20 @@
             ],
             "title": "Agent Mode",
             "type": "string"
+          },
+          "external_agent_mode": {
+            "enum": [
+              "read_only",
+              "ask_first",
+              "apply_directly"
+            ],
+            "title": "External Agent Mode",
+            "type": "string"
           }
         },
         "required": [
-          "agent_mode"
+          "agent_mode",
+          "external_agent_mode"
         ],
         "title": "AgentModeOut",
         "type": "object"
@@ -664,7 +675,7 @@
         "type": "object"
       },
       "ConversationOut": {
-        "description": "One conversation: its Turns oldest first, and the agent mode beside it.",
+        "description": "One conversation: its Turns oldest first, and the agent mode beside it:\noutside agents' own mode in an outside agent's conversation (T80).",
         "properties": {
           "agent_mode": {
             "enum": [
@@ -2066,6 +2077,25 @@
           "exercises"
         ],
         "title": "ExercisesOut",
+        "type": "object"
+      },
+      "ExternalAgentModeIn": {
+        "additionalProperties": false,
+        "properties": {
+          "external_agent_mode": {
+            "enum": [
+              "read_only",
+              "ask_first",
+              "apply_directly"
+            ],
+            "title": "External Agent Mode",
+            "type": "string"
+          }
+        },
+        "required": [
+          "external_agent_mode"
+        ],
+        "title": "ExternalAgentModeIn",
         "type": "object"
       },
       "FinishGoalsIn": {
@@ -6855,6 +6885,15 @@
             ],
             "title": "Calorie Aim"
           },
+          "external_agent_mode": {
+            "enum": [
+              "read_only",
+              "ask_first",
+              "apply_directly"
+            ],
+            "title": "External Agent Mode",
+            "type": "string"
+          },
           "height_cm": {
             "anyOf": [
               {
@@ -6909,6 +6948,7 @@
           "time_zone",
           "units",
           "agent_mode",
+          "external_agent_mode",
           "birth_date",
           "sex",
           "height_cm",
@@ -12391,7 +12431,7 @@
     },
     "/api/agent-mode": {
       "get": {
-        "description": "How far agents may write: `read_only` or `apply_directly`.",
+        "description": "How far agents may write: the built-in agent's mode and outside agents'.",
         "operationId": "read_agent_mode_api_agent_mode_get",
         "responses": {
           "200": {
@@ -12421,7 +12461,7 @@
         ]
       },
       "put": {
-        "description": "Set the agent mode for Koach and every external agent.\n\nWaits for an agent write in flight.",
+        "description": "Set the built-in agent's mode. Waits for one of its writes in flight.",
         "operationId": "set_agent_mode_api_agent_mode_put",
         "requestBody": {
           "content": {
@@ -12466,6 +12506,58 @@
           }
         },
         "summary": "Set Agent Mode",
+        "tags": [
+          "agent mode"
+        ]
+      }
+    },
+    "/api/agent-mode/external": {
+      "put": {
+        "description": "Set outside agents' mode, for every API key and connection over MCP.\n\nWaits for an outside agent's write in flight.",
+        "operationId": "set_external_agent_mode_api_agent_mode_external_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExternalAgentModeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentModeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Set External Agent Mode",
         "tags": [
           "agent mode"
         ]

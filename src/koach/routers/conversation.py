@@ -184,7 +184,11 @@ async def get_conversation(
         started_by=found.started_by,
         archived=found.archived_at is not None,
         turns=[_turn(v) for v in views],
-        agent_mode=profile.agent_mode,
+        # An outside agent's conversation shows the mode its writes run under
+        # (T80, ADR 0020).
+        agent_mode=profile.external_agent_mode
+        if found.started_by == "external_agent"
+        else profile.agent_mode,
     )
 
 

@@ -689,6 +689,36 @@
       ]
     },
     {
+      "username": "outside-agents-phone",
+      "email": "outside-agents-phone@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Juno",
+      "lastName": "Synthetic",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "synthetic-password",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "outside-agents-desktop",
+      "email": "outside-agents-desktop@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Juno",
+      "lastName": "Synthetic",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "synthetic-password",
+          "temporary": false
+        }
+      ]
+    },
+    {
       "username": "reflect-phone",
       "email": "reflect-phone@example.test",
       "emailVerified": true,

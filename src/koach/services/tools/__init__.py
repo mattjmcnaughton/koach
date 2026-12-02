@@ -9,7 +9,8 @@ operation; `tests/unit/test_catalog.py` checks it against `docs/openapi.json`.
 - a **read** runs, then its tool call is saved as `done`;
 - a **write** runs in one transaction with its tool call's row, so an entry
   and the record of the call that made it commit together or not at all. In
-  that transaction it first reads the agent mode `FOR SHARE` and decides
+  that transaction it first reads the agent mode `FOR SHARE`, the outside
+  agents' own mode for a write over MCP (T80, ADR 0020), and decides
   (TDD R2 6.2, R3 6.2): in Read only it is refused with `403
   agent_mode_read_only` before the operation runs; in Ask first, and for a tool
   on `ALWAYS_OFFERS`, it is drafted into the Turn's offer instead of run
@@ -368,6 +369,8 @@ The Instructions and skill writes (T52), as accanto's `ALWAYS_PENDS` for
 AGENT.md and skills: `edit_instructions`, `create_skill`, `edit_skill` and
 `delete_skill`. Read only refuses them. Over MCP each is an offer of one write
 on a Turn of its own, in both modes (R3 TDD 6.2, T59): `_route` decides it.
+Outside agents' Apply directly leaves them offers too (T80, ADR 0020): a prompt
+injection reaching an outside agent must not rewrite them silently.
 """
 
 PERSON_ONLY: dict[str, str] = {
@@ -384,8 +387,9 @@ PERSON_ONLY: dict[str, str] = {
     "GET /api/model-key": "credential",
     "PUT /api/model-key": "credential",
     "DELETE /api/model-key": "credential",
-    # The agent mode is the limit on every agent write (T19, D20).
+    # The agent modes are the limit on every agent write (T19, D20, T80).
     "GET /api/agent-mode": "agent mode",
+    "PUT /api/agent-mode/external": "agent mode",
     # Season's one read of every goal card's chart (T87); agents read each
     # goal's series through read_series.
     "GET /api/goal-series": "screen batch of read_series",
@@ -626,7 +630,10 @@ async def _write(
             # One external agent's writes take turns (`api_keys.hold_agent`).
             await hold_agent(session, actor)
         # The mode first: held FOR SHARE, so a change waits for this write.
-        mode = await mode_for_write(session, actor.user_id)
+        # An outside agent's is its own (T80, ADR 0020).
+        mode = await mode_for_write(
+            session, actor.user_id, external=actor.interface == "mcp"
+        )
         if mode == "read_only":
             raise AgentModeReadOnlyError()
         if (

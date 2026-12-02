@@ -231,7 +231,9 @@ async def test_read_only_refuses_an_mcp_write_and_reads_still_work(
     browsers, agents, owner_engine
 ):
     browser, user_id, created = await _key(browsers)
-    mode = await browser.koach.put("/api/agent-mode", json={"agent_mode": "read_only"})
+    mode = await browser.koach.put(
+        "/api/agent-mode/external", json={"external_agent_mode": "read_only"}
+    )
     assert mode.status_code == 200
     agent = agents(created["key"])
     refused = await agent.call("record_entry", _steps(uuid4()))
@@ -244,7 +246,7 @@ async def test_read_only_refuses_an_mcp_write_and_reads_still_work(
         == 0
     )
     read = await agent.call("read_profile", {})
-    assert read["structuredContent"]["agent_mode"] == "read_only"
+    assert read["structuredContent"]["external_agent_mode"] == "read_only"
 
 
 async def test_concurrent_calls_take_distinct_positions(browsers, agents):

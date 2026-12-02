@@ -10,23 +10,47 @@ import { skillsSummary, useSkills } from "./skills/skills";
 type AgentMode = ApiResult<"/api/agent-mode">["agent_mode"];
 
 // Three modes (AGT-20, design.md Agent mode), narrowest first.
-const modes: { value: AgentMode; label: string; line: string }[] = [
+const modes: { value: AgentMode; label: string; line: Record<Which, string> }[] = [
   {
     value: "read_only",
     label: "Read only",
-    line: "Agents read and answer. They record and change nothing.",
+    line: {
+      agent: "Koach reads and answers. It records and changes nothing.",
+      external: "External agents read and answer. They record and change nothing.",
+    },
   },
   {
     value: "ask_first",
     label: "Ask first",
-    line: "Agents offer every change for you to apply, including agents you connect.",
+    line: {
+      agent: "Koach offers every change for you to apply.",
+      external: "External agents offer every change for you to apply here.",
+    },
   },
   {
     value: "apply_directly",
     label: "Apply directly",
-    line: "Agents can do what you can in Koach, except these settings.",
+    line: {
+      agent: "Koach can do what you can, except these settings.",
+      external: "External agents can do what you can, except these settings.",
+    },
   },
 ];
+
+/** Which mode: the built-in agent's, or external agents' over MCP (T80). */
+type Which = "agent" | "external";
+
+const field = {
+  agent: { key: "agent_mode", legend: "Agent mode" },
+  external: { key: "external_agent_mode", legend: "External agents' mode" },
+} as const;
+
+const note: Record<Which, string> = {
+  agent:
+    "Applies to Koach's own agent. External agents have their own mode, on their screen. No agent can change either, or any setting on this card.",
+  external:
+    "Applies to every app and key you connect. Changes to your Instructions and skills are always offered, in every mode. No agent can change this.",
+};
 
 /**
  * You's agent group (UI-8, TDD 8b): the agent mode, then the agent's Instructions,
@@ -41,7 +65,7 @@ export function AgentSection() {
       <h2 id="agent-title" className="font-display text-lg font-semibold">
         Agent
       </h2>
-      <AgentModeChoice />
+      <AgentModeChoice which="agent" />
       <div className="-mx-2 divide-y divide-line border-t border-line pt-1">
         <InstructionsRow />
         <SkillsRow />
@@ -54,22 +78,29 @@ export function AgentSection() {
 
 const modeKey = ["agent-mode"] as const;
 
-function AgentModeChoice() {
+/** One agent mode's three choices, saved as soon as one is picked. */
+export function AgentModeChoice({ which }: { which: Which }) {
   const client = useQueryClient();
+  const { key, legend } = field[which];
   const saved = useQuery({
     queryKey: modeKey,
     queryFn: () => apiFetch("/api/agent-mode"),
-    select: (data) => data.agent_mode,
+    select: (data) => data[key],
   });
   // The choice stays on screen while it saves, and after a failure (NFR-3).
   const [chosen, setChosen] = useState<AgentMode | null>(null);
   const save = useMutation({
-    mutationFn: (agent_mode: AgentMode) =>
-      apiFetch("/api/agent-mode", { method: "put", body: { agent_mode } }),
+    mutationFn: (mode: AgentMode) =>
+      which === "agent"
+        ? apiFetch("/api/agent-mode", { method: "put", body: { agent_mode: mode } })
+        : apiFetch("/api/agent-mode/external", {
+            method: "put",
+            body: { external_agent_mode: mode },
+          }),
     onSuccess: (result) => {
       client.setQueryData(modeKey, result);
       setChosen(null);
-      // The profile and the conversation carry the mode too.
+      // The profile and the conversation carry the modes too.
       client.invalidateQueries({ queryKey: ["profile"] });
       client.invalidateQueries({ queryKey: ["conversation"] });
     },
@@ -77,11 +108,11 @@ function AgentModeChoice() {
   const shown = chosen ?? saved.data;
 
   return (
-    <fieldset aria-describedby="agent-mode-note" className="space-y-1">
-      <legend className="mb-1 text-sm font-semibold">Agent mode</legend>
+    <fieldset aria-describedby={`${key}-note`} className="space-y-1">
+      <legend className="mb-1 text-sm font-semibold">{legend}</legend>
       {saved.isError ? (
         <div role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">
-          <p>Koach couldn't load the agent mode.</p>
+          <p>Koach couldn't load the {legend.toLowerCase()}.</p>
           <button
             type="button"
             onClick={() => saved.refetch()}
@@ -100,7 +131,7 @@ function AgentModeChoice() {
               <label className="relative flex min-h-11 cursor-pointer items-start gap-3 rounded-2xl p-2 transition-colors [@media(hover:hover)]:hover:bg-cream">
                 <input
                   type="radio"
-                  name="agent-mode"
+                  name={key}
                   value={mode.value}
                   checked={shown === mode.value}
                   disabled={save.isPending}
@@ -118,7 +149,7 @@ function AgentModeChoice() {
                 </span>
                 <span className="min-w-0">
                   <span className="block text-sm font-semibold">{mode.label}</span>
-                  <span className="block text-xs text-muted">{mode.line}</span>
+                  <span className="block text-xs text-muted">{mode.line[which]}</span>
                 </span>
               </label>
             </li>
@@ -129,9 +160,9 @@ function AgentModeChoice() {
         <div role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">
           <p>
             {save.error instanceof ApiError && save.error.code !== "network_error"
-              ? "Koach couldn't change the agent mode."
+              ? `Koach couldn't change the ${legend.toLowerCase()}.`
               : "That didn't reach Koach."}{" "}
-            The agent mode is still {modes.find((m) => m.value === saved.data)?.label}.
+            The {legend.toLowerCase()} is still {modes.find((m) => m.value === saved.data)?.label}.
           </p>
           <button
             type="button"
@@ -142,9 +173,8 @@ function AgentModeChoice() {
           </button>
         </div>
       )}
-      <p id="agent-mode-note" className="text-xs text-muted">
-        Applies to the agent and to external agents. No agent can change it, or any setting on this
-        card.
+      <p id={`${key}-note`} className="text-xs text-muted">
+        {note[which]}
       </p>
     </fieldset>
   );

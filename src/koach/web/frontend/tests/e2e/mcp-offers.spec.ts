@@ -49,6 +49,8 @@ async function freshUser(browser: Browser): Promise<Page> {
   await expect(page).toHaveURL(/\/today$/);
   await api(page, "patch", "/api/profile", { time_zone: zone, units: "us" });
   await api(page, "put", "/api/agent-mode", { agent_mode: "ask_first" });
+  // Claude's own mode, apart from the built-in agent's (T80).
+  await api(page, "put", "/api/agent-mode/external", { external_agent_mode: "ask_first" });
   // The stub's marker is the test's, not the person's words: screenshots show the words.
   await page.route(/\/api\/conversations(\/[^/?]+)?(\?|$)/, async (route) => {
     if (route.request().method() !== "GET") return route.fallback();
@@ -270,13 +272,21 @@ test("Claude's summary sits under its plain-text message, and Revoke closes it",
   await close(page);
 });
 
-test("You's Ask first line says connected agents offer too", async ({ browser }) => {
+test("You's Ask first is Koach's own, and connected agents' mode is on their screen", async ({
+  browser,
+}) => {
   const page = await freshUser(browser);
   await page.goto("/you");
   const agent = page.getByRole("region", { name: "Agent" });
   await expect(agent.getByRole("radio", { name: /Ask first/ })).toBeChecked();
+  await expect(agent.getByText("Koach offers every change for you to apply.")).toBeVisible();
+  await expect(agent).toContainText("External agents have their own mode, on their screen");
+  // T80: connected agents have their own mode, set here to Ask first too.
+  await page.goto("/you/agents");
+  const external = page.getByRole("group", { name: "External agents' mode" });
+  await expect(external.getByRole("radio", { name: /Ask first/ })).toBeChecked();
   await expect(
-    agent.getByText("Agents offer every change for you to apply, including agents you connect."),
+    external.getByText("External agents offer every change for you to apply here."),
   ).toBeVisible();
   await close(page);
 });

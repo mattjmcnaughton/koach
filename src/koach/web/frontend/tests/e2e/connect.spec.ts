@@ -83,7 +83,7 @@ test("the consent page asks who connects, and Cancel tells the app no", async ({
   await expect(page.getByText(/^Returns you to/)).toContainText("claude.example.test");
   await expect(page.getByText("This app runs on a computer.", { exact: false })).toHaveCount(0);
   await expect(page.getByLabel("Its name in Koach")).toHaveValue("Claude");
-  await expect(page.getByText("Agent mode: ", { exact: false })).toBeVisible();
+  await expect(page.getByText("External agents' mode: ", { exact: false })).toBeVisible();
   await expect(page.getByText("Everything Claude reads goes to its provider.")).toBeVisible();
   // No tabs: the person arrived from another app.
   await expect(page.getByRole("navigation", { name: "Main" })).toHaveCount(0);

@@ -104,7 +104,9 @@ async def test_agents_read_in_every_mode_and_set_the_home_city_as_the_mode_allow
     agent = agents(created["key"])
 
     async def mode(value: str) -> None:
-        changed = await browser.koach.put("/api/agent-mode", json={"agent_mode": value})
+        changed = await browser.koach.put(
+            "/api/agent-mode/external", json={"external_agent_mode": value}
+        )
         assert changed.status_code == 200, changed.text
 
     # Read only: both reads work; setting the home city is refused.

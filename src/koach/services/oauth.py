@@ -261,7 +261,8 @@ async def read_request(
     async with sessions() as session:
         row = await _bound(session, actor, request_id_, binding)
         mode = await session.scalar(
-            select(Profile.agent_mode).where(
+            # The mode this connection will write under: outside agents' (T80).
+            select(Profile.external_agent_mode).where(
                 Profile.user_id == actor.user_id, Profile.deleted_at.is_(None)
             )
         )

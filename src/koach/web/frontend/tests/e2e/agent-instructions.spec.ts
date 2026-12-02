@@ -70,7 +70,7 @@ test("You groups the agent's settings, and the agent mode saves", async ({ page 
   await page.goto("/you");
   const agent = page.getByRole("region", { name: "Agent" });
   await expect(agent.getByRole("radio", { name: /Apply directly/ })).toBeChecked();
-  await expect(agent).toContainText("Agents can do what you can in Koach, except these settings");
+  await expect(agent).toContainText("Koach can do what you can, except these settings");
   await expect(agent.getByRole("link", { name: /Instructions/ })).toContainText("Not written yet");
   await expect(agent.getByRole("link", { name: /Skills/ })).toContainText("None yet");
   await expect(agent.getByRole("link", { name: /Model key/ })).toBeVisible();

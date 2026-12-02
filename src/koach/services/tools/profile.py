@@ -55,7 +55,9 @@ PROFILE_TOOLS: tuple[CatalogTool, ...] = (
         name="read_profile",
         description=(
             "The person's profile: their time zone, the units they see, the "
-            "agent mode, which says whether you may write, and the inputs of the "
+            "agent modes, which say whether you may write (agent_mode is Koach's "
+            "own agent's; external_agent_mode is every agent over MCP's), and the "
+            "inputs of the "
             "calorie calculations (birth date, sex, height in cm, activity level, "
             "calorie aim), each null until set, and the home city forecasts are "
             "read for ({id, name, area}, null until set)."

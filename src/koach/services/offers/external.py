@@ -8,10 +8,10 @@ write wrapper sends here, after reading the mode `FOR SHARE` (6.2):
 
 - `offer_changes`, in any mode but Read only: the offer's ID is the agent's
   `id`, and each create in it carries the `id` the agent chose (6.3).
-- A plain write that drafts: in Ask first, and a tool on `ALWAYS_OFFERS` in
-  Ask first and Apply directly alike. It is an offer of one write with no title
-  or message (6.4, Q1 default, awaiting Matt). A create's offer is
-  `uuid5(created_id, "offer")`.
+- A plain write that drafts: in outside agents' Ask first, and a tool on
+  `ALWAYS_OFFERS` (Instructions and skills) in Ask first and Apply directly
+  alike (T80, ADR 0020). It is an offer of one write with no title or message
+  (6.4). A create's offer is `uuid5(created_id, "offer")`.
 
 **Repeats** (constitution 3.4). An offer's `input_digest` is the SHA-256 of
 the call's canonical tool name and input, its `id` included. An offer with a
@@ -86,14 +86,24 @@ class ExternalOffer:
     repeat: bool = False
 
 
+# Every offer's reply says where it waits, so an agent in Apply directly
+# whose Instructions or skill write became an offer says so (T80, ADR 0020).
+WAITING = (
+    "Nothing has changed yet: this offer is waiting in Koach, where only the"
+    " person applies or declines it. Tell them it is there."
+)
+
+
 class OneWriteReply(BaseModel):
-    """A plain write in Ask first: offered, not recorded (6.4)."""
+    """A plain write offered, not recorded: in Ask first, or on `ALWAYS_OFFERS`."""
 
     offered: Literal[True] = True
     offer_id: UUID
     status: OfferStatus
     line: UntrustedText
     created_id: UUID | None
+    # Only while it is open: a repeat can return one already applied or declined.
+    note: str | None
 
 
 class WholeOfferReply(BaseModel):
@@ -104,6 +114,7 @@ class WholeOfferReply(BaseModel):
     lines: list[OfferedWriteReply]
     # How many of each kind of change, by noun: the card's count.
     count: dict[str, int]
+    note: str | None
 
 
 def input_digest(name: str, client_id: UUID | None, arguments: dict[str, Any]) -> str:
@@ -186,6 +197,7 @@ async def _outcome(
         OfferedWriteReply(position=w.position, line=w.line, created_id=w.created_id)
         for w in view.writes
     ]
+    note = WAITING if offer.status == "open" else None
     reply: BaseModel
     if tool.name == OFFER_CHANGES:
         reply = WholeOfferReply(
@@ -193,6 +205,7 @@ async def _outcome(
             status=offer.status,
             lines=lines,
             count=dict(view.counts()),
+            note=note,
         )
     else:
         [only] = lines
@@ -201,6 +214,7 @@ async def _outcome(
             status=offer.status,
             line=only.line,
             created_id=only.created_id,
+            note=note,
         )
     return ToolOutcome(
         reply=reply,

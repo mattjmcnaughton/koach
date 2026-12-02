@@ -16,9 +16,12 @@ to change (constitution 3.3). The rules stay in the services:
   in `MountMCP` whatever FastMCP sends, so a client refreshes or starts OAuth.
 - **One actor.** Source `agent`, `agent_id` the key's or connection's ID,
   interface `mcp`.
-- **The agent mode** is applied by the catalog's write wrapper, as for the
-  built-in agent: in Read only, a write is refused with `agent_mode_read_only`;
-  in Ask first each write is an offer of one write (R3 TDD 6.4).
+- **Outside agents' own mode** (`external_agent_mode`, T80, ADR 0020) is
+  applied by the catalog's write wrapper: in Apply directly, the default, a
+  write runs at once through the same service operation as the app's; in Read
+  only it is refused with `agent_mode_read_only`; in Ask first each write is an
+  offer of one write (R3 TDD 6.4). Instructions and skill writes are offers in
+  every mode.
 - **Offers** (ADR 0012): `offer_changes`, `read_offers` and `read_offer` are
   offered. An offer is drafted whole in one call and sits on a Turn of its own
   (`services.offers.external`); only the person applies it, in Koach.
@@ -54,19 +57,25 @@ for the person who connected you, with an API key or through OAuth.
 
 - Make only the writes the person asked for; say anything else in your reply \
 instead of doing it.
-- read_profile returns the agent mode. In Read only, every write is refused \
-with agent_mode_read_only: say so and change nothing; the person can change \
-it in You in Koach. In Ask first, every write becomes an offer the person \
-applies in Koach (its reply says offered: true): say so, never that you \
-recorded it, and offer changes that depend on each other together with \
-offer_changes. No tool changes the mode, API keys or connections, the model \
-key, sign-in or Delete all my data.
-- Use offer_changes for a season setup and for anything that changes more \
-than a handful of things at once, in any mode but Read only, so the person \
-sees it whole before anything changes. Give a short message saying why; Koach \
-writes each line itself. Creates in offer_changes take an id you choose, and \
-later writes in the same offer refer to it.
-- A season setup lists its writes in the order they depend on each other: \
+- read_profile returns external_agent_mode: your mode, as an outside agent. \
+(agent_mode is Koach's own agent's, not yours.) In Apply directly, the \
+default, a write runs at once, as if the person made it in Koach: make it and \
+say what you recorded. In Read only, every write is refused with \
+agent_mode_read_only: say so and change nothing; the person can change it in \
+You › External agents in Koach. In Ask first, every write becomes an offer \
+the person applies in Koach (its reply says offered: true): say so, never \
+that you recorded it, and offer changes that depend on each other together \
+with offer_changes. No tool changes either mode, API keys or connections, the \
+model key, sign-in or Delete all my data.
+- Changes to the person's Instructions and skills are always offers, in \
+every mode: the reply says offered: true, and the person applies them in Koach.
+- In Apply directly, set up a season with ordinary creates, in the order \
+below, each with the id you chose so later calls refer to it. Use \
+offer_changes instead when the person asks to review it first, or in Ask \
+first: give a short message saying why; Koach writes each line itself, and \
+creates in it take an id you choose that later writes in the same offer \
+refer to.
+- A season setup makes its writes in the order they depend on each other: \
 create_season, make_season_current, add_goal (give first_system an id, or \
 name existing systems in system_ids: every goal needs a system), add_system \
 (goal_ids: the goals it serves), add_habit, set_habit_target, add_exercise, \
@@ -109,8 +118,8 @@ retry a create, reuse the same id and input, and Koach returns the original.
 
 _MESSAGES = {
     "agent_mode_read_only": (
-        "The person's agent mode is Read only, so agents can read but not record."
-        " They can change it in You in Koach."
+        "The person's mode for external agents is Read only, so you can read but"
+        " not record. They can change it in You › External agents in Koach."
     ),
     "too_many_open_offers": (
         "Ask the person to apply or decline the open offers in Koach first."
