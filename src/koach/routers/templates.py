@@ -52,6 +52,10 @@ def _target(t: SetTargetIn):
         load=None if t.load is None else (t.load.value, t.load.unit),
         load_percent=t.load_percent,
         rest_seconds=t.rest_seconds,
+        pace=None
+        if t.pace is None
+        else (t.pace.min_seconds, t.pace.max_seconds, t.pace.unit),
+        label=t.label,
     )
 
 

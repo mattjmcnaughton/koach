@@ -236,7 +236,7 @@ test("an exercise's rule in a workout follows it when the workout is saved", asy
     .getByRole("dialog", { name: "Your workouts" })
     .getByRole("button", { name: /Upper A/ })
     .click();
-  const sheet = page.getByRole("dialog", { name: "Edit workout" });
+  const sheet = page.getByRole("dialog", { name: "Upper A" });
   const benchRule = sheet.getByLabel("Progression rule for Bench press (optional)");
   await expect(benchRule).toHaveValue("");
   await benchRule.fill("Add 2.5 kg when all sets hit 5");

@@ -129,6 +129,7 @@ describe("exercisesIn", () => {
 });
 
 const target = {
+  id: "st",
   set_type: "working" as const,
   reps_min: 5,
   reps_max: 5,

@@ -1,0 +1,414 @@
+import { FailureNote, FoodDialog } from "@/features/food/FoodDialog";
+import type { Goal } from "@/features/season/format";
+import type { SetTargetOut } from "@/features/training/templates";
+import type { Exercise, RecordedSet, Units } from "@/features/training/training";
+import { OUTCOME_LABELS } from "@/features/week/plans";
+import { apiFetch } from "@/lib/api";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { type ReactNode, useState } from "react";
+import {
+  type PlanRecording,
+  changedLoad,
+  changedReps,
+  distanceText,
+  isSegments,
+  loadText,
+  missLine,
+  offPace,
+  paceClock,
+  paceUnit,
+  segmentPace,
+  segmentsLine,
+  targetsLine,
+} from "./planText";
+
+type Outcome = PlanRecording["suggested_outcome"];
+type Target = SetTargetOut;
+
+const chip =
+  "inline-flex min-h-11 items-center rounded-xl border px-3 text-sm font-semibold transition-colors duration-150 active:scale-[0.98]";
+const chipOff = `${chip} border-line-strong bg-card text-ink [@media(hover:hover)]:hover:bg-cream`;
+const chipOn = `${chip} border-pine bg-pine-soft text-pine-strong`;
+
+/**
+ * Finish (T73): what was planned beside what was recorded, the outcome Koach
+ * suggests for the person to confirm, effort, and Counts toward with ◎ the
+ * focus first, + Goal and No goal. The session is already recorded; Save
+ * sends only what was changed here, and Close keeps it as recorded.
+ */
+export function FinishSheet({
+  found,
+  library,
+  goals,
+  units,
+  onClose,
+  onSaved,
+}: {
+  found: PlanRecording;
+  library: Map<string, Exercise>;
+  goals: Goal[];
+  units: Units;
+  onClose: () => void;
+  onSaved: (message: string) => void;
+}) {
+  const queryClient = useQueryClient();
+  const { session, plan_item: item } = found;
+  const workout = item.workout;
+  const name = workout?.name ?? "Workout";
+  const recorded = (item.outcome?.outcome ?? found.suggested_outcome) as Outcome;
+  const [outcome, setOutcome] = useState<Outcome>(recorded);
+  const [effort, setEffort] = useState<number | null>(session.effort);
+  const sources = session.goals ?? [];
+  const linkedFocus = sources.find((g) => g.is_focus)?.goal_id ?? null;
+  const linked = sources.map((g) => g.goal_id);
+  const [focus, setFocus] = useState<string | null>(linkedFocus);
+  const [chosen, setChosen] = useState<string[]>(linked);
+  const [none, setNone] = useState(session.goal_links === "none");
+  const [adding, setAdding] = useState(false);
+  const byId = new Map(goals.map((g) => [g.id, g]));
+  const targets = new Map<string, Target>(
+    (workout?.exercises ?? []).flatMap((e) => e.sets.map((s) => [s.id, s] as const)),
+  );
+  const segments = (workout?.exercises ?? []).some((e) => isSegments(library.get(e.exercise_id)));
+
+  const save = useMutation({
+    mutationFn: async () => {
+      if (outcome !== recorded) {
+        await apiFetch("/api/plan-items/{plan_item_id}/outcome", {
+          method: "put",
+          params: { plan_item_id: item.id },
+          body: { outcome, entry_id: session.id },
+        });
+      }
+      if (effort !== session.effort) {
+        await apiFetch("/api/training-sessions/{entry_id}", {
+          method: "patch",
+          params: { entry_id: session.id },
+          body: { effort },
+        });
+      }
+      const same =
+        !none &&
+        session.goal_links !== "none" &&
+        focus === linkedFocus &&
+        chosen.length === linked.length &&
+        chosen.every((g) => linked.includes(g));
+      if (!same) {
+        await apiFetch("/api/entries/{entry_id}/goals", {
+          method: "put",
+          params: { entry_id: session.id },
+          body: none ? { none: true } : { none: false, goal_ids: chosen, focus_goal_id: focus },
+        });
+      }
+    },
+    onSuccess: async () => {
+      await Promise.all(
+        ["entries", "training-sessions", "season"].map((key) =>
+          queryClient.invalidateQueries({ queryKey: [key] }),
+        ),
+      );
+      onSaved(`${name} saved · plan marked ${OUTCOME_LABELS[outcome]}`);
+    },
+  });
+
+  const toggle = (goalId: string) => {
+    setNone(false);
+    if (chosen.includes(goalId)) {
+      // Removing the focus drops its link and the focus together.
+      setChosen(chosen.filter((g) => g !== goalId));
+      if (focus === goalId) setFocus(null);
+    } else {
+      setChosen([...chosen, goalId]);
+    }
+  };
+  const shown = [...(focus ? [focus] : []), ...linked.filter((g) => g !== focus)];
+  for (const g of chosen) if (!shown.includes(g)) shown.push(g);
+  const addable = goals.filter((g) => !shown.includes(g.id) && g.ended_on == null);
+  const why = [
+    sources.some((g) => g.is_focus && g.source === "plan") ? "focus from the plan" : null,
+    sources.some((g) => g.source === "inferred")
+      ? `${sources
+          .filter((g) => g.source === "inferred")
+          .map((g) => byId.get(g.goal_id)?.title ?? "a goal")
+          .join(", ")} from the ${segments ? "distance" : "exercises"}`
+      : null,
+  ].filter(Boolean);
+
+  // Only what the line names: a segment's time, a lift's reps.
+  const missing = segments ? "duration_seconds" : "reps";
+  const unknown = found.sets.filter((s) => s.unknown.includes(missing));
+  const recordedCount = session.sets.length;
+  const plannedCount = targets.size;
+  const firstMiss = found.misses[0];
+
+  return (
+    <FoodDialog
+      title={`Finish ${name}`}
+      busy={save.isPending}
+      onClose={onClose}
+      onSubmit={() => save.mutate()}
+      submitLabel={save.isPending ? "Saving…" : save.isError ? "Save again" : "Save workout"}
+    >
+      <section aria-label="Plan and what you did" className="rounded-2xl bg-cream p-3">
+        {segments ? (
+          <SegmentRows found={found} targets={targets} units={units} />
+        ) : (
+          <ExerciseRows found={found} targets={targets} library={library} units={units} />
+        )}
+        <p className="mt-2 text-xs text-muted">
+          {recordedCount} of {plannedCount} {segments ? "segments" : "sets"} recorded
+          {unknown.length > 0 && (
+            <>
+              {" · "}
+              {segments
+                ? `${unknown.length} without a time: tell Koach to add them`
+                : `${unknown.length} without reps: tell Koach how many`}
+            </>
+          )}
+        </p>
+      </section>
+
+      <fieldset className="space-y-2">
+        <legend className="text-sm font-semibold">How did the plan go?</legend>
+        <div className="flex flex-wrap gap-2">
+          {(["done", "partly_done"] as const).map((kind) => (
+            <button
+              key={kind}
+              type="button"
+              aria-pressed={outcome === kind}
+              onClick={() => setOutcome(kind)}
+              className={outcome === kind ? chipOn : chipOff}
+            >
+              {OUTCOME_LABELS[kind]}
+            </button>
+          ))}
+        </div>
+        <p className="text-xs text-muted">
+          Koach suggests “{OUTCOME_LABELS[found.suggested_outcome]}”:{" "}
+          {firstMiss
+            ? `${missLine(firstMiss, library, units, segments)}.`
+            : `every ${segments ? "segment" : "set"} met its target.`}
+        </p>
+      </fieldset>
+
+      <fieldset className="space-y-2">
+        <legend className="text-sm font-semibold">Effort</legend>
+        <div className="flex gap-2">
+          {[6, 7, 8, 9, 10].map((n) => (
+            <button
+              key={n}
+              type="button"
+              aria-pressed={effort === n}
+              aria-label={`Effort ${n}`}
+              onClick={() => setEffort(effort === n ? null : n)}
+              className={`${effort === n ? chipOn : chipOff} flex-1 justify-center`}
+            >
+              {n}
+            </button>
+          ))}
+        </div>
+      </fieldset>
+
+      <fieldset className="space-y-2">
+        <legend className="text-sm font-semibold">Counts toward</legend>
+        <div className="flex flex-wrap gap-2">
+          {!none &&
+            shown.map((goalId) => {
+              const on = chosen.includes(goalId);
+              const isFocus = goalId === focus && on;
+              return (
+                <button
+                  key={goalId}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => toggle(goalId)}
+                  className={on ? chipOn : chipOff}
+                >
+                  {isFocus ? "◎ " : on ? "✓ " : ""}
+                  {byId.get(goalId)?.title ?? "A goal"}
+                  {isFocus ? " · focus" : ""}
+                </button>
+              );
+            })}
+          {none && <span className={chipOn}>No goal</span>}
+          {!adding && addable.length > 0 && (
+            <button type="button" onClick={() => setAdding(true)} className={chipOff}>
+              + Goal
+            </button>
+          )}
+        </div>
+        {adding && (
+          <div className="flex flex-wrap gap-2" aria-label="Add a goal">
+            {addable.map((g) => (
+              <button
+                key={g.id}
+                type="button"
+                onClick={() => {
+                  toggle(g.id);
+                  setAdding(false);
+                }}
+                className={`${chipOff} border-dashed`}
+              >
+                + {g.title}
+              </button>
+            ))}
+          </div>
+        )}
+        <p className="text-xs text-muted">
+          {none
+            ? "No goal: this workout wasn't for one."
+            : why.length
+              ? `${capital(why.join("; "))}.`
+              : "Not decided yet."}{" "}
+          <button
+            type="button"
+            onClick={() => {
+              setNone(!none);
+              setAdding(false);
+            }}
+            className="inline-flex min-h-11 items-center font-semibold text-sky"
+          >
+            {none ? "Choose goals" : "No goal"}
+          </button>
+        </p>
+      </fieldset>
+      {save.isError && (
+        <FailureNote>That didn't reach Koach. Your choices are still here; save again.</FailureNote>
+      )}
+    </FoodDialog>
+  );
+}
+
+function capital(text: string): string {
+  return text.slice(0, 1).toUpperCase() + text.slice(1);
+}
+
+function Honey({ on, children }: { on: boolean; children: ReactNode }) {
+  return on ? <span className="font-semibold text-honey">{children}</span> : <>{children}</>;
+}
+
+/** Exercise · Plan · Did, with a value changed from the plan in honey. */
+function ExerciseRows({
+  found,
+  targets,
+  library,
+  units,
+}: {
+  found: PlanRecording;
+  targets: Map<string, Target>;
+  library: Map<string, Exercise>;
+  units: Units;
+}) {
+  const workout = found.plan_item.workout;
+  const byExercise = new Map<string, RecordedSet[]>();
+  for (const set of found.session.sets) {
+    byExercise.set(set.exercise_id, [...(byExercise.get(set.exercise_id) ?? []), set]);
+  }
+  const order = [
+    ...(workout?.exercises.map((e) => e.exercise_id) ?? []),
+    ...byExercise.keys(),
+  ].filter((id, i, all) => all.indexOf(id) === i);
+  return (
+    <div className="grid grid-cols-[1fr_auto_auto] gap-x-3 gap-y-1.5 text-sm">
+      <span className="text-xs font-semibold text-muted">Exercise</span>
+      <span className="text-xs text-muted">Plan</span>
+      <span className="text-right text-xs text-muted">Did</span>
+      {order.map((exerciseId) => {
+        const exercise = library.get(exerciseId);
+        const planned = workout?.exercises.find((e) => e.exercise_id === exerciseId);
+        const sets = byExercise.get(exerciseId) ?? [];
+        const loads = [...new Set(sets.map((s) => s.load_kg))];
+        const [load] = loads;
+        return (
+          <div key={exerciseId} className="contents">
+            <span>{exercise?.name ?? "Exercise"}</span>
+            <span className="text-faint">
+              {planned ? targetsLine(planned.sets, exercise, units) : "added"}
+            </span>
+            <span className="text-right font-semibold tabular-nums">
+              {sets.length === 0
+                ? "–"
+                : sets.map((s, i) => {
+                    const target = s.set_target_id ? targets.get(s.set_target_id) : undefined;
+                    return (
+                      <span key={s.set_target_id ?? i}>
+                        {i > 0 && ", "}
+                        <Honey on={changedReps(s, target)}>{s.reps ?? "–"}</Honey>
+                      </span>
+                    );
+                  })}
+              {loads.length === 1 && load != null && loadText(load, exercise) !== "BW" && (
+                <Honey on={sets.some((s) => changedLoad(s, targets.get(s.set_target_id ?? "")))}>
+                  {` @ ${loadText(load, exercise)}`}
+                </Honey>
+              )}
+            </span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Segment · Plan · Did: each segment's time and pace, off its range in honey. */
+function SegmentRows({
+  found,
+  targets,
+  units,
+}: {
+  found: PlanRecording;
+  targets: Map<string, Target>;
+  units: Units;
+}) {
+  const names: Record<string, string> = {
+    warm_up: "Warm-up",
+    rep: "Rep",
+    jog: "Jog",
+    cool_down: "Cool-down",
+  };
+  let rep = 0;
+  return (
+    <div className="grid grid-cols-[1fr_auto_auto] gap-x-3 gap-y-1.5 text-sm">
+      <span className="text-xs font-semibold text-muted">Segment</span>
+      <span className="text-xs text-muted">Plan</span>
+      <span className="text-right text-xs text-muted">Did</span>
+      {found.session.sets.map((s, i) => {
+        const target = s.set_target_id ? targets.get(s.set_target_id) : undefined;
+        const n = target?.label === "rep" ? ++rep : null;
+        const metres = s.distance_m != null ? Number(s.distance_m) : null;
+        const pace = segmentPace(s.duration_seconds, metres);
+        const off = offPace(pace, target);
+        return (
+          // biome-ignore lint/suspicious/noArrayIndexKey: recorded segments, in order
+          <div key={i} className="contents">
+            <span>
+              {target?.label ? names[target.label] : "Run"}
+              {n ? ` ${n}` : ""}
+            </span>
+            <span className="text-faint">{target ? segmentsLine([target], units) : ""}</span>
+            <span className="text-right font-semibold tabular-nums">
+              {pace ? (
+                <Honey on={off}>{`${paceClock(pace, units)}${paceUnit(units)}`}</Honey>
+              ) : metres != null ? (
+                `${distanceText(metres, units)} · time –`
+              ) : (
+                "–"
+              )}
+            </span>
+          </div>
+        );
+      })}
+      {found.session.sets.length === 0 && (
+        <>
+          <span>Run</span>
+          <span className="text-faint" />
+          <span className="text-right font-semibold tabular-nums">
+            {found.session.distance_m != null
+              ? distanceText(Number(found.session.distance_m), units)
+              : "–"}
+          </span>
+        </>
+      )}
+    </div>
+  );
+}

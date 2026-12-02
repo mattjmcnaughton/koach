@@ -3877,6 +3877,65 @@
         "title": "MeasurementValueIn",
         "type": "object"
       },
+      "MissOut": {
+        "description": "A working target not met. `planned` and `actual` are reps, kg, metres,\nseconds, or seconds per km for `pace`; both null when `not_done`.",
+        "properties": {
+          "actual": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual"
+          },
+          "exercise_id": {
+            "format": "uuid",
+            "title": "Exercise Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "not_done",
+              "reps",
+              "load",
+              "distance",
+              "time",
+              "pace"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "planned": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planned"
+          },
+          "set": {
+            "title": "Set",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "exercise_id",
+          "set",
+          "kind",
+          "planned",
+          "actual"
+        ],
+        "title": "MissOut",
+        "type": "object"
+      },
       "MissingOut": {
         "description": "An input the calculation needs and does not have (constitution 1.1).",
         "properties": {
@@ -4708,6 +4767,58 @@
         "title": "OutcomeOut",
         "type": "object"
       },
+      "PaceIn": {
+        "additionalProperties": false,
+        "description": "A target pace range in seconds per `unit`, the faster first, such as\n`{\"min_seconds\": 455, \"max_seconds\": 465, \"unit\": \"mi\"}` for 7:35\u20137:45/mi.",
+        "properties": {
+          "max_seconds": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 3600.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,6}|(?=[\\d.]{1,13}0*$)\\d{0,6}\\.\\d{0,6}0*$)",
+                "type": "string"
+              }
+            ],
+            "title": "Max Seconds"
+          },
+          "min_seconds": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 3600.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,6}|(?=[\\d.]{1,13}0*$)\\d{0,6}\\.\\d{0,6}0*$)",
+                "type": "string"
+              }
+            ],
+            "title": "Min Seconds"
+          },
+          "unit": {
+            "default": "km",
+            "enum": [
+              "m",
+              "km",
+              "mi",
+              "yd",
+              "ft"
+            ],
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "min_seconds",
+          "max_seconds"
+        ],
+        "title": "PaceIn",
+        "type": "object"
+      },
       "PlaceOut": {
         "description": "A place: the provider's ID, its name, and its admin area and country.",
         "properties": {
@@ -4832,6 +4943,266 @@
           "plan_items"
         ],
         "title": "PlanItemsOut",
+        "type": "object"
+      },
+      "PlanRecordIn": {
+        "additionalProperties": false,
+        "description": "Record the plan's sets, with only `changes` made (T73).\n\n`local_date` is the day it was done (the plan's date when left out); for\n`auto`, it and `activity_type` pick the one unrecorded planned workout.\n`outcome` left out records the suggested one. A run's distance and time\nare its segments' sums unless given.",
+        "properties": {
+          "activity_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "strength",
+                  "ride",
+                  "run",
+                  "walk",
+                  "ruck",
+                  "other"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activity Type"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/PlanSetChangeIn"
+            },
+            "maxItems": 200,
+            "title": "Changes",
+            "type": "array"
+          },
+          "distance": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DistanceIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "duration_seconds": {
+            "anyOf": [
+              {
+                "maximum": 86400.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Seconds"
+          },
+          "effort": {
+            "anyOf": [
+              {
+                "maximum": 10.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effort"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "local_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Local Date"
+          },
+          "local_time": {
+            "anyOf": [
+              {
+                "format": "time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Local Time"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 4000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "enum": [
+                  "done",
+                  "partly_done"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "PlanRecordIn",
+        "type": "object"
+      },
+      "PlanRecordingOut": {
+        "properties": {
+          "misses": {
+            "items": {
+              "$ref": "#/components/schemas/MissOut"
+            },
+            "title": "Misses",
+            "type": "array"
+          },
+          "plan_item": {
+            "$ref": "#/components/schemas/PlanItemOut"
+          },
+          "session": {
+            "$ref": "#/components/schemas/TrainingSessionOut"
+          },
+          "sets": {
+            "items": {
+              "$ref": "#/components/schemas/SetFromPlanOut"
+            },
+            "title": "Sets",
+            "type": "array"
+          },
+          "suggested_outcome": {
+            "enum": [
+              "done",
+              "partly_done"
+            ],
+            "title": "Suggested Outcome",
+            "type": "string"
+          }
+        },
+        "required": [
+          "session",
+          "plan_item",
+          "sets",
+          "suggested_outcome",
+          "misses"
+        ],
+        "title": "PlanRecordingOut",
+        "type": "object"
+      },
+      "PlanSetChangeIn": {
+        "additionalProperties": false,
+        "description": "One difference from the plan. `set` is the set's number among the\nexercise's sets in the plan, from 1; left out, the change adds a set.\nGive only what changed; `remove` drops the set.",
+        "properties": {
+          "distance": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DistanceIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "duration_seconds": {
+            "anyOf": [
+              {
+                "maximum": 86400.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Seconds"
+          },
+          "exercise_id": {
+            "format": "uuid",
+            "title": "Exercise Id",
+            "type": "string"
+          },
+          "load": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LoadIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "remove": {
+            "default": false,
+            "title": "Remove",
+            "type": "boolean"
+          },
+          "reps": {
+            "anyOf": [
+              {
+                "maximum": 1000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reps"
+          },
+          "set": {
+            "anyOf": [
+              {
+                "maximum": 200.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Set"
+          },
+          "set_type": {
+            "default": "working",
+            "enum": [
+              "warm_up",
+              "working"
+            ],
+            "title": "Set Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "exercise_id"
+        ],
+        "title": "PlanSetChangeIn",
         "type": "object"
       },
       "PlannedRestIn": {
@@ -6468,7 +6839,7 @@
       },
       "RecordedSetIn": {
         "additionalProperties": false,
-        "description": "One set; at most one of reps, seconds and distance, by its exercise.\n\nA bodyweight-plus-added set at bodyweight alone sends a load of 0 (TRN-5a);\na load left out stays unknown.",
+        "description": "One set: reps, seconds or distance, by its exercise; a distance\nexercise's set may give its seconds too, so a run segment has a pace.\n\nA bodyweight-plus-added set at bodyweight alone sends a load of 0 (TRN-5a);\na load left out stays unknown.",
         "properties": {
           "distance": {
             "anyOf": [
@@ -6533,6 +6904,18 @@
               }
             ],
             "title": "Reps"
+          },
+          "set_target_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Set Target Id"
           },
           "set_type": {
             "default": "working",
@@ -6625,6 +7008,18 @@
               }
             ],
             "title": "Reps"
+          },
+          "set_target_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Set Target Id"
           },
           "set_type": {
             "enum": [
@@ -7386,6 +7781,72 @@
         "title": "SessionRulesOut",
         "type": "object"
       },
+      "SetFromPlanOut": {
+        "description": "A recorded set against its plan, in the session's order: which values\ncame from the plan unchanged, were changed, were said where the plan left\nthem open, or stay unknown (`reps`, `duration_seconds`, `distance_m`,\n`load_kg`). An added set has no `set_target_id` or `set`.",
+        "properties": {
+          "changed": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Changed",
+            "type": "array"
+          },
+          "from_plan": {
+            "items": {
+              "type": "string"
+            },
+            "title": "From Plan",
+            "type": "array"
+          },
+          "set": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Set"
+          },
+          "set_target_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Set Target Id"
+          },
+          "stated": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Stated",
+            "type": "array"
+          },
+          "unknown": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Unknown",
+            "type": "array"
+          }
+        },
+        "required": [
+          "set_target_id",
+          "set",
+          "from_plan",
+          "changed",
+          "stated",
+          "unknown"
+        ],
+        "title": "SetFromPlanOut",
+        "type": "object"
+      },
       "SetTargetIn": {
         "additionalProperties": false,
         "properties": {
@@ -7417,6 +7878,23 @@
             ],
             "title": "Duration Seconds"
           },
+          "label": {
+            "anyOf": [
+              {
+                "enum": [
+                  "warm_up",
+                  "rep",
+                  "jog",
+                  "cool_down"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
           "load": {
             "anyOf": [
               {
@@ -7443,6 +7921,16 @@
               }
             ],
             "title": "Load Percent"
+          },
+          "pace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PaceIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "reps_max": {
             "anyOf": [
@@ -7525,6 +8013,28 @@
             ],
             "title": "Duration Seconds"
           },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "enum": [
+                  "warm_up",
+                  "rep",
+                  "jog",
+                  "cool_down"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
           "load_kg": {
             "anyOf": [
               {
@@ -7563,6 +8073,30 @@
               }
             ],
             "title": "Load Percent"
+          },
+          "pace_max_s_per_km": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pace Max S Per Km"
+          },
+          "pace_min_s_per_km": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pace Min S Per Km"
           },
           "reps_max": {
             "anyOf": [
@@ -7617,6 +8151,7 @@
           }
         },
         "required": [
+          "id",
           "set_type",
           "reps_min",
           "reps_max",
@@ -14140,6 +14675,78 @@
         "summary": "Edit Later Weeks",
         "tags": [
           "programs"
+        ]
+      }
+    },
+    "/api/planned-workouts/{plan_item_id}/record": {
+      "post": {
+        "description": "Record the planned workout as done: its sets, with only `changes` made (T73).\n\n\"Did it as planned\" sends no changes. `auto` in the path finds the one\nunrecorded planned workout of `activity_type` on `local_date`.",
+        "operationId": "record_session_from_plan_api_planned_workouts__plan_item_id__record_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_item_id",
+            "required": true,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "const": "auto",
+                  "type": "string"
+                }
+              ],
+              "title": "Plan Item Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanRecordIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanRecordingOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Record Session From Plan",
+        "tags": [
+          "plans"
         ]
       }
     },

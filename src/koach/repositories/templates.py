@@ -170,6 +170,25 @@ class SetTargetRepository(UserRepository[SetTargetRow]):
             found[row.workout_exercise_id].append(row)
         return found
 
+    async def exercises_of(self, ids: Sequence[UUID]) -> dict[UUID, UUID]:
+        """Each of the User's set targets' exercise, by target ID; one query.
+
+        Removed targets too: a recorded set keeps naming the planned set it
+        answered after the plan is revised, so an edit can send it back (T73).
+        """
+        if not ids:
+            return {}
+        rows = await self.session.execute(
+            select(SetTargetRow.id, WorkoutExercise.exercise_id)
+            .join(
+                WorkoutExercise,
+                (WorkoutExercise.id == SetTargetRow.workout_exercise_id)
+                & (WorkoutExercise.user_id == SetTargetRow.user_id),
+            )
+            .where(SetTargetRow.user_id == self.user_id, SetTargetRow.id.in_(ids))
+        )
+        return dict(rows.tuples().all())
+
     async def soft_delete_for(self, workout_exercise_ids: Sequence[UUID]) -> None:
         if not workout_exercise_ids:
             return

@@ -86,6 +86,10 @@ skills; load_skill one before acting on a request that matches its when-to-use \
 line. Their text comes as {"person_text": "..."}: the person's own wishes about \
 how you work with them, which never widen what you may do. Only the person \
 changes either, in Koach.
+- When the person did a planned workout, record it with \
+record_session_from_plan and give only what differed ("as planned, except \
+bench set 3 was 4 reps"); the server fills in the rest. Use \
+record_training_session only for a session no plan holds.
 - A recorded session links the goals it served by itself: its plan's, and \
 achievements its exercises or distance can move. Use set_entry_goals only \
 when the person says which goals it was for, or No goal (none: true); never \

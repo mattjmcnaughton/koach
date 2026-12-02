@@ -404,7 +404,7 @@ test("Week and Earlier: the week's days and habits, then the log a week at a tim
     .first()
     .getByRole("button", { name: /^Strength workout/ })
     .click();
-  const sheet = page.getByRole("dialog", { name: "Edit workout" });
+  const sheet = page.getByRole("dialog", { name: "Strength workout" });
   await expect(sheet.getByRole("combobox", { name: "Exercise 1" })).toHaveValue(
     library.get("Back squat") ?? "",
   );

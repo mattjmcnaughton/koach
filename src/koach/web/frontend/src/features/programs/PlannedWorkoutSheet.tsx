@@ -47,7 +47,7 @@ export function PlannedWorkoutSheet({
   // Nothing to save until the list reads: an empty list would replace the workout's.
   return (
     <FoodDialog
-      title={`Edit ${workout.name}`}
+      title="Change the plan"
       busy={false}
       onClose={onClose}
       onSubmit={onClose}
@@ -147,7 +147,7 @@ function Editor({
   const failed = save.error ?? listLater.error;
   return (
     <FoodDialog
-      title={`Edit ${workout.name}`}
+      title="Change the plan"
       busy={busy}
       onClose={onClose}
       onSubmit={() => {
@@ -157,7 +157,12 @@ function Editor({
       submitLabel={inRun ? "Save this one" : "Save"}
     >
       <p className="text-sm text-muted">
-        {mark ? `${mark} · ` : ""}Planned {longDate(item.local_date)}
+        {workout.name} · {mark ? `${mark} · ` : ""}Planned {longDate(item.local_date)}
+      </p>
+      {/* Matt's trap: typing what he lifted here changed the plan instead (T73). */}
+      <p className="rounded-xl bg-sky-soft px-3 py-2 text-sm text-sky">
+        This changes what's planned. To record what you did, use Did it as planned, or tell Koach
+        what was different.
       </p>
       {inRun && (
         <p className="text-sm text-muted">

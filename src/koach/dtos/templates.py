@@ -18,12 +18,23 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from koach.domain.set_targets import LoadKind
-from koach.domain.training import ActivityType, SetType
+from koach.domain.set_targets import LoadKind, SegmentLabel
+from koach.domain.training import ActivityType, DistanceUnit, SetType
 from koach.dtos.training import DistanceIn, LoadIn
 from koach.dtos.training_maxes import ResolvedLoadOut
 
 _Reps = Field(default=None, ge=1, le=1000)
+
+
+class PaceIn(BaseModel):
+    """A target pace range in seconds per `unit`, the faster first, such as
+    `{"min_seconds": 455, "max_seconds": 465, "unit": "mi"}` for 7:35–7:45/mi."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    min_seconds: Decimal = Field(gt=0, le=3600, max_digits=12, decimal_places=6)
+    max_seconds: Decimal = Field(gt=0, le=3600, max_digits=12, decimal_places=6)
+    unit: DistanceUnit = "km"
 
 
 class SetTargetIn(BaseModel):
@@ -40,6 +51,10 @@ class SetTargetIn(BaseModel):
         default=None, gt=0, le=100, max_digits=8, decimal_places=4
     )
     rest_seconds: int | None = Field(default=None, ge=0, le=86_400)
+    # A run segment's target pace and what the segment is (T73); a pace is
+    # only for a distance exercise, such as Run.
+    pace: PaceIn | None = None
+    label: SegmentLabel | None = None
 
 
 class WorkoutExerciseIn(BaseModel):
@@ -83,6 +98,8 @@ class TemplateEdit(BaseModel):
 
 
 class SetTargetOut(BaseModel):
+    # Names it in a recorded set's `set_target_id` (T73).
+    id: UUID
     set_type: SetType
     reps_min: int | None
     reps_max: int | None
@@ -93,6 +110,10 @@ class SetTargetOut(BaseModel):
     load_kg: Decimal | None
     load_percent: Decimal | None
     rest_seconds: int | None
+    # Seconds per km, the faster first; and warm_up, rep, jog or cool_down (T73).
+    pace_min_s_per_km: Decimal | None = None
+    pace_max_s_per_km: Decimal | None = None
+    label: SegmentLabel | None = None
     # A percentage target's load, resolved on read; `null` for any other.
     resolved: ResolvedLoadOut | None = None
 

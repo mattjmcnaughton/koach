@@ -31,7 +31,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 
 from koach.db import Base
-from koach.domain.set_targets import LoadKind
+from koach.domain.set_targets import LoadKind, SegmentLabel
 from koach.domain.training import ActivityType, SetType
 from koach.models.base import UserOwned
 
@@ -112,3 +112,8 @@ class SetTargetRow(UserOwned, Base):
     load_kg: Mapped[Decimal | None] = mapped_column(Numeric)
     load_percent: Mapped[Decimal | None] = mapped_column(Numeric)
     rest_seconds: Mapped[int | None] = mapped_column(Integer)
+    # A run segment's target pace, seconds per km, and what the segment is
+    # (warm-up, rep, jog, cool-down) (T73).
+    pace_min_s_per_km: Mapped[Decimal | None] = mapped_column(Numeric)
+    pace_max_s_per_km: Mapped[Decimal | None] = mapped_column(Numeric)
+    label: Mapped[SegmentLabel | None] = mapped_column(Text)

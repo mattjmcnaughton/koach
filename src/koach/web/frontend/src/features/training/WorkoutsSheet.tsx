@@ -187,7 +187,7 @@ function TemplateSheet({
 
   return (
     <FoodDialog
-      title={template ? "Edit workout" : "New workout"}
+      title={template ? template.name : "New workout"}
       busy={busy}
       onClose={onClose}
       onSubmit={submit}

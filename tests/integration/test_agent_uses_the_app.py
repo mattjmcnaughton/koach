@@ -482,6 +482,14 @@ def _stages() -> list[Callable[[Ids], list[Step]]]:
             ),
             # The workouts it planned stay (Q17 default).
             ("remove_program", {"program_id": ids["program"]}),
+            # The person did week 2 as planned, but the last set was 2 (T73).
+            (
+                "record_session_from_plan",
+                {
+                    "plan_item_id": ids["run_week_2"],
+                    "changes": [{"exercise_id": ids["exercise"], "set": 5, "reps": 2}],
+                },
+            ),
         ]
 
     def weather(ids: Ids) -> list[Step]:

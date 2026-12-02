@@ -325,6 +325,7 @@ CATALOG: dict[str, CatalogTool] = {
 from koach.services import offers as offer_service  # noqa: E402
 from koach.services.api_keys import hold_agent  # noqa: E402
 from koach.services.offers import external  # noqa: E402
+from koach.services.plan_recording import NoSinglePlanError  # noqa: E402
 
 AGENT_ONLY: dict[str, str] = {
     # An offer is how an agent asks; the person makes the change directly
@@ -394,8 +395,9 @@ of `read_profile`, which every agent may call.
 
 def _failure(error: Exception) -> dict[str, Any]:
     # Codes only: an exception's text can carry input values. A refused offer
-    # adds which write it was.
-    if isinstance(error, offer_service.DraftRefusedError):
+    # adds which write it was, and a plan "auto" couldn't pick its choices
+    # (T73): references, never text.
+    if isinstance(error, offer_service.DraftRefusedError | NoSinglePlanError):
         return {"error": error.code, **error.refs()}
     if isinstance(error, AppError):
         return {"error": error.code}

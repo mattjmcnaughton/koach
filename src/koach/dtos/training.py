@@ -87,7 +87,8 @@ class ExercisesOut(BaseModel):
 
 
 class RecordedSetIn(BaseModel):
-    """One set; at most one of reps, seconds and distance, by its exercise.
+    """One set: reps, seconds or distance, by its exercise; a distance
+    exercise's set may give its seconds too, so a run segment has a pace.
 
     A bodyweight-plus-added set at bodyweight alone sends a load of 0 (TRN-5a);
     a load left out stays unknown.
@@ -102,6 +103,8 @@ class RecordedSetIn(BaseModel):
     distance: DistanceIn | None = None
     load: LoadIn | None = None
     effort: int | None = _Effort
+    # The planned set it answers (T73), sent back as read so an edit keeps it.
+    set_target_id: UUID | None = None
 
 
 class TrainingSessionIn(BaseModel):
@@ -155,6 +158,8 @@ class RecordedSetOut(BaseModel):
     load_kg: Decimal | None
     effort: int | None
     estimated_one_rep_max_kg: Decimal | None
+    # The planned set it answers, a set target's `id` (T73).
+    set_target_id: UUID | None = None
 
 
 class TrainingSessionOut(BaseModel):

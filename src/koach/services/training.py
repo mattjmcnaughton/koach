@@ -71,7 +71,10 @@ from koach.repositories.base import ConflictError
 from koach.repositories.entries import EntryRepository
 from koach.repositories.plans import OutcomeRepository
 from koach.repositories.suggestion_runs import SuggestionRunRepository
-from koach.repositories.templates import WorkoutExerciseRepository
+from koach.repositories.templates import (
+    SetTargetRepository,
+    WorkoutExerciseRepository,
+)
 from koach.repositories.training import (
     ExerciseRepository,
     RecordedSetRepository,
@@ -89,10 +92,16 @@ US_DISTANCES_M: tuple[Decimal, ...] = tuple(
 
 @dataclass(frozen=True)
 class SetIn:
-    """One recorded set as given; the load is in kg already (D9)."""
+    """One recorded set as given; the load is in kg already (D9).
+
+    `set_target_id` names the planned set it answers (T73): one of the User's
+    set targets for the same exercise. A removed one is allowed, so an edit can
+    send back the link a set already has.
+    """
 
     exercise_id: UUID
     values: SetValues
+    set_target_id: UUID | None = None
 
 
 @dataclass(frozen=True)
@@ -166,10 +175,12 @@ def set_in(
     distance: tuple[Decimal, DistanceUnit] | None = None,
     load: tuple[Decimal, LoadUnit] | None = None,
     effort: int | None = None,
+    set_target_id: UUID | None = None,
 ) -> SetIn:
     """A set as typed, with its units, in metric (D9); the API and the tools."""
     return SetIn(
         exercise_id=exercise_id,
+        set_target_id=set_target_id,
         values=SetValues(
             set_type=set_type,
             reps=reps,
@@ -313,9 +324,15 @@ def _values(row: RecordedSet) -> SetValues:
 
 
 async def _checked_sets(exercises: ExerciseRepository, sets: Sequence[SetIn]) -> None:
-    """Each set names a live exercise of the User and fits how it is measured."""
+    """Each set names a live exercise of the User and fits how it is measured,
+    and a set target it answers is a live one of that exercise (T73)."""
     await exercises.lock_shared(sorted({given.exercise_id for given in sets}))
     library = {exercise.id: exercise for exercise in await exercises.library()}
+    targets = await SetTargetRepository(
+        exercises.session, exercises.user_id
+    ).exercises_of(
+        sorted({s.set_target_id for s in sets if s.set_target_id is not None})
+    )
     for position, given in enumerate(sets):
         exercise = library.get(given.exercise_id)
         if exercise is None:
@@ -326,6 +343,13 @@ async def _checked_sets(exercises: ExerciseRepository, sets: Sequence[SetIn]) ->
                 position,
                 f"{exercise.name} is measured by {exercise.measured_by},"
                 f" so a set can't record {', '.join(refused)}",
+            )
+        if (
+            given.set_target_id is not None
+            and targets.get(given.set_target_id) != given.exercise_id
+        ):
+            raise InvalidSetError(
+                position, f"not a planned set of {exercise.name} in your plan"
             )
 
 
@@ -347,6 +371,7 @@ async def _write_sets(
                 distance_m=v.distance_m,
                 load_kg=v.load_kg,
                 effort=v.effort,
+                set_target_id=given.set_target_id,
             )
         )
     await session.flush()
@@ -362,6 +387,7 @@ def _set_signature(rows: Sequence[RecordedSet]) -> list[tuple]:
             row.distance_m,
             row.load_kg,
             row.effort,
+            row.set_target_id,
         )
         for row in rows
     ]
@@ -377,6 +403,7 @@ def _given_signature(sets: Sequence[SetIn]) -> list[tuple]:
             s.values.distance_m,
             s.values.load_kg,
             s.values.effort,
+            s.set_target_id,
         )
         for s in sets
     ]
@@ -433,6 +460,43 @@ async def record_training_session(
     an agent sends, finds the plan item itself (outcomes.fulfil_auto).
     Repeating the create returns the entry and its outcome as they are.
     """
+    async with unit_of_work(actor, sessions) as session:
+        return await record_in(
+            session,
+            actor,
+            entry_id=entry_id,
+            local_date=local_date,
+            activity_type=activity_type,
+            local_time=local_time,
+            duration_seconds=duration_seconds,
+            distance_m=distance_m,
+            effort=effort,
+            note=note,
+            sets=sets,
+            estimated=estimated,
+            fulfils=fulfils,
+            fulfils_outcome=fulfils_outcome,
+        )
+
+
+async def record_in(
+    session: AsyncSession,
+    actor: Actor,
+    *,
+    entry_id: UUID,
+    local_date: date,
+    activity_type: ActivityType,
+    local_time: time | None = None,
+    duration_seconds: int | None = None,
+    distance_m: Decimal | None = None,
+    effort: int | None = None,
+    note: str | None = None,
+    sets: Sequence[SetIn] = (),
+    estimated: Collection[str] = (),
+    fulfils: UUID | Literal["auto"] | None = None,
+    fulfils_outcome: FulfilOutcome = "done",
+) -> RecordedSession:
+    """`record_training_session` inside the caller's transaction (T73)."""
     values = {
         "activity_type": activity_type,
         "duration_seconds": duration_seconds,
@@ -443,65 +507,62 @@ async def record_training_session(
     marks = marks_after(
         (), values, _marks(estimated), by_person=actor.source == "person"
     )
-    async with unit_of_work(actor, sessions) as session:
-        entries = EntryRepository(session, actor.user_id)
-        trainings = TrainingSessionRepository(session, actor.user_id)
-        recorded_sets = RecordedSetRepository(session, actor.user_id)
-        exercises = ExerciseRepository(session, actor.user_id)
-        await _checked_sets(exercises, sets)
-        repeat = await entries.recorded(entry_id)
-        entry = await entries.create(
-            entry_id,
-            kind="training_session",
-            local_date=local_date,
-            local_time=local_time,
-            source=actor.source,
-            agent_id=actor.agent_id,
-        )
-        training = await trainings.create(
-            entry_id, local_date=local_date, **values, estimated=sorted(marks)
-        )
-        auto = outcomes.AutoFulfil()
-        if repeat:
-            existing = (await recorded_sets.for_sessions([entry_id]))[entry_id]
-            if _set_signature(existing) != _given_signature(sets):
-                raise ConflictError(f"{entry_id} already exists with different sets")
-            made = OutcomeRepository(session, actor.user_id)
-            auto = outcomes.AutoFulfil(fulfilled=await made.plan_item_of(entry_id))
-        else:
-            await _write_sets(session, actor.user_id, entry_id, sets)
-            if fulfils == "auto":
-                auto = await outcomes.fulfil_auto(
-                    session, actor, entry_id, local_date, activity_type
-                )
-            elif fulfils is not None:
-                await outcomes.fulfil(
-                    session, actor, fulfils, entry_id, fulfils_outcome
-                )
-                auto = outcomes.AutoFulfil(fulfilled=fulfils)
-        found = (await recorded_sets.for_sessions([entry_id]))[entry_id]
-        if not repeat:
-            # Its plan's goals and the achievements it can move (T72).
-            await goal_links.link_by_default(
-                session,
-                actor.user_id,
-                entry_id,
-                local_date=local_date,
-                activity_type=activity_type,
-                duration_seconds=duration_seconds,
-                distance_m=distance_m,
-                sets=found,
-                # A session that replaced a plan never served its goals.
-                plan_item_id=None
-                if fulfils_outcome == "replaced" and fulfils != "auto"
-                else auto.fulfilled,
+    entries = EntryRepository(session, actor.user_id)
+    trainings = TrainingSessionRepository(session, actor.user_id)
+    recorded_sets = RecordedSetRepository(session, actor.user_id)
+    exercises = ExerciseRepository(session, actor.user_id)
+    await _checked_sets(exercises, sets)
+    repeat = await entries.recorded(entry_id)
+    entry = await entries.create(
+        entry_id,
+        kind="training_session",
+        local_date=local_date,
+        local_time=local_time,
+        source=actor.source,
+        agent_id=actor.agent_id,
+    )
+    training = await trainings.create(
+        entry_id, local_date=local_date, **values, estimated=sorted(marks)
+    )
+    auto = outcomes.AutoFulfil()
+    if repeat:
+        existing = (await recorded_sets.for_sessions([entry_id]))[entry_id]
+        if _set_signature(existing) != _given_signature(sets):
+            raise ConflictError(f"{entry_id} already exists with different sets")
+        made = OutcomeRepository(session, actor.user_id)
+        auto = outcomes.AutoFulfil(fulfilled=await made.plan_item_of(entry_id))
+    else:
+        await _write_sets(session, actor.user_id, entry_id, sets)
+        if fulfils == "auto":
+            auto = await outcomes.fulfil_auto(
+                session, actor, entry_id, local_date, activity_type
             )
-            await session.refresh(entry)
-        queued = await _follow(session, actor.user_id, training, found)
-        rest = await outcomes.rest_to_replace(session, actor.user_id, local_date)
-        goals = (await goal_links.read_entry_goals(session, actor.user_id, [entry]))[
-            entry_id
-        ]
+        elif fulfils is not None:
+            await outcomes.fulfil(session, actor, fulfils, entry_id, fulfils_outcome)
+            auto = outcomes.AutoFulfil(fulfilled=fulfils)
+    found = (await recorded_sets.for_sessions([entry_id]))[entry_id]
+    if not repeat:
+        # Its plan's goals and the achievements it can move (T72).
+        await goal_links.link_by_default(
+            session,
+            actor.user_id,
+            entry_id,
+            local_date=local_date,
+            activity_type=activity_type,
+            duration_seconds=duration_seconds,
+            distance_m=distance_m,
+            sets=found,
+            # A session that replaced a plan never served its goals.
+            plan_item_id=None
+            if fulfils_outcome == "replaced" and fulfils != "auto"
+            else auto.fulfilled,
+        )
+        await session.refresh(entry)
+    queued = await _follow(session, actor.user_id, training, found)
+    rest = await outcomes.rest_to_replace(session, actor.user_id, local_date)
+    goals = (await goal_links.read_entry_goals(session, actor.user_id, [entry]))[
+        entry_id
+    ]
     return RecordedSession(
         entry, training, found, rest, auto.fulfilled, list(auto.choices), queued, goals
     )
@@ -597,12 +658,19 @@ async def get_training_session(
     sessions: async_sessionmaker[AsyncSession], user_id: UUID, entry_id: UUID
 ) -> RecordedSession:
     async with sessions() as session:
-        entry = await EntryRepository(session, user_id).get(entry_id)
-        training = await TrainingSessionRepository(session, user_id).get(entry_id)
-        if entry is None or training is None:
-            raise NotFoundError()
-        sets = (await RecordedSetRepository(session, user_id).for_sessions([entry_id]))[
-            entry_id
-        ]
-        goals = (await goal_links.read_entry_goals(session, user_id, [entry]))[entry_id]
+        return await read_in(session, user_id, entry_id)
+
+
+async def read_in(
+    session: AsyncSession, user_id: UUID, entry_id: UUID
+) -> RecordedSession:
+    """`get_training_session` inside the caller's transaction (T73)."""
+    entry = await EntryRepository(session, user_id).get(entry_id)
+    training = await TrainingSessionRepository(session, user_id).get(entry_id)
+    if entry is None or training is None:
+        raise NotFoundError()
+    sets = (await RecordedSetRepository(session, user_id).for_sessions([entry_id]))[
+        entry_id
+    ]
+    goals = (await goal_links.read_entry_goals(session, user_id, [entry]))[entry_id]
     return RecordedSession(entry, training, sets, goals=goals)

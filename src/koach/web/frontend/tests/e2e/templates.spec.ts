@@ -83,7 +83,7 @@ test("Workouts creates a template with set targets, refuses a bad set, and edits
 
   // It reads back as typed; changing the load replaces the whole list.
   await strengthA.click();
-  const edit = page.getByRole("dialog", { name: "Edit workout" });
+  const edit = page.getByRole("dialog", { name: "Strength A" });
   await expect(edit.getByText("Workouts already planned keep their own copy.")).toBeVisible();
   await expect(edit.getByLabel("Back squat set W reps")).toHaveValue("5");
   await expect(edit.getByLabel("Back squat set 2 load in lb, optional")).toHaveValue("135");
@@ -102,7 +102,7 @@ test("Workouts creates a template with set targets, refuses a bad set, and edits
   // Removing it empties the list.
   await workouts.getByRole("button", { name: /Strength A/ }).click();
   await page
-    .getByRole("dialog", { name: "Edit workout" })
+    .getByRole("dialog", { name: "Strength A" })
     .getByRole("button", { name: "Remove", exact: true })
     .click();
   await expect(workouts.getByText("No workouts yet.")).toBeVisible();

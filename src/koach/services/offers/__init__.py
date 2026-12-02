@@ -180,10 +180,15 @@ def _resolved(name: str, body: ToolInput, outcome: ToolOutcome) -> ToolInput:
     A confirm's left out basis becomes what its preview listed on top of the
     offer's earlier writes (`outcome.resolved`, D39), so Apply checks that and
     refuses with `changed_since_listed` if it changed. A recorded session's
-    `fulfils: "auto"` becomes the plan item it found or none.
+    `fulfils: "auto"` becomes the plan item it found or none, and a session
+    recorded from its plan's `plan_item_id: "auto"` the plan item it found, so
+    Apply records the workout the line named (T73).
     """
     if outcome.resolved:
         return body.model_copy(update=outcome.resolved)
+    if getattr(body, "plan_item_id", None) == "auto":
+        found = UUID(outcome.result["fulfilled"])
+        return body.model_copy(update={"plan_item_id": found})
     if name != "record_training_session" or getattr(body, "fulfils", None) != "auto":
         return body
     found = outcome.result.get("fulfilled")

@@ -65,6 +65,9 @@ SEED_EXERCISES: tuple[SeedExercise, ...] = (
     SeedExercise("farmers_carry", "Farmer's carry", _PER_HAND, "distance"),
     SeedExercise("plank", "Plank", _BODYWEIGHT, "time"),
     SeedExercise("side_plank", "Side plank", _BODYWEIGHT, "time"),
+    # A run's segments: each set target is a warm-up, rep, jog or cool-down,
+    # and a recorded segment may give its time with its distance (T73).
+    SeedExercise("run", "Run", _BODYWEIGHT, "distance"),
 )
 
 

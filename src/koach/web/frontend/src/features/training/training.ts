@@ -76,6 +76,9 @@ export type SetDraft = {
   recorded?: boolean;
   /** The stored load and the text it was shown as, so an untouched load is resent exactly. */
   savedLoad?: { text: string; kg: string };
+  /** Kept as read: the planned set it answers, and a run segment's time (T73). */
+  setTargetId?: string | null;
+  seconds?: number | null;
 };
 
 export type ExerciseDraft = { key: string; exerciseId: string; sets: SetDraft[] };
@@ -117,6 +120,9 @@ export function setsIn(drafts: ExerciseDraft[], library: Map<string, Exercise>):
             ? { value: set.savedLoad.kg, unit: "kg" }
             : { value: load, unit: exercise.unit };
       if (effort !== null) row.effort = Number(effort);
+      if (set.setTargetId) row.set_target_id = set.setTargetId;
+      if (exercise.measured_by === "distance" && set.seconds != null)
+        row.duration_seconds = set.seconds;
       out.push(row);
     }
   }
@@ -133,7 +139,11 @@ export function draftsOf(session: Session, library: Map<string, Exercise>): Exer
       last = { key: crypto.randomUUID(), exerciseId: set.exercise_id, sets: [] };
       drafts.push(last);
     }
-    const amount = set.reps ?? set.duration_seconds ?? set.distance_m;
+    // A distance set may hold its time too (a run segment): its amount is the distance.
+    const amount =
+      exercise?.measured_by === "distance"
+        ? set.distance_m
+        : (set.reps ?? set.duration_seconds ?? set.distance_m);
     const bodyweight =
       exercise?.load_convention === "bodyweight_plus" &&
       set.load_kg != null &&
@@ -149,6 +159,8 @@ export function draftsOf(session: Session, library: Map<string, Exercise>): Exer
       effort: set.effort == null ? "" : String(set.effort),
       recorded: true,
       savedLoad: load && set.load_kg != null ? { text: load, kg: set.load_kg } : undefined,
+      setTargetId: set.set_target_id ?? null,
+      seconds: exercise?.measured_by === "distance" ? set.duration_seconds : null,
     });
   }
   return drafts;

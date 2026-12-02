@@ -164,6 +164,10 @@ _Avoid_: Status, result, completion
 The outcome where something different happened instead of the plan item, such as a trail run instead of a long ride or a phone call instead of dinner. The plan item is kept and linked to the entry that happened instead.
 _Avoid_: Swapped, substituted
 
+**Recorded from the plan**:
+A training session recorded as its planned workout's sets, each answering its set target, with only what differed said: "did it as planned" says nothing more, and "as planned, except bench set 3 was 4" says one change. What a plan leaves open, such as a 4–6 rep range, stays unknown until said. Koach suggests the outcome, done when every working set met its target and otherwise partly done, and the person confirms it in Finish.
+_Avoid_: Auto-complete, copy the plan
+
 **Fulfil**:
 An entry fulfils a plan item when it is what actually happened for that intention. The entry may fall on a different date from the plan item.
 _Avoid_: Complete, satisfy
@@ -233,7 +237,7 @@ How an exercise's load is stated: total weight (a barbell), per hand (dumbbells)
 _Avoid_: Weight type
 
 **Set target**:
-One intended set of an exercise in a template or planned workout: its reps (exact, a range such as 8–12, or as many as possible), or a time or distance for an exercise measured that way, such as a plank or a carry; its load (absolute, or a percentage of the training max when one is set, otherwise of the estimated one-rep max), its set type, and optionally the rest after it. "3 × 5 at 135 lb" is shorthand for three identical set targets.
+One intended set of an exercise in a template or planned workout: its reps (exact, a range such as 8–12, or as many as possible), or a time or distance for an exercise measured that way, such as a plank or a carry; its load (absolute, or a percentage of the training max when one is set, otherwise of the estimated one-rep max), its set type, and optionally the rest after it. A run's set targets are its segments: a distance or a time, optionally a pace range and a label (warm-up, rep, jog, cool-down). "3 × 5 at 135 lb" is shorthand for three identical set targets.
 _Avoid_: Prescription, scheme
 
 **Set type**:

@@ -9,14 +9,17 @@ unrecorded, never skipped.
 """
 
 from datetime import date, datetime, time
+from decimal import Decimal
 from typing import Self
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from koach.domain.plan_recording import MissKind, SuggestedOutcome
 from koach.domain.plans import OutcomeKind, PlanKind
-from koach.domain.training import ActivityType
+from koach.domain.training import ActivityType, SetType
 from koach.dtos.templates import WorkoutExerciseIn, WorkoutExerciseOut
+from koach.dtos.training import DistanceIn, LoadIn, TrainingSessionOut
 from koach.models.entries import Source
 
 _Name = Field(default=None, min_length=1, max_length=80)
@@ -130,3 +133,80 @@ class PlanItemOut(BaseModel):
 
 class PlanItemsOut(BaseModel):
     plan_items: list[PlanItemOut]
+
+
+# --- recording from the plan (T73) ---------------------------------------------
+
+
+class PlanSetChangeIn(BaseModel):
+    """One difference from the plan. `set` is the set's number among the
+    exercise's sets in the plan, from 1; left out, the change adds a set.
+    Give only what changed; `remove` drops the set."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    exercise_id: UUID
+    set: int | None = Field(default=None, ge=1, le=200)
+    remove: bool = False
+    set_type: SetType = "working"
+    reps: int | None = Field(default=None, ge=0, le=1000)
+    duration_seconds: int | None = Field(default=None, ge=0, le=86_400)
+    distance: DistanceIn | None = None
+    load: LoadIn | None = None
+
+
+class PlanRecordIn(BaseModel):
+    """Record the plan's sets, with only `changes` made (T73).
+
+    `local_date` is the day it was done (the plan's date when left out); for
+    `auto`, it and `activity_type` pick the one unrecorded planned workout.
+    `outcome` left out records the suggested one. A run's distance and time
+    are its segments' sums unless given.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    changes: list[PlanSetChangeIn] = Field(default_factory=list, max_length=200)
+    outcome: SuggestedOutcome | None = None
+    local_date: date | None = None
+    activity_type: ActivityType | None = None
+    local_time: time | None = None
+    duration_seconds: int | None = Field(default=None, ge=0, le=86_400)
+    distance: DistanceIn | None = None
+    effort: int | None = Field(default=None, ge=1, le=10)
+    note: str | None = Field(default=None, max_length=4000)
+
+
+class SetFromPlanOut(BaseModel):
+    """A recorded set against its plan, in the session's order: which values
+    came from the plan unchanged, were changed, were said where the plan left
+    them open, or stay unknown (`reps`, `duration_seconds`, `distance_m`,
+    `load_kg`). An added set has no `set_target_id` or `set`."""
+
+    set_target_id: UUID | None
+    set: int | None
+    from_plan: list[str]
+    changed: list[str]
+    stated: list[str]
+    unknown: list[str]
+
+
+class MissOut(BaseModel):
+    """A working target not met. `planned` and `actual` are reps, kg, metres,
+    seconds, or seconds per km for `pace`; both null when `not_done`."""
+
+    exercise_id: UUID
+    set: int
+    kind: MissKind
+    planned: Decimal | None
+    actual: Decimal | None
+
+
+class PlanRecordingOut(BaseModel):
+    session: TrainingSessionOut
+    plan_item: PlanItemOut
+    sets: list[SetFromPlanOut]
+    # Done when every working target was met; the person confirms it.
+    suggested_outcome: SuggestedOutcome
+    misses: list[MissOut]

@@ -3,9 +3,11 @@ import { FailureNote, primaryButton, secondaryButton } from "@/features/food/Foo
 import { FoodQuickAdd } from "@/features/food/FoodQuickAdd";
 import { type Units, todayIn } from "@/features/log/measurements";
 import { useOffDay, useOffDays } from "@/features/off-days/offDays";
+import { PlannedWorkoutSheet } from "@/features/programs/PlannedWorkoutSheet";
 import { Answer } from "@/features/season/Answer";
 import type { HabitNode, Target } from "@/features/season/format";
 import { treeHabits } from "@/features/season/format";
+import type { Goal } from "@/features/season/format";
 import {
   type HabitProgress,
   compactProgress,
@@ -22,15 +24,19 @@ import {
   planTitle,
   plansByDate,
 } from "@/features/week/plans";
-import { apiFetch } from "@/lib/api";
-import { useQuery } from "@tanstack/react-query";
+import { ApiError, apiFetch } from "@/lib/api";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { FinishSheet } from "./FinishSheet";
 import { OfferLine } from "./OfferLine";
+import { type CardAction, PlanCard } from "./PlanCard";
 import { QuickChips } from "./QuickChips";
+import { RecordRunSheet } from "./RecordRunSheet";
 import { TodayLog } from "./TodayLog";
 import { useDayLog } from "./dayLog";
+import type { PlanRecording } from "./planText";
 import { dayLine, ringFill, ringHabits, ringValue, seasonWeek } from "./today";
 
 // Today (UI-2), top to bottom: the day and the season's week, up to four
@@ -109,7 +115,11 @@ export function TodayScreen() {
           )}
           {tree.data && !tree.data.current && <NoSeason />}
           <Rings rings={rings} progressOf={progressOf} />
-          <Plans today={today} units={profile.data.units} />
+          <Plans
+            today={today}
+            units={profile.data.units}
+            goals={(tree.data?.current?.goals ?? []).map((g) => g.goal)}
+          />
           <OfferLine />
           <HabitLines habits={rest} today={today} progressOf={progressOf} />
           <TodayLog date={today} units={profile.data.units} />
@@ -161,11 +171,62 @@ function NoSeason() {
 // (D13), the others open with their form. With nothing planned, an open day,
 // which can be made an off day; an off day is a stone card that clears it (T43).
 // "Koach has an offer" (OfferLine) sits after this section, before the habits' rows.
-function Plans({ today, units }: { today: string; units: Units }) {
+function Plans({ today, units, goals }: { today: string; units: Units; goals: Goal[] }) {
   const log = useDayLog(today);
   const offDays = useOffDays(today, today);
   const offDay = useOffDay(today);
+  const queryClient = useQueryClient();
+  // The library and goal status only matter to a planned workout's card, so a
+  // day without one reads neither.
+  const workouts = !!log.data && plansByDate(log.data.plans)(today).workouts.length > 0;
+  const library = useQuery({
+    queryKey: ["exercises"],
+    queryFn: () => apiFetch("/api/exercises"),
+    enabled: workouts,
+  });
+  const byId = new Map((library.data?.exercises ?? []).map((x) => [x.id, x]));
+  // Best and gap read live from the log (T71), under "entries" so a save refreshes them.
+  const statuses = useQuery({
+    queryKey: ["entries", "goal-status", today],
+    queryFn: () => apiFetch("/api/goal-status"),
+    enabled: workouts,
+  });
   const [open, setOpen] = useState<{ item: PlanItem; start?: OutcomeKind } | null>(null);
+  const [changing, setChanging] = useState<PlanItem | null>(null);
+  const [running, setRunning] = useState<PlanItem | null>(null);
+  const [finishing, setFinishing] = useState<PlanRecording | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 2600);
+    return () => clearTimeout(t);
+  }, [toast]);
+  // Did it as planned: the plan's sets, recorded at once, then Finish to confirm (T73).
+  // One entry ID per plan item, so a retry after a lost reply returns the session.
+  const entryIds = useRef(new Map<string, string>());
+  const asPlanned = useMutation({
+    mutationFn: (item: PlanItem) => {
+      const id = entryIds.current.get(item.id) ?? crypto.randomUUID();
+      entryIds.current.set(item.id, id);
+      return apiFetch("/api/planned-workouts/{plan_item_id}/record", {
+        method: "post",
+        params: { plan_item_id: item.id },
+        body: { id },
+      });
+    },
+    onSuccess: async (found, item) => {
+      entryIds.current.delete(item.id);
+      await queryClient.invalidateQueries({ queryKey: ["entries"] });
+      setFinishing(found);
+    },
+  });
+  const act = (item: PlanItem, action: CardAction) => {
+    if (action === "as_planned") asPlanned.mutate(item);
+    else if (action === "record_run") setRunning(item);
+    else if (action === "change") setChanging(item);
+    else if (action === "open") setOpen({ item });
+    else setOpen({ item, start: action });
+  };
   if (offDays.isError) {
     return (
       <section role="alert" className="rounded-3xl bg-danger-soft p-4 text-sm text-danger">
@@ -189,14 +250,57 @@ function Plans({ today, units }: { today: string; units: Units }) {
       again.
     </FailureNote>
   );
-  const sheet = open && (
-    <PlanItemSheet
-      key={open.item.id}
-      item={open.item}
-      start={open.start}
-      units={units}
-      onClose={() => setOpen(null)}
-    />
+  const sheet = (
+    <>
+      {open && (
+        <PlanItemSheet
+          key={open.item.id}
+          item={open.item}
+          start={open.start}
+          units={units}
+          onClose={() => setOpen(null)}
+        />
+      )}
+      {changing?.workout && (
+        <PlannedWorkoutSheet
+          item={changing}
+          workout={changing.workout}
+          onClose={() => setChanging(null)}
+        />
+      )}
+      {running && (
+        <RecordRunSheet
+          item={running}
+          units={units}
+          library={byId}
+          onClose={() => setRunning(null)}
+          onRecorded={async (found) => {
+            await queryClient.invalidateQueries({ queryKey: ["entries"] });
+            setRunning(null);
+            setFinishing(found);
+          }}
+        />
+      )}
+      {finishing && (
+        <FinishSheet
+          found={finishing}
+          library={byId}
+          goals={goals}
+          units={units}
+          onClose={() => setFinishing(null)}
+          onSaved={(message) => {
+            setFinishing(null);
+            setToast(message);
+          }}
+        />
+      )}
+      <output
+        aria-live="polite"
+        className={`fixed top-3 left-1/2 z-50 -translate-x-1/2 rounded-2xl bg-ink px-4 py-2 text-sm font-semibold whitespace-nowrap text-white shadow-dock transition-[opacity,transform] duration-300 motion-reduce:transition-none ${toast ? "translate-y-0 opacity-100" : "pointer-events-none -translate-y-4 opacity-0"}`}
+      >
+        {toast}
+      </output>
+    </>
   );
   if (isOpen(plans) && !off) {
     return (
@@ -237,45 +341,67 @@ function Plans({ today, units }: { today: string; units: Units }) {
           {failed}
         </article>
       )}
-      {items.map((item) => (
-        <article
-          key={item.id}
-          aria-label={planTitle(item)}
-          className="rounded-3xl bg-card p-2 shadow-soft"
-        >
-          <ul>
-            <PlanRow
-              item={item}
-              today={today}
-              sessions={log.data.sessions}
-              onOpen={(plan) => setOpen({ item: plan })}
-            />
-          </ul>
-          {!item.outcome && (
-            <div className="space-y-2 px-2 pt-1 pb-2">
-              <button
-                type="button"
-                onClick={() => setOpen({ item, start: "done" })}
-                className={`${primaryButton} min-h-12 w-full text-base`}
-              >
-                Done
-              </button>
-              <div className="flex gap-2">
-                {outcomeChoices(item).map(([kind, label]) => (
-                  <button
-                    key={kind}
-                    type="button"
-                    onClick={() => setOpen({ item, start: kind })}
-                    className={`${secondaryButton} min-w-0 flex-1 px-3`}
-                  >
-                    {label}
-                  </button>
-                ))}
+      {items.map((item) =>
+        item.workout ? (
+          <PlanCard
+            key={item.id}
+            item={item}
+            today={today}
+            units={units}
+            library={byId}
+            goals={goals}
+            statuses={statuses.data?.goals ?? []}
+            session={log.data.sessions.get(item.outcome?.entry_id ?? "")}
+            pending={asPlanned.isPending && asPlanned.variables?.id === item.id}
+            onAction={(action) => act(item, action)}
+          />
+        ) : (
+          <article
+            key={item.id}
+            aria-label={planTitle(item)}
+            className="rounded-3xl bg-card p-2 shadow-soft"
+          >
+            <ul>
+              <PlanRow
+                item={item}
+                today={today}
+                sessions={log.data.sessions}
+                onOpen={(plan) => setOpen({ item: plan })}
+              />
+            </ul>
+            {!item.outcome && (
+              <div className="space-y-2 px-2 pt-1 pb-2">
+                <button
+                  type="button"
+                  onClick={() => setOpen({ item, start: "done" })}
+                  className={`${primaryButton} min-h-12 w-full text-base`}
+                >
+                  Done
+                </button>
+                <div className="flex gap-2">
+                  {outcomeChoices(item).map(([kind, label]) => (
+                    <button
+                      key={kind}
+                      type="button"
+                      onClick={() => setOpen({ item, start: kind })}
+                      className={`${secondaryButton} min-w-0 flex-1 px-3`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
-          )}
-        </article>
-      ))}
+            )}
+          </article>
+        ),
+      )}
+      {asPlanned.isError && (
+        <FailureNote>
+          {asPlanned.error instanceof ApiError && asPlanned.error.code === "plan_item_recorded"
+            ? "That workout is already recorded."
+            : "Koach couldn't record that. Try again."}
+        </FailureNote>
+      )}
       {sheet}
       {offDay.sheet}
     </section>

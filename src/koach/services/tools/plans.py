@@ -4,7 +4,8 @@ One tool per API operation, each calling the service that operation calls, so
 an agent can plan, revise, remove and record outcomes as the person can:
 planning a workout from a template, revising an unrecorded one, and recording
 Skipped on a plan item the person names. Marking a planned workout done with
-a new session is `record_training_session` with `fulfils`.
+a new session is `record_session_from_plan` (T73): Koach expands the plan's
+sets and the agent sends only the differences.
 
 Writes go through `call_tool`, so the agent mode applies (Read only refuses
 them), the audit log names the agent, and an outcome the agent records has
@@ -18,14 +19,18 @@ wrote, reach the model as `UntrustedText` (constitution 4.3). A tool call's
 """
 
 from datetime import date, time
+from decimal import Decimal
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field
 
+from koach.domain.plan_recording import MissKind, SuggestedOutcome
 from koach.domain.plans import OutcomeKind, PlanKind
-from koach.domain.training import ActivityType
-from koach.models.entries import Source
-from koach.services import plans
+from koach.domain.training import ActivityType, SetType, metres
+from koach.dtos.entries import EntryGoalOut, entry_goals_out
+from koach.models.entries import GoalLinks, Source
+from koach.services import plan_recording, plans
 from koach.services.tools import (
     CatalogTool,
     ToolCallContext,
@@ -41,6 +46,7 @@ from koach.services.tools.templates import (
     exercise_targets,
     set_target_reply,
 )
+from koach.services.tools.training import DistanceArg, LoadArg
 
 
 class ProgramMarkReply(BaseModel):
@@ -320,6 +326,159 @@ async def _clear_outcome(context: ToolCallContext, body: PlanItemIn) -> ToolOutc
     )
 
 
+# --- recording from the plan (T73) -----------------------------------------------
+
+
+class PlanSetChangeArg(ToolInput):
+    """One thing that went differently. `set` is the set's number among that
+    exercise's sets in the plan, from 1, as read_plan_item lists them; leave
+    it out to add a set. Give only what changed (bench set 3 was 4 reps: set
+    3, reps 4), or `remove` for a set not done. Never fill in what the person
+    didn't say."""
+
+    exercise_id: UUID
+    set: int | None = Field(default=None, ge=1, le=200)
+    remove: bool = False
+    set_type: SetType = "working"
+    reps: int | None = Field(default=None, ge=0, le=1000)
+    duration_seconds: int | None = Field(default=None, ge=0, le=86_400)
+    distance: DistanceArg | None = None
+    load: LoadArg | None = None
+
+
+class RecordSessionFromPlanIn(ToolInput):
+    """`plan_item_id` is the planned workout, or "auto" to find the one
+    unrecorded planned workout of `activity_type` on `local_date`."""
+
+    plan_item_id: UUID | Literal["auto"]
+    changes: list[PlanSetChangeArg] = Field(default_factory=list, max_length=200)
+    # Left out: the suggested one (done when every working set met its target).
+    outcome: SuggestedOutcome | None = None
+    # The day it was done; the plan's date when left out.
+    local_date: date | None = None
+    activity_type: ActivityType | None = None
+    local_time: time | None = None
+    # A run's whole time and distance, when said; otherwise its segments' sums.
+    duration_seconds: int | None = Field(default=None, ge=0, le=86_400)
+    distance: DistanceArg | None = None
+    effort: int | None = Field(default=None, ge=1, le=10)
+    note: str | None = Field(default=None, max_length=4000)
+
+
+class SetFromPlanReply(BaseModel):
+    exercise_id: UUID
+    # The set's number in the plan; null for a set the plan didn't have.
+    set: int | None
+    reps: int | None
+    duration_seconds: int | None
+    distance_m: Decimal | None
+    load_kg: Decimal | None
+    from_plan: list[str]
+    changed: list[str]
+    stated: list[str]
+    # Unknown: ask the person once for these, never guess them.
+    unknown: list[str]
+
+
+class MissReply(BaseModel):
+    exercise_id: UUID
+    set: int
+    kind: MissKind
+    planned: Decimal | None
+    actual: Decimal | None
+
+
+class PlanRecordingReply(BaseModel):
+    entry_id: UUID
+    plan_item: PlanItemReply
+    sets: list[SetFromPlanReply]
+    suggested_outcome: SuggestedOutcome
+    misses: list[MissReply]
+    goal_links: GoalLinks
+    goals: list[EntryGoalOut]
+
+
+async def _record_session_from_plan(
+    context: ToolCallContext, body: RecordSessionFromPlanIn
+) -> ToolOutcome:
+    found = await plan_recording.record_session_from_plan(
+        context.sessions,
+        context.actor,
+        body.plan_item_id,
+        entry_id=context.derived_id(),
+        changes=[
+            plan_recording.change_in(
+                c.exercise_id,
+                number=c.set,
+                remove=c.remove,
+                set_type=c.set_type,
+                reps=c.reps,
+                duration_seconds=c.duration_seconds,
+                distance=None
+                if c.distance is None
+                else (c.distance.value, c.distance.unit),
+                load=None if c.load is None else (c.load.value, c.load.unit),
+            )
+            for c in body.changes
+        ],
+        outcome=body.outcome,
+        local_date=body.local_date,
+        activity_type=body.activity_type,
+        local_time=body.local_time,
+        duration_seconds=body.duration_seconds,
+        distance_m=None
+        if body.distance is None
+        else metres(body.distance.value, body.distance.unit),
+        effort=body.effort,
+        note=body.note,
+    )
+    recorded = found.recorded
+    entry_id = recorded.entry.id
+    return ToolOutcome(
+        reply=PlanRecordingReply(
+            entry_id=entry_id,
+            plan_item=_plan(found.plan),
+            sets=[
+                SetFromPlanReply(
+                    exercise_id=row.exercise_id,
+                    set=account.number,
+                    reps=row.reps,
+                    duration_seconds=row.duration_seconds,
+                    distance_m=row.distance_m,
+                    load_kg=row.load_kg,
+                    from_plan=list(account.from_plan),
+                    changed=list(account.changed),
+                    stated=list(account.stated),
+                    unknown=list(account.unknown),
+                )
+                for row, account in zip(recorded.sets, found.sets, strict=True)
+            ],
+            suggested_outcome=found.suggestion.outcome,
+            misses=[
+                MissReply(
+                    exercise_id=m.exercise_id,
+                    set=m.number,
+                    kind=m.kind,
+                    planned=m.planned,
+                    actual=m.actual,
+                )
+                for m in found.suggestion.misses
+            ],
+            goal_links=recorded.entry.goal_links,
+            goals=[]
+            if recorded.goals is None
+            else entry_goals_out(recorded.goals).goals,
+        ),
+        result={
+            "entry_id": str(entry_id),
+            "kind": "training_session",
+            "local_date": recorded.entry.local_date.isoformat(),
+            "fulfilled": str(found.plan.item.id),
+        },
+        entry_id=entry_id,
+    )
+
+
 PLAN_TOOLS: tuple[CatalogTool, ...] = (
     CatalogTool(
         name="list_plan_items",
@@ -394,6 +553,25 @@ PLAN_TOOLS: tuple[CatalogTool, ...] = (
         run=_remove_plan_item,
         writes=True,
         deletes=True,
+    ),
+    CatalogTool(
+        name="record_session_from_plan",
+        description=(
+            'Record a planned workout the person did: "did it as planned" '
+            'sends no changes, and "as planned, except…" sends only what was '
+            "different. Koach records the plan's sets itself, with each load "
+            "resolved for that day, and marks the plan done or partly done (the "
+            "suggested outcome unless they said). Use this, not "
+            "record_training_session, whenever the session was a planned "
+            "workout. The reply lists each set: which values came from the "
+            "plan, which changed, and which are unknown (a reps range, a "
+            "run's time). Tell them what you recorded and ask once for what's "
+            "unknown; never guess it. Tell them the goals it counts toward."
+        ),
+        operation="POST /api/planned-workouts/{plan_item_id}/record",
+        input=RecordSessionFromPlanIn,
+        run=_record_session_from_plan,
+        writes=True,
     ),
     CatalogTool(
         name="record_outcome",

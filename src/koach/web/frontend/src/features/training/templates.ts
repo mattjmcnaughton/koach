@@ -21,6 +21,11 @@ export type TargetDraft = {
    * resent exactly; a load shown in another unit is sent as typed.
    */
   savedLoad?: { text: string; kg: string; unit: Exercise["unit"] };
+  /**
+   * Kept as read, so a save never drops them (T73): a run segment's pace range
+   * and label, and whether a distance exercise's segment is timed (a 2:00 jog).
+   */
+  kept?: Pick<SetTargetIn, "pace" | "label"> & { timed?: boolean };
 };
 
 export type TemplateExerciseDraft = {
@@ -102,7 +107,8 @@ export function exercisesIn(
         const n = amount === null ? Number.NaN : Number(amount);
         const what = exercise.measured_by === "time" ? "seconds" : "metres";
         if (!(n > 0)) return `${where}: give the ${what}, more than 0.`;
-        if (exercise.measured_by === "time") row.duration_seconds = Math.round(n);
+        if (exercise.measured_by === "time" || set.kept?.timed)
+          row.duration_seconds = Math.round(n);
         else row.distance = { value: amount as string, unit: "m" };
       }
       const load = typed(set.load);
@@ -128,6 +134,8 @@ export function exercisesIn(
         if (!(Number(rest) >= 0)) return `${where}: rest is 0 seconds or more.`;
         row.rest_seconds = Math.round(Number(rest));
       }
+      if (set.kept?.pace) row.pace = set.kept.pace;
+      if (set.kept?.label) row.label = set.kept.label;
       sets.push(row);
     }
     out.push({ exercise_id: exercise.id, sets });
@@ -168,6 +176,18 @@ export function templateDrafts(
             s.load_kg == null || s.load_percent != null
               ? undefined
               : { text: load, kg: s.load_kg, unit: exercise?.unit ?? "kg" },
+          kept: {
+            pace:
+              s.pace_min_s_per_km != null && s.pace_max_s_per_km != null
+                ? {
+                    min_seconds: s.pace_min_s_per_km,
+                    max_seconds: s.pace_max_s_per_km,
+                    unit: "km" as const,
+                  }
+                : undefined,
+            label: s.label ?? undefined,
+            timed: exercise?.measured_by === "distance" && s.duration_seconds != null,
+          },
         };
       }),
     };

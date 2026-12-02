@@ -39,7 +39,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from koach.domain.percent_load import PercentLoad
 from koach.domain.progression_rules import moves
-from koach.domain.set_targets import LoadKind, SetTarget, problem
+from koach.domain.set_targets import LoadKind, SegmentLabel, SetTarget, problem
 from koach.domain.training import (
     ActivityType,
     DistanceUnit,
@@ -140,10 +140,13 @@ def target_in(
     load: tuple[Decimal, LoadUnit] | None = None,
     load_percent: Decimal | None = None,
     rest_seconds: int | None = None,
+    pace: tuple[Decimal, Decimal, DistanceUnit] | None = None,
+    label: SegmentLabel | None = None,
 ) -> SetTarget:
     """A set target as typed, with its units, in metric (D9); API and tools.
 
-    A load is absolute, with its unit, or a percentage (TRN-7), not both.
+    A load is absolute, with its unit, or a percentage (TRN-7), not both. A
+    pace is a range of seconds per `unit` (T73), stored per km.
     """
     if load is not None and load_percent is not None:
         raise InvalidFieldError("load_percent", "give a load or a percentage, not both")
@@ -163,7 +166,19 @@ def target_in(
         load_kg=None if load is None else kilograms(*load),
         load_percent=load_percent,
         rest_seconds=rest_seconds,
+        pace_min_s_per_km=None if pace is None else per_km(pace[0], pace[2]),
+        pace_max_s_per_km=None if pace is None else per_km(pace[1], pace[2]),
+        label=label,
     )
+
+
+def per_km(seconds: Decimal, unit: DistanceUnit) -> Decimal:
+    """A pace in seconds per `unit` as seconds per km, to a millionth (T73).
+
+    Exact enough that it reads back in its unit to the same second, and short
+    enough that a form can send it back as read.
+    """
+    return (seconds * 1000 / metres(Decimal(1), unit)).quantize(Decimal("0.000001"))
 
 
 def _target(row: SetTargetRow) -> SetTarget:
@@ -178,6 +193,9 @@ def _target(row: SetTargetRow) -> SetTarget:
         load_kg=row.load_kg,
         load_percent=row.load_percent,
         rest_seconds=row.rest_seconds,
+        pace_min_s_per_km=row.pace_min_s_per_km,
+        pace_max_s_per_km=row.pace_max_s_per_km,
+        label=row.label,
     )
 
 
@@ -263,6 +281,9 @@ async def write_list(
                     load_kg=t.load_kg,
                     load_percent=t.load_percent,
                     rest_seconds=t.rest_seconds,
+                    pace_min_s_per_km=t.pace_min_s_per_km,
+                    pace_max_s_per_km=t.pace_max_s_per_km,
+                    label=t.label,
                 )
             )
     await session.flush()

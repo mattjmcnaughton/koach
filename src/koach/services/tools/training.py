@@ -61,9 +61,11 @@ class DistanceArg(ToolInput):
 
 
 class SetArg(ToolInput):
-    """One set. Give reps, seconds or a distance, by how the exercise is measured.
+    """One set. Give reps, seconds or a distance, by how the exercise is measured
+    (a distance exercise's set, such as a Run segment, may give its seconds too).
 
-    Leave out what the person didn't say: unknown, never 0.
+    Leave out what the person didn't say: unknown, never 0. Keep a set's
+    `set_target_id` as read when you send the sets back.
     """
 
     exercise_id: UUID
@@ -73,6 +75,7 @@ class SetArg(ToolInput):
     distance: DistanceArg | None = None
     load: LoadArg | None = None
     effort: int | None = Field(default=None, ge=1, le=10)
+    set_target_id: UUID | None = None
 
 
 def _sets(sets: list[SetArg]) -> list[training.SetIn]:
@@ -87,6 +90,7 @@ def _sets(sets: list[SetArg]) -> list[training.SetIn]:
             else (s.distance.value, s.distance.unit),
             load=None if s.load is None else (s.load.value, s.load.unit),
             effort=s.effort,
+            set_target_id=s.set_target_id,
         )
         for s in sets
     ]
@@ -118,6 +122,8 @@ class SetReply(BaseModel):
     distance_m: Decimal | None
     load_kg: Decimal | None
     effort: int | None
+    # The planned set it answers (T73).
+    set_target_id: UUID | None = None
 
 
 class SessionReply(BaseModel):
@@ -144,7 +150,7 @@ class SessionReply(BaseModel):
     goals: list[EntryGoalOut] = Field(default_factory=list)
 
 
-def _session(recorded: training.RecordedSession) -> SessionReply:
+def session_reply(recorded: training.RecordedSession) -> SessionReply:
     entry, session = recorded.entry, recorded.session
     return SessionReply(
         entry_id=entry.id,
@@ -170,6 +176,7 @@ def _session(recorded: training.RecordedSession) -> SessionReply:
                 distance_m=row.distance_m,
                 load_kg=row.load_kg,
                 effort=row.effort,
+                set_target_id=row.set_target_id,
             )
             for row in recorded.sets
         ],
@@ -189,7 +196,7 @@ def _session_outcome(recorded: training.RecordedSession) -> ToolOutcome:
         result["fulfilled"] = str(recorded.fulfilled)
     if recorded.fulfil_choices:
         result["fulfil_choices"] = [str(i) for i in recorded.fulfil_choices]
-    return ToolOutcome(reply=_session(recorded), result=result, entry_id=entry_id)
+    return ToolOutcome(reply=session_reply(recorded), result=result, entry_id=entry_id)
 
 
 # --- exercises ----------------------------------------------------------------
@@ -305,7 +312,7 @@ async def _list_training_sessions(
         context.sessions, context.actor.user_id, body.start, body.end
     )
     return ToolOutcome(
-        reply=SessionsReply(training_sessions=[_session(s) for s in found]),
+        reply=SessionsReply(training_sessions=[session_reply(s) for s in found]),
         result={
             "read": "training_sessions",
             "from": body.start.isoformat(),
@@ -325,7 +332,7 @@ async def _read_training_session(
         context.sessions, context.actor.user_id, body.entry_id
     )
     return ToolOutcome(
-        reply=_session(found),
+        reply=session_reply(found),
         result={"read": "training_session", "entry_id": str(body.entry_id)},
     )
 
@@ -504,7 +511,9 @@ TRAINING_TOOLS: tuple[CatalogTool, ...] = (
     CatalogTool(
         name="record_training_session",
         description=(
-            "Record a training session the person asked you to record: its "
+            "Record a training session the person asked you to record that was "
+            "not a planned workout (for a planned one, use "
+            "record_session_from_plan): its "
             "activity type and date, and whatever they said of duration, "
             "distance, effort (1 to 10), a note and sets. Use exercise IDs from "
             "list_exercises. Leave out anything they didn't say. Leave `fulfils` "

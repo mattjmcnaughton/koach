@@ -91,7 +91,7 @@ test("Today logs a strength workout with sets, a run, and the exercise library's
 
   // The saved session reads back as it was typed, blank set left out.
   await strength.click();
-  const edit = page.getByRole("dialog", { name: "Edit workout" });
+  const edit = page.getByRole("dialog", { name: "Strength workout" });
   await expect(edit.getByLabel("Bench press set 1 load in lb")).toHaveValue("135");
   await expect(edit.getByLabel("Bench press set W reps")).toHaveValue("10");
   await expect(edit.getByLabel("Bench press set 3 reps")).toHaveCount(0);
@@ -141,7 +141,7 @@ test("Today logs a strength workout with sets, a run, and the exercise library's
 
   // Deleting the run removes it from the log.
   await log.getByRole("button", { name: /Run workout/ }).click();
-  const remove = page.getByRole("dialog", { name: "Edit workout" });
+  const remove = page.getByRole("dialog", { name: "Run workout" });
   await remove.getByRole("button", { name: "Delete" }).click();
   await expect(remove).toBeHidden();
   await expect(log.getByRole("button", { name: /Run workout/ })).toHaveCount(0);

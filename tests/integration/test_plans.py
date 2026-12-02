@@ -35,6 +35,19 @@ sessions = test_auth.sessions
 
 pytestmark = pytest.mark.anyio
 
+
+def shape(exercises: list[dict]) -> list[dict]:
+    """Exercises and their targets without row IDs: a plan copies a template's
+    targets into rows of its own (T73 gave each target its `id`)."""
+    return [
+        {
+            "exercise_id": e["exercise_id"],
+            "sets": [{k: v for k, v in t.items() if k != "id"} for t in e["sets"]],
+        }
+        for e in exercises
+    ]
+
+
 MONDAY, TUESDAY, WEDNESDAY = "2026-11-23", "2026-11-24", "2026-11-25"
 SUNDAY = "2026-11-29"
 WEEK = {"from": MONDAY, "to": SUNDAY}
@@ -109,9 +122,7 @@ async def test_planning_from_a_template_copies_it_and_a_later_edit_leaves_the_pl
     assert (workout["name"], workout["activity_type"]) == ("Strength A", "strength")
     assert workout["template_id"] == template["id"]
     # A template's exercises also carry their own IDs (T50); a copy has new rows.
-    assert workout["exercises"] == [
-        {k: v for k, v in e.items() if k != "id"} for e in template["exercises"]
-    ]
+    assert shape(workout["exercises"]) == shape(template["exercises"])
     assert workout["exercises"][0]["sets"][1]["load_kg"] == LB_135_KG
 
     bench = library["Bench press"]["id"]
@@ -697,13 +708,7 @@ async def test_the_agent_plans_revises_and_records_what_the_person_names(
     planned = await call_tool(sessions, agent, turn, 0, "plan_workout", arguments)
     assert planned.status == "done", planned.result
     plan_id = planned.reply["id"]
-    assert planned.reply["workout"]["exercises"] == [
-        {
-            "exercise_id": e["exercise_id"],
-            "sets": e["sets"],
-        }
-        for e in template["exercises"]
-    ]
+    assert shape(planned.reply["workout"]["exercises"]) == shape(template["exercises"])
     again = await call_tool(sessions, agent, turn, 0, "plan_workout", arguments)
     assert (
         again.result
@@ -913,6 +918,7 @@ async def test_read_only_refuses_every_plan_write_and_stores_nothing(
         ("remove_plan_item", {"plan_item_id": rest["id"]}),
         ("record_outcome", {"plan_item_id": mine["id"], "outcome": "skipped"}),
         ("clear_outcome", {"plan_item_id": mine["id"]}),
+        ("record_session_from_plan", {"plan_item_id": mine["id"]}),
         (
             "record_training_session",
             {"local_date": MONDAY, "activity_type": "run", "fulfils": mine["id"]},

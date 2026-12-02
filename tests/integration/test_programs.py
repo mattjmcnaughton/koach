@@ -18,7 +18,7 @@ from koach.services import off_days, programs
 from koach.services.tools import call_tool
 from tests.integration import test_auth
 from tests.integration.test_off_days import _held, _released
-from tests.integration.test_plans import _done, _outcome, _person, _read
+from tests.integration.test_plans import _done, _outcome, _person, _read, shape
 from tests.integration.test_templates import _create, _five, _ok
 from tests.integration.test_training import _agent, _library, _signed_in, _turn
 
@@ -136,9 +136,7 @@ async def test_the_worked_example_plans_eight_workouts_once(browsers, owner_engi
     # Targets copied from the template (1.7), and the template kept.
     assert first["template_id"] == upper["id"]
     # A template's exercises also carry their own IDs (T50); a copy has new rows.
-    assert first["exercises"] == [
-        {k: v for k, v in e.items() if k != "id"} for e in upper["exercises"]
-    ]
+    assert shape(first["exercises"]) == shape(upper["exercises"])
     # Each workout's ID is derived from the run and its slot.
     assert planned[0]["id"] == str(uuid5(UUID(run_id), "1/1/0"))
 

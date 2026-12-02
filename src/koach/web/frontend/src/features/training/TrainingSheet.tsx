@@ -16,6 +16,7 @@ import {
   type Session,
   type SetDraft,
   type Units,
+  activityLabel,
   amountLabel,
   displayDistance,
   distanceUnit,
@@ -30,6 +31,8 @@ type Props = {
   units: Units;
   /** The session to edit; absent to record a new one. */
   session?: Session;
+  /** The sheet's title for a session: its planned workout's name (T73). */
+  title?: string;
   onClose: () => void;
 };
 
@@ -40,7 +43,7 @@ const ghost =
 // exercises and sets. Only the activity and date are needed (constitution 1.8);
 // a blank field is unknown, never 0 (1.1). The entry's ID is chosen when the sheet
 // opens, so saving again after a lost answer records the session once (3.4).
-export function TrainingSheet({ date, units, session, onClose }: Props) {
+export function TrainingSheet({ date, units, session, title, onClose }: Props) {
   const queryClient = useQueryClient();
   const library = useQuery({
     queryKey: ["exercises"],
@@ -147,7 +150,9 @@ export function TrainingSheet({ date, units, session, onClose }: Props) {
 
   return (
     <FoodDialog
-      title={session ? "Edit workout" : "Log a workout"}
+      title={
+        session ? (title ?? `${activityLabel(session.activity_type)} workout`) : "Log a workout"
+      }
       busy={busy}
       onClose={onClose}
       onSubmit={() => save.mutate()}

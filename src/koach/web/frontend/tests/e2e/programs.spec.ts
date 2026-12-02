@@ -155,9 +155,9 @@ test("A program starts from its sheet, marks Week, and changes this and later we
   await row("Upper A", plus(nextMonday, 7)).click();
   await page
     .getByRole("dialog", { name: "Upper A" })
-    .getByRole("button", { name: "Edit workout" })
+    .getByRole("button", { name: "Change the plan…" })
     .click();
-  const edit = page.getByRole("dialog", { name: "Edit Upper A" });
+  const edit = page.getByRole("dialog", { name: "Change the plan" });
   await expect(edit).toContainText("Strength block · week 2");
   await edit.getByRole("button", { name: "Add a set of Bench press" }).click();
   await shot(page, "program-edit");
@@ -199,10 +199,10 @@ test("A program starts from its sheet, marks Week, and changes this and later we
   await row("Upper A", plus(nextMonday, 21)).click();
   await page
     .getByRole("dialog", { name: "Upper A" })
-    .getByRole("button", { name: "Edit workout" })
+    .getByRole("button", { name: "Change the plan…" })
     .click();
   await page
-    .getByRole("dialog", { name: "Edit Upper A" })
+    .getByRole("dialog", { name: "Change the plan" })
     .getByRole("button", { name: "This and later weeks…" })
     .click();
   await expect(listed).toHaveCount(1);

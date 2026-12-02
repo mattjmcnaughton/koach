@@ -864,6 +864,44 @@ async def _record_training_session(context: LineContext, body: Any) -> OfferedLi
     return OfferedLine(line, "session", fulfils, (body.local_date,))
 
 
+async def _record_session_from_plan(context: LineContext, body: Any) -> OfferedLine:
+    """ "Record “Upper A” today as planned, except Bench press set 3: 4 reps"."""
+    if isinstance(body.plan_item_id, UUID):
+        named, on = await _plan_item_named(context, body.plan_item_id)
+        items: tuple[UUID, ...] = (body.plan_item_id,)
+    else:
+        # Without a date the dry run refuses it; the line only must not fail.
+        on = body.local_date
+        named = f"the planned {body.activity_type or 'workout'}" + (
+            f" {context.day(on)}" if on else ""
+        )
+        items = ()
+    parts = []
+    for change in body.changes:
+        exercise = await context.row(Exercise, change.exercise_id)
+        name = exercise.name if exercise else "an exercise"
+        which = f"{name} set {change.set}" if change.set else f"an added {name} set"
+        said = [
+            f"{change.reps} reps" if change.reps is not None else "",
+            f"{change.load.value} {change.load.unit}" if change.load else "",
+            f"{change.distance.value} {change.distance.unit}"
+            if change.distance
+            else "",
+            f"{change.duration_seconds} s"
+            if change.duration_seconds is not None
+            else "",
+        ]
+        what = "not done" if change.remove else ", ".join(x for x in said if x)
+        parts.append(f"{which}: {what}")
+    line = f"Record {named} as planned"
+    if parts:
+        line += ", except " + "; ".join(parts)
+    if body.outcome:
+        line += f" ({body.outcome.replace('_', ' ')})"
+    dates = tuple(d for d in (on, body.local_date) if d)
+    return OfferedLine(line, "session", items, dates)
+
+
 async def _edit_training_session(context: LineContext, body: Any) -> OfferedLine:
     named, on = await _entry_named(context, body.entry_id)
     changes = _changes(context, body, exclude=("entry_id",))
@@ -1061,6 +1099,10 @@ async def _exercises_change(
                 else (s.distance.value, s.distance.unit),
                 load=None if s.load is None else (s.load.value, s.load.unit),
                 load_percent=s.load_percent,
+                pace=None
+                if s.pace is None
+                else (s.pace.min_seconds, s.pace.max_seconds, s.pace.unit),
+                label=s.label,
             )
             for s in given.sets
         )
@@ -1406,6 +1448,7 @@ LINES: dict[str, LineFunction] = {
     "plan_rest": _plan_rest,
     "remove_plan_item": _remove_plan_item,
     "record_outcome": _record_outcome,
+    "record_session_from_plan": _record_session_from_plan,
     "clear_outcome": _clear_outcome,
     "adopt_calorie_target": _adopt_calorie_target,
     "set_training_max": _set_training_max,

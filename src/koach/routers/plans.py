@@ -7,14 +7,16 @@ planned rest, and every other outcome, is `PUT .../outcome`.
 """
 
 from datetime import date, timedelta
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Query, Response
 from fastapi.exceptions import RequestValidationError
 
 from koach.dependencies import CurrentUserDep, Sessions
+from koach.domain.training import metres
 from koach.dtos.plans import (
+    MissOut,
     OutcomeIn,
     OutcomeOut,
     PlanItemOut,
@@ -23,12 +25,16 @@ from koach.dtos.plans import (
     PlannedWorkoutEdit,
     PlannedWorkoutIn,
     PlannedWorkoutOut,
+    PlanRecordIn,
+    PlanRecordingOut,
     ProgramMarkOut,
+    SetFromPlanOut,
 )
 from koach.dtos.templates import WorkoutExerciseOut
 from koach.middleware import request_id
 from koach.routers.templates import exercises_in, set_target_out
-from koach.services import plans
+from koach.routers.training import exercise_library, session_out
+from koach.services import plan_recording, plans, suggestion_runs
 from koach.services.auth import CurrentUser
 from koach.services.unit_of_work import Actor
 
@@ -167,6 +173,79 @@ async def revise_planned_workout(
             else plans.KEEP,
             goal_ids=body.goal_ids,
         )
+    )
+
+
+@router.post("/planned-workouts/{plan_item_id}/record")
+async def record_session_from_plan(
+    plan_item_id: UUID | Literal["auto"],
+    body: PlanRecordIn,
+    user: CurrentUserDep,
+    sessions: Sessions,
+) -> PlanRecordingOut:
+    """Record the planned workout as done: its sets, with only `changes` made (T73).
+
+    "Did it as planned" sends no changes. `auto` in the path finds the one
+    unrecorded planned workout of `activity_type` on `local_date`.
+    """
+    found = await plan_recording.record_session_from_plan(
+        sessions,
+        _person(user),
+        plan_item_id,
+        entry_id=body.id,
+        changes=[
+            plan_recording.change_in(
+                c.exercise_id,
+                number=c.set,
+                remove=c.remove,
+                set_type=c.set_type,
+                reps=c.reps,
+                duration_seconds=c.duration_seconds,
+                distance=None
+                if c.distance is None
+                else (c.distance.value, c.distance.unit),
+                load=None if c.load is None else (c.load.value, c.load.unit),
+            )
+            for c in body.changes
+        ],
+        outcome=body.outcome,
+        local_date=body.local_date,
+        activity_type=body.activity_type,
+        local_time=body.local_time,
+        duration_seconds=body.duration_seconds,
+        distance_m=None
+        if body.distance is None
+        else metres(body.distance.value, body.distance.unit),
+        effort=body.effort,
+        note=body.note,
+    )
+    if found.recorded.suggestion_queued:
+        suggestion_runs.kick(sessions, user.user_id)
+    return PlanRecordingOut(
+        session=session_out(found.recorded, await exercise_library(sessions, user)),
+        plan_item=plan_item_out(found.plan),
+        sets=[
+            SetFromPlanOut(
+                set_target_id=s.set_target_id,
+                set=s.number,
+                from_plan=list(s.from_plan),
+                changed=list(s.changed),
+                stated=list(s.stated),
+                unknown=list(s.unknown),
+            )
+            for s in found.sets
+        ],
+        suggested_outcome=found.suggestion.outcome,
+        misses=[
+            MissOut(
+                exercise_id=m.exercise_id,
+                set=m.number,
+                kind=m.kind,
+                planned=m.planned,
+                actual=m.actual,
+            )
+            for m in found.suggestion.misses
+        ],
     )
 
 

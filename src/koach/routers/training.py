@@ -82,12 +82,13 @@ def _sets(sets: list[RecordedSetIn]) -> list[training.SetIn]:
             else (s.distance.value, s.distance.unit),
             load=None if s.load is None else (s.load.value, s.load.unit),
             effort=s.effort,
+            set_target_id=s.set_target_id,
         )
         for s in sets
     ]
 
 
-def _session_out(
+def session_out(
     recorded: training.RecordedSession, exercises: dict[UUID, Exercise]
 ) -> TrainingSessionOut:
     entry, session = recorded.entry, recorded.session
@@ -128,13 +129,16 @@ def _session_out(
                 load_kg=row.load_kg,
                 effort=row.effort,
                 estimated_one_rep_max_kg=one_rep_max(row),
+                set_target_id=row.set_target_id,
             )
             for row in recorded.sets
         ],
     )
 
 
-async def _library(sessions: Sessions, user: CurrentUser) -> dict[UUID, Exercise]:
+async def exercise_library(
+    sessions: Sessions, user: CurrentUser
+) -> dict[UUID, Exercise]:
     return {
         exercise.id: exercise
         for exercise in await training.list_exercises(sessions, user.user_id)
@@ -276,9 +280,9 @@ async def read_training_sessions(
         )
     response.headers["Cache-Control"] = "no-store"
     found = await training.list_training_sessions(sessions, user.user_id, start, end)
-    library = await _library(sessions, user)
+    library = await exercise_library(sessions, user)
     return TrainingSessionsOut(
-        training_sessions=[_session_out(s, library) for s in found]
+        training_sessions=[session_out(s, library) for s in found]
     )
 
 
@@ -288,7 +292,7 @@ async def read_training_session(
 ) -> TrainingSessionOut:
     response.headers["Cache-Control"] = "no-store"
     found = await training.get_training_session(sessions, user.user_id, entry_id)
-    return _session_out(found, await _library(sessions, user))
+    return session_out(found, await exercise_library(sessions, user))
 
 
 @router.post("/training-sessions")
@@ -314,7 +318,7 @@ async def record_training_session(
     if recorded.suggestion_queued:
         # After the commit: the session's suggestion starts (TDD R2 7).
         suggestion_runs.kick(sessions, user.user_id)
-    return _session_out(recorded, await _library(sessions, user))
+    return session_out(recorded, await exercise_library(sessions, user))
 
 
 @router.patch("/training-sessions/{entry_id}")
@@ -349,4 +353,4 @@ async def edit_training_session(
     )
     if recorded.suggestion_queued:
         suggestion_runs.kick(sessions, user.user_id)
-    return _session_out(recorded, await _library(sessions, user))
+    return session_out(recorded, await exercise_library(sessions, user))

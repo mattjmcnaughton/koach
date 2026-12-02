@@ -232,6 +232,7 @@ one through the conversation and through `/mcp`.
 | `revise_planned_workout` | `PATCH /api/planned-workouts/{plan_item_id}` | write |
 | `plan_rest` | `POST /api/planned-rest` | write |
 | `remove_plan_item` | `DELETE /api/plan-items/{plan_item_id}` | write, destructive |
+| `record_session_from_plan` | `POST /api/planned-workouts/{plan_item_id}/record` | write |
 | `record_outcome` | `PUT /api/plan-items/{plan_item_id}/outcome` | write |
 | `clear_outcome` | `DELETE /api/plan-items/{plan_item_id}/outcome` | write, destructive |
 | `read_off_days` | `GET /api/off-days` | read |

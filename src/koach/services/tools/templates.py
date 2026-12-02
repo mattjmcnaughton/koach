@@ -21,8 +21,8 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 
 from koach.domain.percent_load import Basis, PercentLoad
-from koach.domain.set_targets import LoadKind
-from koach.domain.training import ActivityType, SetType
+from koach.domain.set_targets import LoadKind, SegmentLabel
+from koach.domain.training import ActivityType, DistanceUnit, SetType
 from koach.models.templates import SetTargetRow
 from koach.services import templates
 from koach.services.tools import (
@@ -38,12 +38,22 @@ from koach.services.tools.training import DistanceArg, LoadArg
 # --- shared shapes ------------------------------------------------------------
 
 
+class PaceArg(ToolInput):
+    """Seconds per unit: 7:35–7:45/mi is min 455, max 465, unit mi."""
+
+    min_seconds: Decimal = Field(gt=0, le=3600, max_digits=12, decimal_places=6)
+    max_seconds: Decimal = Field(gt=0, le=3600, max_digits=12, decimal_places=6)
+    unit: DistanceUnit = "km"
+
+
 class SetTargetArg(ToolInput):
     """One intended set. Give reps, a time or a distance, as the exercise is
     measured: exact reps as reps_min = reps_max, a range as reps_min < reps_max,
     or amrap for as many as possible. A load is `load` with its unit, or
     `load_percent` of the training max (or, without one, the estimated one-rep
-    max) for a reps exercise that is not bodyweight plus added; not both."""
+    max) for a reps exercise that is not bodyweight plus added; not both. A
+    run's segments are sets of the Run exercise: each a distance, or a time for
+    a jog, with an optional `pace` range (the faster first) and a `label`."""
 
     set_type: SetType = "working"
     reps_min: int | None = Field(default=None, ge=1, le=1000)
@@ -56,6 +66,8 @@ class SetTargetArg(ToolInput):
         default=None, gt=0, le=100, max_digits=8, decimal_places=4
     )
     rest_seconds: int | None = Field(default=None, ge=0, le=86_400)
+    pace: PaceArg | None = None
+    label: SegmentLabel | None = None
 
 
 class ExerciseTargetsArg(ToolInput):
@@ -82,6 +94,10 @@ def exercise_targets(
                     load=None if s.load is None else (s.load.value, s.load.unit),
                     load_percent=s.load_percent,
                     rest_seconds=s.rest_seconds,
+                    pace=None
+                    if s.pace is None
+                    else (s.pace.min_seconds, s.pace.max_seconds, s.pace.unit),
+                    label=s.label,
                 )
                 for s in e.sets
             ],
@@ -97,6 +113,8 @@ class ResolvedLoadReply(BaseModel):
 
 
 class SetTargetReply(BaseModel):
+    # What a recorded set names in `set_target_id` (T73).
+    id: UUID
     set_type: SetType
     reps_min: int | None
     reps_max: int | None
@@ -107,6 +125,10 @@ class SetTargetReply(BaseModel):
     load_kg: Decimal | None
     load_percent: Decimal | None
     rest_seconds: int | None
+    # A segment's pace range in seconds per km, and its label (T73).
+    pace_min_s_per_km: Decimal | None = None
+    pace_max_s_per_km: Decimal | None = None
+    label: SegmentLabel | None = None
     # A percentage target's load in kg and its basis; all null when unknown.
     resolved: ResolvedLoadReply | None = None
 

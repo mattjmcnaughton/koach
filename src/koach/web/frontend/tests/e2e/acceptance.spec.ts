@@ -119,18 +119,15 @@ test("R1: a usual meal, a planned workout's Done and today's steps, each in thre
     () => expect(log.getByRole("button", { name: /^Oats and berries/ })).toBeVisible(),
   );
 
-  // A planned workout's outcome with Done: one tap.
+  // A planned workout done as planned: one tap, then Finish (T73).
   await openApp(page, taps);
   const plan = page.getByRole("region", { name: "Today's plan" });
   await tap(
     taps,
     plan
       .getByRole("article", { name: "Easy run" })
-      .getByRole("button", { name: "Done", exact: true }),
-    () =>
-      expect(
-        page.getByRole("dialog", { name: "Easy run" }).getByRole("button", { name: "Add details" }),
-      ).toBeVisible(),
+      .getByRole("button", { name: "Did it as planned" }),
+    () => expect(page.getByRole("dialog", { name: "Finish Easy run" })).toBeVisible(),
   );
 
   // Today's steps: the chip, then Save, with the number typed between.

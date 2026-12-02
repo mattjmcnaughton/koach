@@ -485,7 +485,14 @@ measured, an optional `load` and optional `rest_seconds`:
 - reps: exact as `reps_min` = `reps_max`, a range as `reps_min` < `reps_max`, or
   `amrap: true` (as many as possible) with `reps_min` as an optional floor;
 - a time exercise states `duration_seconds`, a distance exercise `distance`
-  (`{value, unit}`, out as `distance_m`).
+  (`{value, unit}`, out as `distance_m`) or, for a timed segment, `duration_seconds`
+  instead, never both (T73).
+
+A distance target may carry a `pace` range, `{min_seconds, max_seconds, unit}`
+with the faster first (stored and read per km as `pace_min_s_per_km` and
+`pace_max_s_per_km`), and any target a `label`: `warm_up`, `rep`, `jog` or
+`cool_down` (T73). Each target read back carries its `id`, which a
+recorded set names in `set_target_id`.
 A load goes in as `{value, unit}` and comes out as `load_kind: "absolute"` with
 `load_kg`; no load is `load_kind: null`. A percentage goes in as `load_percent`
 (above 0, at most 100; T47, TRN-7) and comes out as `load_kind: "percent"` with
@@ -562,6 +569,25 @@ validation_failed`. Deleting the linked entry clears the outcome (PLAN-5);
 clearing an outcome leaves its entry in the log. Recording never changes what a
 plan item intended: a plan item with an outcome can't be revised or removed
 (`409 plan_item_recorded`) until its outcome is cleared.
+
+### Recording from the plan (T73)
+
+POST `/api/planned-workouts/{id}/record` records a session from the plan's
+sets: each set target becomes a recorded set naming it in `set_target_id`, with
+the plan's exact reps, load (a percentage resolved for that day's training max),
+time or distance. Only `changes` differ: `{exercise_id, set?, reps?, load?,
+duration_seconds?, distance?, remove?}`, where `set` counts that exercise's
+planned sets from 1 and no `set` adds one. A value the plan leaves open, such
+as a 4–6 rep range or AMRAP, stays unknown unless a change says it. `{id}` may
+be `auto` with `local_date` and `activity_type`, which picks the day's one
+unrecorded planned workout; none or several is `404 plan_item_not_found`, its
+error naming the choices. The response is `{session, plan_item, sets,
+suggested_outcome, misses}`: each set says which values came `from_plan`, were
+`changed`, `stated` or stay `unknown`, and `misses` lists the working targets
+not met. `outcome` left out records the suggested one (Done, or Partly done
+after a miss); the person confirms it in Finish. A run's distance and time are
+its segments' sums unless given. Repeating with the same entry `id` returns
+the same session.
 
 One-tap Done on a planned workout is POST `/api/training-sessions` with
 `fulfils: <plan item id>` and only the plan's activity type (D13), so the session
@@ -674,6 +700,7 @@ changes (constitution 1.2). A workout no run planned is `409 not_in_program`.
 | Preview a start | GET `/api/programs/{id}/start-preview?starts_on` → `{program_id, starts_on, lines, count, basis, left_out}` | person; agents (`preview_program_start`) | A read |
 | Start a program | POST `/api/program-runs` `{id, program_id, starts_on, slots}` → `{id, program_id, starts_on, planned}` | person; agents (`start_program`; in an offer, `slots` may be left out: drafting fills in what the preview lists, D39) | The same run ID returns the run and plans nothing new |
 | Preview later weeks | GET `/api/planned-workouts/{id}/later-weeks` → `{plan_item_id, lines, count, basis}` | person; agents (`preview_later_weeks`) | A read |
+| Record from the plan | POST `/api/planned-workouts/{id or auto}/record` `{id, changes?, outcome?, local_date?, activity_type?, local_time?, duration_seconds?, distance?, effort?, note?}` → `{session, plan_item, sets, suggested_outcome, misses}` | person; agents (`record_session_from_plan`) | Client-chosen `id`: repeating returns the original. `409 plan_item_recorded` once the plan item has another outcome (T73) |
 | Change later weeks | PUT `/api/planned-workouts/{id}/later-weeks` `{exercises, planned_workout_ids}` → `{plan_items}` | person; agents (`edit_later_weeks`; in an offer, `planned_workout_ids` may be left out, D39) | The same list again changes nothing |
 
 ## Progression rules (T50)

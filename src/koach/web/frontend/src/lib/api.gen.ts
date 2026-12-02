@@ -1303,6 +1303,29 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/planned-workouts/{plan_item_id}/record": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Record Session From Plan
+     * @description Record the planned workout as done: its sets, with only `changes` made (T73).
+     *
+     *     "Did it as planned" sends no changes. `auto` in the path finds the one
+     *     unrecorded planned workout of `activity_type` on `local_date`.
+     */
+    post: operations["record_session_from_plan_api_planned_workouts__plan_item_id__record_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/profile": {
     parameters: {
       query?: never;
@@ -3293,6 +3316,29 @@ export interface components {
       value: number | string;
     };
     /**
+     * MissOut
+     * @description A working target not met. `planned` and `actual` are reps, kg, metres,
+     *     seconds, or seconds per km for `pace`; both null when `not_done`.
+     */
+    MissOut: {
+      /** Actual */
+      actual: string | null;
+      /**
+       * Exercise Id
+       * Format: uuid
+       */
+      exercise_id: string;
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: "not_done" | "reps" | "load" | "distance" | "time" | "pace";
+      /** Planned */
+      planned: string | null;
+      /** Set */
+      set: number;
+    };
+    /**
      * MissingOut
      * @description An input the calculation needs and does not have (constitution 1.1).
      */
@@ -3586,6 +3632,23 @@ export interface components {
       source: "person" | "agent" | "device";
     };
     /**
+     * PaceIn
+     * @description A target pace range in seconds per `unit`, the faster first, such as
+     *     `{"min_seconds": 455, "max_seconds": 465, "unit": "mi"}` for 7:35–7:45/mi.
+     */
+    PaceIn: {
+      /** Max Seconds */
+      max_seconds: number | string;
+      /** Min Seconds */
+      min_seconds: number | string;
+      /**
+       * Unit
+       * @default km
+       * @enum {string}
+       */
+      unit: "m" | "km" | "mi" | "yd" | "ft";
+    };
+    /**
      * PlaceOut
      * @description A place: the provider's ID, its name, and its admin area and country.
      */
@@ -3633,6 +3696,85 @@ export interface components {
     PlanItemsOut: {
       /** Plan Items */
       plan_items: components["schemas"]["PlanItemOut"][];
+    };
+    /**
+     * PlanRecordIn
+     * @description Record the plan's sets, with only `changes` made (T73).
+     *
+     *     `local_date` is the day it was done (the plan's date when left out); for
+     *     `auto`, it and `activity_type` pick the one unrecorded planned workout.
+     *     `outcome` left out records the suggested one. A run's distance and time
+     *     are its segments' sums unless given.
+     */
+    PlanRecordIn: {
+      /** Activity Type */
+      activity_type?: ("strength" | "ride" | "run" | "walk" | "ruck" | "other") | null;
+      /** Changes */
+      changes?: components["schemas"]["PlanSetChangeIn"][];
+      distance?: components["schemas"]["DistanceIn"] | null;
+      /** Duration Seconds */
+      duration_seconds?: number | null;
+      /** Effort */
+      effort?: number | null;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Local Date */
+      local_date?: string | null;
+      /** Local Time */
+      local_time?: string | null;
+      /** Note */
+      note?: string | null;
+      /** Outcome */
+      outcome?: ("done" | "partly_done") | null;
+    };
+    /** PlanRecordingOut */
+    PlanRecordingOut: {
+      /** Misses */
+      misses: components["schemas"]["MissOut"][];
+      plan_item: components["schemas"]["PlanItemOut"];
+      session: components["schemas"]["TrainingSessionOut"];
+      /** Sets */
+      sets: components["schemas"]["SetFromPlanOut"][];
+      /**
+       * Suggested Outcome
+       * @enum {string}
+       */
+      suggested_outcome: "done" | "partly_done";
+    };
+    /**
+     * PlanSetChangeIn
+     * @description One difference from the plan. `set` is the set's number among the
+     *     exercise's sets in the plan, from 1; left out, the change adds a set.
+     *     Give only what changed; `remove` drops the set.
+     */
+    PlanSetChangeIn: {
+      distance?: components["schemas"]["DistanceIn"] | null;
+      /** Duration Seconds */
+      duration_seconds?: number | null;
+      /**
+       * Exercise Id
+       * Format: uuid
+       */
+      exercise_id: string;
+      load?: components["schemas"]["LoadIn"] | null;
+      /**
+       * Remove
+       * @default false
+       */
+      remove: boolean;
+      /** Reps */
+      reps?: number | null;
+      /** Set */
+      set?: number | null;
+      /**
+       * Set Type
+       * @default working
+       * @enum {string}
+       */
+      set_type: "warm_up" | "working";
     };
     /** PlannedRestIn */
     PlannedRestIn: {
@@ -4093,7 +4235,8 @@ export interface components {
     };
     /**
      * RecordedSetIn
-     * @description One set; at most one of reps, seconds and distance, by its exercise.
+     * @description One set: reps, seconds or distance, by its exercise; a distance
+     *     exercise's set may give its seconds too, so a run segment has a pace.
      *
      *     A bodyweight-plus-added set at bodyweight alone sends a load of 0 (TRN-5a);
      *     a load left out stays unknown.
@@ -4112,6 +4255,8 @@ export interface components {
       load?: components["schemas"]["LoadIn"] | null;
       /** Reps */
       reps?: number | null;
+      /** Set Target Id */
+      set_target_id?: string | null;
       /**
        * Set Type
        * @default working
@@ -4138,6 +4283,8 @@ export interface components {
       load_kg: string | null;
       /** Reps */
       reps: number | null;
+      /** Set Target Id */
+      set_target_id?: string | null;
       /**
        * Set Type
        * @enum {string}
@@ -4349,6 +4496,27 @@ export interface components {
        */
       session_id: string;
     };
+    /**
+     * SetFromPlanOut
+     * @description A recorded set against its plan, in the session's order: which values
+     *     came from the plan unchanged, were changed, were said where the plan left
+     *     them open, or stay unknown (`reps`, `duration_seconds`, `distance_m`,
+     *     `load_kg`). An added set has no `set_target_id` or `set`.
+     */
+    SetFromPlanOut: {
+      /** Changed */
+      changed: string[];
+      /** From Plan */
+      from_plan: string[];
+      /** Set */
+      set: number | null;
+      /** Set Target Id */
+      set_target_id: string | null;
+      /** Stated */
+      stated: string[];
+      /** Unknown */
+      unknown: string[];
+    };
     /** SetTargetIn */
     SetTargetIn: {
       /**
@@ -4359,9 +4527,12 @@ export interface components {
       distance?: components["schemas"]["DistanceIn"] | null;
       /** Duration Seconds */
       duration_seconds?: number | null;
+      /** Label */
+      label?: ("warm_up" | "rep" | "jog" | "cool_down") | null;
       load?: components["schemas"]["LoadIn"] | null;
       /** Load Percent */
       load_percent?: number | string | null;
+      pace?: components["schemas"]["PaceIn"] | null;
       /** Reps Max */
       reps_max?: number | null;
       /** Reps Min */
@@ -4383,12 +4554,23 @@ export interface components {
       distance_m: string | null;
       /** Duration Seconds */
       duration_seconds: number | null;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Label */
+      label?: ("warm_up" | "rep" | "jog" | "cool_down") | null;
       /** Load Kg */
       load_kg: string | null;
       /** Load Kind */
       load_kind: ("absolute" | "percent") | null;
       /** Load Percent */
       load_percent: string | null;
+      /** Pace Max S Per Km */
+      pace_max_s_per_km?: string | null;
+      /** Pace Min S Per Km */
+      pace_min_s_per_km?: string | null;
       /** Reps Max */
       reps_max: number | null;
       /** Reps Min */
@@ -8328,6 +8510,50 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["LaterWeeksEditedOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  record_session_from_plan_api_planned_workouts__plan_item_id__record_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        plan_item_id: string | "auto";
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PlanRecordIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PlanRecordingOut"];
         };
       };
       /** @description Validation Error */

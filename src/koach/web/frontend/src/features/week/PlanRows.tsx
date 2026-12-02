@@ -220,10 +220,14 @@ function failure(error: unknown): string {
 
 type Action = OutcomeKind | "move" | "remove" | "clear";
 
+/** The quiet link to the plan editor (T73): changing a plan is rare and deliberate. */
+export const changeLink =
+  "inline-flex min-h-11 items-center rounded-xl px-2 text-sm font-semibold text-sky disabled:opacity-50 [@media(hover:hover)]:hover:underline";
+
 /**
- * A plan item's sheet (PLAN-2 to PLAN-7). On a day that has come: Done in one
- * tap, which for a workout records an empty session that fulfils it and then
- * offers "Add details" on it (D13); Partly, Skipped and Something else open a
+ * A plan item's sheet (PLAN-2 to PLAN-7). On a day that has come: Did it as
+ * planned in one tap, which for a workout records the plan's sets in a session
+ * that fulfils it (T73) and then offers "Add details" on it; Partly, Skipped and Something else open a
  * short form with that outcome chosen, or with an outcome already linked to a
  * session, change it in one tap and keep the session. Clearing an outcome leaves
  * its session in the log. Unrecorded, it can be moved or removed. `start` is
@@ -317,6 +321,14 @@ export function PlanItemSheet({
         await setOutcome({ outcome: action, entry_id: linkedId });
       } else if (action === "replaced") {
         return newSession(activity, "replaced");
+      } else if (kind && action === "done") {
+        // Did it as planned: the plan's sets, each answering its target (T73).
+        const found = await apiFetch("/api/planned-workouts/{plan_item_id}/record", {
+          method: "post",
+          params,
+          body: { id: entryId },
+        });
+        return found.session;
       } else if (kind) {
         return newSession(kind, action);
       }
@@ -346,7 +358,13 @@ export function PlanItemSheet({
   const session = recorded?.session ?? linked.data;
   if (adding && session) {
     return (
-      <TrainingSheet date={session.local_date} units={units} session={session} onClose={onClose} />
+      <TrainingSheet
+        date={session.local_date}
+        units={units}
+        session={session}
+        title={rest ? undefined : title}
+        onClose={onClose}
+      />
     );
   }
 
@@ -431,7 +449,7 @@ export function PlanItemSheet({
             onClick={() => choose("done")}
             className={`${primaryButton} min-h-12 w-full text-base`}
           >
-            Done
+            {rest ? "Done" : "Did it as planned"}
           </button>
           <div className="flex gap-2">
             {choices.map(([kind, label]) => (
@@ -498,14 +516,16 @@ export function PlanItemSheet({
       )}
 
       {!current && !rest && form === null && item.workout?.activity_type === "strength" && (
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => setEditing(true)}
-          className={`${secondaryButton} w-full`}
-        >
-          Edit workout
-        </button>
+        <div className="text-center">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => setEditing(true)}
+            className={changeLink}
+          >
+            Change the plan…
+          </button>
+        </div>
       )}
       {!current && !rest && form === null && (
         <Field id={`${item.id}-planned-for`} label="Planned for">

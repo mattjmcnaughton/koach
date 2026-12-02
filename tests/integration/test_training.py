@@ -57,7 +57,7 @@ async def test_a_new_user_gets_the_seeded_library_in_their_units_once(
 ):
     ada, ada_id = await _signed_in(browsers)
     library = await _library(ada)
-    assert len(library) == 34
+    assert len(library) == 35
     # The browser's units are US, so loads are entered in lb (D8).
     assert {e["unit"] for e in library.values()} == {"lb"}
     assert all(e["seeded"] for e in library.values())
@@ -74,10 +74,10 @@ async def test_a_new_user_gets_the_seeded_library_in_their_units_once(
     ) as session:
         await ExerciseRepository(session, ada_id).seed("lb")
     again = await _library(ada)
-    assert len(again) == 34 and "Back squat" not in again
+    assert len(again) == 35 and "Back squat" not in again
     # A second sign-in finds the User and seeds nothing either.
     await ada.sign_in("ada")
-    assert len(await _library(ada)) == 34
+    assert len(await _library(ada)) == 35
 
 
 async def test_renaming_keeps_history_and_a_name_clash_in_any_case_conflicts(
@@ -143,7 +143,7 @@ async def test_adding_an_exercise_repeats_safely(browsers):
     assert again.status_code == 200 and again.json() == first.json()
     changed = await ada.koach.post("/api/exercises", json={**body, "unit": "lb"})
     assert changed.status_code == 409
-    assert len(await _library(ada)) == 35
+    assert len(await _library(ada)) == 36
 
 
 async def test_a_set_refuses_a_distance_on_a_reps_exercise_and_accepts_all_unknown(
@@ -189,6 +189,7 @@ async def test_a_set_refuses_a_distance_on_a_reps_exercise_and_accepts_all_unkno
         "load_kg": None,
         "effort": None,
         "estimated_one_rep_max_kg": None,
+        "set_target_id": None,
     }
     assert out["sets"][1]["load_kg"] == "0" and out["sets"][2]["load_kg"] is None
 
@@ -566,7 +567,7 @@ async def test_read_only_refuses_every_training_write_and_stores_nothing(
     assert read["effort"] is None
     # Reads still work in Read only.
     listed = await call_tool(sessions, agent, turn, 9, "list_exercises", {})
-    assert listed.status == "done" and len(listed.reply["exercises"]) == 34
+    assert listed.status == "done" and len(listed.reply["exercises"]) == 35
 
 
 async def test_a_deleted_session_and_its_sets_are_absent_from_reads(

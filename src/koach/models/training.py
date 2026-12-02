@@ -82,7 +82,9 @@ class TrainingSession(UserOwned, Base):
 class RecordedSet(UserOwned, Base):
     """One set performed in a session; `position` orders them (TRN-5, TRN-5a).
 
-    At most one of reps, seconds and metres, by how the exercise is measured. A
+    Reps stand alone; seconds and metres by how the exercise is measured, and
+    a distance exercise's set may give its time too, so a run segment has a
+    pace (T73). A
     bodyweight-plus-added set at bodyweight alone has `load_kg` 0; an unknown
     load is absent.
     """
@@ -99,6 +101,12 @@ class RecordedSet(UserOwned, Base):
             ["exercises.id", "exercises.user_id"],
             ondelete="CASCADE",
         ),
+        # ON DELETE SET NULL (set_target_id), which SQLAlchemy can't spell, is
+        # in migration 0033; the schema always comes from the migrations.
+        ForeignKeyConstraint(
+            ["set_target_id", "user_id"],
+            ["set_targets.id", "set_targets.user_id"],
+        ),
     )
 
     session_id: Mapped[UUID] = mapped_column()
@@ -110,3 +118,5 @@ class RecordedSet(UserOwned, Base):
     distance_m: Mapped[Decimal | None] = mapped_column(Numeric)
     load_kg: Mapped[Decimal | None] = mapped_column(Numeric)
     effort: Mapped[int | None] = mapped_column(Integer)
+    # The planned set it answers (T73), so plan and actual compare per set.
+    set_target_id: Mapped[UUID | None] = mapped_column()
