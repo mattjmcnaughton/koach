@@ -927,6 +927,36 @@
           "temporary": false
         }
       ]
+    },
+    {
+      "username": "review-phone",
+      "email": "review-phone@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Rhea",
+      "lastName": "Synthetic",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "synthetic-password",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "review-desktop",
+      "email": "review-desktop@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Rhea",
+      "lastName": "Synthetic",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "synthetic-password",
+          "temporary": false
+        }
+      ]
     }
   ]
 }

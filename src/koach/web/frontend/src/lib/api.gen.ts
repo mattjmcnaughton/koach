@@ -1983,6 +1983,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/weekly-review": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read Weekly Review
+     * @description The week's plan against what was done, goals served and habit hits.
+     */
+    get: operations["read_weekly_review_api_weekly_review_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/healthz": {
     parameters: {
       query?: never;
@@ -4582,6 +4602,156 @@ export interface components {
       /** Load Kg */
       load_kg: string | null;
     };
+    /** ReviewDayOut */
+    ReviewDayOut: {
+      /**
+       * Day
+       * Format: date
+       */
+      day: string;
+      /** Off */
+      off: boolean;
+      /** Plans */
+      plans: components["schemas"]["ReviewPlanOut"][];
+      /** Sessions */
+      sessions: components["schemas"]["ReviewSessionOut"][];
+    };
+    /** ReviewGoalOut */
+    ReviewGoalOut: {
+      /** Ended On */
+      ended_on: string | null;
+      /** Focus Session Ids */
+      focus_session_ids: string[];
+      /**
+       * Goal Id
+       * Format: uuid
+       */
+      goal_id: string;
+      /** Session Ids */
+      session_ids: string[];
+      /** Title */
+      title: string;
+    };
+    /** ReviewHabitOut */
+    ReviewHabitOut: {
+      /**
+       * Habit Id
+       * Format: uuid
+       */
+      habit_id: string;
+      /** Hits */
+      hits: number;
+      /** Judged */
+      judged: number;
+      /** Period */
+      period: string;
+      /** Periods */
+      periods: components["schemas"]["ReviewPeriodOut"][];
+      /** Title */
+      title: string;
+    };
+    /** ReviewMissOut */
+    ReviewMissOut: {
+      /** Actual */
+      actual: string | null;
+      /**
+       * Exercise Id
+       * Format: uuid
+       */
+      exercise_id: string;
+      /** Exercise Name */
+      exercise_name: string | null;
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: "not_done" | "reps" | "load" | "distance" | "time" | "pace";
+      /** Load Unit */
+      load_unit: ("kg" | "lb") | null;
+      /** Planned */
+      planned: string | null;
+      /** Set */
+      set: number;
+      /** Working Set */
+      working_set: number;
+    };
+    /** ReviewPeriodOut */
+    ReviewPeriodOut: {
+      /** Hit */
+      hit:
+        | ("reached" | "missed" | "not_recorded" | "recorded" | "off" | "in_progress" | "upcoming")
+        | null;
+      /**
+       * Period End
+       * Format: date
+       */
+      period_end: string;
+      /**
+       * Period Start
+       * Format: date
+       */
+      period_start: string;
+    };
+    /** ReviewPlanOut */
+    ReviewPlanOut: {
+      /** Activity Type */
+      activity_type: ("strength" | "ride" | "run" | "walk" | "ruck" | "other") | null;
+      /** Entry Id */
+      entry_id: string | null;
+      /** Focus Goal Id */
+      focus_goal_id: string | null;
+      /** Goal Ids */
+      goal_ids: string[];
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: "workout" | "rest";
+      /** Misses */
+      misses: components["schemas"]["ReviewMissOut"][];
+      /** Name */
+      name: string | null;
+      /**
+       * Plan Item Id
+       * Format: uuid
+       */
+      plan_item_id: string;
+      /** State */
+      state: ("done" | "partly_done" | "skipped" | "replaced") | ("unrecorded" | "planned");
+    };
+    /** ReviewSessionOut */
+    ReviewSessionOut: {
+      /**
+       * Activity Type
+       * @enum {string}
+       */
+      activity_type: "strength" | "ride" | "run" | "walk" | "ruck" | "other";
+      /** Distance M */
+      distance_m: string | null;
+      /** Duration Seconds */
+      duration_seconds: number | null;
+      /**
+       * Entry Id
+       * Format: uuid
+       */
+      entry_id: string;
+      /** Focus Goal Id */
+      focus_goal_id: string | null;
+      /** Goal Ids */
+      goal_ids: string[];
+      /**
+       * Goal Links
+       * @enum {string}
+       */
+      goal_links: "undecided" | "linked" | "none";
+      /**
+       * Local Date
+       * Format: date
+       */
+      local_date: string;
+      /** Plan Item Id */
+      plan_item_id: string | null;
+    };
     /** ScopeIn */
     ScopeIn: {
       /** Activity Type */
@@ -5617,6 +5787,46 @@ export interface components {
        */
       state: "held" | "slipped" | "not_recorded";
       value: components["schemas"]["DayValueOut"] | null;
+    };
+    /**
+     * WeeklyReviewOut
+     * @description The week from `start` (Monday) to `end` (Sunday), as of `today`.
+     *
+     *     `season_id` is null, with no goals or habits, when no season is current.
+     *     `unserved_goal_ids` are the goals no session of the week served;
+     *     `undecided` and `no_goal` list the sessions whose goals are still to
+     *     settle, and those marked No goal.
+     */
+    WeeklyReviewOut: {
+      /** Days */
+      days: components["schemas"]["ReviewDayOut"][];
+      /**
+       * End
+       * Format: date
+       */
+      end: string;
+      /** Goals */
+      goals: components["schemas"]["ReviewGoalOut"][];
+      /** Habits */
+      habits: components["schemas"]["ReviewHabitOut"][];
+      /** No Goal */
+      no_goal: string[];
+      /** Season Id */
+      season_id: string | null;
+      /**
+       * Start
+       * Format: date
+       */
+      start: string;
+      /**
+       * Today
+       * Format: date
+       */
+      today: string;
+      /** Undecided */
+      undecided: string[];
+      /** Unserved Goal Ids */
+      unserved_goal_ids: string[];
     };
     /** WorkoutExerciseIn */
     WorkoutExerciseIn: {
@@ -10647,6 +10857,47 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["ForecastOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  read_weekly_review_api_weekly_review_get: {
+    parameters: {
+      query?: {
+        /** @description A day of the week to review; this week if left out */
+        week?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["WeeklyReviewOut"];
         };
       };
       /** @description Validation Error */

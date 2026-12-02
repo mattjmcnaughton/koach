@@ -90,25 +90,40 @@ async def read_progress(
             return ProgressView(None, day, [])
         tree = await seasons.season_tree(session, season, day)
         habits = [h.habit for h in tree.habits()]
-        if not habits:
-            return ProgressView(season.id, day, [])
-        spans = {h.id: periods(rule_of(h), day) for h in habits}
-        targets: dict[UUID, list[HabitTarget]] = defaultdict(list)
-        for row in await HabitTargetRepository(session, user_id).for_habits(
-            [h.id for h in habits]
-        ):
-            targets[row.habit_id].append(row)
-        answers = await CheckInRepository(session, user_id).for_periods(
-            [
-                (h.id, first)
-                for h in habits
-                if h.measure == "check_in"
-                for first, _ in spans[h.id]
-            ]
-        )
-        first = min(span[0][0] for span in spans.values())
-        last = max(span[-1][1] for span in spans.values())
-        log = await log_between(session, user_id, first, last)
+        found = await habit_records(session, user_id, habits, day, today)
+    return ProgressView(season.id, day, found)
+
+
+async def habit_records(
+    session: AsyncSession,
+    user_id: UUID,
+    habits: Sequence[Habit],
+    day: date,
+    today: date,
+) -> list[HabitProgress]:
+    """Each habit's progress and recent record ending with the period holding
+    `day`, in four queries whatever the number of habits. A period the habit
+    doesn't run in has no mark; the weekly review (T77) passes habits that
+    ended or started within the week, so the period holding `day` may be one."""
+    if not habits:
+        return []
+    spans = {h.id: periods(rule_of(h), day) for h in habits}
+    targets: dict[UUID, list[HabitTarget]] = defaultdict(list)
+    for row in await HabitTargetRepository(session, user_id).for_habits(
+        [h.id for h in habits]
+    ):
+        targets[row.habit_id].append(row)
+    answers = await CheckInRepository(session, user_id).for_periods(
+        [
+            (h.id, first)
+            for h in habits
+            if h.measure == "check_in"
+            for first, _ in spans[h.id]
+        ]
+    )
+    first = min(span[0][0] for span in spans.values())
+    last = max(span[-1][1] for span in spans.values())
+    log = await log_between(session, user_id, first, last)
 
     found: list[HabitProgress] = []
     for habit in habits:
@@ -127,15 +142,14 @@ async def read_progress(
             today=today,
         )
         current = record[-1]
-        assert current.reading is not None, "a shown habit shows in its own period"
         found.append(
             HabitProgress(
                 habit,
                 current.first,
                 current.last,
                 in_force(rows, current.last),
-                current.reading,
+                current.reading or Reading("not_recorded"),
                 record,
             )
         )
-    return ProgressView(season.id, day, found)
+    return found

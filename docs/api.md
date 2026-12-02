@@ -346,6 +346,43 @@ queries for any number of habits.
 | --------- | --------------- | ---- | ----------- |
 | Read habit progress | GET `/api/progress?on=` → `{season_id, on, habits}` | `read_progress` | A read; with no current season, `season_id` is `null` and `habits` empty |
 
+## Weekly review (T77)
+
+Read only, worked out from the plan and the log on every read and never stored
+(constitution 1.6); changes go through the usual operations. For the Monday to
+Sunday week holding `week` (this week by default):
+
+- `days`: each day, whether it is an off day, its plan items and its finished
+  training sessions. A plan item's `state` is its outcome, or `unrecorded` once
+  its date has passed (never skipped, 1.1) and `planned` until then. A workout a
+  session fulfils lists the working targets it missed (`misses`), as Finish
+  suggests them (T73): `planned` and `actual` in reps, kg, metres, seconds, or
+  seconds per km for a pace, with the exercise's name and `load_unit`, and
+  `working_set`, its number among the exercise's working sets. Unknown is
+  never a miss, and a Replaced plan has none.
+- `goals`: the current season's goals live during the week, each with the
+  sessions that served it, those with it as their focus, and `ended_on` (an
+  ended goal can't be linked any more);
+  `unserved_goal_ids` are the goals no session served.
+- `habits`: each habit's periods in the week with a `hit`, by the streak rule
+  (core refactor plan 4.6): `reached`, `missed` (short of its target, over its
+  limit, or answered No), `not_recorded` (a miss, never shown as a failure),
+  `recorded` (a value with no target, or one a gap could still change: never a
+  miss), `off` (a period wholly on planned off days, skipped), `in_progress`
+  (still running; staying under a limit counts only once the period ends) or
+  `upcoming`; `null` for a period the habit didn't run in, including a week
+  that began before it started. A habit that ended or started within the
+  week is included. `hits` out of `judged` counts only reached and missed
+  periods.
+- `undecided` and `no_goal`: the week's sessions whose goals are still to
+  settle, and those marked No goal.
+
+A session in progress is in none of it until Finish (T74).
+
+| Operation | Method and path | Tool | Repeat-safe |
+| --------- | --------------- | ---- | ----------- |
+| Read the weekly review | GET `/api/weekly-review?week=` → `{start, end, today, season_id, days, goals, unserved_goal_ids, habits, undecided, no_goal}` | `read_weekly_review` | A read; with no current season, `season_id` is `null` and `goals` and `habits` are empty |
+
 ## Instructions and skills (T30)
 
 The person's own text for agents (TDD 8b, AGT-23, AGT-24). Every agent reads it

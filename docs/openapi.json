@@ -7678,6 +7678,488 @@
         "title": "ResolvedLoadOut",
         "type": "object"
       },
+      "ReviewDayOut": {
+        "properties": {
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "off": {
+            "title": "Off",
+            "type": "boolean"
+          },
+          "plans": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewPlanOut"
+            },
+            "title": "Plans",
+            "type": "array"
+          },
+          "sessions": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewSessionOut"
+            },
+            "title": "Sessions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "day",
+          "off",
+          "plans",
+          "sessions"
+        ],
+        "title": "ReviewDayOut",
+        "type": "object"
+      },
+      "ReviewGoalOut": {
+        "properties": {
+          "ended_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended On"
+          },
+          "focus_session_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Focus Session Ids",
+            "type": "array"
+          },
+          "goal_id": {
+            "format": "uuid",
+            "title": "Goal Id",
+            "type": "string"
+          },
+          "session_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Session Ids",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "goal_id",
+          "title",
+          "ended_on",
+          "session_ids",
+          "focus_session_ids"
+        ],
+        "title": "ReviewGoalOut",
+        "type": "object"
+      },
+      "ReviewHabitOut": {
+        "properties": {
+          "habit_id": {
+            "format": "uuid",
+            "title": "Habit Id",
+            "type": "string"
+          },
+          "hits": {
+            "title": "Hits",
+            "type": "integer"
+          },
+          "judged": {
+            "title": "Judged",
+            "type": "integer"
+          },
+          "period": {
+            "title": "Period",
+            "type": "string"
+          },
+          "periods": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewPeriodOut"
+            },
+            "title": "Periods",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "habit_id",
+          "title",
+          "period",
+          "periods",
+          "hits",
+          "judged"
+        ],
+        "title": "ReviewHabitOut",
+        "type": "object"
+      },
+      "ReviewMissOut": {
+        "properties": {
+          "actual": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual"
+          },
+          "exercise_id": {
+            "format": "uuid",
+            "title": "Exercise Id",
+            "type": "string"
+          },
+          "exercise_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exercise Name"
+          },
+          "kind": {
+            "enum": [
+              "not_done",
+              "reps",
+              "load",
+              "distance",
+              "time",
+              "pace"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "load_unit": {
+            "anyOf": [
+              {
+                "enum": [
+                  "kg",
+                  "lb"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Load Unit"
+          },
+          "planned": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planned"
+          },
+          "set": {
+            "title": "Set",
+            "type": "integer"
+          },
+          "working_set": {
+            "title": "Working Set",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "exercise_id",
+          "exercise_name",
+          "load_unit",
+          "set",
+          "working_set",
+          "kind",
+          "planned",
+          "actual"
+        ],
+        "title": "ReviewMissOut",
+        "type": "object"
+      },
+      "ReviewPeriodOut": {
+        "properties": {
+          "hit": {
+            "anyOf": [
+              {
+                "enum": [
+                  "reached",
+                  "missed",
+                  "not_recorded",
+                  "recorded",
+                  "off",
+                  "in_progress",
+                  "upcoming"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hit"
+          },
+          "period_end": {
+            "format": "date",
+            "title": "Period End",
+            "type": "string"
+          },
+          "period_start": {
+            "format": "date",
+            "title": "Period Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "period_start",
+          "period_end",
+          "hit"
+        ],
+        "title": "ReviewPeriodOut",
+        "type": "object"
+      },
+      "ReviewPlanOut": {
+        "properties": {
+          "activity_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "strength",
+                  "ride",
+                  "run",
+                  "walk",
+                  "ruck",
+                  "other"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activity Type"
+          },
+          "entry_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entry Id"
+          },
+          "focus_goal_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Focus Goal Id"
+          },
+          "goal_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Goal Ids",
+            "type": "array"
+          },
+          "kind": {
+            "enum": [
+              "workout",
+              "rest"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "misses": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewMissOut"
+            },
+            "title": "Misses",
+            "type": "array"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "plan_item_id": {
+            "format": "uuid",
+            "title": "Plan Item Id",
+            "type": "string"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "enum": [
+                  "done",
+                  "partly_done",
+                  "skipped",
+                  "replaced"
+                ],
+                "type": "string"
+              },
+              {
+                "enum": [
+                  "unrecorded",
+                  "planned"
+                ],
+                "type": "string"
+              }
+            ],
+            "title": "State"
+          }
+        },
+        "required": [
+          "plan_item_id",
+          "kind",
+          "name",
+          "activity_type",
+          "state",
+          "entry_id",
+          "focus_goal_id",
+          "goal_ids",
+          "misses"
+        ],
+        "title": "ReviewPlanOut",
+        "type": "object"
+      },
+      "ReviewSessionOut": {
+        "properties": {
+          "activity_type": {
+            "enum": [
+              "strength",
+              "ride",
+              "run",
+              "walk",
+              "ruck",
+              "other"
+            ],
+            "title": "Activity Type",
+            "type": "string"
+          },
+          "distance_m": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Distance M"
+          },
+          "duration_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Seconds"
+          },
+          "entry_id": {
+            "format": "uuid",
+            "title": "Entry Id",
+            "type": "string"
+          },
+          "focus_goal_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Focus Goal Id"
+          },
+          "goal_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Goal Ids",
+            "type": "array"
+          },
+          "goal_links": {
+            "enum": [
+              "undecided",
+              "linked",
+              "none"
+            ],
+            "title": "Goal Links",
+            "type": "string"
+          },
+          "local_date": {
+            "format": "date",
+            "title": "Local Date",
+            "type": "string"
+          },
+          "plan_item_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Item Id"
+          }
+        },
+        "required": [
+          "entry_id",
+          "local_date",
+          "activity_type",
+          "duration_seconds",
+          "distance_m",
+          "goal_links",
+          "focus_goal_id",
+          "goal_ids",
+          "plan_item_id"
+        ],
+        "title": "ReviewSessionOut",
+        "type": "object"
+      },
       "ScopeIn": {
         "additionalProperties": false,
         "properties": {
@@ -10821,6 +11303,97 @@
           "value"
         ],
         "title": "WeekOut",
+        "type": "object"
+      },
+      "WeeklyReviewOut": {
+        "description": "The week from `start` (Monday) to `end` (Sunday), as of `today`.\n\n`season_id` is null, with no goals or habits, when no season is current.\n`unserved_goal_ids` are the goals no session of the week served;\n`undecided` and `no_goal` list the sessions whose goals are still to\nsettle, and those marked No goal.",
+        "properties": {
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewDayOut"
+            },
+            "title": "Days",
+            "type": "array"
+          },
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "goals": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewGoalOut"
+            },
+            "title": "Goals",
+            "type": "array"
+          },
+          "habits": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewHabitOut"
+            },
+            "title": "Habits",
+            "type": "array"
+          },
+          "no_goal": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "No Goal",
+            "type": "array"
+          },
+          "season_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Season Id"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          },
+          "today": {
+            "format": "date",
+            "title": "Today",
+            "type": "string"
+          },
+          "undecided": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Undecided",
+            "type": "array"
+          },
+          "unserved_goal_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Unserved Goal Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "today",
+          "season_id",
+          "days",
+          "goals",
+          "unserved_goal_ids",
+          "habits",
+          "undecided",
+          "no_goal"
+        ],
+        "title": "WeeklyReviewOut",
         "type": "object"
       },
       "WorkoutExerciseIn": {
@@ -17632,6 +18205,69 @@
         "summary": "Read Weather",
         "tags": [
           "weather"
+        ]
+      }
+    },
+    "/api/weekly-review": {
+      "get": {
+        "description": "The week's plan against what was done, goals served and habit hits.",
+        "operationId": "read_weekly_review_api_weekly_review_get",
+        "parameters": [
+          {
+            "description": "A day of the week to review; this week if left out",
+            "in": "query",
+            "name": "week",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A day of the week to review; this week if left out",
+              "title": "Week"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WeeklyReviewOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Read Weekly Review",
+        "tags": [
+          "weekly review"
         ]
       }
     },

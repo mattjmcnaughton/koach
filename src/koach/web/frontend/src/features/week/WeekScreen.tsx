@@ -15,6 +15,7 @@ import {
 import { WorkoutsSheet } from "@/features/training/WorkoutsSheet";
 import { apiFetch } from "@/lib/api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { Earlier } from "./Earlier";
 import { PlanList } from "./PlanRows";
@@ -149,6 +150,14 @@ function WeekBody({ start, today, units }: { start: string; today: string; units
           </ul>
         )}
       </section>
+      <Link
+        to="/week/review"
+        search={{ week: start }}
+        className="flex min-h-12 items-center gap-3 rounded-3xl bg-card px-4 text-sm font-semibold shadow-soft transition-colors [@media(hover:hover)]:hover:bg-cream"
+      >
+        <span className="flex-1">Review this week</span>
+        <Chevron />
+      </Link>
       <TrainingSetup />
       <Earlier before={start} today={today} units={units} onOpen={setOpen} />
       <EntrySheet open={open} units={units} onClose={() => setOpen(null)} />
@@ -473,7 +482,7 @@ function WeekHabit({ node, progress }: { node: HabitNode; progress: HabitProgres
   );
 }
 
-function Chevron({ left = false }: { left?: boolean }) {
+export function Chevron({ left = false }: { left?: boolean }) {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true" className="size-5" fill="none">
       <path

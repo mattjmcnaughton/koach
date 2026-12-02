@@ -297,6 +297,7 @@ from koach.services.tools.templates import TEMPLATE_TOOLS  # noqa: E402
 from koach.services.tools.training import TRAINING_TOOLS  # noqa: E402
 from koach.services.tools.training_maxes import TRAINING_MAX_TOOLS  # noqa: E402
 from koach.services.tools.weather import WEATHER_TOOLS  # noqa: E402
+from koach.services.tools.weekly_review import WEEKLY_REVIEW_TOOLS  # noqa: E402
 
 CATALOG: dict[str, CatalogTool] = {
     tool.name: tool
@@ -307,6 +308,7 @@ CATALOG: dict[str, CatalogTool] = {
         *REFLECTION_TOOLS,
         *SEASON_TOOLS,
         *PROGRESS_TOOLS,
+        *WEEKLY_REVIEW_TOOLS,
         *INSTRUCTION_TOOLS,
         *GOAL_TOOLS,
         *TRAINING_TOOLS,

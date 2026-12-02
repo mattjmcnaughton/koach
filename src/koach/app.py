@@ -40,6 +40,7 @@ from koach.routers import (
     training,
     training_maxes,
     weather,
+    weekly_review,
 )
 from koach.services import suggestion_runs
 from koach.services.conversation import shutdown_replies
@@ -92,6 +93,7 @@ def create_app() -> FastAPI:
     app.include_router(seasons.router)
     app.include_router(api_keys.router)
     app.include_router(progress.router)
+    app.include_router(weekly_review.router)
     app.include_router(agent_instructions.router)
     app.include_router(agent_skills.router)
     app.include_router(goals.router)
