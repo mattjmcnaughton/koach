@@ -5,7 +5,7 @@ export type MeasurementKind = NonNullable<Entry["measurement"]>["kind"];
 export type Units = ApiResult<"/api/profile">["units"];
 export type MeasurementUnit = "count" | "h" | "kg" | "lb";
 
-const KG_PER_LB = 0.45359237;
+export const KG_PER_LB = 0.45359237;
 
 export const kindLabels: Record<MeasurementKind, string> = {
   steps: "Steps",

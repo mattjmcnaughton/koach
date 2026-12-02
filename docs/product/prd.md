@@ -351,16 +351,28 @@ period by period, and systems give habits a shape.
 - **SEA-11 (R1).** Each habit shows its recent record on Season: the last 7 days for
   a day habit, the last 4 weeks for a week habit, one quiet mark per period
   (reached, recorded but not reached, not recorded, and, from R2, off). It never
-  counts a streak or a run of misses, and a miss is never red (UI-12). The marks are
+  counts a run of misses, and a miss is never red (UI-12). The marks are
   worked out from the log, like all progress:
   - the period in progress is marked like any other, from what is recorded so far;
   - a check-in answered No is recorded but not reached;
   - a count with an "at most" target and no entries is reached once its period is
     over, and in progress until then;
   - periods before the habit started show no mark.
+- **SEA-11a (core refactor T87).** Each habit shows its **streak**: the consecutive
+  reached periods (days for a day habit, weeks for a week habit), counted back from
+  the latest, with hits per week against its target beside it on a chart.
+  Matt, 2 Dec 2026: "I do like the idea of streaks as long as we respect planned off days."
+  - a period wholly on planned off days or a pause is skipped: it neither breaks
+    nor extends the streak;
+  - a past period not reached breaks it, and so does one with nothing recorded,
+    which still shows its "not recorded" mark, never a failure;
+  - the period in progress never breaks it, and counts once it's reached;
+  - a broken streak shows the new count, with no red and no alert (UI-12).
 - **SEA-12 (R1).** Not adopted from those books, because they conflict with the
-  honest record (constitution 1.1, UI-12): streak counts, "never miss twice" alerts,
-  rewards for consecutive days, and goal durations such as "held for 42 days". A
+  honest record (constitution 1.1, UI-12): "never miss twice" alerts, rewards for
+  consecutive days, and goal durations such as "held for 42 days". Streaks were on
+  this list until Matt's decision of 2 Dec 2026 (SEA-11a), which allows them only
+  as a quiet count that skips planned off days. A
   weekly look back at each system (Meer's "validate and evolve", his System Sunday)
   is Later, alongside the weekly look back in section 2.
 - **SEA-13 (Later).** More goals read from the log: a training session's distance
@@ -665,7 +677,8 @@ period by period, and systems give habits a shape.
 - **UI-11 (R1).** Explanatory text is kept out. One short line appears only where
   the person commits to something. There are no info buttons.
 - **UI-12 (R1).** Missing outcomes and values never appear as failures; skipping and
-  changing plans use quiet tints, and nothing counts streaks.
+  changing plans use quiet tints. A habit's streak (SEA-11a) is a quiet count that
+  skips off days; a break is never red.
 - **UI-13 (R1).** Outcome buttons keep short labels: Done, Partly, Skipped,
   Something else. Wherever an outcome is read back, such as the pill on a plan item,
   Week and Earlier, the full term is used: done, partly done, skipped, replaced.
@@ -1110,6 +1123,11 @@ system sits between a goal and its habits (SEA-2, SEA-2a); goals gain an identit
 line and habits a cue (SEA-2, SEA-3); each habit shows its recent record without
 streaks (SEA-11, SEA-12); progression rules attach to a system instead of a goal
 (SEA-9, TRN-9).
+
+On 2026-12-02: habits show a streak that skips planned off days and pauses, with
+hits per week on a chart (SEA-11a, T87). Matt, 2 Dec 2026: "I do like the idea of streaks as long as we respect planned off days." An unrecorded past period
+breaks a streak, as a missed one does; today, while in progress, never does. This
+lifts the no-streaks rule of SEA-11, SEA-12 and UI-12.
 
 On 2026-11-28: Koach's own agent is the built-in agent and an agent the person
 connects is an external agent; external agents follow accanto's design, reaching a

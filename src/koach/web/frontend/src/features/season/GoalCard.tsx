@@ -1,3 +1,5 @@
+import type { Series } from "@/features/charts/series";
+import { GoalChartPreview } from "./GoalChart";
 import { LinkChips, useServe } from "./Links";
 import { RecordMarks } from "./RecordMarks";
 import {
@@ -25,12 +27,14 @@ export type GoalActions = {
   addValue: (goal: Goal) => void;
   /** Add a system, already serving these goals. */
   addSystem: (goalIds: string[]) => void;
+  /** The goal's full chart (T87). */
+  openChart: (goal: Goal) => void;
 };
 
 /**
  * A goal on Season (T75): its kind and the day it counts from, the result it
  * states, who the person is becoming, what it reads, how it stands with its
- * best and the gap left, the systems serving it, edited in place, and the
+ * best and the gap left, its progress chart since then (T87), the systems serving it, edited in place, and the
  * sessions that served it this week. Its systems are peers further down.
  */
 export function GoalCard({
@@ -40,6 +44,7 @@ export function GoalCard({
   units,
   exercises,
   status,
+  series,
   served,
   actions,
 }: {
@@ -51,6 +56,8 @@ export function GoalCard({
   units: Units;
   exercises: Exercise[];
   status: GoalStatus | undefined;
+  /** The goal's chart series (T87); undefined until read. */
+  series: Series | undefined;
   /** Undefined until this week's sessions are read. */
   served: Served[] | undefined;
   actions: GoalActions;
@@ -111,6 +118,12 @@ export function GoalCard({
           <span aria-hidden="true">{weeksCaption(goal, status)}</span>
         </p>
       )}
+      <GoalChartPreview
+        goal={goal}
+        series={series}
+        units={units}
+        onOpen={() => actions.openChart(goal)}
+      />
       <div className="mt-2 border-t border-line pt-1">
         <LinkChips
           label="Served by"

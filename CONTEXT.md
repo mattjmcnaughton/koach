@@ -54,7 +54,11 @@ _Avoid_: Routine, plan, strategy, approach
 
 **Habit**:
 A specific, trackable thing the person does repeatedly as part of a system, such as "8,000 steps a day", "strength sessions, twice a week" or "screens off by 10 pm". A system has zero or more habits, and each habit has one home system; habits can change while the system and goal stay the same. A habit can carry an optional **cue**, when, where or after what it happens, such as "after my morning coffee". Removing a goal, system or habit ends it, and everything under it, from that date: earlier periods still show and judge it.
-_Avoid_: Practice, commitment, target, routine, streak
+_Avoid_: Practice, commitment, target, routine
+
+**Streak**:
+A habit's consecutive reached periods, days for a day habit and weeks for a week habit, counted back from the latest. A period wholly on planned off days or a pause is skipped; a past period not reached, or with nothing recorded, breaks it; the period in progress counts only once reached and never breaks it. A break just shows the new count, never in red (Matt, 2 Dec 2026). Goals have no streak: a keep goal is judged week by week.
+_Avoid_: Run, chain, "days in a row"
 
 **Measure**:
 How a habit judges progress over its period: a **check-in**, a **count**, or an **amount**. Every habit has exactly one measure.

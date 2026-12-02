@@ -1047,6 +1047,36 @@
           "temporary": false
         }
       ]
+    },
+    {
+      "username": "charts-phone",
+      "email": "charts-phone@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Cleo",
+      "lastName": "Synthetic",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "synthetic-password",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "charts-desktop",
+      "email": "charts-desktop@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Cleo",
+      "lastName": "Synthetic",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "synthetic-password",
+          "temporary": false
+        }
+      ]
     }
   ]
 }

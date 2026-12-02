@@ -347,7 +347,7 @@ queries for any number of habits.
 
 | Operation | Method and path | Tool | Repeat-safe |
 | --------- | --------------- | ---- | ----------- |
-| Read habit progress | GET `/api/progress?on=` → `{season_id, on, habits}` | `read_progress` | A read; with no current season, `season_id` is `null` and `habits` empty |
+| Read habit progress | GET `/api/progress?on=` → `{season_id, on, habits}` | `read_progress` | A read; with no current season, `season_id` is `null` and `habits` empty. Each habit carries its `streak` (T87), as `/api/series` reads it |
 
 ## Weekly review (T77)
 
@@ -385,6 +385,8 @@ A session in progress is in none of it until Finish (T74).
 | Operation | Method and path | Tool | Repeat-safe |
 | --------- | --------------- | ---- | ----------- |
 | Read the weekly review | GET `/api/weekly-review?week=` → `{start, end, today, season_id, days, goals, unserved_goal_ids, habits, undecided, no_goal}` | `read_weekly_review` | A read; with no current season, `season_id` is `null` and `goals` and `habits` are empty |
+| Read every goal's chart | GET `/api/goal-series` → `{series}` | person only (agents read each goal with `read_series`) | Season's one read for its goal cards (T87): each current-season goal's series, as `/api/series?kind=goal` reads it; empty with no current season |
+| Read a chart series | GET `/api/series?kind=&goal_id=&exercise_id=&habit_id=&nutrient=&activity_type=&distance_m=&start=&end=` → `{kind, start, end, today, period, unit, title, points, goal_id, goal_kind, threshold, threshold_high, direction, habit_id, habit_period, streak}` | `read_series` | A read from the log (T87). `kind` is `goal`, `exercise_best`, `exercise_e1rm`, `run_pace`, `body_weight`, `nutrient`, `habit` or `sessions`. Values are metric strings in `unit` (a best time charts as its pace, `s_per_km`). A day with no reading has no point, never 0. A goal's series starts at its `started_on`, a habit's at its start; others at the season's start or 84 days back. Only finished sessions count. A habit carries its `streak`: consecutive reached periods, skipping off days, with today counted only once reached; `null` with nothing to reach. A streak reads at most 366 days or 104 weeks back. Each bar's `reached` is judged by the habit's own rule, so an at-most limit reads the right way. An explicit `start` more than 731 days before `end` is refused (422); a default span is cut to the last 731 days |
 
 ## Instructions and skills (T30)
 

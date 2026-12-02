@@ -636,6 +636,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/goal-series": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read Goal Series
+     * @description Every current-season goal's series, one read for Season's goal cards.
+     */
+    get: operations["read_goal_series_api_goal_series_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/goal-status": {
     parameters: {
       query?: never;
@@ -1708,6 +1728,27 @@ export interface paths {
      * @description Make this the current season; nothing ends and no entry moves.
      */
     post: operations["make_season_current_api_seasons__season_id__make_current_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/series": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read Series
+     * @description A time series from the log: a goal's reading, an exercise, run pace, body
+     *     weight, a nutrient, a habit's hits and streak, or sessions a week.
+     */
+    get: operations["read_series_api_series_get"];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -3050,6 +3091,14 @@ export interface components {
       /** Unit */
       unit: string | null;
     };
+    /**
+     * GoalSeriesOut
+     * @description Every current-season goal's series; empty with no current season.
+     */
+    GoalSeriesOut: {
+      /** Series */
+      series: components["schemas"]["SeriesOut"][];
+    };
     /** GoalStatusOut */
     GoalStatusOut: {
       all_time_best: components["schemas"]["DayValueOut"] | null;
@@ -3336,6 +3385,8 @@ export interface components {
       progress: components["schemas"]["ReadingOut"];
       /** Record */
       record: components["schemas"]["RecordMarkOut"][];
+      /** Streak */
+      streak: number | null;
       target: components["schemas"]["TargetOut"] | null;
     };
     /**
@@ -4241,6 +4292,24 @@ export interface components {
       /** Template Id */
       template_id: string | null;
     };
+    /** PointOut */
+    PointOut: {
+      /** Estimated */
+      estimated: boolean;
+      /** Incomplete */
+      incomplete: boolean;
+      /**
+       * On
+       * Format: date
+       */
+      on: string;
+      /** Reached */
+      reached: boolean | null;
+      /** Target */
+      target: string | null;
+      /** Value */
+      value: string;
+    };
     /**
      * PortionEdit
      * @description A portion of an edited list: a new `id` adds it, a known one sets what's sent.
@@ -5013,6 +5082,64 @@ export interface components {
     SeasonsOut: {
       /** Seasons */
       seasons: components["schemas"]["ListedSeasonOut"][];
+    };
+    /** SeriesOut */
+    SeriesOut: {
+      /** Direction */
+      direction: ("at_least" | "at_most" | "between") | null;
+      /**
+       * End
+       * Format: date
+       */
+      end: string;
+      /** Goal Id */
+      goal_id: string | null;
+      /** Goal Kind */
+      goal_kind: ("reach" | "keep") | null;
+      /** Habit Id */
+      habit_id: string | null;
+      /** Habit Period */
+      habit_period: ("day" | "week") | null;
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind:
+        | "goal"
+        | "exercise_best"
+        | "exercise_e1rm"
+        | "run_pace"
+        | "body_weight"
+        | "nutrient"
+        | "habit"
+        | "sessions";
+      /**
+       * Period
+       * @enum {string}
+       */
+      period: "day" | "week";
+      /** Points */
+      points: components["schemas"]["PointOut"][];
+      /**
+       * Start
+       * Format: date
+       */
+      start: string;
+      /** Streak */
+      streak: number | null;
+      /** Threshold */
+      threshold: string | null;
+      /** Threshold High */
+      threshold_high: string | null;
+      /** Title */
+      title: string | null;
+      /**
+       * Today
+       * Format: date
+       */
+      today: string;
+      /** Unit */
+      unit: string | null;
     };
     /** SessionRulesOut */
     SessionRulesOut: {
@@ -7519,6 +7646,35 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  read_goal_series_api_goal_series_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["GoalSeriesOut"];
         };
       };
       /** @description Error */
@@ -10212,6 +10368,76 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["SeasonOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  read_series_api_series_get: {
+    parameters: {
+      query: {
+        /** @description goal: a goal's reading (goal_id). exercise_best: an exercise's heaviest working set a day; exercise_e1rm: its best estimated one-rep max a day (exercise_id). run_pace: the best pace a day over runs of at least distance_m. body_weight: the day's latest weigh-in. nutrient: a nutrient's total a day. habit: a habit's hits a week and its streak (habit_id). sessions: finished sessions a week, of one activity_type or all. */
+        kind:
+          | "goal"
+          | "exercise_best"
+          | "exercise_e1rm"
+          | "run_pace"
+          | "body_weight"
+          | "nutrient"
+          | "habit"
+          | "sessions";
+        goal_id?: string | null;
+        exercise_id?: string | null;
+        habit_id?: string | null;
+        nutrient?:
+          | (
+              | "calories"
+              | "protein"
+              | "carbs"
+              | "fat"
+              | "fibre_g"
+              | "sugar_g"
+              | "saturated_fat_g"
+              | "sodium_mg"
+            )
+          | null;
+        activity_type?: ("strength" | "ride" | "run" | "walk" | "ruck" | "other") | null;
+        distance_m?: number | string | null;
+        /** @description The first day; the goal's or habit's start, or the season's. */
+        start?: string | null;
+        /** @description The last day; today. */
+        end?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SeriesOut"];
         };
       };
       /** @description Validation Error */

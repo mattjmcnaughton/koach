@@ -36,6 +36,7 @@ from koach.routers import (
     progression_rules,
     reflections,
     seasons,
+    series,
     templates,
     training,
     training_maxes,
@@ -95,6 +96,7 @@ def create_app() -> FastAPI:
     app.include_router(api_keys.router)
     app.include_router(progress.router)
     app.include_router(weekly_review.router)
+    app.include_router(series.router)
     app.include_router(agent_instructions.router)
     app.include_router(agent_skills.router)
     app.include_router(goals.router)

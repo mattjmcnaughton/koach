@@ -36,7 +36,10 @@ it. Everything else stays quiet so those read as the person's own words.
 - **Not recorded.** Missing outcomes and measurements read as unknown, never as
   zero or failure: "—", a dashed ring, a small dot.
 - **Gentle about misses.** Skipping or changing plans is normal life. Nothing a
-  person did or didn't do is ever red, and nothing counts a streak or a duration.
+  person did or didn't do is ever red, and nothing counts a duration. A habit
+  shows its **streak**: consecutive reached days or weeks, skipping planned off
+  days and pauses. A break just shows the new count, never in red and never with
+  an alert (T87; Matt, 2 Dec 2026: "I do like the idea of streaks as long as we respect planned off days.").
 - **Result, process, repetition.** On Season a goal states a result and how it
   stands, its systems say how it is pursued, and each habit shows what was done.
 - **Offered vs. changed.** What an agent offers is not yet so. An open offer has a

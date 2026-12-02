@@ -49,6 +49,10 @@ class HabitProgressOut(BaseModel):
     progress: ReadingOut
     # Oldest first, ending with this period: 7 days or 4 weeks.
     record: list[RecordMarkOut]
+    # Consecutive reached days or weeks through this period, skipping off
+    # days; the period in progress counts once reached (T87). Null when the
+    # habit has nothing to reach: no target and not a check-in.
+    streak: int | None
 
 
 class ProgressOut(BaseModel):
@@ -81,6 +85,7 @@ def _habit_out(found: "HabitProgress") -> HabitProgressOut:
             RecordMarkOut(period_start=p.first, period_end=p.last, mark=p.mark)
             for p in found.record
         ],
+        streak=found.streak,
     )
 
 

@@ -1,3 +1,4 @@
+import { streakText } from "@/features/charts/series";
 import { ruleFor, useRules } from "@/features/progression/rules";
 import { apiFetch } from "@/lib/api";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -209,6 +210,12 @@ function HabitRow({
         )}
         {progress && (
           <RecordMarks record={progress.record} label={recordLabel(habit, progress.record)} />
+        )}
+        {/* The streak skips off days; a break is just the new count (T87). */}
+        {progress?.streak != null && progress.streak > 0 && (
+          <span className="text-2xs text-muted tabular-nums">
+            {streakText({ streak: progress.streak, habit_period: habit.period })}
+          </span>
         )}
       </span>
     </li>

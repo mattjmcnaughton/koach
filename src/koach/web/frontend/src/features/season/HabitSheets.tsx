@@ -1,7 +1,8 @@
 import { apiFetch } from "@/lib/api";
 import type { components } from "@/lib/api.gen";
 import { useState } from "react";
-import type { Habit, Target } from "./format";
+import { HabitChart } from "./GoalChart";
+import type { Habit, Target, Units } from "./format";
 import { Choice, Field, Sheet, blankToNull, decimal, inputClass, useSave } from "./ui";
 
 type HabitIn = components["schemas"]["HabitIn"];
@@ -348,11 +349,13 @@ export function EditHabitSheet({
   habit,
   target,
   today,
+  units,
   onClose,
 }: {
   habit: Habit;
   target: Target | null;
   today: string;
+  units: Units;
   onClose: () => void;
 }) {
   const [title, setTitle] = useState(habit.title);
@@ -405,6 +408,7 @@ export function EditHabitSheet({
         <p className="text-sm">It ends today. Earlier days and weeks still show it.</p>
       ) : (
         <>
+          <HabitChart habitId={habit.id} units={units} />
           <Field label="Habit">
             {(fid) => (
               <input

@@ -25,6 +25,7 @@ from koach.services import (
     model_keys,
     oauth,
     offers,
+    series,
 )
 from koach.services.delete_user import delete_all_my_data
 from koach.services.profile import BrowserOnlyError
@@ -448,6 +449,8 @@ async def test_every_person_only_service_refuses_an_agent_actor(
         ),
         "DELETE /api/model-key": lambda: model_keys.remove_own(sessions, agent),
         "GET /api/agent-mode": lambda: agent_mode.read_agent_mode(sessions, agent),
+        # Season's batch of goal charts (T87); agents use read_series.
+        "GET /api/goal-series": lambda: series.read_goal_series(sessions, agent),
         "POST /api/conversation/turns/{agent_turn_id}/stop": lambda: (
             conversation.stop_reply(agent, uuid4())
         ),

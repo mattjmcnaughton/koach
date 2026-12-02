@@ -23,6 +23,7 @@ from koach.domain.habit_progress import (
     PortionFact,
     TrainingFact,
 )
+from koach.domain.seasons import ActivityType
 from koach.models.entries import DAY_TOTALS, Entry, Measurement
 from koach.models.food import Drink, Meal, Portion
 from koach.models.training import TrainingSession
@@ -111,3 +112,33 @@ async def log_between(
         reflections=[row.local_date for row in counted if row.kind == "reflection"],
         off_days=await OffDayRepository(session, user_id).dates_between(first, last),
     )
+
+
+async def session_dates(
+    session: AsyncSession,
+    user_id: UUID,
+    first: date,
+    last: date,
+    activity_type: ActivityType | None = None,
+) -> list[date]:
+    """The date of each live, finished training session dated `first` to
+    `last`, of one activity type or all (T87); one in progress counts once
+    finished (T74)."""
+    query = (
+        select(Entry.local_date)
+        .join(
+            TrainingSession,
+            (TrainingSession.id == Entry.id)
+            & (TrainingSession.user_id == Entry.user_id),
+        )
+        .where(
+            Entry.user_id == user_id,
+            Entry.deleted_at.is_(None),
+            TrainingSession.deleted_at.is_(None),
+            TrainingSession.finished_at.is_not(None),
+            Entry.local_date.between(first, last),
+        )
+    )
+    if activity_type is not None:
+        query = query.where(TrainingSession.activity_type == activity_type)
+    return list((await session.scalars(query)).all())

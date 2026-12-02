@@ -9,6 +9,8 @@ so progress is read for those that show in the periods holding `on`
 The read takes a fixed number of queries however many habits the season has:
 the season tree, every target of its habits, the check-ins of every period in
 the record, and the log over the record's whole span, each one statement.
+Each habit's streak (T87) is its own read of the same kind, over a longer but
+bounded span (`habit_histories`).
 """
 
 from collections import defaultdict
@@ -21,8 +23,15 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from koach.domain.dates import local_date
 from koach.domain.habit_progress import HabitRule, Reading
-from koach.domain.recent_record import RecordedPeriod, periods, recent_record
-from koach.domain.seasons import Target, in_force
+from koach.domain.recent_record import (
+    PERIODS,
+    RecordedPeriod,
+    periods,
+    recent_record,
+)
+from koach.domain.seasons import Target, in_force, period_of
+from koach.domain.series import streak
+from koach.domain.weekly_review import PeriodHit, hit_of
 from koach.errors import NotFoundError
 from koach.models.seasons import Habit, HabitTarget
 from koach.repositories.profiles import ProfileRepository
@@ -45,6 +54,9 @@ class HabitProgress:
     reading: Reading
     # Oldest first, ending with this period (SEA-11).
     record: Sequence[RecordedPeriod]
+    # Consecutive reached periods through this one (T87); None when the habit
+    # has nothing to reach. Only `read_progress` reads it.
+    streak: int | None = None
 
 
 @dataclass(frozen=True)
@@ -90,8 +102,10 @@ async def read_progress(
             return ProgressView(None, day, [])
         tree = await seasons.season_tree(session, season, day)
         habits = [h.habit for h in tree.habits()]
-        found = await habit_records(session, user_id, habits, day, today)
-    return ProgressView(season.id, day, found)
+        # One read of each habit's bounded history gives both its recent
+        # record (the tail) and its streak (T87).
+        histories = await habit_histories(session, user_id, habits, day, today)
+    return ProgressView(season.id, day, [h.progress for h in histories.values()])
 
 
 async def habit_records(
@@ -151,5 +165,120 @@ async def habit_records(
                 current.reading or Reading("not_recorded"),
                 record,
             )
+        )
+    return found
+
+
+# The longest history a streak reads: a year of days, two years of weeks. A
+# longer streak reads as this many; the bound keeps every read a few small
+# queries whatever `on` or the habit's start.
+STREAK_PERIODS = {"day": 366, "week": 104}
+
+
+@dataclass(frozen=True)
+class HabitHistory:
+    """A habit's periods up to the one holding `day`, each with how it counts
+    toward a streak (T87)."""
+
+    habit: Habit
+    record: Sequence[RecordedPeriod]
+    target_rows: Sequence[HabitTarget]
+    hits: list[PeriodHit]
+
+    @property
+    def targets(self) -> list[Target | None]:
+        """Each period's target, in force on its last day (D2)."""
+        return [_target(in_force(self.target_rows, p.last)) for p in self.record]
+
+    @property
+    def progress(self) -> HabitProgress:
+        """The period holding `day`, its recent record and the streak."""
+        current = self.record[-1]
+        return HabitProgress(
+            self.habit,
+            current.first,
+            current.last,
+            in_force(self.target_rows, current.last),
+            current.reading or Reading("not_recorded"),
+            self.record[-PERIODS[self.habit.period] :],
+            self.streak,
+        )
+
+    @property
+    def streak(self) -> int | None:
+        """None when the habit has nothing to reach: no target, not a check-in."""
+        reachable = self.habit.measure == "check_in" or any(
+            t is not None and t.value is not None for t in self.targets
+        )
+        return streak([p.hit for p in self.hits]) if reachable else None
+
+
+async def habit_histories(
+    session: AsyncSession,
+    user_id: UUID,
+    habits: Sequence[Habit],
+    day: date,
+    today: date,
+) -> dict[UUID, HabitHistory]:
+    """Each habit's history from its start, at most `STREAK_PERIODS` back, to
+    the period holding `day`; four queries whatever the number of habits.
+    Periods before the habit started have no mark, as in the recent record,
+    so the history is never shorter than it."""
+    if not habits:
+        return {}
+    end = day
+    spans: dict[UUID, list[tuple[date, date]]] = {}
+    for habit in habits:
+        rule = rule_of(habit)
+        step = 1 if rule.period == "day" else 7
+        since = (end - period_of(rule.period, habit.started_on)[0]).days // step + 1
+        count = min(max(since, PERIODS[rule.period]), STREAK_PERIODS[rule.period])
+        spans[habit.id] = periods(rule, end, count)
+    targets: dict[UUID, list[HabitTarget]] = defaultdict(list)
+    for row in await HabitTargetRepository(session, user_id).for_habits(
+        [h.id for h in habits]
+    ):
+        targets[row.habit_id].append(row)
+    answers = await CheckInRepository(session, user_id).for_periods(
+        [
+            (h.id, first)
+            for h in habits
+            if h.measure == "check_in"
+            for first, _ in spans[h.id]
+        ]
+    )
+    log = await log_between(
+        session,
+        user_id,
+        min(span[0][0] for span in spans.values()),
+        max(span[-1][1] for span in spans.values()),
+    )
+
+    found: dict[UUID, HabitHistory] = {}
+    for habit in habits:
+        rows = targets[habit.id]
+        record = recent_record(
+            rule_of(habit),
+            end,
+            started_on=habit.started_on,
+            ended_on=habit.ended_on,
+            target_on=lambda last, rows=rows: _target(in_force(rows, last)),
+            answer_for=lambda start, habit=habit: (
+                None if (row := answers.get((habit.id, start))) is None else row.answer
+            ),
+            log=log,
+            today=today,
+            count=len(spans[habit.id]),
+        )
+        found[habit.id] = HabitHistory(
+            habit,
+            record,
+            rows,
+            [
+                PeriodHit(
+                    p.first, p.last, hit_of(p, today, log.off_days, habit.started_on)
+                )
+                for p in record
+            ],
         )
     return found

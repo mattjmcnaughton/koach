@@ -2624,6 +2624,23 @@
         "title": "GoalOut",
         "type": "object"
       },
+      "GoalSeriesOut": {
+        "description": "Every current-season goal's series; empty with no current season.",
+        "properties": {
+          "series": {
+            "items": {
+              "$ref": "#/components/schemas/SeriesOut"
+            },
+            "title": "Series",
+            "type": "array"
+          }
+        },
+        "required": [
+          "series"
+        ],
+        "title": "GoalSeriesOut",
+        "type": "object"
+      },
       "GoalStatusOut": {
         "properties": {
           "all_time_best": {
@@ -3395,6 +3412,17 @@
             "title": "Record",
             "type": "array"
           },
+          "streak": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Streak"
+          },
           "target": {
             "anyOf": [
               {
@@ -3412,7 +3440,8 @@
           "period_end",
           "target",
           "progress",
-          "record"
+          "record",
+          "streak"
         ],
         "title": "HabitProgressOut",
         "type": "object"
@@ -6074,6 +6103,61 @@
           "exercises"
         ],
         "title": "PlannedWorkoutOut",
+        "type": "object"
+      },
+      "PointOut": {
+        "properties": {
+          "estimated": {
+            "title": "Estimated",
+            "type": "boolean"
+          },
+          "incomplete": {
+            "title": "Incomplete",
+            "type": "boolean"
+          },
+          "on": {
+            "format": "date",
+            "title": "On",
+            "type": "string"
+          },
+          "reached": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reached"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
+          },
+          "value": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "on",
+          "value",
+          "estimated",
+          "incomplete",
+          "target",
+          "reached"
+        ],
+        "title": "PointOut",
         "type": "object"
       },
       "PortionEdit": {
@@ -8764,6 +8848,201 @@
           "seasons"
         ],
         "title": "SeasonsOut",
+        "type": "object"
+      },
+      "SeriesOut": {
+        "properties": {
+          "direction": {
+            "anyOf": [
+              {
+                "enum": [
+                  "at_least",
+                  "at_most",
+                  "between"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Direction"
+          },
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "goal_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Goal Id"
+          },
+          "goal_kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "reach",
+                  "keep"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Goal Kind"
+          },
+          "habit_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Habit Id"
+          },
+          "habit_period": {
+            "anyOf": [
+              {
+                "enum": [
+                  "day",
+                  "week"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Habit Period"
+          },
+          "kind": {
+            "enum": [
+              "goal",
+              "exercise_best",
+              "exercise_e1rm",
+              "run_pace",
+              "body_weight",
+              "nutrient",
+              "habit",
+              "sessions"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "period": {
+            "enum": [
+              "day",
+              "week"
+            ],
+            "title": "Period",
+            "type": "string"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/PointOut"
+            },
+            "title": "Points",
+            "type": "array"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          },
+          "streak": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Streak"
+          },
+          "threshold": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Threshold"
+          },
+          "threshold_high": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Threshold High"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "today": {
+            "format": "date",
+            "title": "Today",
+            "type": "string"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          }
+        },
+        "required": [
+          "kind",
+          "start",
+          "end",
+          "today",
+          "period",
+          "unit",
+          "title",
+          "points",
+          "goal_id",
+          "goal_kind",
+          "threshold",
+          "threshold_high",
+          "direction",
+          "habit_id",
+          "habit_period",
+          "streak"
+        ],
+        "title": "SeriesOut",
         "type": "object"
       },
       "SessionRulesOut": {
@@ -13810,6 +14089,38 @@
         ]
       }
     },
+    "/api/goal-series": {
+      "get": {
+        "description": "Every current-season goal's series, one read for Season's goal cards.",
+        "operationId": "read_goal_series_api_goal_series_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoalSeriesOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Read Goal Series",
+        "tags": [
+          "series"
+        ]
+      }
+    },
     "/api/goal-status": {
       "get": {
         "description": "Each current-season goal's status as of today, with a keep goal's weeks.",
@@ -17469,6 +17780,231 @@
         "summary": "Make Season Current",
         "tags": [
           "seasons"
+        ]
+      }
+    },
+    "/api/series": {
+      "get": {
+        "description": "A time series from the log: a goal's reading, an exercise, run pace, body\nweight, a nutrient, a habit's hits and streak, or sessions a week.",
+        "operationId": "read_series_api_series_get",
+        "parameters": [
+          {
+            "description": "goal: a goal's reading (goal_id). exercise_best: an exercise's heaviest working set a day; exercise_e1rm: its best estimated one-rep max a day (exercise_id). run_pace: the best pace a day over runs of at least distance_m. body_weight: the day's latest weigh-in. nutrient: a nutrient's total a day. habit: a habit's hits a week and its streak (habit_id). sessions: finished sessions a week, of one activity_type or all.",
+            "in": "query",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "description": "goal: a goal's reading (goal_id). exercise_best: an exercise's heaviest working set a day; exercise_e1rm: its best estimated one-rep max a day (exercise_id). run_pace: the best pace a day over runs of at least distance_m. body_weight: the day's latest weigh-in. nutrient: a nutrient's total a day. habit: a habit's hits a week and its streak (habit_id). sessions: finished sessions a week, of one activity_type or all.",
+              "enum": [
+                "goal",
+                "exercise_best",
+                "exercise_e1rm",
+                "run_pace",
+                "body_weight",
+                "nutrient",
+                "habit",
+                "sessions"
+              ],
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "goal_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Goal Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "exercise_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Exercise Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "habit_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Habit Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "nutrient",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "calories",
+                    "protein",
+                    "carbs",
+                    "fat",
+                    "fibre_g",
+                    "sugar_g",
+                    "saturated_fat_g",
+                    "sodium_mg"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Nutrient"
+            }
+          },
+          {
+            "in": "query",
+            "name": "activity_type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "strength",
+                    "ride",
+                    "run",
+                    "walk",
+                    "ruck",
+                    "other"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Activity Type"
+            }
+          },
+          {
+            "in": "query",
+            "name": "distance_m",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0.0,
+                  "type": "number"
+                },
+                {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Distance M"
+            }
+          },
+          {
+            "description": "The first day; the goal's or habit's start, or the season's.",
+            "in": "query",
+            "name": "start",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The first day; the goal's or habit's start, or the season's.",
+              "title": "Start"
+            }
+          },
+          {
+            "description": "The last day; today.",
+            "in": "query",
+            "name": "end",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The last day; today.",
+              "title": "End"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeriesOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Read Series",
+        "tags": [
+          "series"
         ]
       }
     },

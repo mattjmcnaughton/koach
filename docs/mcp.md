@@ -203,6 +203,7 @@ one through the conversation and through `/mcp`.
 | `clear_check_in` | `DELETE /api/habits/{habit_id}/check-ins/{day}` | write |
 | `read_progress` | `GET /api/progress` | read |
 | `read_weekly_review` | `GET /api/weekly-review` | read |
+| `read_series` | `GET /api/series` | read |
 | `read_instructions` | `GET /api/agent/instructions` | read |
 | `list_skills` | `GET /api/agent/skills` | read |
 | `load_skill` | `GET /api/agent/skills/{skill_id}` | read |

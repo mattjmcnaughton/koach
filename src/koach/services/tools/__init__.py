@@ -293,6 +293,7 @@ from koach.services.tools.progression_rules import (  # noqa: E402
 )
 from koach.services.tools.reflections import REFLECTION_TOOLS  # noqa: E402
 from koach.services.tools.seasons import SEASON_TOOLS  # noqa: E402
+from koach.services.tools.series import SERIES_TOOLS  # noqa: E402
 from koach.services.tools.templates import TEMPLATE_TOOLS  # noqa: E402
 from koach.services.tools.training import TRAINING_TOOLS  # noqa: E402
 from koach.services.tools.training_maxes import TRAINING_MAX_TOOLS  # noqa: E402
@@ -309,6 +310,7 @@ CATALOG: dict[str, CatalogTool] = {
         *SEASON_TOOLS,
         *PROGRESS_TOOLS,
         *WEEKLY_REVIEW_TOOLS,
+        *SERIES_TOOLS,
         *INSTRUCTION_TOOLS,
         *GOAL_TOOLS,
         *TRAINING_TOOLS,
@@ -368,6 +370,9 @@ PERSON_ONLY: dict[str, str] = {
     "DELETE /api/model-key": "credential",
     # The agent mode is the limit on every agent write (T19, D20).
     "GET /api/agent-mode": "agent mode",
+    # Season's one read of every goal card's chart (T87); agents read each
+    # goal's series through read_series.
+    "GET /api/goal-series": "screen batch of read_series",
     "PUT /api/agent-mode": "agent mode",
     # The conversation's own routes: agents leave out its history, as accanto
     # does, and a Turn is the person's message (T19).

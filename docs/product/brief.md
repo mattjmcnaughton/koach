@@ -71,7 +71,9 @@ in a different app.
   habits, such as "8,000 steps a day", "ride 3 times a week", or "alcohol-free
   today", measured by a check-in, a count, or an amount, each with an optional cue
   such as "after my morning coffee". As *Atomic Habits* puts it, you fall to the
-  level of your systems, so Koach keeps them in view, but it never counts streaks.
+  level of your systems, so Koach keeps them in view. Each habit shows a quiet
+  streak that skips planned off days and pauses, and a break is never shown as a
+  failure (Matt, 2 Dec 2026).
   Each habit target reads as at least, at most, or about, so limits and calorie
   targets read honestly.
 - **One log.** Everything that actually happened is recorded once as an entry:

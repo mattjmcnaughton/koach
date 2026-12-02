@@ -186,6 +186,7 @@ test("Season: each habit's progress and recent record from the log", async ({ br
   await page.waitForLoadState("networkidle");
   expect(reads.sort()).toEqual(
     [
+      "GET /api/goal-series",
       "GET /api/goal-status",
       "GET /api/profile",
       "GET /api/progress",

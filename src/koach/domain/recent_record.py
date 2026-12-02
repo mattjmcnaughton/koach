@@ -2,8 +2,8 @@
 
 The same progress function (7.1) run over the last 7 days of a day habit or
 the last 4 weeks of a week habit, ending with the period holding `on`, and
-reduced to one mark each. It is computed on read and counts no streak and no
-run of misses (SEA-12):
+reduced to one mark each. It is computed on read and counts no run of misses
+(SEA-12); a habit's streak is its own read (`domain.series`, T87):
 - the period in progress is marked from what is recorded so far;
 - a check-in answered No is recorded but not reached;
 - a count with an at-most target and no entries is reached once its period is
@@ -47,10 +47,14 @@ def mark_of(reading: Reading) -> Mark:
     return "recorded"
 
 
-def periods(rule: HabitRule, on: date) -> list[tuple[date, date]]:
-    """The record's periods, oldest first, ending with the one holding `on`."""
+def periods(
+    rule: HabitRule, on: date, count: int | None = None
+) -> list[tuple[date, date]]:
+    """The record's periods, oldest first, ending with the one holding `on`:
+    `count` of them, or the recent record's 7 days or 4 weeks."""
     step = timedelta(days=1 if rule.period == "day" else 7)
-    count = PERIODS[rule.period]
+    if count is None:
+        count = PERIODS[rule.period]
     return [
         period_of(rule.period, on - step * back) for back in range(count - 1, -1, -1)
     ]
@@ -66,10 +70,12 @@ def recent_record(
     answer_for: Callable[[date], bool | None],
     log: Log,
     today: date,
+    count: int | None = None,
 ) -> Sequence[RecordedPeriod]:
-    """Each period's mark. `target_on(last)` and `answer_for(first)` look them up."""
+    """Each period's mark. `target_on(last)` and `answer_for(first)` look them up;
+    `count` periods back, or the recent record's (T87 reads the whole season)."""
     found: list[RecordedPeriod] = []
-    for first, last in periods(rule, on):
+    for first, last in periods(rule, on, count):
         if not shows_in(rule.period, first, started_on, ended_on):
             found.append(RecordedPeriod(first, last, None, None))
             continue

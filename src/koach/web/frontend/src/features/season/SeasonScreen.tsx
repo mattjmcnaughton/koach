@@ -3,6 +3,7 @@ import { apiFetch } from "@/lib/api";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { type GoalActions, GoalCard } from "./GoalCard";
+import { GoalChartSheet } from "./GoalChart";
 import { AddGoalSheet, EditGoalSheet } from "./GoalSheets";
 import { GoalValueSheet } from "./GoalValueSheet";
 import { AddHabitSheet, EditHabitSheet } from "./HabitSheets";
@@ -28,6 +29,7 @@ type Open =
   | { kind: "add-goal" }
   | { kind: "goal"; goal: Goal }
   | { kind: "goal-value"; goal: Goal }
+  | { kind: "goal-chart"; goal: Goal }
   | { kind: "system"; system?: SystemNode["system"]; goalIds: string[] }
   | { kind: "add-habit"; system: SystemNode["system"] }
   | { kind: "habit"; habit: Habit; target: Target | null };
@@ -38,7 +40,8 @@ type Open =
 // goals and systems are edited in place on either card. Every status, number
 // and mark is worked out by the server from the log (T17, T18). The screen
 // reads a fixed set of endpoints however many goals, systems and habits it
-// shows; nothing loads per goal or per habit.
+// shows, every goal's chart series included in one read (T87); nothing loads
+// per goal or per habit.
 export function SeasonScreen() {
   const profile = useQuery({ queryKey: ["profile"], queryFn: () => apiFetch("/api/profile") });
   const today = profile.data ? todayIn(profile.data.time_zone) : null;
@@ -59,6 +62,12 @@ export function SeasonScreen() {
     queryKey: ["season", "goal-status", today],
     enabled: today !== null,
     queryFn: () => apiFetch("/api/goal-status"),
+  });
+  // Every goal's chart in one read (T87). Under "season", so any change refreshes it.
+  const charts = useQuery({
+    queryKey: ["season", "goal-series", today],
+    enabled: today !== null,
+    queryFn: () => apiFetch("/api/goal-series"),
   });
   const tree = current.data?.current;
   // This week's sessions, for what served each goal (T72, T75). Under
@@ -112,6 +121,8 @@ export function SeasonScreen() {
   const byHabit = new Map(progress.data?.habits.map((h) => [h.habit_id, h]));
   const progressOf: ProgressOf = (id) => byHabit.get(id);
   const byGoal = new Map(status.data?.goals.map((g) => [g.goal_id, g]));
+  const seriesOf = new Map(charts.data?.series.map((s) => [s.goal_id, s]));
+  const openSeries = open?.kind === "goal-chart" ? seriesOf.get(open.goal.id) : undefined;
   const weeksShown = [...byGoal.values()].some((g) => g.weeks.length > 0);
   const served = week.data ? servedByGoal(week.data.training_sessions, library, units) : undefined;
   const goals = tree?.goals.map((g) => g.goal) ?? [];
@@ -124,6 +135,7 @@ export function SeasonScreen() {
     editGoal: (goal) => setOpen({ kind: "goal", goal }),
     addValue: (goal) => setOpen({ kind: "goal-value", goal }),
     addSystem: (goalIds) => setOpen({ kind: "system", goalIds }),
+    openChart: (goal) => setOpen({ kind: "goal-chart", goal }),
   };
   const startSeason = () => setOpen({ kind: "season", edit: false });
 
@@ -149,7 +161,11 @@ export function SeasonScreen() {
               />
             </div>
           </section>
-          {(progress.isError || status.isError || exercises.isError || week.isError) && (
+          {(progress.isError ||
+            status.isError ||
+            charts.isError ||
+            exercises.isError ||
+            week.isError) && (
             <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">
               Koach couldn't load your progress.{" "}
               <button
@@ -157,6 +173,7 @@ export function SeasonScreen() {
                 onClick={() => {
                   progress.refetch();
                   status.refetch();
+                  if (charts.isError) charts.refetch();
                   if (exercises.isError) exercises.refetch();
                   if (week.isError) week.refetch();
                 }}
@@ -177,6 +194,7 @@ export function SeasonScreen() {
                 units={units}
                 exercises={library}
                 status={byGoal.get(goal.id)}
+                series={seriesOf.get(goal.id)}
                 served={served ? (served.get(goal.id) ?? []) : undefined}
                 actions={actions}
               />
@@ -274,6 +292,9 @@ export function SeasonScreen() {
       {open?.kind === "goal" && (
         <EditGoalSheet goal={open.goal} units={units} exercises={library} onClose={close} />
       )}
+      {open?.kind === "goal-chart" && openSeries && (
+        <GoalChartSheet goal={open.goal} series={openSeries} units={units} onClose={close} />
+      )}
       {open?.kind === "goal-value" && (
         <GoalValueSheet goal={open.goal} units={units} today={today} onClose={close} />
       )}
@@ -287,7 +308,13 @@ export function SeasonScreen() {
       )}
       {open?.kind === "add-habit" && <AddHabitSheet system={open.system} onClose={close} />}
       {open?.kind === "habit" && (
-        <EditHabitSheet habit={open.habit} target={open.target} today={today} onClose={close} />
+        <EditHabitSheet
+          habit={open.habit}
+          target={open.target}
+          today={today}
+          units={units}
+          onClose={close}
+        />
       )}
     </div>
   );

@@ -375,6 +375,8 @@ test("Season: every goal state, each reading, weekly marks and the recent record
   await expect(card("5 km in 25 minutes")).toContainText("Not yet · best 25.4 min");
   await quiet();
   const seasonReads = [
+    // Every goal's chart in one read (T87).
+    "GET /api/goal-series",
     "GET /api/goal-status",
     "GET /api/profile",
     "GET /api/progress",
