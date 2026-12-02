@@ -2528,6 +2528,8 @@ export interface components {
      * @description A conversation's newest words, for its row: who said them and what.
      */
     ConversationPreviewOut: {
+      /** Agent Id */
+      agent_id?: string | null;
       /** Agent Name */
       agent_name: string | null;
       /**
@@ -5795,6 +5797,7 @@ export interface components {
      * @description A tool call as it is saved, for its quiet line (AGT-2).
      */
     ToolCallEvent: {
+      chart?: components["schemas"]["SeriesOut"] | null;
       /** Entry Id */
       entry_id: string | null;
       /** Offer Id */
@@ -5825,6 +5828,7 @@ export interface components {
      * @description One tool call, as references: what it read or recorded, never a copy.
      */
     ToolCallOut: {
+      chart?: components["schemas"]["SeriesOut"] | null;
       /** Entry Id */
       entry_id: string | null;
       /** Offer Id */

@@ -10,7 +10,8 @@ draft an offer through Ask first without a script. Several `STUB_CALLS` lists
 are made one model request each, in order, and an argument `"$created.N"` is
 the `created_id` of the Nth reply in this Turn that has one, counting from 0,
 so a later call can name what an earlier one created. `STUB_REPLY` followed by
-text to the end of its line is the reply instead of the hashed one. A Turn
+text to the end of its line is the reply instead of the hashed one, with each
+`\\n` in it a line break, so a test can script a Markdown reply. A Turn
 with no prompt of the person's, such as a suggestion (TDD R2 7), takes these
 cues from the person's Instructions in the agent's instructions, so an
 end-to-end test can drive one through the app's own routes.
@@ -110,7 +111,8 @@ def stub_model() -> FunctionModel:
         if made < cues.count(STUB_CALLS):
             return ModelResponse(parts=_calls(cues, made, _created(turn)))
         if STUB_REPLY in cues:
-            reply = cues.split(STUB_REPLY, 1)[1].lstrip().splitlines()[0]
+            line = cues.split(STUB_REPLY, 1)[1].lstrip().splitlines()[0]
+            reply = line.replace("\\n", "\n")
             return ModelResponse(parts=[TextPart(reply)])
         digest = hashlib.sha256(prompt.encode()).hexdigest()[:8]
         return ModelResponse(parts=[TextPart(f"Stub reply {digest}.")])

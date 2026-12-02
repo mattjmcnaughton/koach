@@ -1,4 +1,5 @@
 // What the conversation shows, kept free of React so it is tested on its own.
+import { plainText } from "@/components/markdownBlocks";
 import type { ApiResult } from "@/lib/api";
 
 /**
@@ -110,6 +111,23 @@ export function isExternal(turn: Turn): boolean {
   return turn.agent_id !== null && turn.agent_id !== AGENT_ID;
 }
 
+/** The tool whose reply is a chart card under the agent's words (T86). */
+export const SHOW_CHART = "show_chart";
+
+export type ShownChart = NonNullable<ToolCall["chart"]>;
+
+/** The charts a Turn showed, in the order it showed them; a failed one draws nothing. */
+export function chartsOf(calls: { position: number; tool: string; chart?: ShownChart | null }[]): {
+  position: number;
+  chart: ShownChart;
+}[] {
+  return [...calls]
+    .sort((a, b) => a.position - b.position)
+    .flatMap((c) =>
+      c.tool === SHOW_CHART && c.chart ? [{ position: c.position, chart: c.chart }] : [],
+    );
+}
+
 /** The built-in agent's question, answered by a tap; it ends the reply (AGT-10). */
 export const CLARIFY = "ask_clarifying_question";
 
@@ -143,7 +161,9 @@ export function viewCalls(calls: ToolCall[]): {
   // Loaded skills each get their own line, named by re-reading the skill (TDD 8b).
   const skills: string[] = [];
   const rows: CallView[] = [];
-  for (const call of [...calls].sort((a, b) => a.position - b.position)) {
+  // A shown chart is a card under the reply's words (chartsOf), not a row.
+  const listed = calls.filter((c) => c.tool !== SHOW_CHART);
+  for (const call of listed.sort((a, b) => a.position - b.position)) {
     if (call.tool === CLARIFY) {
       if (call.question && call.options?.length)
         rows.push({ kind: "question", call, question: call.question, options: call.options });
@@ -233,6 +253,7 @@ export function replyTo(turns: Turn[], id: string): Turn | undefined {
 export function toolStep(tool: string): string {
   if (tool === CLARIFY) return "Asking…";
   if (tool === "load_skill") return "Reading a skill…";
+  if (tool === SHOW_CHART) return "Drawing a chart…";
   if (READ_PREFIX.test(tool)) {
     const what = READS[tool] ?? tool.replace(READ_PREFIX, "").replace(/_/g, " ");
     return `Checking ${what}…`;
@@ -272,6 +293,9 @@ export function previewLine(preview: Summary["preview"]): string {
     preview.photo_count > 0
       ? `${preview.photo_count} photo${preview.photo_count > 1 ? "s" : ""}`
       : "";
-  const words = preview.text?.replace(/\s+/g, " ").trim() ?? "";
+  // Koach's own reply is Markdown (T86): its preview is the words alone.
+  const text =
+    preview.agent_id === AGENT_ID && preview.text ? plainText(preview.text) : preview.text;
+  const words = text?.replace(/\s+/g, " ").trim() ?? "";
   return `${who}: ${[photos, words].filter(Boolean).join(" · ")}`;
 }

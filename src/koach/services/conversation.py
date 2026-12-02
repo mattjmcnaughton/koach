@@ -45,7 +45,7 @@ from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 import structlog
-from pydantic import SecretStr
+from pydantic import SecretStr, ValidationError
 from sqlalchemy import select
 from sqlalchemy import text as sql
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -53,6 +53,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from koach.domain.conversations import REPLY_TIMEOUT, STALE_AFTER
 from koach.domain.dates import sent_line
 from koach.domain.prompt_blocks import Starter
+from koach.dtos.series import SeriesOut
 from koach.errors import AppError, NotFoundError
 from koach.models.conversation import ToolCall, Turn, TurnStatus
 from koach.models.offers import Offer
@@ -77,6 +78,7 @@ from koach.services.tools import (
     CatalogTool,
     ToolCallResult,
     call_tool,
+    replay_reply,
 )
 from koach.services.tools.clarify import question_of
 from koach.services.unit_of_work import Actor, unit_of_work
@@ -633,6 +635,24 @@ def skill_ref(call: ToolCallResult | ToolCall) -> str | None:
     return skill_id if isinstance(skill_id, str) else None
 
 
+def chart_of(call: ToolCallResult | ToolCall) -> SeriesOut | None:
+    """A `show_chart` call's series, as its reply kept it, for its chart card.
+
+    The reply is kept whole (`reply_cap`), so a replayed Turn draws the chart
+    as it was shown. A snapshot that no longer fits `SeriesOut`, or a reply
+    ever cut, draws no chart rather than failing the conversation's read.
+    """
+    if call.tool != "show_chart" or call.status != "done":
+        return None
+    reply = call.reply
+    if not isinstance(reply, dict) or LEFT_OUT in reply:
+        return None
+    try:
+        return SeriesOut.model_validate(reply.get("series"))
+    except ValidationError:
+        return None
+
+
 def tool_call_event(call: ToolCallResult | ToolCall) -> dict[str, Any]:
     """A tool call's stream event, as it runs or as it was saved."""
     return {
@@ -643,6 +663,9 @@ def tool_call_event(call: ToolCallResult | ToolCall) -> dict[str, Any]:
         "entry_id": str(call.entry_id) if call.entry_id else None,
         "skill_id": skill_ref(call),
         "offer_id": str(call.offer_id) if call.offer_id else None,
+        "chart": None
+        if (chart := chart_of(call)) is None
+        else chart.model_dump(mode="json"),
         **question_fields(call),
     }
 
@@ -898,10 +921,11 @@ def _replayed(
             offer.offer.status, offer.offer.status
         )
     if call.reply is not None:
+        reply = replay_reply(call.tool, call.reply)
         read_at = at.astimezone(UTC).strftime("%Y-%m-%d %H:%M UTC")
         replayed["read_at"] = f"{read_at}; may be out of date"
-        if (isinstance(call.reply, str) and call.reply.endswith(TRUNCATED)) or (
-            isinstance(call.reply, dict) and LEFT_OUT in call.reply
+        if (isinstance(reply, str) and reply.endswith(TRUNCATED)) or (
+            isinstance(reply, dict) and LEFT_OUT in reply
         ):
             # Said before the reply as well as at its cut: at the end of a long
             # string the marker alone did not stop the model disowning figures
@@ -911,7 +935,7 @@ def _replayed(
                 "then used all of it, including what is left out below. Only this "
                 "replay is shortened; do not call those figures unread or wrong."
             )
-        replayed["reply"] = call.reply
+        replayed["reply"] = reply
     return replayed
 
 

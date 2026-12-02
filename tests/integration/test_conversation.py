@@ -272,6 +272,7 @@ async def test_a_turn_streams_its_events_and_saves_turns_and_tool_calls(
         "entry_id": None,
         "skill_id": None,
         "offer_id": None,
+        "chart": None,
         "question": None,
         "options": None,
     }
@@ -332,6 +333,7 @@ async def test_a_turn_streams_its_events_and_saves_turns_and_tool_calls(
             "question": None,
             "options": None,
             "offer_id": None,
+            "chart": None,
         }
     ]
     assert read["turns"][1]["offer"] is None
@@ -938,6 +940,7 @@ async def test_koach_records_a_measurement_linked_to_its_tool_call(
         "entry_id": str(uuid5(agent_turn, "0")),
         "skill_id": None,
         "offer_id": None,
+        "chart": None,
         "question": None,
         "options": None,
     }

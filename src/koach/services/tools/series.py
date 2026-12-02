@@ -3,6 +3,12 @@
 `read_series` is a read, so every agent mode allows it. Its reply is the
 API's response: dates, numbers and IDs, worked out from the log. Its tool
 call's `result` keeps only the query.
+
+`show_chart` (T86) is the same read, shown: its tool call keeps the whole
+series as its reply, which the chat draws as a chart card, so a replayed
+Turn shows the chart as it was that day. It takes a query, never values, so
+the agent can't draw a number the log doesn't hold (plan 4.6). Over MCP it
+returns the series, for an outside agent to draw.
 """
 
 from pydantic import BaseModel
@@ -51,4 +57,20 @@ READ_SERIES = CatalogTool(
     writes=False,
 )
 
-SERIES_TOOLS = (READ_SERIES,)
+SHOW_CHART = CatalogTool(
+    name="show_chart",
+    description=(
+        "Show the person a chart under your reply, drawn from the log. Give "
+        "what to chart, as for read_series, never values: the server reads "
+        "the series and the chat draws it, kept as it was today. Returns the "
+        "series, so you can say in words what it shows. Call it once per "
+        "chart, only when a chart helps."
+    ),
+    # The same input and read as read_series: what to chart, never values.
+    operation="GET /api/series",
+    input=ReadSeriesIn,
+    run=_read,
+    writes=False,
+)
+
+SERIES_TOOLS = (READ_SERIES, SHOW_CHART)

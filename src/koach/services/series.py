@@ -74,6 +74,24 @@ _NUTRIENT_UNITS: dict[str, str] = {
     "sodium_mg": "mg",
 }
 
+# A series' title where no goal, habit or exercise names it (T86's chart
+# cards and the app's charts alike).
+_NUTRIENT_TITLES: dict[str, str] = {
+    "calories": "Calories a day",
+    "protein": "Protein a day",
+    "carbs": "Carbs a day",
+    "fat": "Fat a day",
+    "fibre_g": "Fibre a day",
+    "sugar_g": "Sugar a day",
+    "saturated_fat_g": "Saturated fat a day",
+    "sodium_mg": "Sodium a day",
+}
+
+
+def _pace_title(metres: Decimal) -> str:
+    km = metres / 1000
+    return f"Run pace over {km.normalize():f} km"
+
 
 class SeriesQueryError(AppError):
     status_code = 422
@@ -208,23 +226,28 @@ async def _log_series(
         case "run_pace":
             metres = _need(query.distance_m, "distance_m", "a distance in metres")
             found = pace_per_day(await runs(session, user_id, first, last), metres)
-            return series("s_per_km", points(found, first, last))
+            return series("s_per_km", points(found, first, last), _pace_title(metres))
         case "body_weight":
             found = latest_per_day(await body_weights(session, user_id, first, last))
-            return series("kg", points(found, first, last))
+            return series("kg", points(found, first, last), "Body weight")
         case "nutrient":
             nutrient = _need(query.nutrient, "nutrient", "a nutrient")
             log = await log_between(session, user_id, first, last)
             return series(
                 _NUTRIENT_UNITS[nutrient],
                 nutrient_per_day(nutrient, log, first, last, today),
+                _NUTRIENT_TITLES[nutrient],
             )
         case "sessions":
             days = await session_dates(
                 session, user_id, first, last, query.activity_type
             )
             found = sessions_per_week(days, first, last)
-            return Series(query.kind, first, last, today, "week", "count", found)
+            what = (query.activity_type or "").replace("_", " ").capitalize()
+            title = f"{what} sessions a week" if what else "Sessions a week"
+            return Series(
+                query.kind, first, last, today, "week", "count", found, title=title
+            )
         case "goal" | "habit":
             raise AssertionError("read by their own series")
         case _:

@@ -473,6 +473,8 @@ def _stages() -> list[Callable[[Ids], list[Step]]]:
             # The week the tour planned and recorded in, read back (T77).
             ("read_weekly_review", {"week": WEDNESDAY}),
             ("read_series", {"kind": "sessions"}),
+            # The same read, shown as a chart card (T86).
+            ("show_chart", {"kind": "sessions"}),
             ("preview_later_weeks", {"plan_item_id": ids["run_week_1"]}),
             (
                 "edit_later_weeks",

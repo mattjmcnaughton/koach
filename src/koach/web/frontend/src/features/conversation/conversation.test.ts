@@ -4,9 +4,11 @@ import {
   ago,
   answers,
   asksQuestion,
+  chartsOf,
   dayLabel,
   joinWords,
   localParts,
+  previewLine,
   replyTo,
   showsMic,
   toolStep,
@@ -22,7 +24,40 @@ const call = (position: number, tool: string, extra: Partial<ToolCall> = {}): To
   ...extra,
 });
 
+describe("previewLine", () => {
+  it("shows Koach's Markdown as its words, and an outside agent's text as written", () => {
+    const text = "Your **squat** is [up](https://example.com):\n- 105 kg\n| a | b |\n| --- | --- |";
+    const koach = {
+      author: "agent" as const,
+      agent_id: "koach",
+      agent_name: "Koach",
+      photo_count: 0,
+    };
+    expect(previewLine({ ...koach, text })).toBe("Koach: Your squat is up: 105 kg a b");
+    // An outside agent may call itself Koach; its words are still plain.
+    const other = { ...koach, agent_id: "0f6b2c1e-5d1a-4c1b-9f1e-1b2c3d4e5f60" };
+    expect(previewLine({ ...other, text: "**hi**" })).toBe("Koach: **hi**");
+  });
+});
+
 describe("viewCalls", () => {
+  it("draws a shown chart as a card under the words, never as a row; a failed one draws nothing", () => {
+    const chart = { title: "Squat" } as NonNullable<ToolCall["chart"]>;
+    const calls = [
+      call(2, "show_chart", { chart: { ...chart, title: "Bench" } }),
+      call(0, "show_chart", { chart }),
+      call(1, "show_chart", { status: "failed", chart: null }),
+      // A chart only on show_chart's own call.
+      call(3, "read_series", { chart }),
+    ];
+    expect(viewCalls(calls)).toEqual({ reads: ["series"], skills: [], rows: [] });
+    expect(chartsOf(calls).map((c) => [c.position, c.chart.title])).toEqual([
+      [0, "Squat"],
+      [2, "Bench"],
+    ]);
+    expect(toolStep("show_chart")).toBe("Drawing a chart…");
+  });
+
   it("puts every read on one line and keeps writes as rows in the order made", () => {
     const { reads, rows } = viewCalls([
       call(2, "record_entry", { entry_id: "e2" }),

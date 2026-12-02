@@ -1107,6 +1107,36 @@
           "temporary": false
         }
       ]
+    },
+    {
+      "username": "replies-phone",
+      "email": "replies-phone@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Cleo",
+      "lastName": "Synthetic",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "synthetic-password",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "replies-desktop",
+      "email": "replies-desktop@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Cleo",
+      "lastName": "Synthetic",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "synthetic-password",
+          "temporary": false
+        }
+      ]
     }
   ]
 }

@@ -206,6 +206,7 @@ one through the conversation and through `/mcp`.
 | `read_progress` | `GET /api/progress` | read |
 | `read_weekly_review` | `GET /api/weekly-review` | read |
 | `read_series` | `GET /api/series` | read |
+| `show_chart` | `GET /api/series` | read |
 | `read_instructions` | `GET /api/agent/instructions` | read |
 | `list_skills` | `GET /api/agent/skills` | read |
 | `load_skill` | `GET /api/agent/skills/{skill_id}` | read |
@@ -269,6 +270,10 @@ one through the conversation and through `/mcp`.
 | `read_offers` | `GET /api/offers` | read |
 | `read_offer` | `GET /api/offers/{offer_id}` | read |
 | `offer_changes` | `POST /api/offers` | write |
+
+`show_chart` (T86) is `read_series` shown: in Koach's own chat it draws a
+chart card under the reply. Over MCP it returns the same series, for your
+agent to draw, and Koach shows the card in your agent's conversation.
 
 ## After deploy (owner)
 

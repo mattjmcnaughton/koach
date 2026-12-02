@@ -16,6 +16,7 @@ from koach.services.tools import (
     AGENT_ONLY,
     ALWAYS_OFFERS,
     CATALOG,
+    LEFT_OUT,
     PERSON_ONLY,
     REPLY_CAP,
     TRUNCATED,
@@ -23,6 +24,7 @@ from koach.services.tools import (
     ToolInput,
     UntrustedText,
     kept_reply,
+    replay_reply,
     reply_cap,
 )
 
@@ -103,8 +105,51 @@ def test_agent_only_operations_have_a_tool_and_are_not_person_only():
 
 
 def test_one_tool_per_operation():
-    operations = [tool.operation for tool in CATALOG.values()]
+    # show_chart is read_series shown as a chart card (T86): the same operation.
+    operations = [t.operation for n, t in CATALOG.items() if n != "show_chart"]
     assert len(operations) == len(set(operations))
+    assert CATALOG["show_chart"].operation == CATALOG["read_series"].operation
+
+
+def test_show_chart_takes_a_query_never_values_and_keeps_its_series_whole():
+    # The agent can't draw a number the log doesn't hold (T86, plan 4.6).
+    schema = CATALOG["show_chart"].input.model_json_schema()
+    assert set(schema["properties"]) == {
+        "kind", "goal_id", "exercise_id", "habit_id", "nutrient",
+        "activity_type", "distance_m", "start", "end",
+    }  # fmt: skip
+    # The longest series, 732 days, is kept whole, so its card is never cut.
+    point = {
+        "on": "2026-12-05",
+        "value": "123456.789012",
+        "estimated": False,
+        "incomplete": False,
+        "target": "123456.789012",
+        "reached": True,
+    }
+    reply = {"series": {"kind": "nutrient", "points": [point] * 732}}
+    assert kept_reply(reply, reply_cap("show_chart")) == reply
+    # Later Turns' model, which already read it, sees it within the usual cap.
+    replayed = replay_reply("show_chart", reply)
+    assert isinstance(replayed, dict) and LEFT_OUT in replayed
+    assert len(json.dumps(replayed)) <= REPLY_CAP
+    assert replay_reply("list_entries", reply) == reply
+
+
+def test_a_stored_chart_that_no_longer_fits_draws_nothing():
+    # A shown series is a snapshot; if SeriesOut changes, an old one must not
+    # fail the conversation's read (T86).
+    from koach.models.conversation import ToolCall
+    from koach.services.conversation import chart_of
+
+    def call(reply, status="done", tool="show_chart"):
+        return ToolCall(tool=tool, status=status, reply=reply, position=0)
+
+    assert chart_of(call({"series": {"kind": "squat_chart", "points": []}})) is None
+    assert chart_of(call({"series": {"kind": "goal"}, LEFT_OUT: "3 more"})) is None
+    assert chart_of(call("cut" + TRUNCATED)) is None
+    assert chart_of(call(None, status="failed")) is None
+    assert chart_of(call({"series": {}}, tool="read_series")) is None
 
 
 def test_tool_inputs_refuse_unknown_fields():

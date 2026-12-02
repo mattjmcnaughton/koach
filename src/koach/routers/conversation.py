@@ -41,6 +41,7 @@ from koach.services.conversation import (
     AGENT_ID,
     SavedReply,
     TurnView,
+    chart_of,
     follow,
     question_fields,
     read_conversation,
@@ -86,6 +87,7 @@ def _turn(view: TurnView) -> TurnOut:
                 entry_id=c.entry_id,
                 skill_id=skill_ref(c),
                 offer_id=c.offer_id,
+                chart=chart_of(c),
                 **question_fields(c),
             )
             for c in view.tool_calls
@@ -111,6 +113,7 @@ def _summary(summary: conversations.Summary) -> ConversationSummaryOut:
         if p is None
         else ConversationPreviewOut(
             author=p.author,
+            agent_id=p.agent_id,
             agent_name=None
             if p.author == "person"
             else "Koach"

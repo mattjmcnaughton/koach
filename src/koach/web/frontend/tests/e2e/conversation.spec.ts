@@ -81,7 +81,7 @@ test("a sentence is sent, answered and saved, with the composer clear of the hom
   await expect(
     sheet.getByRole("list", { name: "Conversation with Koach" }).getByText(said),
   ).toBeVisible();
-  await expect(reply.locator("p.leading-relaxed")).toHaveText(STUB_REPLY);
+  await expect(reply.locator(".md")).toHaveText(STUB_REPLY);
   await expect(box).toHaveValue("");
 
   // On a phone the composer clears the home indicator (PLAT-8).
@@ -155,7 +155,7 @@ test("a stream dropped mid-reply recovers by re-reading the saved Turn", async (
   release();
 
   const reply = sheet.locator("li[data-turn=agent]").last();
-  await expect(reply.locator("p.leading-relaxed")).toHaveText(saved);
+  await expect(reply.locator(".md")).toHaveText(saved);
   expect(saved).toMatch(STUB_REPLY);
   await expect(sheet.getByText(/The connection dropped/)).toBeHidden();
   await expect(sheet.getByRole("alert")).toHaveCount(0);
@@ -195,9 +195,7 @@ test("a failed send keeps the text, with Send again", async ({ browser }) => {
   await expect(page.getByRole("button", { name: /^Two eggs and toast/ })).toContainText("Not sent");
   await openConversation(page);
   await sheet.getByRole("button", { name: "Send again" }).click();
-  await expect(sheet.locator("li[data-turn=agent]").last().locator("p.leading-relaxed")).toHaveText(
-    STUB_REPLY,
-  );
+  await expect(sheet.locator("li[data-turn=agent]").last().locator(".md")).toHaveText(STUB_REPLY);
   await expect(sheet.getByRole("alert")).toHaveCount(0);
   // Its words show while it streams; Enter sends nothing until it is done.
   await expect(sheet.locator("li[aria-busy=true]")).toHaveCount(0);
@@ -222,9 +220,7 @@ test("Read only shows beside the title", async ({ browser }) => {
   const said = words("Record 9000 steps");
   await sheet.getByRole("textbox", { name: "Message Koach" }).fill(said);
   await sheet.getByRole("button", { name: "Send" }).click();
-  await expect(sheet.locator("li[data-turn=agent]").last().locator("p.leading-relaxed")).toHaveText(
-    STUB_REPLY,
-  );
+  await expect(sheet.locator("li[data-turn=agent]").last().locator(".md")).toHaveText(STUB_REPLY);
   await shot(page, "read-only");
   await page.request.put("/api/agent-mode", { data: { agent_mode: "apply_directly" }, headers });
   await page.close();

@@ -36,6 +36,18 @@
   --shadow-soft: 0 0 0 1px rgb(27 35 32 / 0.07), 0 1px 2px rgb(27 35 32 / 0.04);
   --shadow-dock: 0 0 0 1px rgb(27 35 32 / 0.08), 0 12px 32px -12px rgb(27 35 32 / 0.28);
 
+  /* The agent's Markdown replies and chart cards (T86, components/markdown.css). */
+  --md-gap: 0.5rem;
+  --md-link: var(--color-pine-strong);
+  --md-marker: var(--color-faint);
+  --md-code-bg: var(--color-stone-soft);
+  --md-rule: var(--color-line);
+  --md-head-bg: var(--color-cream);
+  --md-radius: 0.75rem;
+  --chart-card-bg: var(--color-card);
+  --chart-card-edge: var(--color-line);
+  --chart-card-radius: 1rem;
+
   /* At least 0.25rem so the tab bar never touches the screen edge without a home indicator. */
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: max(env(safe-area-inset-bottom, 0px), 0.25rem);

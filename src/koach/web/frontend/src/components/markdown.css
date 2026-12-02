@@ -1,0 +1,71 @@
+/*
+ * An agent's reply in Markdown (T86). Every colour and size comes from the
+ * --md-* tokens in tokens.css, so a redesign restyles replies there.
+ */
+.md {
+  display: flex;
+  flex-direction: column;
+  gap: var(--md-gap);
+  overflow-wrap: anywhere;
+}
+.md p {
+  margin: 0;
+  white-space: pre-line;
+}
+.md ul,
+.md ol {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+.md ul {
+  list-style: disc;
+}
+.md ol {
+  list-style: decimal;
+}
+.md li + li {
+  margin-top: 0.125rem;
+}
+.md li::marker {
+  color: var(--md-marker);
+}
+.md strong {
+  font-weight: 600;
+}
+.md code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.85em;
+  padding: 0.05em 0.35em;
+  border-radius: 0.375rem;
+  background: var(--md-code-bg);
+}
+.md a {
+  color: var(--md-link);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.md-table {
+  overflow-x: auto;
+  border: 1px solid var(--md-rule);
+  border-radius: var(--md-radius);
+}
+.md table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+.md th {
+  font-weight: 600;
+  text-align: left;
+  background: var(--md-head-bg);
+}
+.md th,
+.md td {
+  padding: 0.375rem 0.625rem;
+  border-bottom: 1px solid var(--md-rule);
+}
+.md tbody tr:last-child td {
+  border-bottom: 0;
+}

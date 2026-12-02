@@ -756,6 +756,17 @@
       "ConversationPreviewOut": {
         "description": "A conversation's newest words, for its row: who said them and what.",
         "properties": {
+          "agent_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Id"
+          },
           "agent_name": {
             "anyOf": [
               {
@@ -10695,6 +10706,16 @@
       "ToolCallEvent": {
         "description": "A tool call as it is saved, for its quiet line (AGT-2).",
         "properties": {
+          "chart": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SeriesOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "entry_id": {
             "anyOf": [
               {
@@ -10791,6 +10812,16 @@
       "ToolCallOut": {
         "description": "One tool call, as references: what it read or recorded, never a copy.",
         "properties": {
+          "chart": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SeriesOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "entry_id": {
             "anyOf": [
               {

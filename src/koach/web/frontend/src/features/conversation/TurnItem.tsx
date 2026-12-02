@@ -1,9 +1,11 @@
+import { Markdown } from "@/components/Markdown";
 import { SafeText } from "@/components/SafeText";
 import type { Units } from "@/features/log/measurements";
 import type { ToolCallEvent } from "@/lib/agentStream";
 import { apiFetch } from "@/lib/api";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import { ChartCard } from "./ChartCard";
 import { EntryRow } from "./EntryRow";
 import {
   AGENT_NAME,
@@ -11,6 +13,7 @@ import {
   type Turn,
   asksQuestion,
   changePlace,
+  chartsOf,
   joinWords,
   toolStep,
   viewCalls,
@@ -222,6 +225,7 @@ export function AgentTurn({
   /** The tool step running now, shown live while the reply streams (T81). */
   step?: string | null;
 }) {
+  const live = status === "streaming" || status === "running";
   return (
     <div className="flex gap-2">
       <Mark name={name} external={external} />
@@ -241,13 +245,20 @@ export function AgentTurn({
           </p>
         )}
         {text ? (
-          // An external agent's words are plain text: it is not the person's Koach (Q3).
-          <SafeText text={text} plain={external} className="text-sm leading-relaxed" />
-        ) : (status === "streaming" || status === "running") && !step && !asksQuestion(calls) ? (
+          external ? (
+            // An external agent's words are plain text: it is not the person's Koach (Q3).
+            <SafeText text={text} plain className="text-sm leading-relaxed" />
+          ) : (
+            <Markdown text={text} streaming={live} className="text-sm leading-relaxed" />
+          )
+        ) : live && !step && !asksQuestion(calls) ? (
           <p className="text-sm text-faint" aria-live="polite">
             {AGENT_NAME} is answering…
           </p>
         ) : null}
+        {chartsOf(calls).map(({ position, chart }) => (
+          <ChartCard key={position} series={chart} units={units} />
+        ))}
         {status === "failed" &&
           (kind === "suggestion" ? (
             // Quiet: nobody asked for it, and nothing retries it (constitution 1.9).

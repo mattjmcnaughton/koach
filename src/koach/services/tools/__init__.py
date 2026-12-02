@@ -74,12 +74,28 @@ REPLY_CAP = 16_000
 # Reads whose replies are lists the agent sums over keep more: cut at 16,000
 # characters, a week's entries (about 48 KB) replayed as two days, and the
 # agent disowned weekly figures it had read in full (5.7).
-REPLY_CAPS = {"list_entries": 64_000}
+REPLY_CAPS = {
+    "list_entries": 64_000,
+    # A chart card draws its whole series from the reply (T86): at most 732
+    # days of points, about 120 characters each, so it is never cut.
+    "show_chart": 120_000,
+}
 
 
 def reply_cap(tool: str) -> int:
     """The most of `tool`'s reply its tool call keeps, in characters of JSON."""
     return REPLY_CAPS.get(tool, REPLY_CAP)
+
+
+def replay_reply(tool: str, reply: dict[str, Any] | str) -> dict[str, Any] | str:
+    """A kept reply as later Turns' model sees it again (5.7).
+
+    A chart's series is kept whole for its card (T86), but the model already
+    read it, so later Turns replay it within the usual cap.
+    """
+    if tool == "show_chart" and isinstance(reply, dict):
+        return kept_reply(reply)
+    return reply
 
 
 # What the model sees where a replayed reply was cut. A bare "truncated" read

@@ -20,6 +20,7 @@ from pydantic import (
 
 from koach.domain.prompt_blocks import Starter
 from koach.dtos.offers import OfferOut
+from koach.dtos.series import SeriesOut
 from koach.models.profiles import AgentMode
 
 # Base64 characters one photo may take: about 3 MB of image. The app sends
@@ -73,6 +74,8 @@ class ToolCallOut(BaseModel):
     options: list[str] | None = None
     # The offer this call drafted into, instead of writing (TDD R2 6.2).
     offer_id: UUID | None = None
+    # A `show_chart` call's series, as it was when shown, for its card (T86).
+    chart: SeriesOut | None = None
 
 
 class TurnOut(BaseModel):
@@ -104,6 +107,9 @@ class ConversationPreviewOut(BaseModel):
     author: Literal["person", "agent"]
     # "Koach", or the external agent's name; None for the person.
     agent_name: str | None
+    # Whose words they are: "koach" for Koach's own, whose replies are
+    # Markdown (T86); an external agent's ID; None for the person.
+    agent_id: str | None = None
     text: str | None
     photo_count: int
 
@@ -216,6 +222,8 @@ class ToolCallEvent(BaseModel):
     options: list[str] | None = None
     # The offer this call drafted into, instead of writing (TDD R2 6.2).
     offer_id: UUID | None = None
+    # A `show_chart` call's series, as it was when shown, for its card (T86).
+    chart: SeriesOut | None = None
 
 
 class OfferEventLine(BaseModel):

@@ -123,3 +123,11 @@
     }
   }
 }
+
+/* A chart the agent showed, under its words (T86); its look is the --chart-card-* tokens. */
+.chart-card {
+  padding: 0.75rem;
+  border: 1px solid var(--chart-card-edge);
+  border-radius: var(--chart-card-radius);
+  background: var(--chart-card-bg);
+}

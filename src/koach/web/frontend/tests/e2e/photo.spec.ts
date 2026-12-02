@@ -100,7 +100,7 @@ test("the dock's camera attaches a photo, and the Turn records only that one was
   const said = `lunch (${test.info().project.name} ${Date.now()})`;
   await sheet.getByRole("textbox", { name: "Message Koach" }).fill(said);
   await sheet.getByRole("button", { name: "Send" }).click();
-  await expect(sheet.locator("li[data-turn=agent]").last().locator("p.leading-relaxed")).toHaveText(
+  await expect(sheet.locator("li[data-turn=agent]").last().locator(".md")).toHaveText(
     /^Stub reply [0-9a-f]{8}\.$/,
   );
   // Sent as a shrunk JPEG in the same body; then the composer lets it go.
