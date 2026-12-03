@@ -222,6 +222,15 @@ test("a reply renders Markdown safely and shows the chart it asked for", async (
   await expect(empty.locator("[data-testid=point]")).toHaveCount(0);
   await empty.scrollIntoViewIfNeeded();
   await shot(page, "empty");
+
+  // The log follows its end, and only the person's own scroll stops that.
+  const log = sheet.locator("div.overflow-y-auto:has(> ol)");
+  const fromEnd = () => log.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop);
+  await expect.poll(fromEnd).toBeLessThan(2);
+  await log.hover();
+  await page.mouse.wheel(0, -400);
+  await page.waitForTimeout(1200);
+  expect(await fromEnd()).toBeGreaterThan(200);
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await page.close();
 });

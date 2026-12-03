@@ -438,6 +438,11 @@ export function ConversationSheet({
   );
   // Follow the newest words unless the person has scrolled up to read.
   const follow = useRef(true);
+  // When the person last scrolled or pressed in the log themselves.
+  const lastTouch = useRef(Number.NEGATIVE_INFINITY);
+  const touched = () => {
+    lastTouch.current = performance.now();
+  };
   const toEnd = () => {
     const el = log.current;
     if (el && follow.current) el.scrollTop = el.scrollHeight;
@@ -704,9 +709,18 @@ export function ConversationSheet({
       <div
         ref={log}
         className="flex min-h-0 flex-1 flex-col overflow-y-auto px-5 py-3"
+        // Only the person's own scroll decides whether to follow the end. The
+        // browser can move the log by itself as a finished reply is swapped for
+        // its saved Turn, which left the end under the composer (T86); while
+        // following, such a scroll goes back to the end.
+        onWheel={touched}
+        onTouchMove={touched}
+        onPointerDown={touched}
+        onKeyDown={touched}
         onScroll={(event) => {
           const el = event.currentTarget;
-          follow.current = el.scrollHeight - el.clientHeight - el.scrollTop < 48;
+          if (follow.current && performance.now() - lastTouch.current > 1000) toEnd();
+          else follow.current = el.scrollHeight - el.clientHeight - el.scrollTop < 48;
         }}
       >
         {conversation.isError ? (
