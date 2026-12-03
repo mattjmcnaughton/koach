@@ -4,7 +4,7 @@ import { apiFetch } from "@/lib/api";
 import { FailureNote, inputClass } from "@/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { type Exercise, displayLoad } from "./training";
+import { type Exercise, readLoad } from "./training";
 
 // The training max (TRN-7a): the person's own number from a date, which
 // percentage loads read until a later one. Never an estimate (constitution 1.6).
@@ -73,7 +73,7 @@ export function TrainingMaxes({ exercise }: { exercise: Exercise }) {
             <li key={t.effective_from} className="flex items-center gap-2 py-1">
               <span className="flex-1 text-muted">From {shortDate(t.effective_from)}</span>
               <span className="tabular-nums font-semibold">
-                {displayLoad(t.load_kg, exercise.unit)} {exercise.unit}
+                {readLoad(t.load_kg, exercise.unit)} {exercise.unit}
               </span>
               <button
                 type="button"

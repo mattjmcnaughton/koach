@@ -94,9 +94,11 @@ test("The library sets a training max; planned workouts read it, the 1RM, or not
   await planned(today, "Bench day", "Bench press", "80");
   await planned(today, "Pull day", "Barbell row", "75");
 
-  // The person sets their squat training max in the library: 215 lb from today.
+  // The person sets their squat training max in the library, on Week's
+  // Training setup: 215 lb from today.
+  await page.getByRole("link", { name: "Week" }).first().click();
   await page
-    .getByRole("region", { name: "Training" })
+    .getByRole("region", { name: "Training setup" })
     .getByRole("button", {
       name: "Exercise library",
     })

@@ -44,12 +44,11 @@ test("Today logs a strength workout with sets, a run, and the exercise library's
     locale: "en-US",
   });
   await signInFresh(page);
-  const training = page.getByRole("region", { name: "Training" });
   const log = page.getByRole("region", { name: "Today's log" });
 
   // A strength session: a warm-up and two working sets of bench, and pull-ups at
   // bodyweight. A third bench set is left blank, so it is left out.
-  await training.getByRole("button", { name: "Log workout" }).click();
+  await log.getByRole("button", { name: "Log a workout" }).click();
   const sheet = page.getByRole("dialog", { name: "Log a workout" });
   await sheet.getByLabel("Time").fill("06:30");
   await sheet.getByLabel("Minutes").fill("50");
@@ -79,7 +78,7 @@ test("Today logs a strength workout with sets, a run, and the exercise library's
   await expect(strength).toContainText("2 exercises · 3 working sets · 50 min");
 
   // A run with only its distance; what was left blank stays unknown.
-  await training.getByRole("button", { name: "Log workout" }).click();
+  await log.getByRole("button", { name: "Log a workout" }).click();
   const run = page.getByRole("dialog", { name: "Log a workout" });
   await run.getByLabel("Activity").selectOption("run");
   await run.getByLabel("Time").fill("18:10");
@@ -117,8 +116,12 @@ test("Today logs a strength workout with sets, a run, and the exercise library's
   await edit.getByRole("button", { name: "Close" }).click();
   await expect(edit).toBeHidden();
 
-  // The library shows bench's records: the warm-up never counts.
-  await training.getByRole("button", { name: "Exercise library" }).click();
+  // The library, on Week's Training setup, shows bench's records: the warm-up never counts.
+  await page.getByRole("link", { name: "Week" }).first().click();
+  await page
+    .getByRole("region", { name: "Training setup" })
+    .getByRole("button", { name: "Exercise library" })
+    .click();
   const library = page.getByRole("dialog", { name: "Exercise library" });
   await library.getByRole("button", { name: /^Bench press/ }).click();
   await expect(library.getByLabel("Records for Bench press")).toContainText("Est. one-rep max");
@@ -138,6 +141,7 @@ test("Today logs a strength workout with sets, a run, and the exercise library's
   await library.getByRole("button", { name: "Cancel" }).first().click();
   await library.getByRole("button", { name: "Done" }).click();
   await expect(library).toBeHidden();
+  await page.getByRole("link", { name: "Today" }).first().click();
 
   // Deleting the run removes it from the log.
   await log.getByRole("button", { name: /Run workout/ }).click();

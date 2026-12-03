@@ -238,6 +238,8 @@ test("a portion with the four extra nutrients, sodium estimated by Koach", async
     .click();
   const sheet = page.getByRole("dialog", { name: "Edit meal" });
   const portion = sheet.getByRole("group", { name: "Portion 1" });
+  // A saved portion folds its nutrients under its summary line (mock 2).
+  await portion.getByRole("button", { expanded: false }).click();
   for (const [label, value] of [
     ["Fibre", "18"],
     ["Sugar", "6"],

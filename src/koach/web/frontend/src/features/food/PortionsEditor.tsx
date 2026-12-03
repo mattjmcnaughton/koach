@@ -1,5 +1,6 @@
-import { inputClass } from "@/ui";
-import { FOOD_LABELS, NUTRIENTS } from "./food";
+import { Icon, inputClass } from "@/ui";
+import { useState } from "react";
+import { FOOD_LABELS, NUTRIENTS, type Nutrient } from "./food";
 import { type PortionDraft, emptyPortion, stillEstimated } from "./portions";
 
 type Props = {
@@ -8,8 +9,13 @@ type Props = {
 };
 
 // Each portion's food, amount in words, eight nutrients and food labels (FOOD-2),
-// editable by hand. A value saved as an estimate shows ≈ until the person changes it.
+// editable by hand. A value saved as an estimate shows ≈ until the person changes
+// it. A saved portion folds its nutrients and labels under one summary line,
+// "430 kcal · 28 g protein" (mock 2); a new one opens with them.
 export function PortionsEditor({ portions, onChange }: Props) {
+  const [folded, setFolded] = useState(
+    () => new Set(portions.filter((d) => d.saved).map((d) => d.id)),
+  );
   const update = (id: string, change: (draft: PortionDraft) => PortionDraft) =>
     onChange(portions.map((draft) => (draft.id === id ? change(draft) : draft)));
   return (
@@ -54,57 +60,82 @@ export function PortionsEditor({ portions, onChange }: Props) {
               onChange={(event) => update(draft.id, (d) => ({ ...d, amount: event.target.value }))}
               className={inputClass}
             />
-            <div className="grid grid-cols-4 gap-2">
-              {NUTRIENTS.map(({ id, label, unit, short }) => (
-                <label key={id} className="block min-w-0">
-                  <span className="mb-0.5 block truncate text-2xs font-semibold text-muted">
-                    {stillEstimated(draft, id) && <span className="text-plum">≈ </span>}
-                    {short ?? label}
-                    {unit === "kcal" ? "" : ` (${unit})`}
-                  </span>
-                  <input
-                    inputMode="decimal"
-                    autoComplete="off"
-                    placeholder="—"
-                    aria-label={`${label} in ${name}`}
-                    value={draft.nutrition[id]}
-                    onChange={(event) =>
-                      update(draft.id, (d) => ({
-                        ...d,
-                        nutrition: { ...d.nutrition, [id]: event.target.value },
-                      }))
-                    }
-                    className={`${inputClass} px-2 tabular-nums`}
-                  />
-                </label>
-              ))}
-            </div>
-            <fieldset className="flex flex-wrap gap-1.5">
-              <legend className="sr-only">{`Food labels for ${name}`}</legend>
-              {FOOD_LABELS.map(({ id, label }) => {
-                const on = draft.labels.includes(id);
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    aria-pressed={on}
-                    onClick={() =>
-                      update(draft.id, (d) => ({
-                        ...d,
-                        labels: on ? d.labels.filter((l) => l !== id) : [...d.labels, id],
-                      }))
-                    }
-                    className={`min-h-11 rounded-full px-3 text-xs font-semibold transition-colors ${
-                      on
-                        ? "bg-pine text-on-pine"
-                        : "bg-card text-muted [@media(hover:hover)]:hover:text-ink"
-                    }`}
-                  >
-                    {label}
-                  </button>
-                );
-              })}
-            </fieldset>
+            <button
+              type="button"
+              aria-expanded={!folded.has(draft.id)}
+              onClick={() => {
+                const next = new Set(folded);
+                if (!next.delete(draft.id)) next.add(draft.id);
+                setFolded(next);
+              }}
+              className="flex min-h-9 w-full items-center gap-2 text-left text-xs text-muted"
+            >
+              <span className="min-w-0 flex-1 truncate">
+                <span className="sr-only">{`Nutrition and labels for ${name}: `}</span>
+                {[summary(draft, "calories", "kcal"), summary(draft, "protein", "g protein")]
+                  .filter(Boolean)
+                  .join(" · ") || "Nutrition and labels"}
+              </span>
+              <Icon
+                name="right"
+                className={`size-4 transition-transform ${folded.has(draft.id) ? "" : "rotate-90"}`}
+              />
+            </button>
+            {!folded.has(draft.id) && (
+              <>
+                <div className="grid grid-cols-4 gap-2">
+                  {NUTRIENTS.map(({ id, label, unit, short }) => (
+                    <label key={id} className="block min-w-0">
+                      <span className="mb-0.5 block truncate text-2xs font-semibold text-muted">
+                        {stillEstimated(draft, id) && <span className="text-plum">≈ </span>}
+                        {short ?? label}
+                        {unit === "kcal" ? "" : ` (${unit})`}
+                      </span>
+                      <input
+                        inputMode="decimal"
+                        autoComplete="off"
+                        placeholder="—"
+                        aria-label={`${label} in ${name}`}
+                        value={draft.nutrition[id]}
+                        onChange={(event) =>
+                          update(draft.id, (d) => ({
+                            ...d,
+                            nutrition: { ...d.nutrition, [id]: event.target.value },
+                          }))
+                        }
+                        className={`${inputClass} px-2 tabular-nums`}
+                      />
+                    </label>
+                  ))}
+                </div>
+                <fieldset className="flex flex-wrap gap-1.5">
+                  <legend className="sr-only">{`Food labels for ${name}`}</legend>
+                  {FOOD_LABELS.map(({ id, label }) => {
+                    const on = draft.labels.includes(id);
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        aria-pressed={on}
+                        onClick={() =>
+                          update(draft.id, (d) => ({
+                            ...d,
+                            labels: on ? d.labels.filter((l) => l !== id) : [...d.labels, id],
+                          }))
+                        }
+                        className={`min-h-11 rounded-full px-3 text-xs font-semibold transition-colors ${
+                          on
+                            ? "bg-pine text-on-pine"
+                            : "bg-card text-muted [@media(hover:hover)]:hover:text-ink"
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+                </fieldset>
+              </>
+            )}
           </fieldset>
         );
       })}
@@ -120,4 +151,12 @@ export function PortionsEditor({ portions, onChange }: Props) {
       </button>
     </div>
   );
+}
+
+/** One figure of a folded portion: "≈ 430 kcal", as the log reads it; null when unknown. */
+function summary(draft: PortionDraft, id: Nutrient, unit: string): string | null {
+  const value = draft.nutrition[id].trim();
+  if (!value || !Number.isFinite(Number(value))) return value ? `${value} ${unit}` : null;
+  const shown = Number(value).toLocaleString("en-US", { maximumFractionDigits: 1 });
+  return `${stillEstimated(draft, id) ? "≈ " : ""}${shown} ${unit}`;
 }

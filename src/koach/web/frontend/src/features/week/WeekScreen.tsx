@@ -12,6 +12,7 @@ import {
   progressTone,
   recordLabel,
 } from "@/features/season/progress";
+import { ExerciseLibrarySheet } from "@/features/training/ExerciseLibrarySheet";
 import { WorkoutsSheet } from "@/features/training/WorkoutsSheet";
 import { Credit, DayForecast, useForecast } from "@/features/weather/Weather";
 import type { Day } from "@/features/weather/forecast";
@@ -407,9 +408,10 @@ const addClass =
   "inline-flex min-h-11 items-center rounded-2xl bg-cream-deep px-3 text-sm font-semibold transition-colors disabled:opacity-50 [@media(hover:hover)]:hover:bg-line";
 
 // Training setup, as in the prototype: the workouts that plans copy their
-// targets from (TRN-3), and the programs that plan them by week (PROP-1).
+// targets from (TRN-3), the programs that plan them by week (PROP-1), and the
+// exercise library with each exercise's records and training max (TRN-8).
 function TrainingSetup() {
-  const [open, setOpen] = useState<"workouts" | "programs" | null>(null);
+  const [open, setOpen] = useState<"workouts" | "programs" | "library" | null>(null);
   const row =
     "flex min-h-12 w-full items-center gap-3 px-4 text-left text-sm font-semibold transition-colors [@media(hover:hover)]:hover:bg-cream";
   return (
@@ -425,8 +427,13 @@ function TrainingSetup() {
         <span className="flex-1">Programs</span>
         <Chevron />
       </button>
+      <button type="button" onClick={() => setOpen("library")} className={row}>
+        <span className="flex-1">Exercise library</span>
+        <Chevron />
+      </button>
       {open === "workouts" && <WorkoutsSheet onClose={() => setOpen(null)} />}
       {open === "programs" && <ProgramsSheet onClose={() => setOpen(null)} />}
+      {open === "library" && <ExerciseLibrarySheet onClose={() => setOpen(null)} />}
     </section>
   );
 }

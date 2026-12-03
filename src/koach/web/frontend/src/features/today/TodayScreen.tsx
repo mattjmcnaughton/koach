@@ -1,4 +1,3 @@
-import { FoodQuickAdd } from "@/features/food/FoodQuickAdd";
 import { type Units, todayIn } from "@/features/log/measurements";
 import { useOffDay, useOffDays } from "@/features/off-days/offDays";
 import { PlannedWorkoutSheet } from "@/features/programs/PlannedWorkoutSheet";
@@ -13,7 +12,6 @@ import {
   progressTone,
   targetText,
 } from "@/features/season/progress";
-import { TrainingQuickAdd } from "@/features/training/TrainingQuickAdd";
 import { TrainingSheet } from "@/features/training/TrainingSheet";
 import { activityLabel } from "@/features/training/training";
 import { TodayForecast } from "@/features/weather/Weather";
@@ -55,7 +53,8 @@ import { dayLine, ringFill, ringHabits, ringValue, seasonWeek } from "./today";
 // title, the forecast line (T78), the quick-add chips one tap from opening the
 // app, today's plan items or an open day, up to four numbers, the offer line,
 // today's log with its add row, the day's check-ins and a line for the week's
-// habits, then the Food and Training cards. The screen makes a fixed set of
+// habits. Meals, drinks and workouts are added from the log's row (mock 2); the
+// exercise library is on Week's Training setup. The screen makes a fixed set of
 // reads whatever the day holds: the profile, the season tree and habit progress
 // for today, today's entries and training sessions in one range read each, the
 // usual meals, and the newest open offer for its line.
@@ -134,8 +133,6 @@ export function TodayScreen() {
           <OfferLine />
           <TodayLog date={today} units={profile.data.units} />
           <HabitLines habits={rest} today={today} progressOf={progressOf} />
-          <FoodQuickAdd date={today} units={profile.data.units} />
-          <TrainingQuickAdd date={today} units={profile.data.units} />
         </>
       ) : profile.isError ? (
         <section role="alert" className="rounded-3xl bg-danger-soft p-4 text-sm text-danger">
@@ -359,7 +356,7 @@ function Plans({ today, units, goals }: { today: string; units: Units; goals: Go
       )}
       <output
         aria-live="polite"
-        className={`fixed top-3 left-1/2 z-50 -translate-x-1/2 rounded-2xl bg-ink px-4 py-2 text-sm font-semibold whitespace-nowrap text-card shadow-dock transition-[opacity,transform] duration-300 motion-reduce:transition-none ${toast ? "translate-y-0 opacity-100" : "pointer-events-none -translate-y-4 opacity-0"}`}
+        className={`fixed bottom-[calc(4.25rem+env(safe-area-inset-bottom))] left-1/2 z-50 -translate-x-1/2 md:bottom-24 rounded-2xl bg-ink px-4 py-2 text-sm font-semibold whitespace-nowrap text-card shadow-dock transition-[opacity,transform] duration-300 motion-reduce:transition-none ${toast ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-4 opacity-0"}`}
       >
         {toast}
       </output>

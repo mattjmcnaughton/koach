@@ -2,9 +2,9 @@ import { paceClock, paceUnit } from "@/features/today/planText";
 import { SPLIT } from "@/features/today/splits";
 import {
   displayDistance,
-  displayLoad,
   distanceUnit,
   formatSeconds,
+  readLoad,
 } from "@/features/training/training";
 import type { Units } from "@/features/training/training";
 import type { components } from "@/lib/api.gen";
@@ -40,7 +40,7 @@ export const STATE_TONES: Record<PlanState, string> = {
 /** A load in the exercise's own unit, as Finish and Week show it. */
 function load(kg: string, miss: ReviewMiss): string {
   const unit = miss.load_unit ?? "kg";
-  return `${displayLoad(kg, unit)} ${unit}`;
+  return `${readLoad(kg, unit)} ${unit}`;
 }
 
 /** "Bench press set 3: 4 of 5 reps", in the person's units. */

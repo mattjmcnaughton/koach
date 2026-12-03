@@ -48,13 +48,16 @@ test("Today records meals with portions or totals, drinks and usual meals", asyn
   });
   await signInFresh(page);
   const log = page.getByRole("region", { name: "Today's log" });
-  const food = page.getByRole("region", { name: "Food" });
 
   // A meal with two portions and food labels, remembered as a usual meal.
-  await food.getByRole("button", { name: "Add meal" }).click();
+  // The meal sheet opens on what was eaten, the time as Now, and Save; portions
+  // and nutrition are one tap down (mock 2).
+  await log.getByRole("button", { name: "Log a meal" }).click();
   const sheet = page.getByRole("dialog", { name: "Add a meal" });
-  await sheet.getByLabel("What you ate").fill("Weekday oats");
+  await sheet.getByLabel("What did you eat?").fill("Weekday oats");
+  await sheet.getByRole("button", { name: /^Now · / }).click();
   await sheet.getByLabel("Time").fill("07:45");
+  await sheet.getByRole("button", { name: "Add portions and nutrition" }).click();
   await sheet.getByLabel("Food of portion 1").fill("Rolled oats");
   await sheet.getByLabel("Amount of Rolled oats").fill("½ cup dry");
   await sheet.getByLabel("Calories in Rolled oats").fill("150");
@@ -81,18 +84,20 @@ test("Today records meals with portions or totals, drinks and usual meals", asyn
   await expect(log.getByText("190 kcal · 5+ g protein · 2 portions")).toBeVisible();
 
   // Totals only.
-  await food.getByRole("button", { name: "Add meal" }).click();
+  await log.getByRole("button", { name: "Log a meal" }).click();
   const totals = page.getByRole("dialog", { name: "Add a meal" });
-  await totals.getByLabel("What you ate").fill("Dinner out");
+  await totals.getByLabel("What did you eat?").fill("Dinner out");
+  await totals.getByRole("button", { name: /^Now · / }).click();
   await totals.getByLabel("Time").fill("19:30");
-  await totals.getByRole("radio", { name: "Totals only" }).check();
-  await totals.getByLabel("kcal").fill("800");
+  await totals.getByRole("button", { name: "Add portions and nutrition" }).click();
+  await totals.getByRole("button", { name: "Totals only" }).click();
+  await totals.getByLabel("kcal", { exact: true }).fill("800");
   await totals.getByRole("button", { name: "Save" }).click();
   await expect(totals).toBeHidden();
   await expect(log.getByText("800 kcal · totals only")).toBeVisible();
 
   // A drink with no calories: shown without them, never as 0.
-  await food.getByRole("button", { name: "Add drink" }).click();
+  await log.getByRole("button", { name: "Log a drink" }).click();
   const drink = page.getByRole("dialog", { name: "Add a drink" });
   await drink.getByLabel("What").fill("Iced oat latte");
   await drink.getByLabel("Time").fill("14:15");
@@ -101,15 +106,19 @@ test("Today records meals with portions or totals, drinks and usual meals", asyn
   await expect(drink).toBeHidden();
   await expect(log.getByText("12 fl oz", { exact: true })).toBeVisible();
 
-  // The usual meal is a one-tap chip that records its portions.
-  const chip = food.getByRole("button", { name: /^Record Weekday oats/ });
+  // The usual meal is a one-tap chip atop the meal sheet that records its portions.
+  await log.getByRole("button", { name: "Log a meal" }).click();
+  const chip = page
+    .getByRole("dialog", { name: "Add a meal" })
+    .getByRole("button", { name: /^Record Weekday oats/ });
   await expect(chip).toBeVisible();
   await chip.click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(log.getByText("190 kcal · 5+ g protein · 2 portions")).toHaveCount(2);
   await shot(page, "food-today");
 
   // An invalid number keeps what was typed.
-  await food.getByRole("button", { name: "Add drink" }).click();
+  await log.getByRole("button", { name: "Log a drink" }).click();
   const bad = page.getByRole("dialog", { name: "Add a drink" });
   await bad.getByLabel("What").fill("Water");
   await bad.getByLabel("Calories (kcal)").fill("-5");
@@ -122,7 +131,7 @@ test("Today records meals with portions or totals, drinks and usual meals", asyn
   // Editing the meal changes its portions; deleting removes it.
   await log.getByRole("button", { name: /Dinner out/ }).click();
   const edit = page.getByRole("dialog", { name: "Edit meal" });
-  await edit.getByLabel("kcal").fill("750");
+  await edit.getByLabel("kcal", { exact: true }).fill("750");
   await edit.getByRole("button", { name: "Save" }).click();
   await expect(edit).toBeHidden();
   await expect(log.getByText("750 kcal · totals only")).toBeVisible();
@@ -140,6 +149,11 @@ test("Today records meals with portions or totals, drinks and usual meals", asyn
   await shot(page, "food-usual-meals");
   await usual.getByRole("button", { name: /Weekday oats/ }).click();
   const usualSheet = page.getByRole("dialog", { name: "Edit usual meal" });
+  // A saved portion folds its nutrients under its summary line.
+  await usualSheet
+    .getByRole("group", { name: "Portion 1" })
+    .getByRole("button", { expanded: false })
+    .click();
   await usualSheet.getByLabel("Calories in Rolled oats").fill("160");
   await shot(page, "food-usual-meal-sheet");
   await usualSheet.getByRole("button", { name: "Save" }).click();

@@ -1,5 +1,5 @@
 import type { components } from "@/lib/api.gen";
-import { type Exercise, displayLoad, formatSeconds, typed } from "./training";
+import { type Exercise, displayLoad, formatSeconds, readLoad, typed } from "./training";
 
 export type Template = components["schemas"]["TemplateOut"];
 /** A template's or a planned workout's exercise; only a template's has an `id`. */
@@ -248,7 +248,7 @@ export function templateSummary(
       line +=
         exercise.load_convention === "bodyweight_plus" && !Number(load)
           ? " @ bodyweight"
-          : ` @ ${displayLoad(load, exercise.unit)} ${exercise.unit}`;
+          : ` @ ${readLoad(load, exercise.unit)} ${exercise.unit}`;
     }
     parts.push(line);
   }

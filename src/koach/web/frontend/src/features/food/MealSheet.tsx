@@ -1,9 +1,20 @@
+import { todayIn } from "@/features/log/measurements";
+import { timeIn } from "@/features/today/today";
+import { spoken } from "@/features/you/reminders";
 import { ApiError, apiFetch } from "@/lib/api";
-import { FailureNote, Field, Sheet, dangerButton, inputClass } from "@/ui";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { FailureNote, Field, Icon, Sheet, dangerButton, ghostButton, inputClass } from "@/ui";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
 import { PortionsEditor } from "./PortionsEditor";
-import { type Entry, type Meal, NUTRIENTS, type Nutrient, nutrientText } from "./food";
+import {
+  type Entry,
+  type Meal,
+  NUTRIENTS,
+  type Nutrient,
+  type UsualMeal,
+  nutrientText,
+  usualMealsQuery,
+} from "./food";
 import {
   type PortionDraft,
   amount,
@@ -22,9 +33,11 @@ type Props = {
   onClose: () => void;
 };
 
-// Record or edit a meal (FOOD-1, FOOD-2): a description, and portions or totals
-// only. Only the date is needed (constitution 1.8). The IDs are chosen when the
-// sheet opens, so saving again after a lost answer returns the same meal (3.4).
+// Record or edit a meal (FOOD-1, FOOD-2, mock 2): a new meal opens on the usual
+// meals, each recorded in one tap, then what was eaten, the time as "Now", and
+// Save; portions or totals only sit behind "Add portions and nutrition". Only
+// the date is needed (constitution 1.8). The IDs are chosen when the sheet
+// opens, so saving again after a lost answer returns the same meal (3.4).
 export function MealSheet({ date, entry, onClose }: Props) {
   const queryClient = useQueryClient();
   const meal = entry?.meal;
@@ -45,6 +58,29 @@ export function MealSheet({ date, entry, onClose }: Props) {
       >,
   );
   const [remember, setRemember] = useState(false);
+  // An edit opens on what it holds; a new meal on its description alone.
+  const [details, setDetails] = useState(
+    !!meal && (meal.portions.length > 0 || NUTRIENTS.some(({ id: n }) => savedTotals?.[n])),
+  );
+  const [timing, setTiming] = useState(!!entry);
+  const timeInput = useRef<HTMLInputElement>(null);
+  // Changing the time from Now moves focus to the field it opens.
+  const moved = useRef(false);
+  useEffect(() => {
+    if (timing && moved.current) timeInput.current?.focus();
+  }, [timing]);
+  // An untouched Now is fixed at the first Save, so Save again sends the same meal (3.4).
+  const savedNow = useRef<string | null>(null);
+  const usual = useQuery({ ...usualMealsQuery, enabled: !entry });
+  // "Now" is the profile's clock (constitution 6.1), and only on today.
+  const profile = useQuery({
+    queryKey: ["profile"],
+    queryFn: () => apiFetch("/api/profile"),
+    enabled: !entry,
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+  const zone = profile.data?.time_zone;
+  const now = zone && date === todayIn(zone) ? timeIn(zone) : null;
 
   const done = async () => {
     await queryClient.invalidateQueries({ queryKey: ["entries"] });
@@ -57,7 +93,9 @@ export function MealSheet({ date, entry, onClose }: Props) {
 
   const save = useMutation({
     mutationFn: async () => {
-      const localTime = time ? `${time}:00` : null;
+      if (!timing) savedNow.current ??= now;
+      const typed = timing ? time : (savedNow.current ?? "");
+      const localTime = typed ? `${typed}:00` : null;
       const kept = filled(portions);
       if (!entry) {
         const body = {
@@ -65,9 +103,11 @@ export function MealSheet({ date, entry, onClose }: Props) {
           local_date: date,
           local_time: localTime,
           description: description.trim() || null,
-          ...(byPortions && kept.length
-            ? { portions: kept.map(newPortion) }
-            : { totals: byPortions ? {} : typedTotals() }),
+          ...(!details
+            ? { totals: {} }
+            : byPortions && kept.length
+              ? { portions: kept.map(newPortion) }
+              : { totals: byPortions ? {} : typedTotals() }),
         };
         // Saving again unchanged after a lost answer returns the stored meal; a 409
         // means it was stored before a later change, which the note says.
@@ -79,7 +119,9 @@ export function MealSheet({ date, entry, onClose }: Props) {
         if (description.trim() !== (meal?.description ?? "")) {
           body.description = description.trim() || null;
         }
-        if (byPortions) {
+        if (!details) {
+          // Nothing behind the disclosure was opened, so nothing there changed.
+        } else if (byPortions) {
           body.portions = kept.map(portionEdit);
           if (savedTotals) {
             body.totals = Object.fromEntries(NUTRIENTS.map(({ id: n }) => [n, null]));
@@ -158,89 +200,116 @@ export function MealSheet({ date, entry, onClose }: Props) {
           ≈ marks values Koach estimated. Change one and it becomes your number.
         </p>
       )}
-      <div className="grid grid-cols-[minmax(0,1fr)_8rem] gap-3">
-        <Field id="meal-description" label="What you ate">
-          <input
-            id="meal-description"
-            value={description}
-            placeholder="Oats with berries"
-            autoComplete="off"
-            onChange={(event) => setDescription(event.target.value)}
-            className={inputClass}
-          />
-        </Field>
+      {!entry && usual.isError && (
+        <FailureNote>
+          Koach couldn't load your usual meals.{" "}
+          <button type="button" onClick={() => usual.refetch()} className="font-semibold underline">
+            Load again
+          </button>
+        </FailureNote>
+      )}
+      {!entry && !!usual.data?.usual_meals.length && (
+        <div>
+          <p className="mb-2 text-xs text-muted">Your usual meals</p>
+          <ul aria-label="Usual meals to record" className="flex flex-wrap gap-2">
+            {usual.data.usual_meals.map((m) => (
+              <li key={m.id}>
+                <UsualMealChip date={date} now={now} meal={m} onRecorded={done} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <Field id="meal-description" label="What did you eat?">
+        <input
+          id="meal-description"
+          value={description}
+          placeholder="Oats with berries"
+          autoComplete="off"
+          onChange={(event) => setDescription(event.target.value)}
+          className={inputClass}
+        />
+      </Field>
+      {timing ? (
         <Field id="meal-time" label="Time">
           <input
             id="meal-time"
+            ref={timeInput}
             type="time"
             value={time}
             onChange={(event) => setTime(event.target.value)}
             className={inputClass}
           />
         </Field>
-      </div>
-
-      <fieldset>
-        <legend className="sr-only">Record</legend>
-        <div className="grid grid-cols-2 gap-2">
-          {[
-            { value: true, label: "Portions" },
-            { value: false, label: "Totals only" },
-          ].map((choice) => (
-            <label
-              key={choice.label}
-              className={`relative flex min-h-11 items-center justify-center rounded-xl border px-2 text-sm font-semibold transition-colors ${
-                byPortions === choice.value
-                  ? "border-transparent bg-pine-soft text-pine-strong"
-                  : "border-transparent bg-cream-deep text-ink [@media(hover:hover)]:hover:bg-line"
-              }`}
-            >
-              <input
-                type="radio"
-                name="meal-record"
-                checked={byPortions === choice.value}
-                onChange={() => setByPortions(choice.value)}
-                className="absolute inset-0 size-full cursor-pointer appearance-none rounded-xl"
-              />
-              {choice.label}
-            </label>
-          ))}
-        </div>
-      </fieldset>
-
-      {byPortions ? (
-        <>
-          <PortionsEditor portions={portions} onChange={setPortions} />
-          {meal && meal.portions.length > 0 && (
-            <p className="rounded-xl bg-pine-soft px-3 py-2 text-sm text-pine-strong">
-              Saved as{" "}
-              {NUTRIENTS.map(({ id: n }) => nutrientText(meal.totals, n))
-                .filter(Boolean)
-                .join(" · ") || "nothing known yet"}
-            </p>
-          )}
-        </>
       ) : (
-        <div className="grid grid-cols-4 gap-2">
-          {NUTRIENTS.map(({ id: n, label, unit, short }) => (
-            <Field
-              key={n}
-              id={`meal-${n}`}
-              label={unit === "kcal" ? "kcal" : `${short ?? label} (${unit})`}
-              estimate={estimated(n)}
-            >
-              <input
-                id={`meal-${n}`}
-                inputMode="decimal"
-                autoComplete="off"
-                placeholder="—"
-                value={totals[n]}
-                onChange={(event) => setTotals({ ...totals, [n]: event.target.value })}
-                className={`${inputClass} px-2 tabular-nums`}
-              />
-            </Field>
-          ))}
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-sm text-muted">Time</span>
+          <button
+            type="button"
+            onClick={() => {
+              setTime(now ?? "");
+              moved.current = true;
+              setTiming(true);
+            }}
+            className="inline-flex min-h-9 items-center rounded-full bg-cream-deep px-3 text-xs font-semibold tabular-nums [@media(hover:hover)]:hover:bg-line"
+          >
+            {now ? `Now · ${spoken(now)}` : "Add a time"}
+          </button>
         </div>
+      )}
+
+      {details ? (
+        <div className="space-y-3">
+          <div className="flex items-baseline justify-between gap-3">
+            <h3 className="text-sm font-semibold">{byPortions ? "Portions" : "Totals"}</h3>
+            <button
+              type="button"
+              onClick={() => setByPortions(!byPortions)}
+              className={`${ghostButton} -mr-2.5`}
+            >
+              {byPortions ? "Totals only" : "Portions instead"}
+            </button>
+          </div>
+          {byPortions ? (
+            <>
+              <PortionsEditor portions={portions} onChange={setPortions} />
+              {meal && meal.portions.length > 0 && (
+                <p className="rounded-xl bg-pine-soft px-3 py-2 text-sm text-pine-strong">
+                  Saved as{" "}
+                  {NUTRIENTS.map(({ id: n }) => nutrientText(meal.totals, n))
+                    .filter(Boolean)
+                    .join(" · ") || "nothing known yet"}
+                </p>
+              )}
+            </>
+          ) : (
+            <div className="grid grid-cols-4 gap-2">
+              {NUTRIENTS.map(({ id: n, label, unit, short }) => (
+                <Field
+                  key={n}
+                  id={`meal-${n}`}
+                  label={unit === "kcal" ? "kcal" : `${short ?? label} (${unit})`}
+                  estimate={estimated(n)}
+                >
+                  <input
+                    id={`meal-${n}`}
+                    inputMode="decimal"
+                    autoComplete="off"
+                    placeholder="—"
+                    value={totals[n]}
+                    onChange={(event) => setTotals({ ...totals, [n]: event.target.value })}
+                    className={`${inputClass} px-2 tabular-nums`}
+                  />
+                </Field>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : (
+        <button type="button" onClick={() => setDetails(true)} className={`${ghostButton} -ml-2.5`}>
+          <Icon name="plus" />
+          Add portions and nutrition
+        </button>
       )}
 
       <label className="flex min-h-11 items-center gap-3 text-sm">
@@ -265,5 +334,56 @@ export function MealSheet({ date, entry, onClose }: Props) {
         </FailureNote>
       )}
     </Sheet>
+  );
+}
+
+// A usual meal in one tap, with its own portions and marks (FOOD-4, D5). The
+// tap's entry ID and time are kept until it succeeds, so a retried tap records
+// the meal once (3.4).
+function UsualMealChip({
+  date,
+  now,
+  meal,
+  onRecorded,
+}: {
+  date: string;
+  /** The profile's clock on today; null on another day, which gets no time. */
+  now: string | null;
+  meal: UsualMeal;
+  onRecorded: () => Promise<void>;
+}) {
+  const attempt = useRef<{ id: string; time: string | null } | null>(null);
+  const record = useMutation({
+    mutationFn: () => {
+      attempt.current ??= { id: crypto.randomUUID(), time: now ? `${now}:00` : null };
+      const { id, time } = attempt.current;
+      return apiFetch("/api/meals", {
+        method: "post",
+        body: {
+          id,
+          local_date: date,
+          local_time: time,
+          description: meal.name,
+          usual_meal_id: meal.id,
+        },
+      });
+    },
+    onSuccess: onRecorded,
+  });
+  const calories = nutrientText(meal.totals, "calories");
+  return (
+    <div className="space-y-1">
+      <button
+        type="button"
+        disabled={record.isPending}
+        onClick={() => record.mutate()}
+        aria-label={`Record ${meal.name}${calories ? `, ${calories}` : ""}`}
+        className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-pine-soft px-3 text-xs font-semibold text-pine-strong transition-[background-color,transform] active:scale-[0.98] disabled:opacity-60 [@media(hover:hover)]:hover:bg-cream-deep"
+      >
+        {meal.name}
+        {calories && <span className="font-normal text-muted tabular-nums">{calories}</span>}
+      </button>
+      {record.isError && <FailureNote>That didn't reach Koach. Tap it again.</FailureNote>}
+    </div>
   );
 }

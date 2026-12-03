@@ -6,25 +6,19 @@ import { useDayLog } from "./dayLog";
 
 const NEWEST = 5;
 
-const ADD = [
-  ["meal", "Meal"],
-  ["drink", "Drink"],
-  ["workout", "Workout"],
-  ["measurement", "Measurement"],
-  ["reflection", "Reflection"],
-] as const;
-
 const chip =
   "tap-44 inline-flex min-h-9 shrink-0 items-center gap-1 rounded-full px-3 text-xs font-semibold transition-[background-color,transform] active:scale-[0.98]";
 
 // Today's log (UI-2 item 6, mock 1): newest five with "Show all", in the entry
-// rows Week and Earlier use, then a row of what can be added, meal first.
+// rows Week and Earlier use, then a row of what can be added, meal first, in
+// Week's words. Steps open today's steps to change, once recorded, as on Week.
 export function TodayLog({ date, units }: { date: string; units: Units }) {
   const log = useDayLog(date);
   const [open, setOpen] = useState<Open>(null);
   const [showAll, setShowAll] = useState(false);
   const entries = log.data ? newestFirst(log.data.entries) : [];
   const shown = showAll ? entries : entries.slice(0, NEWEST);
+  const steps = entries.find((e) => e.measurement?.kind === "steps");
 
   return (
     <section aria-labelledby="log-title" className={card}>
@@ -75,18 +69,27 @@ export function TodayLog({ date, units }: { date: string; units: Units }) {
         aria-label="Add to today's log"
         className="-mx-4 mt-3 flex min-w-0 gap-2 overflow-x-auto px-4 pb-0.5 [scrollbar-width:none]"
       >
-        {ADD.map(([kind, label]) => (
+        {(
+          [
+            ["Log a meal", { kind: "meal", date }],
+            ["Log a drink", { kind: "drink", date }],
+            ["Log a workout", { kind: "workout", date }],
+            ["Steps", steps ? { entry: steps } : { kind: "measurement", date, kinds: ["steps"] }],
+            ["Sleep or weight", { kind: "measurement", date, kinds: ["sleep", "body_weight"] }],
+            ["How was the day?", { kind: "reflection", date }],
+          ] satisfies [string, Open][]
+        ).map(([label, add], i) => (
           <button
-            key={kind}
+            key={label}
             type="button"
-            onClick={() => setOpen({ kind, date })}
+            onClick={() => setOpen(add)}
             className={`${chip} ${
-              kind === "meal"
+              i === 0
                 ? "bg-pine text-on-pine [@media(hover:hover)]:hover:brightness-110"
                 : "bg-cream-deep text-ink [@media(hover:hover)]:hover:bg-line"
             }`}
           >
-            {kind === "meal" && <Icon name="plus" />}
+            {i === 0 && <Icon name="plus" />}
             {label}
           </button>
         ))}

@@ -3,7 +3,7 @@ import type { GoalStatus } from "@/features/season/goalStatus";
 import { repsText } from "@/features/training/templates";
 import type { SetTargetOut } from "@/features/training/templates";
 import type { Exercise, RecordedSet, Units } from "@/features/training/training";
-import { displayLoad } from "@/features/training/training";
+import { readLoad } from "@/features/training/training";
 import type { PlanItem } from "@/features/week/plans";
 import type { components } from "@/lib/api.gen";
 import { SPLIT } from "./splits";
@@ -49,7 +49,7 @@ export function paceRange(target: SetTargetOut, units: Units): string | null {
 /** A load in the exercise's unit without it, as on a bar: "175", or "BW". */
 export function loadText(kg: string, exercise: Exercise | undefined): string {
   if (exercise?.load_convention === "bodyweight_plus" && !Number(kg)) return "BW";
-  return displayLoad(kg, exercise?.unit ?? "kg");
+  return readLoad(kg, exercise?.unit ?? "kg");
 }
 
 /** One target's amount: "5", "4–6", "AMRAP", "1 mi", "2:00". */
@@ -167,12 +167,12 @@ export function focusOf(
       best = clock(value);
       gap = met ? "Reached" : clock(Math.max(0, value - threshold));
     } else if (goal.reads === "personal_record") {
-      const shown = (kg: number) => Number(displayLoad(String(kg), unit));
+      const shown = (kg: number) => Number(readLoad(String(kg), unit));
       best = `${number(shown(value))} × ${goal.reps}`;
       gap = met ? "Reached" : `${number(Math.max(0, shown(threshold) - shown(value)))} ${unit}`;
     } else {
       const shown = (v: number) =>
-        goal.reads === "body_weight" ? Number(displayLoad(String(v), unit)) : v;
+        goal.reads === "body_weight" ? Number(readLoad(String(v), unit)) : v;
       const what = goal.reads === "body_weight" ? ` ${unit}` : ` ${goal.unit ?? ""}`;
       best = `${number(shown(value))}${what}`.trim();
       gap = met ? "Holding" : `${number(Math.abs(shown(threshold) - shown(value)))}${what}`.trim();

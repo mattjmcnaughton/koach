@@ -47,6 +47,11 @@ export function displayLoad(kg: string, unit: LoadUnit): string {
   return String(Math.round(value * 100) / 100);
 }
 
+/** A load to read, at most one decimal (audit A12): "220.5"; inputs keep displayLoad. */
+export function readLoad(kg: string, unit: LoadUnit): string {
+  return String(Math.round(Number(displayLoad(kg, unit)) * 10) / 10);
+}
+
 /** The unit a session's distance is typed and read in, from the profile's units. */
 export function distanceUnit(units: Units): "mi" | "km" {
   return units === "us" ? "mi" : "km";
@@ -187,8 +192,8 @@ export function recordLine(record: Record_, exercise: Exercise): { label: string
   const load = (kg: string | null) => {
     if (kg == null) return "—";
     if (exercise.load_convention === "bodyweight_plus")
-      return Number(kg) ? `+${displayLoad(kg, unit)} ${unit}` : "Bodyweight";
-    return `${displayLoad(kg, unit)} ${unit}${exercise.load_convention === "per_hand" ? " per hand" : ""}`;
+      return Number(kg) ? `+${readLoad(kg, unit)} ${unit}` : "Bodyweight";
+    return `${readLoad(kg, unit)} ${unit}${exercise.load_convention === "per_hand" ? " per hand" : ""}`;
   };
   // Reps, seconds or metres, by how the exercise is measured.
   const amount = (value: string | null) => {

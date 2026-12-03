@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { type Exercise, type Session, draftsOf, emptySet, recordLine, setsIn } from "./training";
+import {
+  type Exercise,
+  type Session,
+  displayLoad,
+  draftsOf,
+  emptySet,
+  readLoad,
+  recordLine,
+  setsIn,
+} from "./training";
 
 const bench: Exercise = {
   id: "00000000-0000-4000-8000-000000000001",
@@ -199,5 +208,15 @@ describe("recordLine", () => {
       label: "Longest set",
       value: "60 m · Nov 28",
     });
+  });
+});
+
+describe("readLoad", () => {
+  it("reads a load to one decimal while inputs keep two", () => {
+    // 100 kg on an lb exercise: a person reads 220.5 lb; the input keeps 220.46.
+    expect(readLoad("100", "lb")).toBe("220.5");
+    expect(displayLoad("100", "lb")).toBe("220.46");
+    expect(readLoad("61.25", "kg")).toBe("61.3");
+    expect(readLoad("102.5", "kg")).toBe("102.5");
   });
 });
