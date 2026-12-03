@@ -1,3 +1,4 @@
+import { sectionTitle } from "@/ui";
 import { useState } from "react";
 import { SkillSheet } from "./SkillSheet";
 import { type SkillSummary, useSkills } from "./skills";
@@ -14,7 +15,7 @@ export function SkillsScreen() {
     <>
       <section aria-labelledby="skills-title" className="rounded-3xl bg-card p-4 shadow-soft">
         <div className="flex items-center justify-between gap-2">
-          <h2 id="skills-title" className="font-display text-lg font-semibold">
+          <h2 id="skills-title" className={sectionTitle}>
             Your skills
           </h2>
           <button type="button" onClick={() => setSheet({})} className={ghost}>

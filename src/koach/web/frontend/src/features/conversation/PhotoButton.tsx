@@ -91,7 +91,7 @@ export function AttachedPhotos({
               onClick={() => onRemove(photo)}
               disabled={disabled}
               aria-label={`Remove photo ${i + 1}`}
-              className="tap-44 absolute top-0.5 right-0.5 grid size-5 place-items-center rounded-full bg-ink/70 text-xs text-white disabled:opacity-50"
+              className="tap-44 absolute top-0.5 right-0.5 grid size-5 place-items-center rounded-full bg-ink/70 text-xs text-card disabled:opacity-50"
             >
               ×
             </button>

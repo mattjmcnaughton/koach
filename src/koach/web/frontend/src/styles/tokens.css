@@ -1,8 +1,13 @@
 /*
- * Design tokens, matching docs/product/design.md (Tokens) and the prototype's
- * @theme in prototype/style.css. tailwind.config.ts maps each one to utilities.
+ * Design tokens, matching docs/product/design.md (Tokens). tailwind.config.ts maps
+ * each one to utilities. Dark mode is the same names with night values: each
+ * colour keeps its one meaning, lifted for contrast on a dark ground. The theme is
+ * the system's unless the person picks one in You (src/ui/theme.ts); index.html
+ * sets data-theme on <html> before the first paint.
  */
 :root {
+  color-scheme: light;
+  /* index.html repeats both themes' cream for the status bar before CSS loads. */
   --color-cream: #f4f3ee;
   --color-cream-deep: #e9e7de;
   --color-card: #fefdfb;
@@ -11,7 +16,7 @@
   --color-faint: #626b65;
   --color-line: #e3e1d8;
   --color-line-strong: #c4c5ba;
-  /* The boundary of anything typed into or toggled: 3:1 against the ground and a card. */
+  /* The boundary of anything typed into: 3:1 against the ground and a card. */
   --color-edge: #868b83;
   --color-pine: #2d5a48;
   --color-pine-strong: #1f4537;
@@ -27,16 +32,24 @@
   --color-stone-soft: #ecebe5;
   --color-danger: #a8261b;
   --color-danger-soft: #fbeceb;
-  /* Text on a pine fill, white in both themes. */
+  /* A chart's series: pine by day, a lighter green by night so a thin line reads. */
+  --color-chart: #2d5a48;
+  /* Text on a pine fill. */
   --color-on-pine: #ffffff;
 
   --font-sans: "Koach Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
     "Helvetica Neue", Arial, sans-serif;
   --font-display: "Koach Serif", ui-serif, "New York", "Iowan Old Style", Georgia, serif;
 
-  /* A hairline and the faintest lift: a card sits on the ground without floating. */
-  --shadow-soft: 0 0 0 1px rgb(27 35 32 / 0.07), 0 1px 2px rgb(27 35 32 / 0.04);
-  --shadow-dock: 0 0 0 1px rgb(27 35 32 / 0.08), 0 12px 32px -12px rgb(27 35 32 / 0.28);
+  /* A card is a hairline on the ground, no lift; only sheets and menus float. */
+  --shadow-soft: 0 0 0 1px var(--color-line);
+  --shadow-dock: 0 0 0 1px var(--color-line), 0 12px 32px -12px rgb(27 35 32 / 0.28);
+  --shadow-pop: 0 0 0 1px var(--color-line), 0 18px 48px -14px rgb(27 35 32 / 0.35);
+  --shadow-sheet: 0 -10px 40px -10px rgb(27 35 32 / 0.35);
+  --color-scrim: rgb(27 35 32 / 0.42);
+
+  /* Motion: quick and settled, never bouncy (design.md, Motion). */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 
   /* The agent's Markdown replies and chart cards (T86, components/markdown.css). */
   --md-gap: 0.5rem;
@@ -58,46 +71,36 @@
   --safe-right: env(safe-area-inset-right, 0px);
 }
 
-/*
- * The connect pages ahead of the redesign (design audit: Figtree, dark mode).
- * They are the first screens on it, so its sans and its night values are
- * scoped to .connect-theme here; once the redesign's tokens are app-wide this
- * block goes. Dark follows the system unless the page sets data-theme="light".
- */
-.connect-theme {
-  --font-sans: "Koach Figtree", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
-    "Helvetica Neue", Arial, sans-serif;
-  font-family: var(--font-sans);
-}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --color-cream: #121715;
+  --color-cream-deep: #252d29;
+  --color-card: #1a211e;
+  --color-ink: #e7ece8;
+  --color-muted: #a8b2ac;
+  --color-faint: #8b958f;
+  --color-line: #2a322e;
+  --color-line-strong: #3c4641;
+  --color-edge: #6e7872;
+  --color-pine: #3f7d62;
+  --color-pine-strong: #93d3b5;
+  --color-pine-soft: #1c3128;
+  --color-sage: #8ccbd3;
+  --color-sage-soft: #16292c;
+  --color-honey: #e2b464;
+  --color-honey-soft: #2c2414;
+  --color-plum: #bcaaec;
+  --color-plum-soft: #262039;
+  --color-sky: #8fbbe2;
+  --color-sky-soft: #18242f;
+  --color-stone-soft: #222826;
+  --color-danger: #f08a80;
+  --color-danger-soft: #2e1917;
+  --color-chart: #7fc7a6;
+  --color-on-pine: #ffffff;
 
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]):has(.connect-theme) {
-    background: #121715;
-    color-scheme: dark;
-  }
-
-  :root:not([data-theme="light"]) .connect-theme {
-    --color-cream: #121715;
-    --color-cream-deep: #222a26;
-    --color-card: #1a211e;
-    --color-ink: #e7ece8;
-    --color-muted: #a9b3ad;
-    --color-faint: #8d978f;
-    --color-line: #2a322e;
-    --color-line-strong: #3a443f;
-    --color-edge: #75807a;
-    --color-pine: #3f7d62;
-    --color-pine-strong: #93d3b5;
-    --color-pine-soft: #1f3a2f;
-    --color-honey: #e2b464;
-    --color-honey-soft: #33291a;
-    --color-plum: #bcaaec;
-    --color-plum-soft: #262039;
-    --color-sky: #8fbbe2;
-    --color-sky-soft: #1b2733;
-    --color-stone-soft: #232a27;
-    --color-danger: #f29b91;
-    --color-danger-soft: #3a1d1a;
-    --shadow-soft: 0 0 0 1px rgb(231 236 232 / 0.08);
-  }
+  --shadow-dock: 0 0 0 1px var(--color-line), 0 12px 32px -12px rgb(0 0 0 / 0.7);
+  --shadow-pop: 0 0 0 1px var(--color-line-strong), 0 18px 48px -14px rgb(0 0 0 / 0.75);
+  --shadow-sheet: 0 -10px 40px -10px rgb(0 0 0 / 0.8);
+  --color-scrim: rgb(0 0 0 / 0.55);
 }

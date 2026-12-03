@@ -1,14 +1,11 @@
-Koach's fonts, subset to Latin from the clickable prototype (prototype/src/fonts.css):
+Koach's fonts, subset to Latin:
 
-koach-sans.woff2 is Source Sans 3 (variable, weights 400 to 700).
-Copyright 2010-2020 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
-All Rights Reserved. Source is a trademark of Adobe in the United States and/or other countries.
+koach-sans-figtree.woff2 is Figtree (variable, weights 300 to 900), the same Latin file
+Accanto ships. Copyright 2022 The Figtree Project Authors
+(https://github.com/erikdkennedy/figtree).
 
 koach-serif.woff2 (weights 500 to 700) and koach-serif-italic.woff2 (400 italic) are Newsreader.
 Copyright 2020 The Newsreader Project Authors (https://github.com/productiontype/Newsreader).
-
-koach-sans-figtree.woff2 is Figtree (variable, weights 300 to 900), the file Accanto ships.
-Copyright 2022 The Figtree Project Authors (https://github.com/erikdkennedy/figtree).
 
 All are licensed under the SIL Open Font License, Version 1.1, copied below and
 available with a FAQ at https://openfontlicense.org

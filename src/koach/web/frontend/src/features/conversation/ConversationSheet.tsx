@@ -185,7 +185,7 @@ function Mark({ summary }: { summary: Pick<Summary, "started_by" | "agent_name">
     <span
       aria-hidden="true"
       className={`grid size-7 shrink-0 place-items-center rounded-full text-xs font-semibold ${
-        external ? "bg-ink text-cream" : suggestion ? "bg-sage text-white" : "bg-plum text-white"
+        external ? "bg-ink text-cream" : suggestion ? "bg-sage text-card" : "bg-plum text-card"
       }`}
     >
       {external ? (summary.agent_name ?? "A").charAt(0).toUpperCase() : suggestion ? "S" : "K"}
@@ -382,7 +382,7 @@ function ConversationList({
             type="button"
             disabled={older.loading}
             onClick={showOlder}
-            className="mx-4 mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-pine underline underline-offset-2"
+            className="mx-4 mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-pine-strong underline underline-offset-2"
           >
             {older.loading ? "Loading older…" : "Show older conversations"}
           </button>
@@ -649,7 +649,7 @@ export function ConversationSheet({
           className={
             side
               ? iconButton
-              : "inline-flex min-h-9 items-center gap-1 rounded-xl bg-pine px-3 text-sm font-semibold text-white"
+              : "inline-flex min-h-9 items-center gap-1 rounded-xl bg-pine px-3 text-sm font-semibold text-on-pine"
           }
         >
           <Icon d={PLUS} className="size-4" />
@@ -741,7 +741,7 @@ export function ConversationSheet({
         <div
           role="menu"
           aria-label="Recent conversations"
-          className="absolute inset-x-2.5 top-15 z-10 rounded-2xl bg-card py-1 shadow-[0_0_0_1px_var(--color-line),0_12px_32px_-12px_rgb(27_35_32/0.35)]"
+          className="absolute inset-x-2.5 top-15 z-10 rounded-2xl bg-card py-1 shadow-pop"
         >
           <p className="px-4 pt-2 pb-1 text-xs font-bold text-faint">Recent</p>
           <ul>
@@ -927,7 +927,7 @@ export function ConversationSheet({
           <button
             type="button"
             onClick={() => openChat(null)}
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-2xl bg-pine px-4 text-sm font-semibold text-white"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-2xl bg-pine px-4 text-sm font-semibold text-on-pine"
           >
             <Icon d={PLUS} className="size-4" />
             New chat
@@ -1050,7 +1050,7 @@ export function ConversationSheet({
                   aria-label={dictation.listening ? "Stop dictating" : "Dictate"}
                   aria-pressed={dictation.listening}
                   onClick={dictation.toggle}
-                  className="grid size-11 shrink-0 place-items-center rounded-2xl text-muted aria-pressed:bg-plum aria-pressed:text-white [@media(hover:hover)]:hover:bg-cream"
+                  className="grid size-11 shrink-0 place-items-center rounded-2xl text-muted aria-pressed:bg-plum aria-pressed:text-card [@media(hover:hover)]:hover:bg-cream-deep"
                 >
                   <Icon d={MIC} />
                 </button>
@@ -1061,7 +1061,7 @@ export function ConversationSheet({
                   aria-label="Stop"
                   onClick={() => void stop()}
                   disabled={!pending.agentTurnId}
-                  className="ml-auto grid size-11 shrink-0 place-items-center rounded-2xl bg-ink text-white disabled:opacity-60"
+                  className="ml-auto grid size-11 shrink-0 place-items-center rounded-2xl bg-ink text-card disabled:opacity-60"
                 >
                   <svg viewBox="0 0 24 24" aria-hidden="true" className="size-5">
                     <rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" />
@@ -1072,7 +1072,7 @@ export function ConversationSheet({
                   type="submit"
                   aria-label="Send"
                   disabled={!draft.trim() && photos.length === 0}
-                  className="ml-auto grid size-11 shrink-0 place-items-center rounded-2xl bg-pine text-white disabled:opacity-50 [@media(hover:hover)]:hover:bg-pine-strong"
+                  className="ml-auto grid size-11 shrink-0 place-items-center rounded-2xl bg-pine text-on-pine disabled:opacity-50 [@media(hover:hover)]:hover:brightness-110"
                 >
                   <Icon d={SEND} />
                 </button>

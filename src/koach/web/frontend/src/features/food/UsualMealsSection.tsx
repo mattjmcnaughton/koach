@@ -1,7 +1,7 @@
 import { ApiError, apiFetch } from "@/lib/api";
+import { FailureNote, Field, Sheet, dangerButton, inputClass, sectionTitle } from "@/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { FailureNote, Field, FoodDialog, dangerButton, inputClass } from "./FoodDialog";
 import { PortionsEditor } from "./PortionsEditor";
 import { type UsualMeal, nutrientText } from "./food";
 import { type PortionDraft, filled, portionDraft, portionEdit } from "./portions";
@@ -16,7 +16,7 @@ export function UsualMealsSection() {
   const [editing, setEditing] = useState<UsualMeal | null>(null);
   return (
     <section aria-labelledby="usual-title" className="rounded-3xl bg-card p-4 shadow-soft">
-      <h2 id="usual-title" className="font-display text-lg font-semibold">
+      <h2 id="usual-title" className={sectionTitle}>
         Usual meals
       </h2>
       {usual.isError ? (
@@ -102,7 +102,7 @@ function UsualMealSheet({ meal, onClose }: { meal: UsualMeal; onClose: () => voi
   const busy = save.isPending || remove.isPending;
   const failed = save.error ?? remove.error;
   return (
-    <FoodDialog
+    <Sheet
       title="Edit usual meal"
       busy={busy}
       onClose={onClose}
@@ -149,6 +149,6 @@ function UsualMealSheet({ meal, onClose }: { meal: UsualMeal; onClose: () => voi
               : "That didn't reach Koach. What you typed is still here."}
         </FailureNote>
       )}
-    </FoodDialog>
+    </Sheet>
   );
 }

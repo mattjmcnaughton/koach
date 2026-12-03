@@ -186,8 +186,8 @@ test("Season: goals with systems and habits, check-ins and other seasons", async
   await confirm.getByRole("button", { name: "Remove system" }).click();
   await expect(confirm.getByRole("alert")).toHaveText(/at least one system/);
   await shot(page, "season-last-system");
-  await confirm.getByRole("button", { name: "Cancel" }).click();
-  await editSystem.getByRole("button", { name: "Cancel" }).click();
+  await confirm.getByRole("button", { name: "Close" }).click();
+  await editSystem.getByRole("button", { name: "Close" }).click();
 
   // The goal's fixed fields are read-only when editing it.
   await run.getByRole("button", { name: "Edit goal 5 km in under 25 minutes" }).click();

@@ -1,5 +1,6 @@
 import { todayIn } from "@/features/log/measurements";
 import { apiFetch } from "@/lib/api";
+import { Icon, IconButton, primaryButton, secondaryButton, sectionTitle } from "@/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { type GoalActions, GoalCard } from "./GoalCard";
@@ -22,7 +23,6 @@ import {
   weekStart,
 } from "./format";
 import { servedByGoal } from "./served";
-import { Icon, IconButton, primaryButton, secondaryButton } from "./ui";
 
 type Open =
   | { kind: "season"; edit: boolean }
@@ -146,7 +146,7 @@ export function SeasonScreen() {
           <section aria-label="Current season" className="rounded-3xl bg-card p-4 shadow-soft">
             <div className="flex items-start gap-1">
               <div className="min-w-0 flex-1">
-                <h2 className="font-display text-2xl font-semibold">{tree.season.name}</h2>
+                <h2 className="font-display text-2xl font-medium">{tree.season.name}</h2>
                 <p className="mt-0.5 text-sm text-muted">
                   {[seasonWeek(tree.season, today), seasonSpan(tree.season)]
                     .filter(Boolean)
@@ -323,7 +323,7 @@ export function SeasonScreen() {
 function SectionHeading({ id, title, hint }: { id: string; title: string; hint?: string }) {
   return (
     <div className="pt-2">
-      <h2 id={id} className="font-display text-lg font-semibold">
+      <h2 id={id} className={sectionTitle}>
         {title}
       </h2>
       {hint && <p className="text-xs text-muted">{hint}</p>}

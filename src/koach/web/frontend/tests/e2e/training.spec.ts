@@ -114,7 +114,7 @@ test("Today logs a strength workout with sets, a run, and the exercise library's
   await strength.click();
   await expect(edit.getByLabel("Bench press set 1 effort, optional")).toHaveValue("9");
   await expect(edit.getByLabel("Bench press set 2 load in lb")).toHaveValue("135");
-  await edit.getByRole("button", { name: "Cancel" }).click();
+  await edit.getByRole("button", { name: "Close" }).click();
   await expect(edit).toBeHidden();
 
   // The library shows bench's records: the warm-up never counts.
@@ -134,7 +134,7 @@ test("Today logs a strength workout with sets, a run, and the exercise library's
   await library.getByRole("button", { name: "Save exercise" }).click();
   await expect(library.getByRole("alert")).toContainText("Your library already has back SQUAT.");
   await shot(page, "training-library-name-taken");
-  // The form's Cancel comes before the sheet's own.
+  // The form's own Cancel, inside the sheet.
   await library.getByRole("button", { name: "Cancel" }).first().click();
   await library.getByRole("button", { name: "Done" }).click();
   await expect(library).toBeHidden();

@@ -1,4 +1,3 @@
-import { FailureNote, primaryButton, secondaryButton } from "@/features/food/FoodDialog";
 import { FoodQuickAdd } from "@/features/food/FoodQuickAdd";
 import { type Units, todayIn } from "@/features/log/measurements";
 import { useOffDay, useOffDays } from "@/features/off-days/offDays";
@@ -13,7 +12,6 @@ import {
   progressSentence,
   progressTone,
 } from "@/features/season/progress";
-import { ghostButton } from "@/features/season/ui";
 import { TrainingQuickAdd } from "@/features/training/TrainingQuickAdd";
 import { activityLabel } from "@/features/training/training";
 import { TodayForecast } from "@/features/weather/Weather";
@@ -28,6 +26,14 @@ import {
 import { finished } from "@/features/workout/LiveWorkoutScreen";
 import { IN_PROGRESS } from "@/features/workout/live";
 import { ApiError, apiFetch } from "@/lib/api";
+import {
+  FailureNote,
+  ghostButton,
+  primaryButton,
+  screenTitle,
+  secondaryButton,
+  sectionTitle,
+} from "@/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
@@ -72,7 +78,7 @@ export function TodayScreen() {
   return (
     <div className="space-y-4">
       <header className="pt-2">
-        <h1 className="font-display text-3xl font-semibold">Today</h1>
+        <h1 className={screenTitle}>Today</h1>
         {today && (
           <p className="text-sm text-muted">
             {dayLine(today)}
@@ -152,7 +158,7 @@ function NoSeason() {
       <p className="font-display text-xl font-semibold text-pine-strong">No season yet</p>
       <Link
         to="/season"
-        className="mt-3 inline-flex min-h-11 items-center rounded-2xl bg-pine px-4 text-sm font-semibold text-white [@media(hover:hover)]:hover:bg-pine-strong"
+        className="mt-3 inline-flex min-h-11 items-center rounded-2xl bg-pine px-4 text-sm font-semibold text-on-pine [@media(hover:hover)]:hover:brightness-110"
       >
         Start a season
       </Link>
@@ -348,7 +354,7 @@ function Plans({ today, units, goals }: { today: string; units: Units; goals: Go
       )}
       <output
         aria-live="polite"
-        className={`fixed top-3 left-1/2 z-50 -translate-x-1/2 rounded-2xl bg-ink px-4 py-2 text-sm font-semibold whitespace-nowrap text-white shadow-dock transition-[opacity,transform] duration-300 motion-reduce:transition-none ${toast ? "translate-y-0 opacity-100" : "pointer-events-none -translate-y-4 opacity-0"}`}
+        className={`fixed top-3 left-1/2 z-50 -translate-x-1/2 rounded-2xl bg-ink px-4 py-2 text-sm font-semibold whitespace-nowrap text-card shadow-dock transition-[opacity,transform] duration-300 motion-reduce:transition-none ${toast ? "translate-y-0 opacity-100" : "pointer-events-none -translate-y-4 opacity-0"}`}
       >
         {toast}
       </output>
@@ -522,7 +528,7 @@ function HabitLines({
   if (habits.length === 0) return null;
   return (
     <section aria-labelledby="habits-title" className="rounded-3xl bg-card p-4 shadow-soft">
-      <h2 id="habits-title" className="font-display text-lg font-semibold">
+      <h2 id="habits-title" className={sectionTitle}>
         Habits
       </h2>
       <ul className="mt-1 divide-y divide-line">

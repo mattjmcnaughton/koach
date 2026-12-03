@@ -2,7 +2,7 @@ import { apiFetch } from "@/lib/api";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { HabitNode } from "./format";
 
-// The quiet Yes and No of a check-in (design.md, Answer button), on Season and
+// The quiet Yes | No of a check-in (design.md, Segmented), on Season and
 // Today. Pressing the answer already given clears it: unanswered is unknown,
 // never no (SEA-5).
 export function Answer({ node, today }: { node: HabitNode; today: string }) {
@@ -30,7 +30,7 @@ export function Answer({ node, today }: { node: HabitNode; today: string }) {
   const which = node.habit.period === "day" ? "today" : "this week";
   return (
     <fieldset
-      className="-my-1 flex shrink-0 items-center gap-1.5"
+      className="flex shrink-0 items-center gap-2"
       aria-label={`${node.habit.title}, ${which}`}
     >
       {set.isError && (
@@ -38,24 +38,24 @@ export function Answer({ node, today }: { node: HabitNode; today: string }) {
           Not saved
         </span>
       )}
-      {([true, false] as const).map((value) => (
-        <button
-          key={String(value)}
-          type="button"
-          aria-pressed={answer === value}
-          disabled={set.isPending}
-          onClick={() => set.mutate(answer === value ? null : value)}
-          className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border px-3 text-xs font-semibold transition-colors disabled:opacity-60 ${
-            answer === value
-              ? value
-                ? "border-pine bg-pine text-white"
-                : "border-ink bg-ink text-cream"
-              : "border-edge bg-card text-ink [@media(hover:hover)]:hover:bg-cream"
-          }`}
-        >
-          {value ? "Yes" : "No"}
-        </button>
-      ))}
+      <span className="inline-flex gap-0.5 rounded-[0.5625rem] bg-cream-deep p-0.5">
+        {([true, false] as const).map((value) => (
+          <button
+            key={String(value)}
+            type="button"
+            aria-pressed={answer === value}
+            disabled={set.isPending}
+            onClick={() => set.mutate(answer === value ? null : value)}
+            className={`tap-44 inline-flex h-8 min-w-11 items-center justify-center rounded-[0.4375rem] px-3 text-sm font-semibold transition-[background-color,color,box-shadow] duration-150 disabled:opacity-60 ${
+              answer === value
+                ? `bg-card shadow-soft ${value ? "text-pine-strong" : "text-ink"}`
+                : "text-muted [@media(hover:hover)]:hover:text-ink"
+            }`}
+          >
+            {value ? "Yes" : "No"}
+          </button>
+        ))}
+      </span>
     </fieldset>
   );
 }

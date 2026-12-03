@@ -1,8 +1,8 @@
 import { ApiError, apiFetch } from "@/lib/api";
+import { failureText, ghostButton } from "@/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import type { Tree } from "./format";
-import { failureText, ghostButton } from "./ui";
 
 type Item = { id: string; title: string };
 
@@ -135,8 +135,8 @@ export function LinkChips({
                 onClick={() => toggle(item.id, !on)}
                 className={`${chip} border active:scale-95 ${
                   on
-                    ? "border-pine bg-pine-soft text-pine-strong"
-                    : "border-edge bg-card text-ink [@media(hover:hover)]:hover:bg-cream"
+                    ? "border-transparent bg-pine-soft text-pine-strong"
+                    : "border-transparent bg-cream-deep text-ink [@media(hover:hover)]:hover:bg-line"
                 }`}
               >
                 {on && <span aria-hidden="true">✓</span>}

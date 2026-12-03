@@ -1,12 +1,3 @@
-import {
-  FailureNote,
-  Field,
-  FoodDialog,
-  dangerButton,
-  inputClass,
-  primaryButton,
-  secondaryButton,
-} from "@/features/food/FoodDialog";
 import { todayIn } from "@/features/log/measurements";
 import { PlannedWorkoutSheet } from "@/features/programs/PlannedWorkoutSheet";
 import { programMark } from "@/features/programs/programs";
@@ -22,6 +13,15 @@ import {
 } from "@/features/training/training";
 import { ApiError, apiFetch } from "@/lib/api";
 import type { components } from "@/lib/api.gen";
+import {
+  FailureNote,
+  Field,
+  Sheet,
+  dangerButton,
+  inputClass,
+  primaryButton,
+  secondaryButton,
+} from "@/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { longDate, shortDate } from "./dates";
@@ -382,7 +382,7 @@ export function PlanItemSheet({
   const choices = outcomeChoices(item);
 
   return (
-    <FoodDialog
+    <Sheet
       title={title}
       busy={busy}
       onClose={onClose}
@@ -539,7 +539,7 @@ export function PlanItemSheet({
         </Field>
       )}
       {save.isError && <FailureNote>{failure(save.error)}</FailureNote>}
-    </FoodDialog>
+    </Sheet>
   );
 }
 
@@ -571,7 +571,7 @@ export function PlanSheet({ date, onClose }: { date: string; onClose: () => void
   const choice =
     "flex min-h-11 w-full flex-col items-start rounded-2xl bg-cream px-3 py-2 text-left disabled:opacity-50 [@media(hover:hover)]:hover:bg-cream-deep";
   return (
-    <FoodDialog
+    <Sheet
       title={`Plan for ${longDate(date)}`}
       busy={plan.isPending}
       onClose={onClose}
@@ -626,6 +626,6 @@ export function PlanSheet({ date, onClose }: { date: string; onClose: () => void
         </div>
       </section>
       {plan.isError && <FailureNote>{failure(plan.error)}</FailureNote>}
-    </FoodDialog>
+    </Sheet>
   );
 }

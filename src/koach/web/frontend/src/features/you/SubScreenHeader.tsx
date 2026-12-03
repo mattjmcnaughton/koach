@@ -1,3 +1,4 @@
+import { screenTitle } from "@/ui";
 import { Link } from "@tanstack/react-router";
 
 /** A screen under You: a way back to You, and the screen's title. */
@@ -22,7 +23,7 @@ export function SubScreenHeader({ title }: { title: string }) {
         </svg>
         You
       </Link>
-      <h1 className="font-display text-3xl font-semibold">{title}</h1>
+      <h1 className={screenTitle}>{title}</h1>
     </header>
   );
 }

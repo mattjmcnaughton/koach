@@ -1,5 +1,6 @@
 import { EntryRows, EntrySheet, type Open } from "@/features/log/EntryRows";
 import { type Units, newestFirst } from "@/features/log/measurements";
+import { sectionTitle } from "@/ui";
 import { useState } from "react";
 import { useDayLog } from "./dayLog";
 
@@ -26,7 +27,7 @@ export function TodayLog({ date, units }: { date: string; units: Units }) {
   return (
     <section aria-labelledby="log-title" className="rounded-3xl bg-card p-4 shadow-soft">
       <div className="flex items-center justify-between">
-        <h2 id="log-title" className="font-display text-lg font-semibold">
+        <h2 id="log-title" className={sectionTitle}>
           Today's log
         </h2>
         <button
@@ -36,7 +37,7 @@ export function TodayLog({ date, units }: { date: string; units: Units }) {
           onClick={() => setAdding(!adding)}
           className={`-mr-2 inline-flex size-11 items-center justify-center rounded-full transition-colors ${
             adding
-              ? "bg-pine text-white"
+              ? "bg-pine text-on-pine"
               : "text-pine-strong [@media(hover:hover)]:hover:bg-pine-soft"
           }`}
         >
@@ -65,7 +66,7 @@ export function TodayLog({ date, units }: { date: string; units: Units }) {
                 setAdding(false);
                 setOpen({ kind, date });
               }}
-              className="inline-flex min-h-11 items-center rounded-2xl border border-line-strong bg-card px-3 text-sm font-semibold transition-colors [@media(hover:hover)]:hover:bg-cream"
+              className="inline-flex min-h-11 items-center rounded-2xl bg-cream-deep px-3 text-sm font-semibold transition-colors [@media(hover:hover)]:hover:bg-line"
             >
               {label}
             </button>

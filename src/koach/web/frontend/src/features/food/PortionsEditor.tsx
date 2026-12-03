@@ -1,4 +1,4 @@
-import { inputClass } from "./FoodDialog";
+import { inputClass } from "@/ui";
 import { FOOD_LABELS, NUTRIENTS } from "./food";
 import { type PortionDraft, emptyPortion, stillEstimated } from "./portions";
 
@@ -96,7 +96,7 @@ export function PortionsEditor({ portions, onChange }: Props) {
                     }
                     className={`min-h-11 rounded-full px-3 text-xs font-semibold transition-colors ${
                       on
-                        ? "bg-pine text-white"
+                        ? "bg-pine text-on-pine"
                         : "bg-card text-muted [@media(hover:hover)]:hover:text-ink"
                     }`}
                   >

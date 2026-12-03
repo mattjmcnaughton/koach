@@ -4,6 +4,7 @@ import type { Units } from "@/features/training/training";
 import { Chevron } from "@/features/week/WeekScreen";
 import { addDays, longDate, weekLabel, weekStart, weekdayShort } from "@/features/week/dates";
 import { apiFetch } from "@/lib/api";
+import { screenTitle, sectionTitle } from "@/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
@@ -22,7 +23,6 @@ import {
 type Session = Review["days"][number]["sessions"][number];
 
 const card = "rounded-3xl bg-card p-4 shadow-soft";
-const cardTitle = "font-display text-lg font-semibold";
 
 // The weekly review (T77): the week's plan against what was done, the sets it
 // missed, the goals each session served and those nothing served, habit hits,
@@ -43,7 +43,7 @@ export function ReviewScreen({ week }: { week?: string }) {
   const step = (days: number) =>
     start && navigate({ to: "/week/review", search: { week: addDays(start, days) } });
   const stepClass =
-    "inline-flex size-11 items-center justify-center rounded-2xl border border-line-strong bg-card text-ink transition-colors [@media(hover:hover)]:hover:bg-cream";
+    "inline-flex size-11 items-center justify-center rounded-2xl bg-cream-deep text-ink transition-colors [@media(hover:hover)]:hover:bg-line";
 
   return (
     <div className="space-y-4">
@@ -56,7 +56,7 @@ export function ReviewScreen({ week }: { week?: string }) {
         </Link>
         <div className="flex items-end justify-between gap-2">
           <div>
-            <h1 className="font-display text-3xl font-semibold">Weekly review</h1>
+            <h1 className={screenTitle}>Weekly review</h1>
             {start && (
               <p className="text-sm text-muted">
                 {start === thisWeek ? `This week · ${weekLabel(start)}` : weekLabel(start)}
@@ -121,7 +121,7 @@ function ReviewBody({ review, units }: { review: Review; units: Units }) {
   return (
     <>
       <section aria-labelledby="plan-done" className={card}>
-        <h2 id="plan-done" className={cardTitle}>
+        <h2 id="plan-done" className={sectionTitle}>
           Plan and done
         </h2>
         <p className="text-sm text-muted">{planSummary(review)}</p>
@@ -141,9 +141,7 @@ function ReviewBody({ review, units }: { review: Review; units: Units }) {
                   >
                     {weekdayShort(d.day)}
                   </span>
-                  <span className="font-display text-lg font-semibold">
-                    {Number(d.day.slice(8))}
-                  </span>
+                  <span className={sectionTitle}>{Number(d.day.slice(8))}</span>
                 </h3>
                 <div className="min-w-0 flex-1 space-y-1">
                   {d.off && (
@@ -181,7 +179,7 @@ function ReviewBody({ review, units }: { review: Review; units: Units }) {
 
       {misses.length > 0 && (
         <section aria-labelledby="misses" className={card}>
-          <h2 id="misses" className={cardTitle}>
+          <h2 id="misses" className={sectionTitle}>
             Sets short of the plan
           </h2>
           <ul className="mt-1 space-y-2">
@@ -203,7 +201,7 @@ function ReviewBody({ review, units }: { review: Review; units: Units }) {
 
       {review.goals.length > 0 && (
         <section aria-labelledby="goals" className={card}>
-          <h2 id="goals" className={cardTitle}>
+          <h2 id="goals" className={sectionTitle}>
             Sessions per goal
           </h2>
           <ul className="-mx-1 mt-1 divide-y divide-line">
@@ -236,7 +234,7 @@ function ReviewBody({ review, units }: { review: Review; units: Units }) {
 
       {review.habits.length > 0 && (
         <section aria-labelledby="habits" className={card}>
-          <h2 id="habits" className={cardTitle}>
+          <h2 id="habits" className={sectionTitle}>
             Habits
           </h2>
           <ul className="-mx-1 mt-1 divide-y divide-line">
@@ -252,7 +250,7 @@ function ReviewBody({ review, units }: { review: Review; units: Units }) {
 
       {toSettle.length > 0 && (
         <section aria-labelledby="settle" className={card}>
-          <h2 id="settle" className={cardTitle}>
+          <h2 id="settle" className={sectionTitle}>
             What did these count toward?
           </h2>
           <ul className="mt-1 space-y-3">
@@ -301,7 +299,7 @@ function HabitRow({ habit }: { habit: ReviewHabit }) {
 
 const chip =
   "inline-flex min-h-11 items-center rounded-xl border px-3 text-sm font-semibold transition-colors duration-150 active:scale-[0.98] disabled:opacity-50";
-const chipOff = `${chip} border-line-strong bg-card text-ink [@media(hover:hover)]:hover:bg-cream`;
+const chipOff = `${chip} border-transparent bg-cream-deep text-ink [@media(hover:hover)]:hover:bg-line`;
 const chipOn = `${chip} border-pine bg-pine-soft text-pine-strong`;
 
 /** One tap settles a session: a goal it served, or No goal. */

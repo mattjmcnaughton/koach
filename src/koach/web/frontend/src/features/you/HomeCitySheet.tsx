@@ -1,6 +1,6 @@
-import { Sheet, dangerButton, inputClass, secondaryButton } from "@/features/season/ui";
 import { ApiError, apiFetch } from "@/lib/api";
 import type { components } from "@/lib/api.gen";
+import { Sheet, dangerButton, inputClass, saveLabel, secondaryButton } from "@/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useState } from "react";
 
@@ -57,7 +57,7 @@ export function HomeCitySheet({ place, onClose }: { place: Place | null; onClose
       title="Home city"
       busy={save.isPending}
       error={null}
-      submitLabel="Search"
+      submitLabel={saveLabel("Search", save.isPending, null)}
       // Enter searches without waiting for the pause, or again after a failure.
       onSubmit={() => (text.trim() === query ? places.refetch() : setQuery(text.trim()))}
       onClose={onClose}

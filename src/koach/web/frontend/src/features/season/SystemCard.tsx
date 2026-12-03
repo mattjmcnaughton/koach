@@ -1,6 +1,7 @@
 import { streakText } from "@/features/charts/series";
 import { ruleFor, useRules } from "@/features/progression/rules";
 import { apiFetch } from "@/lib/api";
+import { Icon, failureText } from "@/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Answer } from "./Answer";
@@ -16,7 +17,6 @@ import {
   progressTone,
   recordLabel,
 } from "./progress";
-import { Icon, failureText } from "./ui";
 
 export type ProgressOf = (habitId: string) => HabitProgress | undefined;
 
@@ -142,7 +142,7 @@ function QuickHabits({ systemId }: { systemId: string }) {
               type="button"
               disabled={add.isPending}
               onClick={() => add.mutate(index)}
-              className="inline-flex min-h-9 items-center gap-1 rounded-full border border-edge bg-card px-3 text-xs font-semibold text-ink transition-[background-color,border-color,transform] duration-300 tap-44 active:scale-95 disabled:opacity-60 [@media(hover:hover)]:hover:bg-cream"
+              className="inline-flex min-h-9 items-center gap-1 rounded-full bg-cream-deep px-3 text-xs font-semibold text-ink transition-[background-color,border-color,transform] duration-150 tap-44 active:scale-95 disabled:opacity-60 [@media(hover:hover)]:hover:bg-line"
             >
               <Icon name="plus" className="size-3.5" />
               {adding ? `Adding ${preset.title}…` : preset.title}

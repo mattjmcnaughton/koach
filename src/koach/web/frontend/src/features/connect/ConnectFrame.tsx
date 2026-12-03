@@ -10,12 +10,11 @@ export const secondary =
 /**
  * The connect pages' frame: outside the tabs, as sign-in is, since the person
  * arrives from another app. One column at most 480 wide at every width, centred,
- * with no sidebar (R3 TDD 9, design.md). `connect-theme` puts it on the
- * redesign's Figtree and dark values (tokens.css).
+ * with no sidebar (R3 TDD 9, design.md).
  */
 export function ConnectFrame({ children }: { children: ReactNode }) {
   return (
-    <div className="connect-theme min-h-dvh bg-cream text-ink">
+    <div className="min-h-dvh bg-cream text-ink">
       <main className="mx-auto flex min-h-dvh w-full max-w-[30rem] flex-col gap-4 px-4 pt-[max(var(--safe-top),1.5rem)] pb-[max(var(--safe-bottom),1.5rem)] md:justify-center md:py-10">
         <div className="flex items-center gap-2.5 px-1">
           <img src="/icons/favicon.svg" alt="" className="size-8" />

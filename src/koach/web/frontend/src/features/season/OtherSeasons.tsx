@@ -1,8 +1,8 @@
 import { type ApiResult, apiFetch } from "@/lib/api";
+import { ghostButton, secondaryButton, sectionTitle } from "@/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type Units, seasonSpan, shortDate } from "./format";
 import { goalStatusLine, goalStatusTone } from "./goalStatus";
-import { ghostButton, secondaryButton } from "./ui";
 
 export type ListedSeason = ApiResult<"/api/seasons">["seasons"][number];
 
@@ -33,7 +33,7 @@ export function OtherSeasons({
   return (
     <section aria-labelledby="other-seasons" className="space-y-2 pt-3">
       <div className="flex min-h-11 items-center gap-2">
-        <h2 id="other-seasons" className="min-w-0 flex-1 font-display text-lg font-semibold">
+        <h2 id="other-seasons" className={`min-w-0 flex-1 ${sectionTitle}`}>
           Other seasons
         </h2>
         {onStart && (

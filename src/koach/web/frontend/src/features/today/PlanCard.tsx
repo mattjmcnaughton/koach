@@ -1,5 +1,4 @@
 import { useConversationOpener } from "@/components/TellKoach";
-import { primaryButton, secondaryButton } from "@/features/food/FoodDialog";
 import type { Goal } from "@/features/season/format";
 import type { GoalStatus } from "@/features/season/goalStatus";
 import type { SetTargetOut } from "@/features/training/templates";
@@ -13,6 +12,7 @@ import {
 import { RunForecast } from "@/features/weather/Weather";
 import { OutcomePill, changeLink } from "@/features/week/PlanRows";
 import type { OutcomeKind, PlanItem } from "@/features/week/plans";
+import { primaryButton, secondaryButton } from "@/ui";
 import {
   changedLoad,
   changedReps,
@@ -93,12 +93,12 @@ export function PlanCard({
           <span className="block text-xs text-muted">
             {activityLabel(workout.activity_type)} · planned
           </span>
-          <span className="block font-display text-2xl leading-tight font-semibold">
+          <span className="block font-display text-2xl leading-tight font-medium">
             {workout.name}
           </span>
         </span>
         {live ? (
-          <span className="shrink-0 rounded-full bg-pine px-2.5 py-1 text-2xs font-semibold text-white">
+          <span className="shrink-0 rounded-full bg-pine px-2.5 py-1 text-2xs font-semibold text-on-pine">
             In progress
           </span>
         ) : (

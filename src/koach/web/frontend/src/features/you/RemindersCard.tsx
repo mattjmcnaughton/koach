@@ -1,5 +1,6 @@
 import { ApiError, apiFetch } from "@/lib/api";
 import { type PushState, disable, enable, pushState } from "@/lib/push";
+import { sectionTitle } from "@/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { hhmm, remindersKey, spoken, useReminders } from "./reminders";
@@ -67,7 +68,7 @@ export function RemindersCard() {
   return (
     <div className="space-y-4">
       <section aria-labelledby="times-title" className="rounded-3xl bg-card p-4 shadow-soft">
-        <h2 id="times-title" className="font-display text-lg font-semibold">
+        <h2 id="times-title" className={sectionTitle}>
           When to remind you
         </h2>
         <p className="mt-1 text-sm text-muted">
@@ -116,7 +117,7 @@ export function RemindersCard() {
                       onChange={(event) =>
                         event.target.value && change({ ...shown, [row.key]: event.target.value })
                       }
-                      className="min-h-11 rounded-2xl border border-line-strong bg-card px-3 text-sm"
+                      className="min-h-11 rounded-2xl bg-cream-deep px-3 text-sm"
                     />
                   </label>
                 )}
@@ -192,7 +193,7 @@ function NotificationsSection({ serverKey, times }: { serverKey: string | null; 
       aria-labelledby="notifications-title"
       className="space-y-3 rounded-3xl bg-card p-4 shadow-soft"
     >
-      <h2 id="notifications-title" className="font-display text-lg font-semibold">
+      <h2 id="notifications-title" className={sectionTitle}>
         Notifications on this device
       </h2>
       {current === undefined ? (
@@ -223,7 +224,7 @@ function NotificationsSection({ serverKey, times }: { serverKey: string | null; 
             type="button"
             disabled={toggle.isPending}
             onClick={() => toggle.mutate(true)}
-            className="inline-flex min-h-11 w-full items-center justify-center rounded-2xl bg-pine px-4 text-sm font-semibold text-white transition-[background-color,transform] active:scale-[0.98] disabled:opacity-50"
+            className="inline-flex min-h-11 w-full items-center justify-center rounded-2xl bg-pine px-4 text-sm font-semibold text-on-pine transition-[background-color,transform] active:scale-[0.98] disabled:opacity-50"
           >
             {toggle.isPending ? "Allowing…" : "Allow notifications"}
           </button>

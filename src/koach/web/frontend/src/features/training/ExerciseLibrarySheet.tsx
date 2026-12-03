@@ -1,5 +1,5 @@
-import { FailureNote, Field, FoodDialog, inputClass } from "@/features/food/FoodDialog";
 import { ApiError, apiFetch } from "@/lib/api";
+import { FailureNote, Field, Sheet, inputClass } from "@/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { TrainingMaxes } from "./TrainingMaxes";
@@ -25,7 +25,7 @@ export function ExerciseLibrarySheet({ onClose }: { onClose: () => void }) {
     : [];
 
   return (
-    <FoodDialog
+    <Sheet
       title="Exercise library"
       busy={false}
       onClose={onClose}
@@ -45,7 +45,7 @@ export function ExerciseLibrarySheet({ onClose }: { onClose: () => void }) {
         <button
           type="button"
           onClick={() => setEditing("new")}
-          className="inline-flex min-h-11 w-full items-center justify-center rounded-2xl border border-line-strong bg-card px-4 text-sm font-semibold text-ink [@media(hover:hover)]:hover:bg-cream"
+          className="inline-flex min-h-11 w-full items-center justify-center rounded-2xl bg-cream-deep px-4 text-sm font-semibold text-ink [@media(hover:hover)]:hover:bg-line"
         >
           Add an exercise
         </button>
@@ -90,7 +90,7 @@ export function ExerciseLibrarySheet({ onClose }: { onClose: () => void }) {
           ))}
         </ul>
       )}
-    </FoodDialog>
+    </Sheet>
   );
 }
 
@@ -148,8 +148,8 @@ function Choice<T extends string>({
             onClick={() => onChange(o.id)}
             className={`min-h-11 rounded-xl border px-3 text-sm font-semibold ${
               value === o.id
-                ? "border-pine bg-pine-soft text-pine-strong"
-                : "border-line-strong bg-card text-muted"
+                ? "border-transparent bg-pine-soft text-pine-strong"
+                : "border-transparent bg-cream-deep text-muted"
             }`}
           >
             {o.label}
@@ -241,7 +241,7 @@ function ExerciseForm({ exercise, onDone }: { exercise?: Exercise; onDone: () =>
         <button
           type="button"
           onClick={onDone}
-          className="inline-flex min-h-11 items-center rounded-2xl border border-line-strong bg-card px-4 text-sm font-semibold"
+          className="inline-flex min-h-11 items-center rounded-2xl bg-cream-deep px-4 text-sm font-semibold"
         >
           Cancel
         </button>
@@ -249,7 +249,7 @@ function ExerciseForm({ exercise, onDone }: { exercise?: Exercise; onDone: () =>
           type="button"
           disabled={save.isPending}
           onClick={() => save.mutate()}
-          className="inline-flex min-h-11 items-center rounded-2xl bg-pine px-5 text-sm font-semibold text-white disabled:opacity-50"
+          className="inline-flex min-h-11 items-center rounded-2xl bg-pine px-5 text-sm font-semibold text-on-pine disabled:opacity-50"
         >
           {save.isPending ? "Saving…" : exercise ? "Save exercise" : "Add exercise"}
         </button>

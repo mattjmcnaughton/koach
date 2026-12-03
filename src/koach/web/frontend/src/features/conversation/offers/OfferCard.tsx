@@ -1,7 +1,7 @@
 import { SafeText } from "@/components/SafeText";
 import { AGENT_NAME } from "@/features/conversation/conversation";
-import { primaryButton, secondaryButton } from "@/features/food/FoodDialog";
 import { ApiError, apiFetch } from "@/lib/api";
+import { primaryButton, secondaryButton } from "@/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { MarkdownLine } from "./MarkdownLine";

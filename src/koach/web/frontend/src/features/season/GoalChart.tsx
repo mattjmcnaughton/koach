@@ -1,8 +1,8 @@
 import { Chart } from "@/features/charts/Chart";
 import type { Series } from "@/features/charts/series";
 import { useSeries } from "@/features/charts/useSeries";
+import { Sheet } from "@/ui";
 import { type Goal, type Units, shortDate } from "./format";
-import { Sheet } from "./ui";
 
 /**
  * A goal's progress on its card (T87): the reading since the day it counts

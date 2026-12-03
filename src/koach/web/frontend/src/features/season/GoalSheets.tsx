@@ -1,5 +1,6 @@
 import { apiFetch } from "@/lib/api";
 import type { components } from "@/lib/api.gen";
+import { Chips, Field, Segmented, Sheet, inputClass, saveLabel } from "@/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import {
@@ -11,7 +12,7 @@ import {
   goalThreshold,
   parseClock,
 } from "./format";
-import { Chips, Choice, Field, Sheet, blankToNull, decimal, inputClass, useSave } from "./ui";
+import { blankToNull, decimal, useSave } from "./ui";
 
 type GoalIn = components["schemas"]["GoalIn"];
 
@@ -118,11 +119,11 @@ export function AddGoalSheet({
       title="Add goal"
       busy={save.isPending}
       error={save.error}
-      submitLabel="Add goal"
+      submitLabel={saveLabel("Add goal", save.isPending, save.error)}
       onSubmit={() => save.mutate()}
       onClose={onClose}
     >
-      <Choice
+      <Segmented
         legend="Kind"
         value={kind}
         options={[
@@ -149,7 +150,7 @@ export function AddGoalSheet({
           />
         )}
       </Field>
-      <Choice
+      <Segmented
         legend="What it reads"
         value={reads}
         options={[
@@ -166,7 +167,7 @@ export function AddGoalSheet({
       />
       {timed && (
         <div className="space-y-3 rounded-2xl bg-cream p-3">
-          <Choice
+          <Segmented
             legend="Distance"
             columns={4}
             value={distance}
@@ -217,7 +218,7 @@ export function AddGoalSheet({
       )}
       {!record && !timed && (
         <>
-          <Choice
+          <Segmented
             legend="Direction"
             columns={kind === "keep" ? 3 : 2}
             value={direction}
@@ -429,7 +430,7 @@ export function EditGoalSheet({
       title={removing ? "Remove this goal?" : "Edit goal"}
       busy={save.isPending}
       error={save.error}
-      submitLabel={removing ? "Remove goal" : "Save"}
+      submitLabel={saveLabel(removing ? "Remove goal" : "Save", save.isPending, save.error)}
       onSubmit={() => save.mutate()}
       onClose={removing ? () => setRemoving(false) : onClose}
       remove={removing ? undefined : { label: "Remove goal", onClick: () => setRemoving(true) }}

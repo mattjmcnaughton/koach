@@ -49,8 +49,9 @@ it. Everything else stays quiet so those read as the person's own words.
 
 ## Tokens
 
-All tokens live in `prototype/style.css` under `@theme`. Contrast figures are
-against the ground and a card, in that order.
+All tokens live in `src/koach/web/frontend/src/styles/tokens.css`, with a light
+and a dark value each; the prototype's `@theme` is the light set it started
+from. Contrast figures are against the light ground and a card, in that order.
 
 ### Colour
 
@@ -63,8 +64,8 @@ against the ground and a card, in that order.
 | `muted` | `#4f5953` | Secondary text | 6.5, 7.2 |
 | `faint` | `#626b65` | Not-recorded values, placeholders, times | 5.0, 5.4 |
 | `line` | `#e3e1d8` | Dividers inside a card | |
-| `line-strong` | `#c4c5ba` | The edge of a secondary button | |
-| `edge` | `#868b83` | The edge of anything typed into or toggled; the not-recorded and off marks | 3.1, 3.4 |
+| `line-strong` | `#c4c5ba` | A sheet's grabber; a dashed not-recorded mark | |
+| `edge` | `#868b83` | The edge of anything typed into; a set tick before it is done; the not-recorded and off marks | 3.1, 3.4 |
 | `pine` | `#2d5a48` | The one accent: primary action, reached, the current tab | 7.1, 7.7 |
 | `pine-strong` | `#1f4537` | Pine as text | 9.6, 10.5 |
 | `pine-soft` | `#e0ebe5` | Pine tint: icon badges, open day, today in the week | |
@@ -84,28 +85,34 @@ Rules:
   wasn't kept use ink, stone or honey.
 - **Colour is never alone.** Every coloured state also has a word, a shape or a
   symbol, and compact numbers carry their full sentence for screen readers.
-- **Light only for now.** Dark mode waits until the light theme has had real use.
-  Every colour is a token, so it is a second set of values, not a redesign.
+- **Dark follows the phone.** Dark mode is the same token names with night
+  values (ground `#121715`, card `#1a211e`, ink `#e7ece8`, line `#2a322e`, pine
+  `#3f7d62` fills and `#93d3b5` text, plum `#bcaaec`, honey `#e2b464`, sky
+  `#8fbbe2`). Each colour keeps its one meaning. The system setting decides,
+  unless the person picks Light or Dark under You, Appearance, which is kept on
+  that device. Charts draw their series in `chart`, a lighter green at night.
 
 ### Type
 
-Two families, both embedded in the prototype (SIL Open Font License):
+Two families, both embedded (SIL Open Font License):
 
 - **Koach Serif** is Newsreader (weights 500 to 700, plus a 400 italic). It sets
-  screen titles, section titles, and the names of seasons, goals and plan items.
-  The italic sets a goal's identity line and a quoted note. Always weight 600,
-  with lining figures.
-- **Koach Sans** is Source Sans 3 (weights 400 to 700). It sets everything else.
-  Its figures are tabular, so numbers line up down a column, and its zero is
-  plain. A typeface with a slashed zero was tried and dropped: "0 / 2" should not
-  look like code.
+  screen titles and the person's own names: seasons, goals, systems and plan
+  items, and sheet titles. Weight 500 at 26 and above, 600 below, with lining
+  figures. The italic sets a goal's identity line and a quoted note.
+- **Koach Sans** is Figtree (variable, 300 to 900), the face Accanto uses,
+  replacing Source Sans 3 (3 Dec 2026). It sets everything else, including
+  section labels. Its figures are tabular, so numbers line up down a column.
 
 | Step | Size / line | Used for |
 | --- | --- | --- |
-| `3xl` | 32 / 36 | Screen title (serif) |
-| `2xl` | 26 / 32 | Season name (serif) |
+| `3xl` | 32 / 36 | Screen title from md (serif, 500) |
+| `title` | 28 / 32 | Screen title on a phone (serif, 500) |
+| `2xl` | 26 / 32 | Season name (serif, 500) |
+| `stat` | 22 / 28 | A lead number (sans, 600, tabular) |
 | `xl` | 22 / 28 | Goal, plan item and sheet titles (serif) |
-| `lg` | 19 / 24 | Section title in a card (serif) |
+| `label` | 17 / 22 | Section label (sans, 600, sentence case) |
+| `lg` | 19 / 24 | A small serif name |
 | `base` | 16 / 24 | Anything typed into, so iOS never zooms; the Done button |
 | `sm` | 15 / 22 | Body: rows, buttons, sentences |
 | `xs` | 13 / 18 | Secondary lines, hints, pills in a row |
@@ -119,15 +126,16 @@ in capitals, and labels are sentence case.
 - **Rhythm.** A 4-point grid. 16 between cards and inside a card; 8 between
   related controls; 12 inside an inset. On a phone a screen is one column, at
   most 512 wide; Layout says how it widens.
-- **Radius.** 20 for a card and a sheet, 14 for a control and an inset, 12 for an
-  input and an answer button, full for pills and chips. Nested corners step down.
-- **Elevation.** Cards sit on the ground with a hairline and almost no shadow.
-  Only the sheet, the toast and the Tell Koach field float.
+- **Radius.** 14 for a card, 10 for a button and an inset, 8 for an input, 20
+  for a sheet's top corners, full for pills and chips. Nested corners step down.
+- **Elevation.** Cards sit on the ground with a 1-point `line` hairline and no
+  shadow. Only the sheet, a menu and the toast float.
 - **Tap targets.** Every control answers a tap of at least 44 by 44 points
-  (NFR-4). Controls drawn smaller, such as a 36-point answer button or chip,
+  (NFR-4). Controls drawn smaller, such as a 32-point segment or a 36-point chip,
   extend their hit area to 44 (`tap-44`).
-- **Motion.** A sheet rises over 180 ms; a ring or bar fills over 500 ms; a
-  button presses in slightly. Nothing moves on its own, and reduced-motion turns
+- **Motion.** A sheet rises over 220 ms on a settling curve (`ease-out` token)
+  while its scrim fades in; a bar fills over 500 ms; a button presses in to 97%
+  over 150 ms. Nothing moves on its own, and reduced-motion turns
   all of it off.
 
 ## Layout
@@ -167,16 +175,23 @@ so screens never build their own navigation.
 
 ## Components
 
-One of each, in `prototype/src/ui.tsx`:
+One of each, in `src/koach/web/frontend/src/ui/`:
 
-- **Card.** The one surface. Tones are states: plain, sky (planned rest), stone
-  (off day, paused), pine (an open day, an empty screen).
-- **Section title.** Serif, with an optional action at the far end.
-- **Button.** Primary (pine, one per card or sheet), secondary (outlined),
-  ghost (pine text, for adding and quiet actions), danger (red text).
-- **Icon button.** 44 points, always with a spoken label.
-- **Answer button.** The quiet Yes and No of a check-in. An outline until
-  pressed; "No" fills ink. Goals have none: a goal's status is always worked out.
+- **Card.** Kept for what the person acts on: a plan item, an offer, a goal, a
+  sheet. Lists sit on the ground as ruled rows. Tones are states: plain, sky
+  (planned rest), stone (off day, paused), pine (an open day, an empty screen).
+- **Section label.** Sans, semibold, sentence case, with an optional action at
+  the far end. The serif is kept for the person's own names.
+- **Button.** Drawn 40 points tall with a 44-point hit area. Primary (pine fill,
+  one per card or sheet), secondary (`cream-deep` fill, no outline), ghost (pine
+  text, for row actions), danger (red text). `edge` outlines only what is typed
+  into.
+- **Icon button.** 44 points, no border; a `cream-deep` circle on hover and
+  press. Always with a spoken label.
+- **Segmented.** Two to six choices on a `cream-deep` track; the chosen one lifts
+  onto a card in pine text. A check-in's Yes | No uses the same
+  track, and pressing the chosen answer again clears it; "No" reads ink, never
+  red. Goals have none: a goal's status is always worked out.
 - **Pill.** Outcomes read back in full (done, partly done, skipped, replaced);
   dashed for not recorded and planned; plum for the built-in agent and sky for a
   device as source.
@@ -193,9 +208,10 @@ One of each, in `prototype/src/ui.tsx`:
   week held, a hollow ring for a week slipped, a small dot for a week not
   recorded. Up to the last 8, oldest first, with "Last 7 weeks" beside them, or
   "Its last 6 weeks" once the window is over. Never a count of weeks held.
-- **Sheet.** A bottom sheet on a phone, a centred dialog on wider screens. Title
-  in the serif, one primary action at the bottom right, a destructive action at
-  the bottom left. The conversation's title carries the agent mode as a pill.
+- **Sheet.** A bottom sheet on a phone, a 512-point centred dialog on wider
+  screens. A grabber, the title in the serif, Close at the top right (Close is
+  the cancel), the fields scrolling, and a footer that stays in reach with one
+  primary action at the right and a destructive action at the left. The conversation's title carries the agent mode as a pill.
 - **Offer card.** An agent's offer, in the conversation under the reply that
   explains it. See Offers.
 - **Confirmation sheet.** The person's own change that touches several things:
@@ -356,8 +372,8 @@ One of each, in `prototype/src/ui.tsx`:
 
 - **Forest green holds.** It stays the single accent, on a warm paper ground.
 - **Serif for names, sans for everything else.** Embedded fonts replace the
-  system stack, so Koach looks the same on every device. Their weights were
-  checked on the owner's iPhone in the Home Screen app on 2026-11-28 and hold.
+  system stack, so Koach looks the same on every device. Figtree replaced Source
+  Sans 3, and section titles became sans labels, on 3 Dec 2026 (design audit).
 - **Numerals** are lining and tabular, with a plain zero.
 - **Today's density.** The workout card leads with one full-width Done; Partly,
   Skipped and Something else sit beneath as quieter buttons. A planned workout
@@ -372,7 +388,7 @@ One of each, in `prototype/src/ui.tsx`:
   Season has one key, and a slipped week is a hollow ring rather than a colour.
 - **The agent mode is a pill, not a banner.** It is always visible in the
   conversation and turns plum only when it narrows what agents write.
-- **Dark mode** waits (see Colour).
+- **Dark mode** follows the system, with an override in You (see Colour).
 - **Motion** stays minimal (see Motion).
 
 ## Still open

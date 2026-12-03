@@ -195,7 +195,7 @@ test("Skills: a new skill, one turned off, and a name clash", async ({ page }) =
   await expect(page.getByRole("dialog", { name: "Deload week" }).getByLabel(/^On/)).toBeChecked();
   await page
     .getByRole("dialog", { name: "Deload week" })
-    .getByRole("button", { name: "Cancel" })
+    .getByRole("button", { name: "Close" })
     .click();
   await deload.click();
   await expect(deload).not.toBeChecked();
@@ -212,7 +212,7 @@ test("Skills: a new skill, one turned off, and a name clash", async ({ page }) =
   await list.getByRole("button", { name: /Deload week/ }).click();
   const reopened = page.getByRole("dialog", { name: "Deload week" });
   await expect(reopened.getByLabel(/^On/)).not.toBeChecked();
-  await reopened.getByRole("button", { name: "Cancel" }).click();
+  await reopened.getByRole("button", { name: "Close" }).click();
 
   // The same name in other letters clashes, and the typed text stays.
   await page.getByRole("button", { name: "New skill" }).click();
@@ -226,7 +226,7 @@ test("Skills: a new skill, one turned off, and a name clash", async ({ page }) =
   await expect(sheet.getByLabel("When to use")).toHaveValue("Another deload");
   await expect(sheet.getByRole("button", { name: "Save again" })).toBeVisible();
   await shot(page, "skills-name-clash");
-  await sheet.getByRole("button", { name: "Cancel" }).click();
+  await sheet.getByRole("button", { name: "Close" }).click();
 
   await page.goto("/you");
   await expect(page.getByRole("link", { name: /Skills/ })).toContainText("2 skills, 1 off");

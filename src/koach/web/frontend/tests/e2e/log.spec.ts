@@ -114,7 +114,7 @@ test("Today's log records, replaces, edits and deletes measurements", async ({ b
   await expect(sheet.getByRole("alert")).toHaveText("Enter hours slept, from 0 to 24.");
   await expect(sheet.locator("#measurement-value")).toHaveValue("30");
   await shot(page, "today-log-invalid");
-  await sheet.getByRole("button", { name: "Cancel" }).click();
+  await sheet.getByRole("button", { name: "Close" }).click();
 
   // The answer to a save is lost after Koach stored it; the person changes the
   // value and saves again, which updates that entry instead of failing.

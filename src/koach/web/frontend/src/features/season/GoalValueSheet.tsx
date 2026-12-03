@@ -1,8 +1,9 @@
 import { apiFetch } from "@/lib/api";
+import { Field, Sheet, inputClass, saveLabel } from "@/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { type Goal, type Units, goalThreshold, goalValueText, shortDate } from "./format";
-import { Field, Sheet, decimal, inputClass, useSave } from "./ui";
+import { decimal, useSave } from "./ui";
 
 type Value = { id: string; on_date: string; value: string };
 
@@ -60,7 +61,11 @@ export function GoalValueSheet({
       title={editing ? "Edit value" : "Add value"}
       busy={save.isPending || remove.isPending}
       error={save.error ?? remove.error}
-      submitLabel="Save"
+      submitLabel={saveLabel(
+        "Save",
+        save.isPending || remove.isPending,
+        save.error ?? remove.error,
+      )}
       onSubmit={() => save.mutate()}
       onClose={onClose}
       remove={editing ? { label: "Delete", onClick: () => remove.mutate() } : undefined}

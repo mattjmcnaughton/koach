@@ -8,6 +8,7 @@ import {
 } from "@/features/log/measurements";
 import { shortDate } from "@/features/season/format";
 import { apiFetch } from "@/lib/api";
+import { sectionTitle } from "@/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
@@ -22,7 +23,7 @@ export function BodyWeightSection() {
         <Weights today={todayIn(profile.data.time_zone)} units={profile.data.units} />
       ) : (
         <>
-          <h2 id="weight-title" className="font-display text-lg font-semibold">
+          <h2 id="weight-title" className={sectionTitle}>
             Body weight
           </h2>
           <p className="mt-1 text-sm text-muted">
@@ -42,7 +43,7 @@ function Weights({ today, units }: { today: string; units: Units }) {
   return (
     <>
       <div className="flex items-center justify-between gap-2">
-        <h2 id="weight-title" className="font-display text-lg font-semibold">
+        <h2 id="weight-title" className={sectionTitle}>
           Body weight
         </h2>
         <button
@@ -90,9 +91,7 @@ function Weights({ today, units }: { today: string; units: Units }) {
                 </span>
                 <span
                   className={
-                    index === 0
-                      ? "font-display text-2xl font-semibold tabular-nums"
-                      : "text-sm tabular-nums"
+                    index === 0 ? "text-stat font-semibold tabular-nums" : "text-sm tabular-nums"
                   }
                 >
                   {formatValue(entry, units)}

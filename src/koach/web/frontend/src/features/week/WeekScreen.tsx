@@ -16,6 +16,7 @@ import { WorkoutsSheet } from "@/features/training/WorkoutsSheet";
 import { Credit, DayForecast, useForecast } from "@/features/weather/Weather";
 import type { Day } from "@/features/weather/forecast";
 import { apiFetch } from "@/lib/api";
+import { screenTitle, sectionTitle } from "@/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
@@ -56,13 +57,13 @@ export function WeekScreen() {
   const thisWeek = weekStart(today);
   const step = (days: number) => setShown(addDays(start, days));
   const stepClass =
-    "inline-flex size-11 items-center justify-center rounded-2xl border border-line-strong bg-card text-ink transition-colors [@media(hover:hover)]:hover:bg-cream";
+    "inline-flex size-11 items-center justify-center rounded-2xl bg-cream-deep text-ink transition-colors [@media(hover:hover)]:hover:bg-line";
 
   return (
     <div className="space-y-4">
       <header className="flex items-end justify-between gap-2 pt-2">
         <div>
-          <h1 className="font-display text-3xl font-semibold">Week</h1>
+          <h1 className={screenTitle}>Week</h1>
           <p className="text-sm text-muted">
             {start === thisWeek ? `This week · ${weekLabel(start)}` : weekLabel(start)}
           </p>
@@ -72,7 +73,7 @@ export function WeekScreen() {
             <button
               type="button"
               onClick={() => setShown(thisWeek)}
-              className="inline-flex min-h-11 items-center rounded-2xl border border-line-strong bg-card px-4 text-sm font-semibold transition-colors [@media(hover:hover)]:hover:bg-cream"
+              className="inline-flex min-h-11 items-center rounded-2xl bg-cream-deep px-4 text-sm font-semibold transition-colors [@media(hover:hover)]:hover:bg-line"
             >
               This week
             </button>
@@ -246,11 +247,11 @@ function DayRow({
           <span className={`text-xs font-semibold ${isToday ? "text-pine-strong" : "text-muted"}`}>
             {weekdayShort(date)}
           </span>
-          <span className="font-display text-lg font-semibold">{Number(date.slice(8))}</span>
+          <span className={sectionTitle}>{Number(date.slice(8))}</span>
         </h3>
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
           {isToday && (
-            <span className="rounded-full bg-pine px-2.5 py-0.5 text-2xs font-semibold text-white">
+            <span className="rounded-full bg-pine px-2.5 py-0.5 text-2xs font-semibold text-on-pine">
               Today
             </span>
           )}
@@ -280,7 +281,7 @@ function DayRow({
           onClick={() => setAdding(!adding)}
           className={`-mr-2 inline-flex size-11 items-center justify-center rounded-full transition-colors disabled:opacity-40 ${
             adding
-              ? "bg-pine text-white"
+              ? "bg-pine text-on-pine"
               : "text-pine-strong [@media(hover:hover)]:hover:bg-pine-soft"
           }`}
         >
@@ -403,7 +404,7 @@ function DayRow({
 }
 
 const addClass =
-  "inline-flex min-h-11 items-center rounded-2xl border border-line-strong bg-card px-3 text-sm font-semibold transition-colors disabled:opacity-50 [@media(hover:hover)]:hover:bg-cream";
+  "inline-flex min-h-11 items-center rounded-2xl bg-cream-deep px-3 text-sm font-semibold transition-colors disabled:opacity-50 [@media(hover:hover)]:hover:bg-line";
 
 // Training setup, as in the prototype: the workouts that plans copy their
 // targets from (TRN-3), and the programs that plan them by week (PROP-1).
@@ -466,7 +467,7 @@ function WeekHabits({ start, current }: { start: string; current: boolean }) {
   const byHabit = new Map(progress.data?.habits.map((h) => [h.habit_id, h]));
   return (
     <section aria-labelledby="week-habits" className="rounded-3xl bg-card p-4 shadow-soft">
-      <h2 id="week-habits" className="font-display text-lg font-semibold">
+      <h2 id="week-habits" className={sectionTitle}>
         {current ? "This week's habits" : "Week habits"}
       </h2>
       <ul className="-mx-1 mt-1 divide-y divide-line">

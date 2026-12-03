@@ -1,12 +1,6 @@
-import {
-  FailureNote,
-  Field,
-  FoodDialog,
-  dangerButton,
-  inputClass,
-} from "@/features/food/FoodDialog";
 import type { Entry } from "@/features/log/measurements";
 import { ApiError, apiFetch } from "@/lib/api";
+import { FailureNote, Field, Sheet, dangerButton, inputClass } from "@/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { RATINGS, type Rating, type Ratings, type Reflection, reflectionEdit } from "./reflections";
@@ -89,7 +83,7 @@ export function ReflectionSheet({ date, entry, time: startTime, title, onClose }
     setRatings({ ...ratings, [rating]: ratings[rating] === value ? null : value });
 
   return (
-    <FoodDialog
+    <Sheet
       title={entry ? "Reflection" : (title ?? "Add a reflection")}
       busy={busy}
       onClose={onClose}
@@ -137,8 +131,8 @@ export function ReflectionSheet({ date, entry, time: startTime, title, onClose }
                     onClick={() => pick(r.id, n)}
                     className={`min-h-11 rounded-xl border text-sm font-semibold tabular-nums transition-colors ${
                       on
-                        ? "border-pine bg-pine text-white"
-                        : "border-line-strong bg-card text-ink [@media(hover:hover)]:hover:bg-cream"
+                        ? "border-pine bg-pine text-on-pine"
+                        : "border-transparent bg-cream-deep text-ink [@media(hover:hover)]:hover:bg-line"
                     }`}
                   >
                     {n}
@@ -176,6 +170,6 @@ export function ReflectionSheet({ date, entry, time: startTime, title, onClose }
             : "That didn't reach Koach. What you chose is still here."}
         </FailureNote>
       )}
-    </FoodDialog>
+    </Sheet>
   );
 }

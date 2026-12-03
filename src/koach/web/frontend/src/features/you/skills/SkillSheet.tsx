@@ -1,14 +1,8 @@
 import { SafeText } from "@/components/SafeText";
 import { useConversationOpener } from "@/components/TellKoach";
 import { STARTS, improveSkill } from "@/features/conversation/conversation";
-import {
-  FailureNote,
-  Field,
-  FoodDialog as Sheet,
-  dangerButton,
-  inputClass,
-} from "@/features/food/FoodDialog";
 import { ApiError, apiFetch } from "@/lib/api";
+import { FailureNote, Field, Sheet, dangerButton, inputClass } from "@/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { lengthNote, tooLong } from "../instructions/instructions";

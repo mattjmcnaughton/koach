@@ -1,9 +1,10 @@
 import { MAX_RULE, ruleFor, rulesKey, useRules, writeRule } from "@/features/progression/rules";
 import { apiFetch } from "@/lib/api";
+import { Chips, Field, Sheet, inputClass, saveLabel } from "@/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { defaultSeasonName } from "./format";
-import { Chips, Field, Sheet, blankToNull, inputClass, useSave } from "./ui";
+import { blankToNull, useSave } from "./ui";
 
 export function SeasonSheet({
   season,
@@ -37,7 +38,7 @@ export function SeasonSheet({
       title={season ? "Edit season" : "Start a season"}
       busy={save.isPending}
       error={save.error}
-      submitLabel={season ? "Save" : "Start season"}
+      submitLabel={saveLabel(season ? "Save" : "Start season", save.isPending, save.error)}
       onSubmit={() => save.mutate()}
       onClose={onClose}
     >
@@ -122,7 +123,11 @@ export function SystemSheet({
       title={removing ? "Remove this system?" : system ? "Edit system" : "Add system"}
       busy={save.isPending}
       error={save.error}
-      submitLabel={removing ? "Remove system" : system ? "Save" : "Add system"}
+      submitLabel={saveLabel(
+        removing ? "Remove system" : system ? "Save" : "Add system",
+        save.isPending,
+        save.error,
+      )}
       onSubmit={() => save.mutate()}
       onClose={removing ? () => setRemoving(false) : onClose}
       remove={

@@ -132,7 +132,7 @@ export function Earlier({
               type="button"
               onClick={() => weeks.fetchNextPage()}
               disabled={weeks.isFetching}
-              className="inline-flex min-h-11 items-center rounded-2xl border border-line-strong bg-card px-4 text-sm font-semibold transition-colors disabled:opacity-50 [@media(hover:hover)]:hover:bg-cream"
+              className="inline-flex min-h-11 items-center rounded-2xl bg-cream-deep px-4 text-sm font-semibold transition-colors disabled:opacity-50 [@media(hover:hover)]:hover:bg-line"
             >
               Look further back
             </button>

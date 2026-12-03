@@ -1,3 +1,4 @@
+import { sectionTitle, sheetClass } from "@/ui";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { type Agent, agentLine, ending, useAgents, useRevokeApiKey } from "./apiKeys";
@@ -5,7 +6,7 @@ import { failureMessage } from "./modelKey";
 
 const card = "space-y-3 rounded-3xl bg-card p-4 shadow-soft";
 const secondary =
-  "inline-flex min-h-11 items-center justify-center rounded-2xl border border-line-strong bg-card px-4 text-sm font-semibold text-ink transition-[background-color,transform] [@media(hover:hover)]:hover:bg-cream active:scale-[0.98] disabled:opacity-50";
+  "inline-flex min-h-11 items-center justify-center rounded-2xl bg-cream-deep px-4 text-sm font-semibold text-ink transition-[background-color,transform] [@media(hover:hover)]:hover:bg-line active:scale-[0.98] disabled:opacity-50";
 const dangerButton =
   "inline-flex min-h-11 min-w-11 items-center justify-center rounded-2xl px-3 text-sm font-semibold text-danger transition-[background-color,transform] [@media(hover:hover)]:hover:bg-danger-soft active:scale-[0.98] disabled:opacity-60";
 
@@ -42,7 +43,7 @@ function ConnectApp() {
   return (
     <section aria-labelledby="connect-app-title" className={card}>
       <div className="space-y-1">
-        <h2 id="connect-app-title" className="font-display text-lg font-semibold">
+        <h2 id="connect-app-title" className={sectionTitle}>
           Connect an app
         </h2>
         <p className="text-sm text-muted">In Claude, add a custom connector with this URL.</p>
@@ -69,7 +70,7 @@ function AgentList() {
   const [ending, setEnding] = useState<Agent | null>(null);
   return (
     <section aria-labelledby="agents-title" className={card}>
-      <h2 id="agents-title" className="font-display text-lg font-semibold">
+      <h2 id="agents-title" className={sectionTitle}>
         Connected
       </h2>
       {agents.isPending ? (
@@ -140,7 +141,7 @@ function ConfirmEnd({ agent, onClose }: { agent: Agent; onClose: () => void }) {
         event.preventDefault();
         if (!revoke.isPending) onClose();
       }}
-      className="fixed inset-x-0 top-auto bottom-0 m-0 h-fit w-full max-w-none rounded-t-3xl bg-card p-0 text-ink shadow-dock backdrop:bg-ink/40 md:inset-0 md:m-auto md:max-w-md md:rounded-3xl"
+      className={`${sheetClass} overflow-y-auto`}
     >
       <div className="space-y-4 p-5 pb-[max(var(--safe-bottom),1.25rem)] md:pb-5">
         <h2 id="confirm-end-title" className="break-words font-display text-xl font-semibold">
@@ -153,7 +154,7 @@ function ConfirmEnd({ agent, onClose }: { agent: Agent; onClose: () => void }) {
             type="button"
             disabled={revoke.isPending}
             onClick={confirm}
-            className="inline-flex min-h-11 items-center justify-center rounded-2xl bg-danger px-4 text-sm font-semibold text-white transition-[background-color,transform] active:scale-[0.98] disabled:opacity-50"
+            className="inline-flex min-h-11 items-center justify-center rounded-2xl bg-danger px-4 text-sm font-semibold text-card transition-[background-color,transform] active:scale-[0.98] disabled:opacity-50"
           >
             {revoke.isPending ? words.busy : words.verb}
           </button>

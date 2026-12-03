@@ -133,6 +133,6 @@ describe("habit bars", () => {
     const fills = [...container.querySelectorAll("[data-testid=bar]")].map((b) =>
       b.getAttribute("fill"),
     );
-    expect(fills).toEqual(["var(--color-pine)", "var(--color-sage-soft)"]);
+    expect(fills).toEqual(["var(--color-chart)", "var(--color-sage-soft)"]);
   });
 });

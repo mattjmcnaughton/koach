@@ -1,6 +1,7 @@
 import { todayIn } from "@/features/log/measurements";
 import { ApiError, type ApiResult, apiFetch } from "@/lib/api";
 import type { components } from "@/lib/api.gen";
+import { sectionTitle } from "@/ui";
 import {
   type UseMutationResult,
   useMutation,
@@ -48,7 +49,7 @@ export function ProfileSection() {
       aria-labelledby="profile-title"
       className="space-y-4 rounded-3xl bg-card p-4 shadow-soft"
     >
-      <h2 id="profile-title" className="font-display text-lg font-semibold">
+      <h2 id="profile-title" className={sectionTitle}>
         Profile
       </h2>
       {profile.data ? (
@@ -160,7 +161,7 @@ function ProfileForm({
             // The radio covers its whole card, so the tap target is the card.
             <label
               key={choice.value}
-              className="relative flex min-h-11 flex-col justify-center rounded-xl border border-edge bg-card px-3 py-2 text-ink transition-colors hover:bg-cream has-[:checked]:border-pine has-[:checked]:bg-pine-soft has-[:checked]:text-pine-strong"
+              className="relative flex min-h-11 flex-col justify-center rounded-2xl bg-cream-deep px-3 py-2 text-ink transition-colors hover:bg-line has-[:checked]:bg-pine-soft has-[:checked]:text-pine-strong"
             >
               <input
                 type="radio"
@@ -205,7 +206,7 @@ function ProfileForm({
         <button
           type="submit"
           disabled={!changed || changes === "invalid" || save.isPending}
-          className="inline-flex min-h-11 items-center justify-center rounded-2xl bg-pine px-5 text-sm font-semibold text-white transition-[background-color,transform] hover:bg-pine-strong active:scale-[0.98] disabled:opacity-50"
+          className="inline-flex min-h-11 items-center justify-center rounded-2xl bg-pine px-5 text-sm font-semibold text-on-pine transition-[background-color,transform] hover:brightness-110 active:scale-[0.98] disabled:opacity-50"
         >
           {save.isPending ? "Saving…" : save.isError ? "Save again" : "Save"}
         </button>

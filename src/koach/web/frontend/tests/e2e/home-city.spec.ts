@@ -63,16 +63,23 @@ async function shot(page: Page, name: string, locator: Locator) {
 }
 
 /** Every button, link and field inside `scope` is at least 44 points tall and wide. */
+// A control's hit area: its box, grown to 44 × 44 where tap-44 extends it (design.md).
+const hitArea = (el: Element) => {
+  const box = el.getBoundingClientRect();
+  const grown = el.classList.contains("tap-44") ? 44 : 0;
+  return { width: Math.max(box.width, grown), height: Math.max(box.height, grown) };
+};
+
 async function expectTapTargets(scope: Locator) {
   const controls = scope.locator("button, a, input");
   const count = await controls.count();
   expect(count).toBeGreaterThan(0);
   for (let i = 0; i < count; i++) {
-    const box = await controls.nth(i).boundingBox();
     const label = await controls.nth(i).evaluate((el) => el.outerHTML.slice(0, 80));
-    expect(box, label).not.toBeNull();
-    expect(box?.height, label).toBeGreaterThanOrEqual(44);
-    expect(box?.width, label).toBeGreaterThanOrEqual(44);
+    expect(await controls.nth(i).boundingBox(), label).not.toBeNull();
+    const box = await controls.nth(i).evaluate(hitArea);
+    expect(box.height, label).toBeGreaterThanOrEqual(44);
+    expect(box.width, label).toBeGreaterThanOrEqual(44);
   }
 }
 

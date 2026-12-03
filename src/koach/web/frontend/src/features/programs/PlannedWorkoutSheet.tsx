@@ -1,5 +1,4 @@
 import { ConfirmSheet, type Preview } from "@/components/ConfirmSheet";
-import { FailureNote, FoodDialog, secondaryButton } from "@/features/food/FoodDialog";
 import { ExerciseListEditor } from "@/features/training/WorkoutsSheet";
 import {
   type TemplateExerciseDraft,
@@ -11,6 +10,7 @@ import type { Exercise } from "@/features/training/training";
 import { longDate } from "@/features/week/dates";
 import type { PlanItem } from "@/features/week/plans";
 import { ApiError, apiFetch } from "@/lib/api";
+import { FailureNote, Sheet, secondaryButton } from "@/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { programMark, workouts } from "./programs";
@@ -46,7 +46,7 @@ export function PlannedWorkoutSheet({
   }
   // Nothing to save until the list reads: an empty list would replace the workout's.
   return (
-    <FoodDialog
+    <Sheet
       title="Change the plan"
       busy={false}
       onClose={onClose}
@@ -59,7 +59,7 @@ export function PlannedWorkoutSheet({
       ) : (
         <p className="text-sm text-muted">Loading the exercises…</p>
       )}
-    </FoodDialog>
+    </Sheet>
   );
 }
 
@@ -146,7 +146,7 @@ function Editor({
   const busy = save.isPending || listLater.isPending;
   const failed = save.error ?? listLater.error;
   return (
-    <FoodDialog
+    <Sheet
       title="Change the plan"
       busy={busy}
       onClose={onClose}
@@ -195,6 +195,6 @@ function Editor({
                   : "That didn't reach Koach. What you typed is still here.")}
         </FailureNote>
       )}
-    </FoodDialog>
+    </Sheet>
   );
 }

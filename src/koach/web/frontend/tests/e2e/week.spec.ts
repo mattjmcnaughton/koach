@@ -321,7 +321,7 @@ test("Week and Earlier: the week's days and habits, then the log a week at a tim
   await first.getByRole("button", { name: "Steps", exact: true }).click();
   const steps = page.getByRole("dialog", { name: "Steps" });
   await expect(steps.getByLabel("Steps")).toHaveValue("6200");
-  await steps.getByRole("button", { name: "Cancel" }).click();
+  await steps.getByRole("button", { name: "Close" }).click();
   await expect(steps).toBeHidden();
 
   // Earlier loads the week before on scroll, one range read each, and stops
@@ -409,14 +409,14 @@ test("Week and Earlier: the week's days and habits, then the log a week at a tim
   const addSteps = page.getByRole("dialog", { name: "Add steps" });
   await expect(addSteps.getByLabel("Steps")).toHaveValue("");
   await expect(addSteps.getByRole("radio")).toHaveCount(0);
-  await addSteps.getByRole("button", { name: "Cancel" }).click();
+  await addSteps.getByRole("button", { name: "Close" }).click();
   await tuesday.getByRole("button", { name: /^Add to / }).click();
   await tuesday.getByRole("button", { name: "Sleep or weight" }).click();
   const other = page.getByRole("dialog", { name: "Add a measurement" });
   await expect(other.getByRole("radio")).toHaveCount(2);
   await expect(other.getByRole("radio", { name: "Sleep" })).toBeChecked();
   await expect(other.getByRole("radio", { name: "Body weight" })).toBeVisible();
-  await other.getByRole("button", { name: "Cancel" }).click();
+  await other.getByRole("button", { name: "Close" }).click();
   await expect(other).toHaveCount(0);
   await page.getByRole("button", { name: "This week" }).click();
   await expect(page.getByText(/^This week · /)).toBeVisible();
@@ -432,6 +432,6 @@ test("Week and Earlier: the week's days and habits, then the log a week at a tim
     library.get("Back squat") ?? "",
   );
   await shot(page, "week-workout-open");
-  await sheet.getByRole("button", { name: "Cancel" }).click();
+  await sheet.getByRole("button", { name: "Close" }).click();
   await expect(sheet).toHaveCount(0);
 });

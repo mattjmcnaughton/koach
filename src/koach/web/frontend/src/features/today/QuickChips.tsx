@@ -26,7 +26,7 @@ function useNow(): Date {
 }
 
 const chipClass =
-  "inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-line-strong bg-card px-3 text-xs font-semibold text-ink transition-[background-color,transform] active:scale-[0.98] disabled:opacity-60 [@media(hover:hover)]:hover:bg-cream";
+  "inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-cream-deep px-3 text-xs font-semibold text-ink transition-[background-color,transform] active:scale-[0.98] disabled:opacity-60 [@media(hover:hover)]:hover:bg-line";
 
 // Quick-add chips under Today's header (UI-10): steps at any time, the usual
 // breakfast and Weigh in in the morning, and "How was today?" in the evening,

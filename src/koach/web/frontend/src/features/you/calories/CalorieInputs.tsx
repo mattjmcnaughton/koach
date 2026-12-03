@@ -101,7 +101,7 @@ export function CalorieInputs({
           {sexes.map((choice) => (
             <label
               key={choice.label}
-              className="relative flex min-h-12 items-center justify-center rounded-xl border border-edge bg-card px-2 text-sm font-semibold text-ink transition-colors hover:bg-cream has-[:checked]:border-pine has-[:checked]:bg-pine-soft has-[:checked]:text-pine-strong"
+              className="relative flex min-h-12 items-center justify-center rounded-2xl bg-cream-deep px-2 text-sm font-semibold text-ink transition-colors hover:bg-line has-[:checked]:bg-pine-soft has-[:checked]:text-pine-strong"
             >
               <input
                 type="radio"

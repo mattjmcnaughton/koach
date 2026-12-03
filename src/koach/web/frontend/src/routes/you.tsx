@@ -1,6 +1,7 @@
 import { UsualMealsSection } from "@/features/food/UsualMealsSection";
 import { ActivityRulesSection } from "@/features/progression/ActivityRulesSection";
 import { AgentSection } from "@/features/you/AgentSection";
+import { AppearanceSection } from "@/features/you/AppearanceSection";
 import { BodyWeightSection } from "@/features/you/BodyWeightSection";
 import { DeleteDataSection } from "@/features/you/DeleteDataSection";
 import { ProcessorsSection } from "@/features/you/ProcessorsSection";
@@ -8,6 +9,7 @@ import { ProfileSection } from "@/features/you/ProfileSection";
 import { RemindersSection } from "@/features/you/RemindersSection";
 import { CalorieSection } from "@/features/you/calories/CalorieSection";
 import { signOut, signedIn } from "@/lib/session";
+import { screenTitle, sectionTitle } from "@/ui";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 
@@ -25,9 +27,10 @@ function You() {
   return (
     <div className="space-y-4">
       <header className="pt-2">
-        <h1 className="font-display text-3xl font-semibold">You</h1>
+        <h1 className={screenTitle}>You</h1>
       </header>
       <ProfileSection />
+      <AppearanceSection />
       <RemindersSection />
       <BodyWeightSection />
       <CalorieSection />
@@ -40,7 +43,7 @@ function You() {
         className="space-y-3 rounded-3xl bg-card p-4 shadow-soft"
       >
         <div>
-          <h2 id="sign-in-title" className="font-display text-lg font-semibold">
+          <h2 id="sign-in-title" className={sectionTitle}>
             Signed in
           </h2>
           <p className="text-sm text-muted">{me?.email}</p>
@@ -54,7 +57,7 @@ function You() {
           <button
             type="button"
             onClick={leave(false)}
-            className="inline-flex min-h-11 items-center justify-center rounded-2xl border border-line-strong bg-card px-4 text-sm font-semibold text-ink transition-[background-color,transform] hover:bg-cream active:scale-[0.98]"
+            className="inline-flex min-h-11 items-center justify-center rounded-2xl bg-cream-deep px-4 text-sm font-semibold text-ink transition-[background-color,transform] hover:bg-line active:scale-[0.98]"
           >
             Sign out
           </button>

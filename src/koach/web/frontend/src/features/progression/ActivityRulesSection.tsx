@@ -1,12 +1,6 @@
-import {
-  FailureNote,
-  Field,
-  FoodDialog,
-  dangerButton,
-  inputClass,
-} from "@/features/food/FoodDialog";
 import { ACTIVITIES, type ActivityType, activityLabel } from "@/features/training/training";
 import { ApiError } from "@/lib/api";
+import { FailureNote, Field, Sheet, dangerButton, inputClass, sectionTitle } from "@/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { MAX_RULE, type Rule, ruleFor, rulesKey, useRules, writeRule } from "./rules";
@@ -22,7 +16,7 @@ export function ActivityRulesSection() {
   return (
     <section aria-labelledby="rules-title" className="rounded-3xl bg-card p-4 shadow-soft">
       <div className="flex items-center justify-between gap-2">
-        <h2 id="rules-title" className="font-display text-lg font-semibold">
+        <h2 id="rules-title" className={sectionTitle}>
           Progression rules
         </h2>
         {rules.data && free.length > 0 && (
@@ -116,7 +110,7 @@ function ActivityRuleSheet({
   });
   const busy = save.isPending;
   return (
-    <FoodDialog
+    <Sheet
       title={initial ? `${activityLabel(initial)} rule` : "Add progression rule"}
       busy={busy}
       onClose={onClose}
@@ -178,6 +172,6 @@ function ActivityRuleSheet({
               : "That didn't reach Koach. What you typed is still here.")}
         </FailureNote>
       )}
-    </FoodDialog>
+    </Sheet>
   );
 }

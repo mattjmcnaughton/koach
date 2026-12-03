@@ -1,12 +1,13 @@
+import { sectionTitle } from "@/ui";
 import { type FormEvent, useState } from "react";
 import { setupLine, useCreateApiKey } from "./apiKeys";
 import { failureMessage } from "./modelKey";
 
 const card = "space-y-3 rounded-3xl bg-card p-4 shadow-soft";
 const primary =
-  "inline-flex min-h-11 items-center justify-center rounded-2xl bg-pine px-4 text-sm font-semibold text-card transition-[background-color,transform] hover:bg-pine-strong active:scale-[0.98] disabled:opacity-60";
+  "inline-flex min-h-11 items-center justify-center rounded-2xl bg-pine px-4 text-sm font-semibold text-on-pine transition-[background-color,transform] hover:brightness-110 active:scale-[0.98] disabled:opacity-60";
 const secondary =
-  "inline-flex min-h-11 items-center justify-center rounded-2xl border border-line-strong bg-card px-4 text-sm font-semibold text-ink transition-[background-color,transform] hover:bg-cream active:scale-[0.98]";
+  "inline-flex min-h-11 items-center justify-center rounded-2xl bg-cream-deep px-4 text-sm font-semibold text-ink transition-[background-color,transform] hover:bg-line active:scale-[0.98]";
 
 function Failure({ children }: { children: string }) {
   return (
@@ -55,7 +56,7 @@ function CreateKey({ onCreated }: { onCreated: (shown: { name: string; key: stri
   return (
     <form aria-labelledby="create-key-title" onSubmit={submit} className={card}>
       <div className="space-y-1">
-        <h2 id="create-key-title" className="font-display text-lg font-semibold">
+        <h2 id="create-key-title" className={sectionTitle}>
           Create a key
         </h2>
         <p className="text-sm text-muted">
@@ -118,7 +119,7 @@ function ShownOnce({
     );
   return (
     <section aria-labelledby="shown-title" className="space-y-3 rounded-3xl bg-pine-soft/70 p-4">
-      <h2 id="shown-title" className="font-display text-lg font-semibold text-pine-strong">
+      <h2 id="shown-title" className="text-label font-semibold text-pine-strong">
         {name}'s key
       </h2>
       <p className="text-sm text-ink">

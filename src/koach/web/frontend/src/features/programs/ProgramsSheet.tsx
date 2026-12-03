@@ -1,14 +1,8 @@
 import { ConfirmSheet, type Preview } from "@/components/ConfirmSheet";
-import {
-  FailureNote,
-  Field,
-  FoodDialog,
-  inputClass,
-  primaryButton,
-} from "@/features/food/FoodDialog";
 import { todayIn } from "@/features/log/measurements";
 import { addDays, weekStart } from "@/features/week/dates";
 import { apiFetch } from "@/lib/api";
+import { FailureNote, Field, Sheet, inputClass, primaryButton } from "@/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { type Program, programLine, slotsByWeek, startConfirmation, workouts } from "./programs";
@@ -24,7 +18,7 @@ export function ProgramsSheet({ onClose }: { onClose: () => void }) {
     return <ProgramSheet program={open} onBack={() => setOpen(null)} onStarted={onClose} />;
   }
   return (
-    <FoodDialog
+    <Sheet
       title="Programs"
       busy={false}
       onClose={onClose}
@@ -56,7 +50,7 @@ export function ProgramsSheet({ onClose }: { onClose: () => void }) {
           ))}
         </ul>
       )}
-    </FoodDialog>
+    </Sheet>
   );
 }
 
@@ -122,7 +116,7 @@ function ProgramSheet({
     );
   }
   return (
-    <FoodDialog
+    <Sheet
       title={program.name}
       busy={preview.isPending}
       onClose={onBack}
@@ -174,6 +168,6 @@ function ProgramSheet({
           </li>
         ))}
       </ol>
-    </FoodDialog>
+    </Sheet>
   );
 }

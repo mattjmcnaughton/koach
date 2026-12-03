@@ -1,4 +1,3 @@
-import { FailureNote, FoodDialog } from "@/features/food/FoodDialog";
 import type { Goal } from "@/features/season/format";
 import type { SetTargetOut } from "@/features/training/templates";
 import {
@@ -9,6 +8,7 @@ import {
 } from "@/features/training/training";
 import { OUTCOME_LABELS, type PlanItem } from "@/features/week/plans";
 import { apiFetch } from "@/lib/api";
+import { FailureNote, Sheet } from "@/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import {
@@ -41,7 +41,7 @@ export type FinishFound = Omit<PlanRecording, "plan_item" | "suggested_outcome">
 
 const chip =
   "inline-flex min-h-11 items-center rounded-xl border px-3 text-sm font-semibold transition-colors duration-150 active:scale-[0.98]";
-const chipOff = `${chip} border-line-strong bg-card text-ink [@media(hover:hover)]:hover:bg-cream`;
+const chipOff = `${chip} border-transparent bg-cream-deep text-ink [@media(hover:hover)]:hover:bg-line`;
 const chipOn = `${chip} border-pine bg-pine-soft text-pine-strong`;
 
 /**
@@ -178,7 +178,7 @@ export function FinishSheet({
   const firstMiss = found.misses[0];
 
   return (
-    <FoodDialog
+    <Sheet
       title={`Finish ${name}`}
       busy={save.isPending}
       onClose={onClose}
@@ -321,7 +321,7 @@ export function FinishSheet({
       {save.isError && (
         <FailureNote>That didn't reach Koach. Your choices are still here; save again.</FailureNote>
       )}
-    </FoodDialog>
+    </Sheet>
   );
 }
 

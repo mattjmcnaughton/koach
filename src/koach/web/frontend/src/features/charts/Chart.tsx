@@ -180,7 +180,7 @@ function Line({ series, units, compact }: { series: Series; units: Units; compac
             y1={y(shown(series, from.value, units))}
             x2={x(next.on)}
             y2={y(shown(series, next.value, units))}
-            stroke="var(--color-pine)"
+            stroke="var(--color-chart)"
             strokeOpacity={0.45}
             strokeDasharray="1 4"
             strokeLinecap="round"
@@ -193,7 +193,7 @@ function Line({ series, units, compact }: { series: Series; units: Units; compac
           <polyline
             key={run[0].on}
             fill="none"
-            stroke="var(--color-pine)"
+            stroke="var(--color-chart)"
             strokeWidth={2}
             strokeLinejoin="round"
             strokeLinecap="round"
@@ -209,8 +209,8 @@ function Line({ series, units, compact }: { series: Series; units: Units; compac
           cy={y(shown(series, p.value, units))}
           r={compact ? 2.5 : 3.5}
           // An estimate is a hollow point (design.md: ≈ is never a colour).
-          fill={p.estimated ? "var(--color-card)" : "var(--color-pine)"}
-          stroke="var(--color-pine)"
+          fill={p.estimated ? "var(--color-card)" : "var(--color-chart)"}
+          stroke="var(--color-chart)"
           strokeWidth={1.5}
         />
       ))}
@@ -268,7 +268,7 @@ function Bars({ series, units, compact }: { series: Series; units: Units; compac
               height={Math.max(0, y(0) - y(v))}
               rx={3}
               // Short of its target is a quieter bar, never red (design.md).
-              fill={met ? "var(--color-pine)" : "var(--color-sage-soft)"}
+              fill={met ? "var(--color-chart)" : "var(--color-sage-soft)"}
               stroke={met ? "none" : "var(--color-sage)"}
               strokeWidth={1}
             />

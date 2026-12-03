@@ -438,7 +438,7 @@ test("tool calls read as a Looked at line and rows with Edit and Delete; an exte
   await koach.getByRole("button", { name: "Edit Steps" }).click();
   const edit = page.getByRole("dialog", { name: "Steps" });
   await expect(edit).toBeVisible();
-  await edit.getByRole("button", { name: "Cancel" }).click();
+  await edit.getByRole("button", { name: "Close" }).click();
   await expect(edit).toBeHidden();
 
   // Delete asks once more, then the row reads as deleted.

@@ -1,3 +1,4 @@
+import { sectionTitle } from "@/ui";
 import { useState } from "react";
 import { ExerciseLibrarySheet } from "./ExerciseLibrarySheet";
 import { Plus, TrainingSheet } from "./TrainingSheet";
@@ -13,7 +14,7 @@ export function TrainingQuickAdd({ date, units }: { date: string; units: Units }
       aria-labelledby="training-title"
       className="flex flex-wrap items-center justify-between gap-2 rounded-3xl bg-card p-4 shadow-soft"
     >
-      <h2 id="training-title" className="font-display text-lg font-semibold">
+      <h2 id="training-title" className={sectionTitle}>
         Training
       </h2>
       <div className="-mr-2 flex gap-1">

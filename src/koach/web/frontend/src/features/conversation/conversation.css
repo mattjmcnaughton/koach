@@ -4,22 +4,6 @@
  * Plain CSS beside the feature, so the shell's stylesheet is untouched.
  */
 
-/* A control drawn smaller than 44 points still answers a 44-point tap (NFR-4). */
-.tap-44 {
-  position: relative;
-}
-.tap-44::after {
-  content: "";
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 100%;
-  height: 100%;
-  min-width: 2.75rem;
-  min-height: 2.75rem;
-  transform: translate(-50%, -50%);
-}
-
 /*
  * On a phone, and as the base of the wider layouts, Koach fills the visual
  * viewport over the tabs. The keyboard shrinks the visual viewport; `position:
@@ -47,7 +31,7 @@
   outline: none;
 }
 .conversation-sheet::backdrop {
-  background: rgb(27 35 32 / 0.42);
+  background: var(--color-scrim);
 }
 /* The composer clears the home indicator, except when the keyboard covers it. */
 .conversation-foot {

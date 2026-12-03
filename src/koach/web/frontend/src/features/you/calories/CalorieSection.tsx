@@ -1,4 +1,5 @@
 import { ApiError, apiFetch } from "@/lib/api";
+import { sectionTitle } from "@/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import {
@@ -27,7 +28,7 @@ export function CalorieSection() {
   });
   return (
     <section aria-labelledby="calories-title" className="rounded-3xl bg-card p-4 shadow-soft">
-      <h2 id="calories-title" className="font-display text-lg font-semibold">
+      <h2 id="calories-title" className={sectionTitle}>
         Calories
       </h2>
       {found.data ? (
@@ -154,7 +155,7 @@ function Figure({ label, value, strong }: { label: string; value: string; strong
       <p className={`text-xs font-semibold ${strong ? "text-pine-strong" : "text-muted"}`}>
         {label}
       </p>
-      <p className="font-display text-2xl font-semibold tabular-nums">
+      <p className="text-stat font-semibold tabular-nums">
         <span>{value}</span>{" "}
         <span className="font-sans text-sm font-normal text-muted">kcal a day</span>
       </p>
@@ -206,7 +207,7 @@ function Adopt({ found, value }: { found: CalorieTarget; value: number }) {
           {found.habits.map((h) => (
             <label
               key={h.habit_id}
-              className="relative flex min-h-12 items-center rounded-xl border border-edge bg-card px-3 text-sm font-semibold text-ink has-[:checked]:border-pine has-[:checked]:bg-pine-soft has-[:checked]:text-pine-strong"
+              className="relative flex min-h-12 items-center rounded-2xl bg-cream-deep px-3 text-sm font-semibold text-ink transition-colors has-[:checked]:bg-pine-soft has-[:checked]:text-pine-strong"
             >
               <input
                 type="radio"
@@ -245,7 +246,7 @@ function Adopt({ found, value }: { found: CalorieTarget; value: number }) {
             type="button"
             onClick={() => adopt.mutate(habit.habit_id)}
             disabled={adopt.isPending}
-            className="inline-flex min-h-11 items-center justify-center rounded-2xl bg-pine px-5 text-sm font-semibold text-white transition-[background-color,transform] hover:bg-pine-strong active:scale-[0.98] disabled:opacity-50"
+            className="inline-flex min-h-11 items-center justify-center rounded-2xl bg-pine px-5 text-sm font-semibold text-on-pine transition-[background-color,transform] hover:brightness-110 active:scale-[0.98] disabled:opacity-50"
           >
             {adopt.isPending ? "Adopting…" : adopt.isError ? "Adopt again" : "Adopt"}
           </button>

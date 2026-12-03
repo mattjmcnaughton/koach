@@ -1,11 +1,5 @@
-import {
-  FailureNote,
-  Field,
-  FoodDialog,
-  dangerButton,
-  inputClass,
-} from "@/features/food/FoodDialog";
 import { ApiError, apiFetch } from "@/lib/api";
+import { FailureNote, Field, Sheet, dangerButton, inputClass } from "@/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import {
@@ -149,7 +143,7 @@ export function TrainingSheet({ date, units, session, title, onClose }: Props) {
   const failed = save.error ?? remove.error;
 
   return (
-    <FoodDialog
+    <Sheet
       title={
         session ? (title ?? `${activityLabel(session.activity_type)} workout`) : "Log a workout"
       }
@@ -268,7 +262,7 @@ export function TrainingSheet({ date, units, session, title, onClose }: Props) {
                   },
                 ])
               }
-              className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-2xl border border-line-strong bg-card px-4 text-sm font-semibold text-ink [@media(hover:hover)]:hover:bg-cream"
+              className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-2xl bg-cream-deep px-4 text-sm font-semibold text-ink [@media(hover:hover)]:hover:bg-line"
             >
               <Plus /> Add exercise
             </button>
@@ -297,7 +291,7 @@ export function TrainingSheet({ date, units, session, title, onClose }: Props) {
               : "That didn't reach Koach. What you typed is still here."}
         </FailureNote>
       )}
-    </FoodDialog>
+    </Sheet>
   );
 }
 
@@ -415,7 +409,7 @@ function ExerciseBlock({
                       aria-pressed="false"
                       aria-label={`${spoken}: bodyweight`}
                       onClick={() => onSet(set.key, { bodyweight: true, load: "" })}
-                      className="min-h-11 shrink-0 rounded-xl border border-line-strong bg-card px-1.5 text-2xs font-semibold text-muted"
+                      className="min-h-11 shrink-0 rounded-xl bg-cream-deep px-1.5 text-2xs font-semibold text-muted"
                     >
                       BW
                     </button>

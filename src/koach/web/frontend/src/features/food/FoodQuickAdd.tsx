@@ -1,8 +1,8 @@
 import { apiFetch } from "@/lib/api";
+import { FailureNote, sectionTitle } from "@/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { DrinkSheet } from "./DrinkSheet";
-import { FailureNote } from "./FoodDialog";
 import { MealSheet } from "./MealSheet";
 import { type Units, type UsualMeal, nutrientText, usualMealsQuery } from "./food";
 
@@ -16,7 +16,7 @@ export function FoodQuickAdd({ date, units }: { date: string; units: Units }) {
   return (
     <section aria-labelledby="food-title" className="space-y-3 rounded-3xl bg-card p-4 shadow-soft">
       <div className="flex items-center justify-between gap-2">
-        <h2 id="food-title" className="font-display text-lg font-semibold">
+        <h2 id="food-title" className={sectionTitle}>
           Food
         </h2>
         <div className="-mr-2 flex gap-1">

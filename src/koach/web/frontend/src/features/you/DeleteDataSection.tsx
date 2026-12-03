@@ -1,4 +1,5 @@
 import { ApiError, apiFetch } from "@/lib/api";
+import { sectionTitle, sheetClass } from "@/ui";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
@@ -12,7 +13,7 @@ export function DeleteDataSection() {
       className="space-y-3 rounded-3xl bg-card p-4 shadow-soft"
     >
       <div>
-        <h2 id="delete-title" className="font-display text-lg font-semibold">
+        <h2 id="delete-title" className={sectionTitle}>
           Your data
         </h2>
         <p className="text-sm text-muted">
@@ -71,7 +72,7 @@ function ConfirmDelete({ onCancel }: { onCancel: () => void }) {
         event.preventDefault();
         if (!busy) onCancel();
       }}
-      className="fixed inset-x-0 top-auto bottom-0 m-0 h-fit w-full max-w-none rounded-t-3xl bg-card p-0 text-ink shadow-dock backdrop:bg-ink/40 md:inset-0 md:m-auto md:max-w-md md:rounded-3xl"
+      className={`${sheetClass} overflow-y-auto`}
     >
       <div className="space-y-4 p-5 pb-[max(var(--safe-bottom),1.25rem)] md:pb-5">
         <h2 id="confirm-delete-title" className="font-display text-xl font-semibold">
@@ -98,7 +99,7 @@ function ConfirmDelete({ onCancel }: { onCancel: () => void }) {
             type="button"
             disabled={busy}
             onClick={confirm}
-            className="inline-flex min-h-11 items-center justify-center rounded-2xl bg-danger px-4 text-sm font-semibold text-white transition-[background-color,transform] active:scale-[0.98] disabled:opacity-50"
+            className="inline-flex min-h-11 items-center justify-center rounded-2xl bg-danger px-4 text-sm font-semibold text-card transition-[background-color,transform] active:scale-[0.98] disabled:opacity-50"
           >
             {busy ? "Deleting…" : failure ? "Delete again" : "Delete everything"}
           </button>
@@ -106,7 +107,7 @@ function ConfirmDelete({ onCancel }: { onCancel: () => void }) {
             type="button"
             disabled={busy}
             onClick={onCancel}
-            className="inline-flex min-h-11 items-center justify-center rounded-2xl border border-line-strong bg-card px-4 text-sm font-semibold text-ink transition-[background-color,transform] hover:bg-cream active:scale-[0.98] disabled:opacity-50"
+            className="inline-flex min-h-11 items-center justify-center rounded-2xl bg-cream-deep px-4 text-sm font-semibold text-ink transition-[background-color,transform] hover:bg-line active:scale-[0.98] disabled:opacity-50"
           >
             Cancel
           </button>

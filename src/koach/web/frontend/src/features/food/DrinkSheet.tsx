@@ -1,7 +1,7 @@
 import { ApiError, apiFetch } from "@/lib/api";
+import { FailureNote, Field, Sheet, dangerButton, inputClass } from "@/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { FailureNote, Field, FoodDialog, dangerButton, inputClass } from "./FoodDialog";
 import { type Drink, type Entry, type Units, displayVolume, volumeUnit } from "./food";
 import { amount } from "./portions";
 
@@ -79,7 +79,7 @@ export function DrinkSheet({ date, units, entry, onClose }: Props) {
     !!drink?.estimated.includes(column) && typed === saved;
 
   return (
-    <FoodDialog
+    <Sheet
       title={entry ? "Edit drink" : "Add a drink"}
       busy={busy}
       onClose={onClose}
@@ -160,6 +160,6 @@ export function DrinkSheet({ date, units, entry, onClose }: Props) {
               : "That didn't reach Koach. What you typed is still here."}
         </FailureNote>
       )}
-    </FoodDialog>
+    </Sheet>
   );
 }

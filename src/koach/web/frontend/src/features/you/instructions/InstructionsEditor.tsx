@@ -14,7 +14,7 @@ import {
 } from "./instructions";
 
 const primary =
-  "inline-flex min-h-11 items-center justify-center rounded-2xl bg-pine px-5 text-sm font-semibold text-white transition-[background-color,transform] active:scale-[0.98] disabled:opacity-50 [@media(hover:hover)]:hover:bg-pine-strong";
+  "inline-flex min-h-11 items-center justify-center rounded-2xl bg-pine px-5 text-sm font-semibold text-on-pine transition-[background-color,transform] active:scale-[0.98] disabled:opacity-50 [@media(hover:hover)]:hover:brightness-110";
 
 /** The Instructions screen: write them, see them as the agent's text renders, save. */
 export function InstructionsEditor() {

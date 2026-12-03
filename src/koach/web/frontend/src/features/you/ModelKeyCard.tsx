@@ -1,3 +1,4 @@
+import { sectionTitle } from "@/ui";
 import { type FormEvent, useState } from "react";
 import {
   type ModelKey,
@@ -10,7 +11,7 @@ import {
 
 const card = "space-y-3 rounded-3xl bg-card p-4 shadow-soft";
 const primary =
-  "inline-flex min-h-11 items-center justify-center rounded-2xl bg-pine px-4 text-sm font-semibold text-card transition-[background-color,transform] hover:bg-pine-strong active:scale-[0.98] disabled:opacity-60";
+  "inline-flex min-h-11 items-center justify-center rounded-2xl bg-pine px-4 text-sm font-semibold text-on-pine transition-[background-color,transform] hover:brightness-110 active:scale-[0.98] disabled:opacity-60";
 const dangerButton =
   "inline-flex min-h-11 items-center justify-center rounded-2xl px-4 text-sm font-semibold text-danger transition-[background-color,transform] hover:bg-danger-soft active:scale-[0.98] disabled:opacity-60";
 
@@ -71,7 +72,7 @@ function Current({ modelKey }: { modelKey: ModelKey }) {
   if (modelKey.source === null) {
     return (
       <section aria-labelledby="key-title" className="space-y-1 rounded-3xl bg-pine-soft/70 p-4">
-        <h2 id="key-title" className="font-display text-lg font-semibold text-pine-strong">
+        <h2 id="key-title" className="text-label font-semibold text-pine-strong">
           No key yet
         </h2>
         <p className="text-sm text-ink">
@@ -84,7 +85,7 @@ function Current({ modelKey }: { modelKey: ModelKey }) {
   return (
     <section aria-labelledby="key-title" className={card}>
       <div className="space-y-1">
-        <h2 id="key-title" className="font-display text-lg font-semibold">
+        <h2 id="key-title" className={sectionTitle}>
           {modelKey.source === "provisioned" ? "Koach provides your key" : "Your own key"}
         </h2>
         <p className="text-sm text-muted">
@@ -123,7 +124,7 @@ function PasteKey({ replacing }: { replacing: boolean }) {
   };
   return (
     <form aria-labelledby="paste-title" onSubmit={submit} className={card}>
-      <h2 id="paste-title" className="font-display text-lg font-semibold">
+      <h2 id="paste-title" className={sectionTitle}>
         {replacing ? "Use another key" : "Paste your key"}
       </h2>
       <div className="space-y-1">

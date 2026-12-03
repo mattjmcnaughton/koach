@@ -10,6 +10,16 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="theme-color" content="#f4f3ee" />
+    <!-- The theme before the first paint, so a dark phone never flashes cream (src/ui/theme.ts). -->
+    <script>
+      (function () {
+        var choice = null;
+        try { choice = localStorage.getItem("koach.theme"); } catch (e) {}
+        var dark = choice === "dark" || (choice !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
+        document.documentElement.dataset.theme = dark ? "dark" : "light";
+        document.querySelector('meta[name="theme-color"]').content = dark ? "#121715" : "#f4f3ee";
+      })();
+    </script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Koach</title>
   </head>

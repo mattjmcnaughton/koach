@@ -353,7 +353,7 @@ test("Today: rings, habits, the log and the chips through the morning and aftern
   await expect(weigh.getByLabel("Weight in lb")).toHaveAttribute("placeholder", "Last: 174.2");
   await expect(weigh.getByLabel("Weight in lb")).toHaveValue("");
   await shot(page, "today-weigh-in");
-  await weigh.getByRole("button", { name: "Cancel" }).click();
+  await weigh.getByRole("button", { name: "Close" }).click();
 
   // The usual breakfast in one tap. A tap that doesn't reach Koach says so, and
   // tapping again records the meal once (NFR-3, constitution 3.4); the log,

@@ -1,4 +1,5 @@
 import type { Series } from "@/features/charts/series";
+import { Icon, IconButton, secondaryButton } from "@/ui";
 import { GoalChartPreview } from "./GoalChart";
 import { LinkChips, useServe } from "./Links";
 import { RecordMarks } from "./RecordMarks";
@@ -20,7 +21,6 @@ import {
   weeksLabel,
 } from "./goalStatus";
 import type { Served } from "./served";
-import { Icon, IconButton, secondaryButton } from "./ui";
 
 export type GoalActions = {
   editGoal: (goal: Goal) => void;

@@ -1,5 +1,5 @@
-import { Sheet } from "@/features/season/ui";
 import { ApiError } from "@/lib/api";
+import { Sheet, saveLabel } from "@/ui";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 
@@ -57,7 +57,7 @@ export function ConfirmSheet({
       title={title}
       busy={save.isPending}
       error={save.error}
-      submitLabel="Confirm"
+      submitLabel={saveLabel("Confirm", save.isPending, save.error)}
       onSubmit={() => !empty && save.mutate()}
       onClose={onClose}
       closeOnly={empty}

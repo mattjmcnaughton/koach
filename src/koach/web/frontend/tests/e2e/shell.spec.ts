@@ -38,6 +38,13 @@ test("each tab opens from the navigation", async ({ page }, testInfo) => {
   }
 });
 
+// A control's hit area: its box, grown to 44 × 44 where tap-44 extends it (design.md).
+const hitArea = (el: Element) => {
+  const box = el.getBoundingClientRect();
+  const grown = el.classList.contains("tap-44") ? 44 : 0;
+  return { width: Math.max(box.width, grown), height: Math.max(box.height, grown) };
+};
+
 test("every tap target is at least 44 × 44 px", async ({ page }) => {
   await page.goto("/");
   for (const tab of tabs) {
@@ -46,10 +53,13 @@ test("every tap target is at least 44 × 44 px", async ({ page }) => {
     const targets = page.locator("a, button, input, select, textarea, [role=button], [tabindex]");
     await expect(targets).not.toHaveCount(0);
     for (const target of await targets.all()) {
-      const box = await target.boundingBox();
-      expect(box, await target.evaluate((el) => el.outerHTML)).not.toBeNull();
-      expect(box?.width ?? 0).toBeGreaterThanOrEqual(44);
-      expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+      expect(
+        await target.boundingBox(),
+        await target.evaluate((el) => el.outerHTML),
+      ).not.toBeNull();
+      const box = await target.evaluate(hitArea);
+      expect(box.width).toBeGreaterThanOrEqual(44);
+      expect(box.height).toBeGreaterThanOrEqual(44);
     }
   }
 });

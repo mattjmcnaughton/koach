@@ -1,11 +1,4 @@
 import {
-  FailureNote,
-  Field,
-  FoodDialog,
-  dangerButton,
-  inputClass,
-} from "@/features/food/FoodDialog";
-import {
   MAX_RULE,
   type Rule,
   ruleFor,
@@ -14,6 +7,7 @@ import {
   writeRule,
 } from "@/features/progression/rules";
 import { ApiError, apiFetch } from "@/lib/api";
+import { FailureNote, Field, Sheet, dangerButton, inputClass } from "@/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Plus } from "./TrainingSheet";
@@ -63,7 +57,7 @@ export function WorkoutsSheet({ onClose }: { onClose: () => void }) {
       />
     );
   return (
-    <FoodDialog
+    <Sheet
       title="Your workouts"
       busy={false}
       onClose={onClose}
@@ -74,7 +68,7 @@ export function WorkoutsSheet({ onClose }: { onClose: () => void }) {
         type="button"
         disabled={!library.data}
         onClick={() => setEditing("new")}
-        className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-2xl border border-line-strong bg-card px-4 text-sm font-semibold text-ink [@media(hover:hover)]:hover:bg-cream"
+        className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-2xl bg-cream-deep px-4 text-sm font-semibold text-ink [@media(hover:hover)]:hover:bg-line"
       >
         <Plus /> New workout
       </button>
@@ -102,7 +96,7 @@ export function WorkoutsSheet({ onClose }: { onClose: () => void }) {
           ))}
         </ul>
       )}
-    </FoodDialog>
+    </Sheet>
   );
 }
 
@@ -186,7 +180,7 @@ function TemplateSheet({
   const failed = save.error ?? remove.error;
 
   return (
-    <FoodDialog
+    <Sheet
       title={template ? template.name : "New workout"}
       busy={busy}
       onClose={onClose}
@@ -252,7 +246,7 @@ function TemplateSheet({
                 : "That didn't reach Koach. What you typed is still here.")}
         </FailureNote>
       )}
-    </FoodDialog>
+    </Sheet>
   );
 }
 
@@ -300,7 +294,7 @@ export function ExerciseListEditor({
             },
           ])
         }
-        className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-2xl border border-line-strong bg-card px-4 text-sm font-semibold text-ink [@media(hover:hover)]:hover:bg-cream"
+        className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-2xl bg-cream-deep px-4 text-sm font-semibold text-ink [@media(hover:hover)]:hover:bg-line"
       >
         <Plus /> Add exercise
       </button>

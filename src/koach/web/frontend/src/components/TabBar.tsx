@@ -70,7 +70,7 @@ export function TabBar() {
       aria-label="Main"
       className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-card pb-safe md:sticky md:top-0 md:h-dvh md:w-56 md:border-t-0 md:border-r md:bg-card md:pt-[max(var(--safe-top),1.5rem)] md:pr-3 md:pl-[max(var(--safe-left),0.75rem)]"
     >
-      <p className="hidden items-center gap-2.5 px-3 pb-6 font-display text-2xl font-semibold text-pine-strong md:flex">
+      <p className="hidden items-center gap-2.5 px-3 pb-6 font-display text-2xl font-medium text-pine-strong md:flex">
         <img src="/icons/favicon.svg" alt="" className="size-7" />
         Koach
       </p>

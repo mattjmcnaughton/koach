@@ -1,7 +1,7 @@
-import { FailureNote, inputClass } from "@/features/food/FoodDialog";
 import { todayIn } from "@/features/log/measurements";
 import { shortDate } from "@/features/season/format";
 import { apiFetch } from "@/lib/api";
+import { FailureNote, inputClass } from "@/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { type Exercise, displayLoad } from "./training";
@@ -113,7 +113,7 @@ export function TrainingMaxes({ exercise }: { exercise: Exercise }) {
           type="button"
           disabled={!valid || set.isPending}
           onClick={() => set.mutate()}
-          className="inline-flex min-h-11 items-center rounded-2xl bg-pine px-4 text-sm font-semibold text-white disabled:opacity-50"
+          className="inline-flex min-h-11 items-center rounded-2xl bg-pine px-4 text-sm font-semibold text-on-pine disabled:opacity-50"
         >
           {set.isPending ? "Setting…" : "Set"}
         </button>

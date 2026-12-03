@@ -1,9 +1,10 @@
 import { apiFetch } from "@/lib/api";
 import type { components } from "@/lib/api.gen";
+import { Field, Segmented, Sheet, inputClass, saveLabel } from "@/ui";
 import { useState } from "react";
 import { HabitChart } from "./GoalChart";
 import type { Habit, Target, Units } from "./format";
-import { Choice, Field, Sheet, blankToNull, decimal, inputClass, useSave } from "./ui";
+import { blankToNull, decimal, useSave } from "./ui";
 
 type HabitIn = components["schemas"]["HabitIn"];
 
@@ -84,7 +85,7 @@ function TargetFields({
 }) {
   return (
     <>
-      <Choice
+      <Segmented
         legend="Target"
         columns={4}
         value={direction}
@@ -216,7 +217,7 @@ export function AddHabitSheet({
       title="Add habit"
       busy={save.isPending}
       error={save.error}
-      submitLabel="Add habit"
+      submitLabel={saveLabel("Add habit", save.isPending, save.error)}
       onSubmit={() => save.mutate()}
       onClose={onClose}
     >
@@ -232,8 +233,8 @@ export function AddHabitSheet({
               onClick={() => usePreset(preset)}
               className={`inline-flex min-h-11 items-center rounded-full border px-3.5 text-sm font-semibold transition-[background-color,border-color,color,transform] duration-300 active:scale-95 ${
                 title === preset.title
-                  ? "border-pine bg-pine-soft text-pine-strong"
-                  : "border-edge bg-card text-ink [@media(hover:hover)]:hover:bg-cream"
+                  ? "border-transparent bg-pine-soft text-pine-strong"
+                  : "border-transparent bg-cream-deep text-ink [@media(hover:hover)]:hover:bg-line"
               }`}
             >
               {preset.title}
@@ -263,7 +264,7 @@ export function AddHabitSheet({
           />
         )}
       </Field>
-      <Choice
+      <Segmented
         legend="Each"
         value={period}
         options={[
@@ -399,7 +400,7 @@ export function EditHabitSheet({
       title={removing ? "Remove this habit?" : "Edit habit"}
       busy={save.isPending}
       error={save.error}
-      submitLabel={removing ? "Remove habit" : "Save"}
+      submitLabel={saveLabel(removing ? "Remove habit" : "Save", save.isPending, save.error)}
       onSubmit={() => save.mutate()}
       onClose={removing ? () => setRemoving(false) : onClose}
       remove={removing ? undefined : { label: "Remove habit", onClick: () => setRemoving(true) }}

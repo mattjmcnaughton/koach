@@ -29,6 +29,7 @@ const colors = [
   "stone-soft",
   "danger",
   "danger-soft",
+  "chart",
   "on-pine",
 ];
 
@@ -43,6 +44,12 @@ const fontSize: Record<string, [string, string]> = {
   xl: ["1.375rem", "1.75rem"],
   "2xl": ["1.625rem", "2rem"],
   "3xl": ["2rem", "2.25rem"],
+  // A section's label (sans, semibold).
+  label: ["1.0625rem", "1.375rem"],
+  // A lead number, such as 420 of 2,150 kcal.
+  stat: ["1.375rem", "1.75rem"],
+  // A screen title on a phone; 3xl from md.
+  title: ["1.75rem", "2rem"],
 };
 
 export default {
@@ -58,15 +65,22 @@ export default {
         sans: "var(--font-sans)",
       },
       fontSize,
-      // 20 for a card or sheet, 14 for a control, 12 for an input or inset.
+      // 14 for a card, 10 for a button or inset, 8 for an input; a sheet keeps
+      // 20 on its top corners (design.md, Radius).
       borderRadius: {
-        xl: "0.75rem",
-        "2xl": "0.875rem",
-        "3xl": "1.25rem",
+        xl: "0.5rem",
+        "2xl": "0.625rem",
+        "3xl": "0.875rem",
+        sheet: "1.25rem",
       },
       boxShadow: {
         soft: "var(--shadow-soft)",
         dock: "var(--shadow-dock)",
+        pop: "var(--shadow-pop)",
+        sheet: "var(--shadow-sheet)",
+      },
+      transitionTimingFunction: {
+        out: "var(--ease-out)",
       },
     },
   },

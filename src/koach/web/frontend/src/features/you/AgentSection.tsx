@@ -1,4 +1,5 @@
 import { ApiError, type ApiResult, apiFetch } from "@/lib/api";
+import { sectionTitle } from "@/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ApiKeysRow } from "./ApiKeysRow";
@@ -62,7 +63,7 @@ export function AgentSection() {
       aria-labelledby="agent-title"
       className="space-y-3 rounded-3xl bg-card p-4 shadow-soft"
     >
-      <h2 id="agent-title" className="font-display text-lg font-semibold">
+      <h2 id="agent-title" className={sectionTitle}>
         Agent
       </h2>
       <AgentModeChoice which="agent" />

@@ -186,7 +186,7 @@ test("Week shows plan items and planned rest; Done, rest replaced, planning, Ear
   // The session sheet is titled with the workout's name, never "Edit workout".
   const details = page.getByRole("dialog", { name: "Strength A" });
   await expect(details).toBeVisible();
-  await details.getByRole("button", { name: "Cancel" }).click();
+  await details.getByRole("button", { name: "Close" }).click();
   await expect(details).toBeHidden();
   await expect(row("Strength A", today)).toContainText("Partly done");
   await page.reload();

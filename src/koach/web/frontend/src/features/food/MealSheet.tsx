@@ -1,7 +1,7 @@
 import { ApiError, apiFetch } from "@/lib/api";
+import { FailureNote, Field, Sheet, dangerButton, inputClass } from "@/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { FailureNote, Field, FoodDialog, dangerButton, inputClass } from "./FoodDialog";
 import { PortionsEditor } from "./PortionsEditor";
 import { type Entry, type Meal, NUTRIENTS, type Nutrient, nutrientText } from "./food";
 import {
@@ -134,7 +134,7 @@ export function MealSheet({ date, entry, onClose }: Props) {
     !!savedTotals?.estimated.includes(n) && sameNumber(totals[n], savedTotals[n]);
 
   return (
-    <FoodDialog
+    <Sheet
       title={entry ? "Edit meal" : "Add a meal"}
       busy={busy}
       onClose={onClose}
@@ -191,8 +191,8 @@ export function MealSheet({ date, entry, onClose }: Props) {
               key={choice.label}
               className={`relative flex min-h-11 items-center justify-center rounded-xl border px-2 text-sm font-semibold transition-colors ${
                 byPortions === choice.value
-                  ? "border-pine bg-pine-soft text-pine-strong"
-                  : "border-edge bg-card text-ink [@media(hover:hover)]:hover:bg-cream"
+                  ? "border-transparent bg-pine-soft text-pine-strong"
+                  : "border-transparent bg-cream-deep text-ink [@media(hover:hover)]:hover:bg-line"
               }`}
             >
               <input
@@ -264,6 +264,6 @@ export function MealSheet({ date, entry, onClose }: Props) {
                 : "That didn't reach Koach. What you typed is still here."}
         </FailureNote>
       )}
-    </FoodDialog>
+    </Sheet>
   );
 }

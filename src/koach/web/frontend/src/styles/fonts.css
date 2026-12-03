@@ -1,20 +1,11 @@
 /*
- * Koach's two typefaces (docs/product/design.md, Type), the same Latin subsets
- * the prototype embeds. Koach Sans is Source Sans 3 and Koach Serif is Newsreader,
- * both under the SIL OFL (public/fonts/OFL.txt). They replace the system stack so
- * Koach looks the same on every device.
+ * Koach's two typefaces (docs/product/design.md, Type), Latin subsets. Koach Sans
+ * is Figtree, the interface face Accanto uses, and Koach Serif is Newsreader, for
+ * the person's own names; both under the SIL OFL (public/fonts/OFL.txt). They
+ * replace the system stack so Koach looks the same on every device.
  */
 @font-face {
   font-family: "Koach Sans";
-  src: url("/fonts/koach-sans.woff2") format("woff2");
-  font-weight: 400 700;
-  font-style: normal;
-  font-display: swap;
-}
-
-/* Figtree, the redesign's sans (Koach design audit); only the connect pages use it so far. */
-@font-face {
-  font-family: "Koach Figtree";
   src: url("/fonts/koach-sans-figtree.woff2") format("woff2");
   font-weight: 300 900;
   font-style: normal;

@@ -1,9 +1,9 @@
-import { FailureNote, FoodDialog, inputClass } from "@/features/food/FoodDialog";
 import { clock } from "@/features/season/format";
 import type { Exercise, Units } from "@/features/training/training";
 import type { PlanItem } from "@/features/week/plans";
 import { ApiError, apiFetch } from "@/lib/api";
 import type { components } from "@/lib/api.gen";
+import { FailureNote, Sheet, inputClass } from "@/ui";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import {
@@ -111,7 +111,7 @@ export function RecordRunSheet({
     list.map((v, j) => (j === i ? value : v));
 
   return (
-    <FoodDialog
+    <Sheet
       title={`Record ${workout?.name ?? "run"}`}
       busy={record.isPending}
       onClose={onClose}
@@ -198,6 +198,6 @@ export function RecordRunSheet({
             : "That didn't reach Koach. What you typed is still here; Finish again."}
         </FailureNote>
       )}
-    </FoodDialog>
+    </Sheet>
   );
 }

@@ -1,6 +1,7 @@
 import { RequestAccess } from "@/components/RequestAccess";
 import { CONNECT_PATH, rememberReturn, rememberedReturn } from "@/features/connect/connect";
 import { ApiError, apiFetch } from "@/lib/api";
+import { sectionTitle } from "@/ui";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 
@@ -68,12 +69,12 @@ function SignIn() {
     <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center gap-4 px-4 pt-safe pb-safe">
       <header className="flex items-center gap-3 px-1">
         <img src="/icons/favicon.svg" alt="" className="size-10" />
-        <h1 className="font-display text-3xl font-semibold text-pine-strong">Koach</h1>
+        <h1 className="font-display text-title font-medium md:text-3xl text-pine-strong">Koach</h1>
       </header>
 
       {refused === "not_allowed" ? (
         <section className="space-y-3 rounded-3xl bg-pine-soft/70 p-4">
-          <h2 className="font-display text-lg font-semibold">Not on the list yet</h2>
+          <h2 className={sectionTitle}>Not on the list yet</h2>
           <p className="text-sm text-muted">
             Koach is only open to people who've been invited, and that account isn't one of them.
             Leave your email and you'll hear back when there's room, or sign in with the address you
@@ -95,7 +96,7 @@ function SignIn() {
             // Q12 default, awaiting Matt: an app on the iPhone opens this in
             // Safari or its own browser, which signs in once on its own.
             <>
-              <h2 className="font-display text-lg font-semibold">Sign in to connect an app</h2>
+              <h2 className={sectionTitle}>Sign in to connect an app</h2>
               <p className="text-sm text-muted">
                 An app asked to connect to your Koach. Sign in, and you'll see who's asking before
                 anything connects. This browser signs in on its own, even if you're signed in to the
@@ -104,7 +105,7 @@ function SignIn() {
             </>
           ) : (
             <>
-              <h2 className="font-display text-lg font-semibold">Welcome back</h2>
+              <h2 className={sectionTitle}>Welcome back</h2>
               <p className="text-sm text-muted">
                 Your season, plans and log, in one place. Sign in to pick up where you left off.
               </p>
@@ -119,7 +120,7 @@ function SignIn() {
             type="button"
             disabled={busy}
             onClick={() => start(false)}
-            className="inline-flex min-h-11 w-full items-center justify-center rounded-2xl bg-pine px-4 text-sm font-semibold text-white transition-[background-color,transform] hover:bg-pine-strong active:scale-[0.98] disabled:opacity-50"
+            className="inline-flex min-h-11 w-full items-center justify-center rounded-2xl bg-pine px-4 text-sm font-semibold text-on-pine transition-[background-color,transform] hover:brightness-110 active:scale-[0.98] disabled:opacity-50"
           >
             {error ? "Sign in again" : "Sign in"}
           </button>
@@ -131,7 +132,7 @@ function SignIn() {
           className="space-y-3 rounded-3xl bg-pine-soft/70 p-4"
         >
           <div>
-            <h2 id="request-title" className="font-display text-lg font-semibold">
+            <h2 id="request-title" className={sectionTitle}>
               New to Koach?
             </h2>
             <p className="text-sm text-muted">

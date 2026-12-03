@@ -215,8 +215,8 @@ test("Week: the confirmation sheet lists the plans, refreshes on a conflict, and
   const lines = sheet.getByRole("list", { name: "What will change" }).getByRole("listitem");
   await expect(lines).toHaveText(["Planned rest", "Easy run"]);
 
-  // Cancel changes nothing.
-  await sheet.getByRole("button", { name: "Cancel" }).click();
+  // Closing changes nothing.
+  await sheet.getByRole("button", { name: "Close" }).click();
   await expect(sheet).toBeHidden();
   await page.reload();
   await expect(row).toContainText("Easy run");

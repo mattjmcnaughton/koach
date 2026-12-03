@@ -6,8 +6,10 @@ import { createRoot } from "react-dom/client";
 import { routeTree } from "./routeTree.gen";
 import "./index.css";
 import { registerWorker } from "./lib/push";
+import { watchSystemTheme } from "./ui/theme";
 
 registerWorker();
+watchSystemTheme();
 
 const queryClient = new QueryClient();
 const router = createRouter({ routeTree });

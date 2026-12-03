@@ -21,10 +21,47 @@
     -webkit-font-smoothing: antialiased;
   }
 
+  h1.font-display,
+  .text-title.font-display {
+    letter-spacing: -0.018em;
+  }
+
   .font-display {
     letter-spacing: -0.012em;
     font-variant-numeric: lining-nums tabular-nums;
     text-wrap: balance;
+  }
+
+  /* A sheet rises from the bottom on a phone and settles in place from md up;
+   * its scrim fades in under it (design.md, Motion). */
+  dialog.ui-sheet[open] {
+    animation: sheet-rise 0.22s var(--ease-out);
+  }
+  dialog.ui-sheet::backdrop {
+    background: var(--color-scrim);
+    animation: scrim-in 0.2s ease-out;
+  }
+  @media (min-width: 768px) {
+    dialog.ui-sheet[open] {
+      animation-name: sheet-pop;
+    }
+  }
+  @keyframes sheet-rise {
+    from {
+      transform: translateY(2rem);
+      opacity: 0.4;
+    }
+  }
+  @keyframes sheet-pop {
+    from {
+      transform: translateY(0.5rem);
+      opacity: 0;
+    }
+  }
+  @keyframes scrim-in {
+    from {
+      opacity: 0;
+    }
   }
 
   :focus-visible {
@@ -41,7 +78,8 @@
   @media (prefers-reduced-motion: reduce) {
     *,
     *::before,
-    *::after {
+    *::after,
+    ::backdrop {
       animation-duration: 0.01ms !important;
       transition-duration: 0.01ms !important;
     }
@@ -49,6 +87,22 @@
 }
 
 @layer utilities {
+  /* A control drawn smaller than 44 points still answers a 44-point tap (NFR-4). */
+  .tap-44 {
+    position: relative;
+  }
+  .tap-44::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 100%;
+    height: 100%;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+    transform: translate(-50%, -50%);
+  }
+
   .pt-safe {
     padding-top: var(--safe-top);
   }

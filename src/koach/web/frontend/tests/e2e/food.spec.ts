@@ -117,7 +117,7 @@ test("Today records meals with portions or totals, drinks and usual meals", asyn
   await expect(bad.getByRole("alert")).toHaveText("Enter amounts of 0 or more.");
   await expect(bad.getByLabel("What")).toHaveValue("Water");
   await shot(page, "food-invalid");
-  await bad.getByRole("button", { name: "Cancel" }).click();
+  await bad.getByRole("button", { name: "Close" }).click();
 
   // Editing the meal changes its portions; deleting removes it.
   await log.getByRole("button", { name: /Dinner out/ }).click();

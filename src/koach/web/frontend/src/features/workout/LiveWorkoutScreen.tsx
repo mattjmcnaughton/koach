@@ -1,9 +1,9 @@
-import { FailureNote, FoodDialog, inputClass, primaryButton } from "@/features/food/FoodDialog";
 import type { Goal } from "@/features/season/format";
 import { FinishSheet } from "@/features/today/FinishSheet";
 import { focusOf } from "@/features/today/planText";
 import { type Exercise, type RecordedSet, activityLabel } from "@/features/training/training";
 import { ApiError, apiFetch } from "@/lib/api";
+import { FailureNote, Sheet, inputClass, primaryButton } from "@/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
@@ -349,7 +349,7 @@ function Live({
       <header className="sticky top-0 z-10 -mx-4 flex items-center justify-between gap-3 bg-cream/95 px-4 pt-2 pb-2 backdrop-blur">
         <div className="min-w-0">
           <p className="text-xs text-muted">{plan ? `From plan · ${day}` : `Started · ${day}`}</p>
-          <h1 className="truncate font-display text-2xl leading-tight font-semibold">{name}</h1>
+          <h1 className="truncate font-display text-2xl leading-tight font-medium">{name}</h1>
         </div>
         <div className="flex shrink-0 items-center gap-3">
           <div className="text-right">
@@ -497,7 +497,7 @@ function Live({
                         aria-label={done ? `Untick ${label(row)}` : `Tick ${label(row)}`}
                         aria-pressed={done}
                         onClick={() => tick(row, before)}
-                        className={`flex h-10 items-center justify-center rounded-xl border-[1.5px] text-base font-bold transition-[background-color,border-color,color,transform] duration-150 active:scale-95 ${done ? "border-pine bg-pine text-white" : "border-edge bg-card text-faint"}`}
+                        className={`flex h-10 items-center justify-center rounded-xl border-[1.5px] text-base font-bold transition-[background-color,border-color,color,transform] duration-150 active:scale-95 ${done ? "border-pine bg-pine text-on-pine" : "border-edge bg-card text-faint"}`}
                       >
                         ✓
                       </button>
@@ -553,7 +553,7 @@ function Live({
 
       <div
         aria-live="polite"
-        className={`fixed inset-x-3 bottom-[calc(var(--safe-bottom)+4.5rem)] z-20 mx-auto flex max-w-lg items-center justify-between gap-3 rounded-2xl bg-pine-strong px-4 py-2.5 text-white shadow-dock transition-[opacity,transform] duration-300 motion-reduce:transition-none md:bottom-28 ${rest ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-5 opacity-0"}`}
+        className={`fixed inset-x-3 bottom-[calc(var(--safe-bottom)+4.5rem)] z-20 mx-auto flex max-w-lg items-center justify-between gap-3 rounded-2xl bg-pine-strong px-4 py-2.5 text-card shadow-dock transition-[opacity,transform] duration-300 motion-reduce:transition-none md:bottom-28 ${rest ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-5 opacity-0"}`}
       >
         <div>
           <p className="text-xs opacity-85">Rest{rest?.next ? ` · next: ${rest.next}` : ""}</p>
@@ -574,7 +574,7 @@ function Live({
               tabIndex={rest ? 0 : -1}
               aria-label={by < 0 ? "15 seconds less rest" : "15 seconds more rest"}
               onClick={() => setRest((r) => (r ? { ...r, endsAt: r.endsAt + by * 1000 } : r))}
-              className="min-h-10 rounded-xl bg-white/15 px-2.5 text-sm font-semibold"
+              className="min-h-10 rounded-xl bg-card/15 px-2.5 text-sm font-semibold"
             >
               {text}
             </button>
@@ -583,7 +583,7 @@ function Live({
             type="button"
             tabIndex={rest ? 0 : -1}
             onClick={() => setRest(null)}
-            className="min-h-10 rounded-xl bg-white/15 px-2.5 text-sm font-semibold"
+            className="min-h-10 rounded-xl bg-card/15 px-2.5 text-sm font-semibold"
           >
             Skip
           </button>
@@ -601,7 +601,7 @@ function Live({
         />
       )}
       {discarding && (
-        <FoodDialog
+        <Sheet
           title={`Discard ${name}?`}
           busy={discard.isPending}
           onClose={() => setDiscarding(false)}
@@ -613,7 +613,7 @@ function Live({
             The sets ticked so far are deleted{plan ? ", and the plan stays unrecorded" : ""}.
           </p>
           {discard.isError && <FailureNote>Koach couldn't discard it. Try again.</FailureNote>}
-        </FoodDialog>
+        </Sheet>
       )}
       {finishing && (
         <FinishSheet
@@ -646,7 +646,7 @@ function ExercisePicker({
   const [query, setQuery] = useState("");
   const found = library.filter((e) => e.name.toLowerCase().includes(query.trim().toLowerCase()));
   return (
-    <FoodDialog
+    <Sheet
       title="Add exercise"
       busy={false}
       onClose={onClose}
@@ -674,6 +674,6 @@ function ExercisePicker({
           </li>
         ))}
       </ul>
-    </FoodDialog>
+    </Sheet>
   );
 }

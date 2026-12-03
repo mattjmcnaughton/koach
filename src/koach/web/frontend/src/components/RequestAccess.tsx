@@ -79,7 +79,7 @@ export function RequestAccess({ autoFocus }: { autoFocus?: boolean }) {
       <button
         type="submit"
         disabled={state === "sending"}
-        className="inline-flex min-h-11 w-full items-center justify-center rounded-2xl border border-line-strong bg-card px-4 text-sm font-semibold text-ink transition-[background-color,transform] hover:bg-cream active:scale-[0.98] disabled:opacity-50"
+        className="inline-flex min-h-11 w-full items-center justify-center rounded-2xl bg-cream-deep px-4 text-sm font-semibold text-ink transition-[background-color,transform] hover:bg-line active:scale-[0.98] disabled:opacity-50"
       >
         Request access
       </button>
