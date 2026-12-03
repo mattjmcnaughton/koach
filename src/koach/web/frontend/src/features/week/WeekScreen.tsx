@@ -212,6 +212,7 @@ function DayRow({
   const workouts = entries?.filter((e) => e.kind === "training_session" && !linked.has(e.id)) ?? [];
   const rest = entries?.filter((e) => e.kind !== "training_session") ?? [];
   const count = rest.length;
+  const steps = rest.find((e) => e.measurement?.kind === "steps");
   const offers = planOffers(
     plans,
     workouts.map((w) => ({ id: w.id, activity_type: sessions.get(w.id)?.activity_type })),
@@ -331,7 +332,7 @@ function DayRow({
               }}
               className={addClass}
             >
-              Plan something
+              Plan a workout
             </button>
           )}
           {!off && !plans.rest?.outcome && (
@@ -342,7 +343,7 @@ function DayRow({
               onClick={() => toggleRest.mutate()}
               className={addClass}
             >
-              {plans.rest ? "Not a rest day" : "Rest day"}
+              {plans.rest ? "Remove rest day" : "Plan a rest day"}
             </button>
           )}
           <button
@@ -355,24 +356,29 @@ function DayRow({
             }
             className={addClass}
           >
-            {off ? "Clear off day" : "Off day"}
+            {off ? "Cancel day off" : "Take the day off"}
           </button>
           {(date <= today
             ? ([
-                ["workout", "Workout"],
-                ["meal", "Meal"],
-                ["drink", "Drink"],
-                ["reflection", "Reflection"],
-                ["measurement", "Measurement"],
-              ] as const)
+                ["Log a workout", { kind: "workout", date }],
+                ["Log a meal", { kind: "meal", date }],
+                ["Log a drink", { kind: "drink", date }],
+                // Steps as on Today: the day's steps to change, once recorded.
+                [
+                  "Steps",
+                  steps ? { entry: steps } : { kind: "measurement", date, kinds: ["steps"] },
+                ],
+                ["Sleep or weight", { kind: "measurement", date, kinds: ["sleep", "body_weight"] }],
+                ["How was the day?", { kind: "reflection", date }],
+              ] satisfies [string, Open][])
             : []
-          ).map(([kind, label]) => (
+          ).map(([label, open]) => (
             <button
-              key={kind}
+              key={label}
               type="button"
               onClick={() => {
                 setAdding(false);
-                onOpen({ kind, date });
+                onOpen(open);
               }}
               className={addClass}
             >

@@ -210,7 +210,7 @@ test("Week: the confirmation sheet lists the plans, refreshes on a conflict, and
   );
   const addTo = row.getByRole("button", { name: `Add to ${long(other)}` });
   await addTo.click();
-  await row.getByRole("button", { name: "Off day", exact: true }).click();
+  await row.getByRole("button", { name: "Take the day off" }).click();
   const sheet = page.getByRole("dialog", { name: `Off day on ${long(other)}` });
   const lines = sheet.getByRole("list", { name: "What will change" }).getByRole("listitem");
   await expect(lines).toHaveText(["Planned rest", "Easy run"]);
@@ -223,7 +223,7 @@ test("Week: the confirmation sheet lists the plans, refreshes on a conflict, and
   await expect(row.getByText("Off day", { exact: true })).toHaveCount(0);
 
   await addTo.click();
-  await row.getByRole("button", { name: "Off day", exact: true }).click();
+  await row.getByRole("button", { name: "Take the day off" }).click();
   await expect(lines).toHaveText(["Planned rest", "Easy run"]);
   await expect(sheet).toContainText("2 plan items to remove");
   await shot(page, "confirm-two-plan-items");
@@ -248,10 +248,10 @@ test("Week: the confirmation sheet lists the plans, refreshes on a conflict, and
 
   // Nothing is planned on an off day, so "+" offers to clear it instead.
   await addTo.click();
-  await expect(row.getByRole("button", { name: "Plan something" })).toHaveCount(0);
-  await expect(row.getByRole("button", { name: "Rest day" })).toHaveCount(0);
+  await expect(row.getByRole("button", { name: "Plan a workout" })).toHaveCount(0);
+  await expect(row.getByRole("button", { name: "Plan a rest day" })).toHaveCount(0);
   await shot(page, "week-clear-off-day");
-  await row.getByRole("button", { name: "Clear off day" }).click();
+  await row.getByRole("button", { name: "Cancel day off" }).click();
   await expect(row.getByText("Off day", { exact: true })).toHaveCount(0);
   await expect(row.getByText("Open", { exact: true })).toBeVisible();
   // Clearing brings back nothing that was removed.

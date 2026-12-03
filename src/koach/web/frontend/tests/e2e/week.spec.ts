@@ -313,10 +313,16 @@ test("Week and Earlier: the week's days and habits, then the log a week at a tim
   await first.getByRole("button", { name: /in log$/ }).click();
   await expect(first.getByRole("button", { name: /^Oats/ })).toBeVisible();
   await first.getByRole("button", { name: /^Add to / }).click();
-  await expect(first.getByRole("button", { name: "Workout", exact: true })).toBeVisible();
-  await expect(first.getByRole("button", { name: "Measurement", exact: true })).toBeVisible();
+  await expect(first.getByRole("button", { name: "Log a workout" })).toBeVisible();
+  await expect(first.getByRole("button", { name: "Sleep or weight" })).toBeVisible();
+  await expect(first.getByRole("button", { name: "How was the day?" })).toBeVisible();
   await shot(page, "week-day-open");
-  await first.getByRole("button", { name: /^Add to / }).click();
+  // Steps as on Today: a day with steps opens them to change, not a second entry.
+  await first.getByRole("button", { name: "Steps", exact: true }).click();
+  const steps = page.getByRole("dialog", { name: "Steps" });
+  await expect(steps.getByLabel("Steps")).toHaveValue("6200");
+  await steps.getByRole("button", { name: "Cancel" }).click();
+  await expect(steps).toBeHidden();
 
   // Earlier loads the week before on scroll, one range read each, and stops
   // by itself after a week with nothing recorded.
@@ -395,6 +401,23 @@ test("Week and Earlier: the week's days and habits, then the log a week at a tim
   await expect(days.getByRole("button", { name: /in log$/ })).toHaveCount(4);
   await page.evaluate(() => window.scrollTo(0, 0));
   await shot(page, "week-before");
+  // Its Tuesday has nothing recorded: Steps records only steps, and Sleep or
+  // weight offers only those two.
+  const tuesday = dayRows.nth(1);
+  await tuesday.getByRole("button", { name: /^Add to / }).click();
+  await tuesday.getByRole("button", { name: "Steps", exact: true }).click();
+  const addSteps = page.getByRole("dialog", { name: "Add steps" });
+  await expect(addSteps.getByLabel("Steps")).toHaveValue("");
+  await expect(addSteps.getByRole("radio")).toHaveCount(0);
+  await addSteps.getByRole("button", { name: "Cancel" }).click();
+  await tuesday.getByRole("button", { name: /^Add to / }).click();
+  await tuesday.getByRole("button", { name: "Sleep or weight" }).click();
+  const other = page.getByRole("dialog", { name: "Add a measurement" });
+  await expect(other.getByRole("radio")).toHaveCount(2);
+  await expect(other.getByRole("radio", { name: "Sleep" })).toBeChecked();
+  await expect(other.getByRole("radio", { name: "Body weight" })).toBeVisible();
+  await other.getByRole("button", { name: "Cancel" }).click();
+  await expect(other).toHaveCount(0);
   await page.getByRole("button", { name: "This week" }).click();
   await expect(page.getByText(/^This week · /)).toBeVisible();
 

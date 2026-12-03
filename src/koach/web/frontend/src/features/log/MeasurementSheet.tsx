@@ -19,6 +19,8 @@ type Props = {
   entry?: Entry;
   /** Record only this kind, without the choice of kind, such as You's Weigh in. */
   kind?: MeasurementKind;
+  /** The kinds to choose from, when not every kind; one records only it. */
+  kinds?: MeasurementKind[];
   /** A grey guide in the empty value, such as the last weight; never saved. */
   guide?: string;
   onClose: () => void;
@@ -28,11 +30,13 @@ type Props = {
 // centred dialog from md up (design.md, Sheet). Only the kind and date are needed
 // (constitution 1.8). The entry's ID is chosen when the sheet opens, so saving
 // again after a lost answer returns the same entry (constitution 3.4).
-export function MeasurementSheet({ date, units, entry, kind: only, guide, onClose }: Props) {
+export function MeasurementSheet({ date, units, entry, kind: one, kinds, guide, onClose }: Props) {
+  const choices = kinds ?? (Object.keys(kindLabels) as MeasurementKind[]);
+  const only = one ?? (choices.length === 1 ? choices[0] : undefined);
   const dialog = useRef<HTMLDialogElement>(null);
   const queryClient = useQueryClient();
   const [id] = useState(() => entry?.id ?? crypto.randomUUID());
-  const initialKind: MeasurementKind = entry?.measurement?.kind ?? only ?? "steps";
+  const initialKind: MeasurementKind = entry?.measurement?.kind ?? only ?? choices[0];
   const initialValue =
     entry?.measurement?.value != null
       ? String(displayNumber(entry.measurement.value, unitFor(initialKind, units)))
@@ -125,7 +129,7 @@ export function MeasurementSheet({ date, units, entry, kind: only, guide, onClos
           <fieldset>
             <legend className="mb-1.5 text-sm font-semibold">What</legend>
             <div className="grid grid-cols-3 gap-2">
-              {(Object.keys(kindLabels) as MeasurementKind[]).map((choice) => (
+              {choices.map((choice) => (
                 <label
                   key={choice}
                   className={`relative flex min-h-11 items-center justify-center rounded-xl border px-2 text-center text-sm font-semibold transition-colors ${

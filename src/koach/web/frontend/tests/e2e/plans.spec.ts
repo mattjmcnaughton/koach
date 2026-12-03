@@ -205,11 +205,11 @@ test("Week shows plan items and planned rest; Done, rest replaced, planning, Ear
     .locator(":scope > ul > li")
     .filter({ has: page.getByRole("heading", { name: long(future) }) });
   await futureDay.getByRole("button", { name: `Add to ${long(future)}` }).click();
-  await expect(futureDay.getByRole("button", { name: "Plan something" })).toBeVisible();
-  await expect(futureDay.getByRole("button", { name: "Meal", exact: true })).toHaveCount(0);
+  await expect(futureDay.getByRole("button", { name: "Plan a workout" })).toBeVisible();
+  await expect(futureDay.getByRole("button", { name: "Log a meal" })).toHaveCount(0);
   await page.evaluate(() => window.scrollTo(0, 0));
   await shot(page, "week-future-add");
-  await futureDay.getByRole("button", { name: "Plan something" }).click();
+  await futureDay.getByRole("button", { name: "Plan a workout" }).click();
   const planning = page.getByRole("dialog", { name: `Plan for ${long(future)}` });
   await expect(planning.getByRole("button", { name: /^Strength A/ })).toContainText(
     "Strength · 2 exercises · Back squat 3×5 @ 185 lb",
@@ -218,14 +218,14 @@ test("Week shows plan items and planned rest; Done, rest replaced, planning, Ear
   await planning.getByRole("button", { name: /^Strength A/ }).click();
   await expect(planning).toBeHidden();
   await expect(row("Strength A", future)).toContainText("Planned");
-  // Rest day, and Not a rest day while it is unrecorded.
+  // Plan a rest day, and Remove rest day while it is unrecorded.
   await futureDay.getByRole("button", { name: `Add to ${long(future)}` }).click();
-  await futureDay.getByRole("button", { name: "Rest day" }).click();
+  await futureDay.getByRole("button", { name: "Plan a rest day" }).click();
   await expect(row("Rest day", future)).toContainText("Planned");
   await page.evaluate(() => window.scrollTo(0, 0));
   await shot(page, "week-future");
   await futureDay.getByRole("button", { name: `Add to ${long(future)}` }).click();
-  await futureDay.getByRole("button", { name: "Not a rest day" }).click();
+  await futureDay.getByRole("button", { name: "Remove rest day" }).click();
   await expect(row("Rest day", future)).toHaveCount(0);
 
   // Earlier's Plans filter: last week's plan, done on another day.

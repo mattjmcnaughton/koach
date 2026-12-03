@@ -9,7 +9,13 @@ import { PlanItemSheet, PlanSheet } from "@/features/week/PlanRows";
 import type { PlanItem } from "@/features/week/plans";
 import { apiFetch } from "@/lib/api";
 import { MeasurementSheet } from "./MeasurementSheet";
-import { type Entry, type Units, formatValue, kindLabels } from "./measurements";
+import {
+  type Entry,
+  type MeasurementKind,
+  type Units,
+  formatValue,
+  kindLabels,
+} from "./measurements";
 
 // The one entry row of the log: Today's log, Week and Earlier all list entries
 // with it, and open what is tapped in the same sheets: an entry to edit (a
@@ -17,7 +23,8 @@ import { type Entry, type Units, formatValue, kindLabels } from "./measurements"
 // to record, or planning on a date.
 export type Open =
   | { entry: Entry; session?: Session }
-  | { kind: "meal" | "drink" | "measurement" | "workout" | "reflection"; date: string }
+  | { kind: "meal" | "drink" | "workout" | "reflection"; date: string }
+  | { kind: "measurement"; date: string; kinds?: MeasurementKind[] }
   | { plan: PlanItem }
   | { planning: string }
   | null;
@@ -190,5 +197,6 @@ export function EntrySheet({
   if (open.kind === "workout")
     return <TrainingSheet date={open.date} units={units} onClose={onClose} />;
   if (open.kind === "reflection") return <ReflectionSheet date={open.date} onClose={onClose} />;
-  return <MeasurementSheet date={open.date} units={units} onClose={onClose} />;
+  const kinds = "kinds" in open ? open.kinds : undefined;
+  return <MeasurementSheet date={open.date} units={units} kinds={kinds} onClose={onClose} />;
 }
