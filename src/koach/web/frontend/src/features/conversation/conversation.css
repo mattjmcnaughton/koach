@@ -55,12 +55,11 @@
 
 /* The Tell Koach field, from md, at the foot of the screen's column so it stays
    next to what it records into. */
+/* The web's Tell Koach field, in the top bar (mock 7). */
 .tell-koach-dock {
-  position: sticky;
-  bottom: 0;
-  z-index: 10;
-  padding: 1rem 0 max(var(--safe-bottom), 1.25rem);
-  background: linear-gradient(to top, var(--color-cream) 70%, transparent);
+  flex: 1;
+  min-width: 0;
+  max-width: 28rem;
 }
 
 @media (min-width: 768px) {

@@ -116,7 +116,7 @@ describe("quickChips (UI-10)", () => {
     expect(at("2026-11-30T04:30:00Z")).toBe(23);
   });
 
-  it("at 08:00 offers steps, the usual breakfast and Weigh in", () => {
+  it("at 08:00 offers the usual breakfast and Weigh in", () => {
     const hour = at("2026-11-29T13:00:00Z");
     const chips = quickChips({
       hour,
@@ -124,87 +124,44 @@ describe("quickChips (UI-10)", () => {
       usualMeals: [bowl, oats],
       usualBreakfastId: "oats",
     });
-    expect(chips).toEqual([
-      { id: "steps", entry: undefined },
-      { id: "breakfast", meal: oats },
-      { id: "weigh" },
-    ]);
+    expect(chips).toEqual([{ id: "breakfast", meal: oats }, { id: "weigh" }]);
   });
 
-  it("at 14:00 offers steps alone", () => {
-    expect(ids(at("2026-11-29T19:00:00Z"), [])).toEqual(["steps"]);
+  it("offers nothing at 14:00 or in the evening: steps and the day's reflection are in the add row", () => {
+    expect(ids(at("2026-11-29T19:00:00Z"), [])).toEqual([]);
+    expect(ids(at("2026-11-29T23:30:00Z"), [])).toEqual([]);
   });
 
   it("starts the morning at 05:00 and ends it at 11:00", () => {
-    expect(ids(4, [])).toEqual(["steps"]);
-    expect(ids(5, [])).toEqual(["steps", "breakfast", "weigh"]);
-    expect(ids(10, [])).toEqual(["steps", "breakfast", "weigh"]);
-    expect(ids(11, [])).toEqual(["steps"]);
-  });
-
-  it("opens today's steps once there are some", () => {
-    const [chip] = quickChips({
-      hour: 14,
-      today: [stepsEntry],
-      usualMeals: [],
-      usualBreakfastId: null,
-    });
-    expect(chip).toEqual({ id: "steps", entry: stepsEntry });
+    expect(ids(4, [])).toEqual([]);
+    expect(ids(5, [])).toEqual(["breakfast", "weigh"]);
+    expect(ids(10, [])).toEqual(["breakfast", "weigh"]);
+    expect(ids(11, [])).toEqual([]);
   });
 
   it("drops the breakfast once a breakfast is recorded, and Weigh in once a weight is", () => {
-    expect(ids(8, [meal("07:30:00")])).toEqual(["steps", "weigh"]);
-    expect(ids(8, [meal(null)])).toEqual(["steps", "weigh"]);
+    expect(ids(8, [meal("07:30:00")])).toEqual(["weigh"]);
+    expect(ids(8, [meal(null)])).toEqual(["weigh"]);
     // Before 11:00 is breakfast; 11:00 itself is not, as on the server.
-    expect(ids(10, [meal("10:59:59")])).toEqual(["steps", "weigh"]);
-    expect(ids(10, [meal("11:00:00")])).toEqual(["steps", "breakfast", "weigh"]);
+    expect(ids(10, [meal("10:59:59")])).toEqual(["weigh"]);
+    expect(ids(10, [meal("11:00:00")])).toEqual(["breakfast", "weigh"]);
     // Last night's dinner logged this morning is not a breakfast.
-    expect(ids(8, [meal("19:00:00")])).toEqual(["steps", "breakfast", "weigh"]);
-    expect(ids(8, [weight])).toEqual(["steps", "breakfast"]);
+    expect(ids(8, [meal("19:00:00")])).toEqual(["breakfast", "weigh"]);
+    expect(ids(8, [weight])).toEqual(["breakfast"]);
+    // Steps recorded don't count as either.
+    expect(ids(8, [stepsEntry])).toEqual(["breakfast", "weigh"]);
   });
 
-  it("on an off day asks for nothing: no Weigh in, while steps and breakfast still record", () => {
+  it("on an off day asks for nothing: no Weigh in, while the breakfast still records", () => {
     const off = (hour: number, today: Entry[]) =>
       quickChips({ hour, today, usualMeals: [bowl, oats], usualBreakfastId: "oats", offDay: true });
-    expect(off(8, []).map((c) => c.id)).toEqual(["steps", "breakfast"]);
-    expect(off(8, [stepsEntry])[0]).toEqual({ id: "steps", entry: stepsEntry });
-    expect(off(14, []).map((c) => c.id)).toEqual(["steps"]);
-  });
-
-  it('offers "How was today?" from 18:00 in the profile\'s zone until midnight', () => {
-    // 22:59 UTC is 17:59 in New York; 23:00 UTC is 18:00, though the device reads 23.
-    expect(ids(at("2026-11-29T22:59:00Z"), [])).toEqual(["steps"]);
-    expect(ids(at("2026-11-29T23:00:00Z"), [])).toEqual(["steps", "reflect"]);
-    expect(ids(at("2026-11-30T04:59:00Z"), [])).toEqual(["steps", "reflect"]);
-    // Midnight starts a new day, with nothing to ask until evening.
-    expect(ids(at("2026-11-30T05:00:00Z"), [])).toEqual(["steps"]);
-  });
-
-  it('drops "How was today?" once a reflection is recorded today, whatever its time', () => {
-    const reflection = (local_time: string | null) => entry({ kind: "reflection", local_time });
-    expect(ids(18, [reflection("21:00:00")])).toEqual(["steps"]);
-    // One recorded this morning counts: the chip asks once a day.
-    expect(ids(20, [reflection("07:10:00")])).toEqual(["steps"]);
-    expect(ids(20, [reflection(null)])).toEqual(["steps"]);
-    // Other entries don't.
-    expect(ids(20, [stepsEntry, meal("19:00:00")])).toEqual(["steps", "reflect"]);
-  });
-
-  it('on an off day never asks "How was today?"', () => {
-    const chips = quickChips({
-      hour: 20,
-      today: [],
-      usualMeals: [bowl, oats],
-      usualBreakfastId: "oats",
-      offDay: true,
-    });
-    expect(chips.map((c) => c.id)).toEqual(["steps"]);
+    expect(off(8, []).map((c) => c.id)).toEqual(["breakfast"]);
   });
 
   it("offers no breakfast without a usual breakfast", () => {
-    expect(ids(8, [], null)).toEqual(["steps", "weigh"]);
+    expect(ids(8, [], null)).toEqual(["weigh"]);
     // One removed since: the ID no longer names a usual meal.
-    expect(ids(8, [], "gone")).toEqual(["steps", "weigh"]);
+    expect(ids(8, [], "gone")).toEqual(["weigh"]);
   });
 });
 

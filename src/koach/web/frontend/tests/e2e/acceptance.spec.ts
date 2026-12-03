@@ -132,16 +132,16 @@ test("R1: a usual meal, a planned workout's Done and today's steps, each in thre
     () => expect(page.getByRole("dialog", { name: "Finish Easy run" })).toBeVisible(),
   );
 
-  // Today's steps: the chip, then Save, with the number typed between.
+  // Today's steps: the log's Steps, then Save, with the number typed between.
   await openApp(page, taps);
   const sheet = page.getByRole("dialog", { name: "Steps" });
-  await tap(taps, chips.getByRole("button", { name: "Add steps" }), () =>
+  await tap(taps, log.getByRole("button", { name: "Steps", exact: true }), () =>
     expect(sheet).toBeVisible(),
   );
   await sheet.getByLabel("Steps").fill("8,400");
   await tap(taps, sheet.getByRole("button", { name: "Save" }), async () => {
     await expect(sheet).toHaveCount(0);
-    await expect(chips.getByRole("button", { name: "Steps · 8,400" })).toBeVisible();
+    await expect(log).toContainText("8,400 steps");
   });
 
   expect(taps).toEqual([1, 1, 2]);

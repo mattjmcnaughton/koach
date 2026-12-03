@@ -1,11 +1,10 @@
-import { ConversationSheet, WIDE } from "@/features/conversation/ConversationSheet";
+import { ConversationSheet } from "@/features/conversation/ConversationSheet";
 import { PhotoButton } from "@/features/conversation/PhotoButton";
 import { AGENT_NAME, conversationsKey } from "@/features/conversation/conversation";
 import "@/features/conversation/conversation.css";
 import { useTellKoach } from "@/features/conversation/useTellKoach";
 import type { Starter } from "@/lib/agentStream";
 import { apiFetch } from "@/lib/api";
-import { useMedia } from "@/lib/useMedia";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   type ReactNode,
@@ -133,12 +132,12 @@ function HistoryIcon() {
 
 export { HistoryIcon };
 
-/** `dock` false hides the wide layout's field, as on the live workout, which has Koach in its own bar. */
-export function TellKoach({ dock = true }: { dock?: boolean }) {
+/** Koach itself, opened from the Koach tab on a phone or the top bar's TellField on the web. */
+export function TellKoach() {
   const queryClient = useQueryClient();
   const profile = useQuery({ queryKey: ["profile"], queryFn: () => apiFetch("/api/profile") });
   const tell = useTell();
-  const { opened, open, openList, close } = useConversationOpener();
+  const { opened, close } = useConversationOpener();
   const start = opened?.start;
   const { begin, switchTo, setDraft } = tell;
   // The chat a plain open resumed, for its "Resumed" strip; null when it started fresh.
@@ -200,55 +199,8 @@ export function TellKoach({ dock = true }: { dock?: boolean }) {
     begin(start.starter, start.text);
   }, [start, begin, ready]);
 
-  const wide = useMedia(WIDE);
-  const label = tell.draft.trim() || `Tell ${AGENT_NAME}…`;
   return (
     <>
-      {/* The field is the wide layout's way in; a phone has the Koach tab. It
-          gives way while Koach is open, so one composer shows. */}
-      {wide && dock && !opened && (
-        <div className="tell-koach-dock">
-          <div className="flex items-center gap-2">
-            <div className="flex min-h-11 w-full min-w-0 items-center rounded-2xl border border-edge bg-card pr-0.5 shadow-soft [@media(hover:hover)]:hover:border-pine">
-              <button
-                type="button"
-                aria-haspopup="dialog"
-                onClick={() => open()}
-                className="flex min-h-11 min-w-0 flex-1 items-center gap-2 pl-3 text-left text-base"
-              >
-                <span className="size-2 shrink-0 rounded-full bg-plum" aria-hidden="true" />
-                <span className={`truncate ${tell.draft.trim() ? "text-ink" : "text-faint"}`}>
-                  {label}
-                </span>
-                {tell.pending && (
-                  <output className="ml-auto shrink-0 pr-1 text-xs text-muted">
-                    {AGENT_NAME} is answering…
-                  </output>
-                )}
-                {!tell.pending && tell.failure && (
-                  <span className="ml-auto shrink-0 pr-1 text-xs font-semibold text-danger">
-                    Not sent
-                  </span>
-                )}
-              </button>
-              <button
-                type="button"
-                aria-label="Past conversations"
-                onClick={() => openList()}
-                className="grid size-11 shrink-0 place-items-center rounded-xl text-muted [@media(hover:hover)]:hover:bg-cream"
-              >
-                <HistoryIcon />
-              </button>
-            </div>
-            <PhotoButton
-              onPhotos={(files) => {
-                open();
-                void tell.attach(files);
-              }}
-            />
-          </div>
-        </div>
-      )}
       {opened && profile.data && (
         <ConversationSheet
           key={opened.key}
@@ -263,5 +215,77 @@ export function TellKoach({ dock = true }: { dock?: boolean }) {
         />
       )}
     </>
+  );
+}
+
+/**
+ * The web's way into Koach, in the top bar (mock 7): what is being written, a
+ * reply on its way, past conversations and a photo, with ⌘K to open it. It
+ * gives way while Koach is open, so one composer shows.
+ */
+export function TellField() {
+  const tell = useTell();
+  const { opened, open, openList } = useConversationOpener();
+  useEffect(() => {
+    // Not while Koach or a sheet is already open: a second open would reset it.
+    if (opened) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "k") return;
+      if (document.querySelector("dialog:modal")) return;
+      event.preventDefault();
+      open();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, opened]);
+  if (opened) return <p className="text-sm text-muted">{AGENT_NAME} is open on the right</p>;
+  const label = tell.draft.trim() || `Tell ${AGENT_NAME}…`;
+  return (
+    <div className="tell-koach-dock">
+      <div className="flex items-center gap-2">
+        <div className="flex min-h-10 w-full min-w-0 items-center rounded-xl border border-line bg-card pr-0.5 [@media(hover:hover)]:hover:border-pine">
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            onClick={() => open()}
+            className="tap-44 flex min-h-10 min-w-0 flex-1 items-center gap-2 pl-3 text-left text-sm"
+          >
+            <span className="size-2 shrink-0 rounded-full bg-plum" aria-hidden="true" />
+            <span className={`truncate ${tell.draft.trim() ? "text-ink" : "text-faint"}`}>
+              {label}
+            </span>
+            {!tell.pending && !tell.failure && (
+              <kbd className="ml-auto shrink-0 rounded-md border border-line px-1.5 font-sans text-2xs text-faint">
+                ⌘K
+              </kbd>
+            )}
+            {tell.pending && (
+              <output className="ml-auto shrink-0 pr-1 text-xs text-muted">
+                {AGENT_NAME} is answering…
+              </output>
+            )}
+            {!tell.pending && tell.failure && (
+              <span className="ml-auto shrink-0 pr-1 text-xs font-semibold text-danger">
+                Not sent
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            aria-label="Past conversations"
+            onClick={() => openList()}
+            className="tap-44 grid size-10 shrink-0 place-items-center rounded-lg text-muted [@media(hover:hover)]:hover:bg-cream"
+          >
+            <HistoryIcon />
+          </button>
+        </div>
+        <PhotoButton
+          onPhotos={(files) => {
+            open();
+            void tell.attach(files);
+          }}
+        />
+      </div>
+    </div>
   );
 }

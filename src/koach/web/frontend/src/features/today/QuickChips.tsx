@@ -1,14 +1,7 @@
 import { type UsualMeal, usualMealsQuery } from "@/features/food/food";
 import { MeasurementSheet } from "@/features/log/MeasurementSheet";
-import {
-  type Units,
-  bodyWeightsQuery,
-  displayNumber,
-  formatValue,
-  unitFor,
-} from "@/features/log/measurements";
+import { type Units, bodyWeightsQuery, displayNumber, unitFor } from "@/features/log/measurements";
 import { useOffDays } from "@/features/off-days/offDays";
-import { ReflectionSheet } from "@/features/reflections/ReflectionSheet";
 import { apiFetch } from "@/lib/api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
@@ -28,9 +21,9 @@ function useNow(): Date {
 const chipClass =
   "inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-cream-deep px-3 text-xs font-semibold text-ink transition-[background-color,transform] active:scale-[0.98] disabled:opacity-60 [@media(hover:hover)]:hover:bg-line";
 
-// Quick-add chips under Today's header (UI-10): steps at any time, the usual
-// breakfast and Weigh in in the morning, and "How was today?" in the evening,
-// each in one tap from opening the app (NFR-1). They read nothing of their own:
+// Quick-add chips under Today's header (UI-10): the usual breakfast and Weigh
+// in, in the morning, each in one tap from opening the app (NFR-1). Steps and
+// "How was the day?" are in the log's add row, so they aren't repeated here. They read nothing of their own:
 // today's log and the usual meals are Today's reads, shared. The camera for a
 // meal photo is in Koach's composer (T20).
 export function QuickChips({ today, zone, units }: { today: string; zone: string; units: Units }) {
@@ -52,6 +45,7 @@ export function QuickChips({ today, zone, units }: { today: string; zone: string
     // Until today's off day reads (Today's plan says when it fails), the chips that ask wait.
     offDay: offDays.data?.has(today) ?? true,
   });
+  if (!chips.length && !breakfast.isError) return null;
   return (
     <>
       {/* A failure says so above the row, where it is never scrolled out of view (NFR-3). */}
@@ -80,36 +74,12 @@ export function QuickChips({ today, zone, units }: { today: string; zone: string
           ) : (
             <button key={chip.id} type="button" onClick={() => setOpen(chip)} className={chipClass}>
               <Dot />
-              {chip.id === "weigh"
-                ? "Weigh in"
-                : chip.id === "reflect"
-                  ? "How was today?"
-                  : chip.entry
-                    ? `Steps · ${formatValue(chip.entry, units).replace(/ steps$/, "")}`
-                    : "Add steps"}
+              Weigh in
             </button>
           ),
         )}
       </fieldset>
-      {open?.id === "steps" && (
-        <MeasurementSheet
-          key={open.entry?.id ?? "steps"}
-          date={today}
-          units={units}
-          entry={open.entry}
-          kind="steps"
-          onClose={() => setOpen(null)}
-        />
-      )}
       {open?.id === "weigh" && <WeighIn date={today} units={units} onClose={() => setOpen(null)} />}
-      {open?.id === "reflect" && (
-        <ReflectionSheet
-          date={today}
-          time={timeIn(zone)}
-          title="How was today?"
-          onClose={() => setOpen(null)}
-        />
-      )}
     </>
   );
 }

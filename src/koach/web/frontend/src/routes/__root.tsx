@@ -1,8 +1,10 @@
 import { PushLifecycle } from "@/components/PushLifecycle";
 import { TabBar } from "@/components/TabBar";
 import { ConversationOpener, TellKoach } from "@/components/TellKoach";
+import { TopBar } from "@/components/TopBar";
 import { CONNECT_PATH } from "@/features/connect/connect";
 import { signedIn } from "@/lib/session";
+import { Toaster } from "@/ui";
 import { Outlet, createRootRoute, redirect, useRouterState } from "@tanstack/react-router";
 import { TanStackRouterDevtools } from "@tanstack/router-devtools";
 
@@ -27,8 +29,8 @@ export const Route = createRootRoute({
 
 // The navigation is on every screen, so the Home Screen app never needs a browser
 // back button (PLAT-8). On a phone the content leaves room for the tab bar below
-// it; from md up the sidebar sits in the first grid column and the screen's
-// column is centred in the rest (docs/product/design.md, Layout).
+// it; from md up the sidebar sits in the first grid column, and the rest is the
+// top bar over the screen, up to 1,024 px with 32 px gutters (mock 7).
 function Root() {
   const path = useRouterState({ select: (state) => state.location.pathname });
   // Sign-in and connecting an app stand alone: the person arrives from another
@@ -43,13 +45,17 @@ function Root() {
       <PushLifecycle />
       <div className="koach-shell md:grid md:grid-cols-[auto_minmax(0,1fr)]">
         <TabBar hideOnPhone={workout} />
-        <div
-          className={`mx-auto flex min-h-dvh w-full max-w-lg flex-col px-4 pt-safe ${workout ? "pb-safe" : "pb-[calc(4.5rem+var(--safe-bottom))]"} md:max-w-3xl md:pt-[max(var(--safe-top),2.5rem)] md:pr-[max(var(--safe-right),2rem)] md:pb-0 md:pl-8`}
-        >
-          <main className="flex-1 pt-3">
-            <Outlet />
-          </main>
-          <TellKoach dock={!workout} />
+        <div className="flex min-h-dvh min-w-0 flex-col">
+          <TopBar workout={workout} />
+          <div
+            className={`mx-auto flex w-full max-w-lg flex-1 flex-col px-4 pt-safe ${workout ? "pb-safe" : "pb-[calc(4.5rem+var(--safe-bottom))]"} md:mx-0 md:max-w-[64rem] md:pt-4 md:pr-[max(var(--safe-right),2rem)] md:pb-10 md:pl-8`}
+          >
+            <main className="flex-1 pt-3">
+              <Outlet />
+            </main>
+          </div>
+          <TellKoach />
+          <Toaster />
         </div>
         {import.meta.env.DEV && <TanStackRouterDevtools position="top-right" />}
       </div>

@@ -1,5 +1,5 @@
 import { ApiError } from "@/lib/api";
-import { type ReactNode, useEffect, useId, useRef } from "react";
+import { type ReactNode, useEffect, useId, useRef, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 
 // Koach's shared pieces (design.md, Components): one of each, on the tokens in
@@ -350,5 +350,39 @@ export function Sheet({
       </form>
     </dialog>,
     document.body,
+  );
+}
+
+// One toast for the app (A3): a save says so for 2.6 s. It sits at the top edge,
+// under the safe area on a phone and the top bar on the web, so it never covers
+// the rows a save just added at the foot of the screen. A message outlives the
+// screen that set it, so Finish can say so after it goes back to Today.
+let toastMessage: { text: string; at: number } | null = null;
+const toastListeners = new Set<() => void>();
+export function toast(text: string) {
+  toastMessage = { text, at: Date.now() };
+  for (const listener of toastListeners) listener();
+}
+function subscribeToast(listener: () => void) {
+  toastListeners.add(listener);
+  return () => toastListeners.delete(listener);
+}
+export function Toaster() {
+  const message = useSyncExternalStore(subscribeToast, () => toastMessage);
+  useEffect(() => {
+    if (!message) return;
+    const t = setTimeout(() => {
+      if (toastMessage === message) toast("");
+    }, 2600);
+    return () => clearTimeout(t);
+  }, [message]);
+  const shown = !!message?.text;
+  return (
+    <output
+      aria-live="polite"
+      className={`fixed top-[calc(var(--safe-top)+0.75rem)] left-1/2 z-50 max-w-[calc(100vw-2rem)] -translate-x-1/2 truncate rounded-2xl bg-ink px-4 py-2 text-sm font-semibold text-card shadow-dock transition-[opacity,transform] duration-300 motion-reduce:transition-none md:top-[4.5rem] ${shown ? "translate-y-0 opacity-100" : "pointer-events-none -translate-y-3 opacity-0"}`}
+    >
+      {message?.text}
+    </output>
   );
 }

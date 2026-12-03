@@ -1,4 +1,5 @@
-import type { Entry } from "@/features/log/measurements";
+import { type Entry, todayIn } from "@/features/log/measurements";
+import { timeIn } from "@/features/today/today";
 import { ApiError, apiFetch } from "@/lib/api";
 import { FailureNote, Field, Sheet, dangerButton, inputClass } from "@/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -9,10 +10,6 @@ type Props = {
   date: string;
   /** The reflection to edit; absent to record a new one. */
   entry?: Entry & { reflection: Reflection };
-  /** The time a new one starts with, such as now for "How was today?". */
-  time?: string;
-  /** The title of a new one; "How was today?" from Today's chip. */
-  title?: string;
   onClose: () => void;
 };
 
@@ -21,7 +18,7 @@ type Props = {
 // one saves. Tapping a chosen rating again clears it to unknown, never 3 (1.1).
 // The ID is chosen when the sheet opens, so Save after a lost answer returns
 // the same reflection (3.4).
-export function ReflectionSheet({ date, entry, time: startTime, title, onClose }: Props) {
+export function ReflectionSheet({ date, entry, onClose }: Props) {
   const queryClient = useQueryClient();
   const saved = entry?.reflection;
   const [id] = useState(() => entry?.id ?? crypto.randomUUID());
@@ -30,7 +27,13 @@ export function ReflectionSheet({ date, entry, time: startTime, title, onClose }
     () => Object.fromEntries(RATINGS.map(({ id }) => [id, saved?.[id] ?? null])) as Ratings,
   );
   const [note, setNote] = useState(saved?.note ?? "");
-  const [time, setTime] = useState(entry ? savedTime : (startTime ?? ""));
+  // A new one on today starts at now on the profile's clock (constitution 6.1),
+  // which the shell has already read; another day starts with no time.
+  const [time, setTime] = useState(() => {
+    if (entry) return savedTime;
+    const zone = queryClient.getQueryData<{ time_zone: string }>(["profile"])?.time_zone;
+    return zone && date === todayIn(zone) ? timeIn(zone) : "";
+  });
 
   const done = async () => {
     await queryClient.invalidateQueries({ queryKey: ["entries"] });
@@ -84,7 +87,7 @@ export function ReflectionSheet({ date, entry, time: startTime, title, onClose }
 
   return (
     <Sheet
-      title={entry ? "Reflection" : (title ?? "Add a reflection")}
+      title={entry ? "Reflection" : "How was the day?"}
       busy={busy}
       onClose={onClose}
       onSubmit={() => save.mutate()}

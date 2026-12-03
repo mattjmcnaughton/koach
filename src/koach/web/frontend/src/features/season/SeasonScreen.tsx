@@ -183,7 +183,11 @@ export function SeasonScreen() {
               </button>
             </p>
           )}
-          <section aria-labelledby="season-goals" className="space-y-3">
+          {/* Goals in two columns from lg (mock 7); the heading and Add goal span both. */}
+          <section
+            aria-labelledby="season-goals"
+            className="grid gap-3 lg:grid-cols-2 lg:items-start [&>:first-child]:lg:col-span-2 [&>:last-child]:lg:col-span-2"
+          >
             <SectionHeading id="season-goals" title="Goals" />
             {goals.map((goal) => (
               <GoalCard

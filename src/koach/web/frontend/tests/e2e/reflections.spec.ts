@@ -85,24 +85,15 @@ async function freshUser(browser: Browser): Promise<Page> {
 const reflect = (page: Page, local_date: string, fields: object) =>
   api(page, "post", "/api/reflections", { id: crypto.randomUUID(), local_date, ...fields });
 
-test('"How was today?" from 18:00 records a reflection with ratings and a long note', async ({
+test('"How was the day?" records a reflection with ratings and a long note, at now on today', async ({
   browser,
 }) => {
   const page = await freshUser(browser);
-  const chips = page.getByRole("group", { name: "Quick add" });
-
-  // 17:00 is not evening yet.
-  await page.clock.setFixedTime(at(17));
-  await page.goto("/today");
-  await expect(chips.getByRole("button")).toHaveText(["Add steps"]);
-
+  const log = page.getByRole("region", { name: "Today's log" });
   await page.clock.setFixedTime(at(18));
-  await page.reload();
-  await expect(chips.getByRole("button")).toHaveText(["Add steps", "How was today?"]);
-  await shot(page, "chip");
-
-  await chips.getByRole("button", { name: "How was today?" }).click();
-  const sheet = page.getByRole("dialog", { name: "How was today?" });
+  await page.goto("/today");
+  await log.getByRole("button", { name: "How was the day?" }).click();
+  const sheet = page.getByRole("dialog", { name: "How was the day?" });
   await expect(sheet.getByRole("textbox", { name: "Time" })).toHaveValue("18:00");
   for (const name of ["Energy 4", "Mood 3", "Soreness 2", "Stress 4", "Sleep quality 2"]) {
     await sheet.getByRole("button", { name, exact: true }).click();
@@ -120,9 +111,6 @@ test('"How was today?" from 18:00 records a reflection with ratings and a long n
 
   await sheet.getByRole("button", { name: "Save" }).click();
   await expect(sheet).toBeHidden();
-  // Recorded today, so the chip goes.
-  await expect(chips.getByRole("button")).toHaveText(["Add steps"]);
-  const log = page.getByRole("region", { name: "Today's log" });
   const row = log.getByRole("button", { name: /^Reflection / });
   await expect(row).toContainText("Energy 4 · Mood 4 · Soreness 2 · Stress 4 · Sleep 2");
 

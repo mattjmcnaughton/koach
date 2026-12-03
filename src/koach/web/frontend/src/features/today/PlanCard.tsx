@@ -352,7 +352,7 @@ function Done({
                     : ""
                 }
               >
-                {` @ ${loadText(load, exercise)}`}
+                {` @ ${loadText(load, exercise)} ${exercise?.unit ?? "kg"}`}
               </span>
             )}
           </p>
