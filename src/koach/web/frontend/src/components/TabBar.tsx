@@ -47,18 +47,18 @@ const tabs: { to: "/today" | "/week" | "/season" | "/you"; label: string; icon: 
 // bottom edge, with Koach in the centre; from md (768 px) up it is a sidebar with the
 // logo and the four screens as rows, and Koach opens from the Tell Koach field at the
 // foot of the screen's column (docs/product/design.md, Layout).
-export function TabBar() {
+export function TabBar({ hideOnPhone = false }: { hideOnPhone?: boolean }) {
   const wide = useMedia(WIDE);
   const link = (tab: (typeof tabs)[number]) => (
     <li key={tab.to}>
       <Link
         to={tab.to}
-        className="group flex min-h-[3.25rem] w-full flex-col items-center justify-center gap-0.5 text-2xs font-semibold md:min-h-11 md:flex-row md:justify-start md:gap-3 md:rounded-2xl md:px-3 md:text-sm"
+        className="group flex min-h-14 w-full flex-col items-center justify-center gap-0.5 text-2xs font-semibold md:min-h-11 md:flex-row md:justify-start md:gap-3 md:rounded-2xl md:px-3 md:text-sm"
         activeProps={{ className: "text-pine-strong md:bg-pine-soft" }}
         inactiveProps={{ className: "text-muted hover:text-ink md:hover:bg-cream" }}
       >
-        {/* On a phone the current tab has a pine tint behind its icon; in the sidebar the whole row is tinted. */}
-        <span className="grid h-7 w-14 place-items-center rounded-full group-aria-[current=page]:bg-pine-soft md:h-auto md:w-auto md:group-aria-[current=page]:bg-transparent">
+        {/* On a phone the current tab is its colour alone (A5); in the sidebar the whole row is tinted. */}
+        <span className="grid h-7 w-14 place-items-center md:h-auto md:w-auto">
           <TabIcon>{tab.icon}</TabIcon>
         </span>
         {tab.label}
@@ -68,13 +68,13 @@ export function TabBar() {
   return (
     <nav
       aria-label="Main"
-      className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-card pb-safe md:sticky md:top-0 md:h-dvh md:w-56 md:border-t-0 md:border-r md:bg-card md:pt-[max(var(--safe-top),1.5rem)] md:pr-3 md:pl-[max(var(--safe-left),0.75rem)]"
+      className={`${hideOnPhone ? "hidden md:block" : ""} fixed inset-x-0 bottom-0 z-10 border-t border-line bg-card pb-safe md:sticky md:top-0 md:h-dvh md:w-56 md:border-t-0 md:border-r md:bg-card md:pt-[max(var(--safe-top),1.5rem)] md:pr-3 md:pl-[max(var(--safe-left),0.75rem)]`}
     >
       <p className="hidden items-center gap-2.5 px-3 pb-6 font-display text-2xl font-medium text-pine-strong md:flex">
         <img src="/icons/favicon.svg" alt="" className="size-7" />
         Koach
       </p>
-      <ul className="mx-auto grid max-w-lg grid-cols-5 px-2 pt-1 md:flex md:flex-col md:gap-1 md:p-0">
+      <ul className="mx-auto grid max-w-lg grid-cols-5 px-2 md:flex md:flex-col md:gap-1 md:p-0">
         {tabs.slice(0, 2).map(link)}
         {!wide && <KoachTab />}
         {tabs.slice(2).map(link)}
@@ -113,18 +113,27 @@ function KoachTab() {
         aria-expanded={opened !== null}
         aria-describedby={status ? "koach-tab-status" : undefined}
         onClick={() => open()}
-        className="flex min-h-[3.25rem] w-full flex-col items-center justify-center gap-0.5 text-2xs font-semibold text-plum"
+        className="flex min-h-14 w-full flex-col items-center justify-center gap-0.5 text-2xs font-semibold text-plum"
       >
         <span className="relative grid h-7 w-14 place-items-center">
           <TabIcon>
             <path d="M4 5.5h16v10H9l-5 4z" />
             <path d="M8.5 10.5h.01M12 10.5h.01M15.5 10.5h.01" strokeWidth={2.4} />
           </TabIcon>
-          {status && (
+          {pending && (
             <span
               aria-hidden="true"
-              className={`absolute top-0 right-3 size-2 rounded-full ring-2 ring-card ${pending ? "animate-pulse bg-plum" : "bg-danger"}`}
+              className="absolute top-0 right-3 size-2 animate-pulse rounded-full bg-plum ring-2 ring-card"
             />
+          )}
+          {/* A failed send is a "!" badge, a shape as well as a colour. */}
+          {!pending && failure && (
+            <span
+              aria-hidden="true"
+              className="absolute -top-1 right-2 grid size-4 place-items-center rounded-full bg-danger text-[0.625rem] leading-none font-bold text-card ring-2 ring-card"
+            >
+              !
+            </span>
           )}
         </span>
         {AGENT_NAME}

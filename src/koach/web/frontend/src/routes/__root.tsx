@@ -36,16 +36,20 @@ function Root() {
   if (path === "/sign-in" || path.startsWith("/connect/")) {
     return <Outlet />;
   }
+  // The live workout is full screen on a phone: its own bar replaces the tabs (A8, B4).
+  const workout = path === "/workout";
   return (
     <ConversationOpener>
       <PushLifecycle />
       <div className="koach-shell md:grid md:grid-cols-[auto_minmax(0,1fr)]">
-        <TabBar />
-        <div className="mx-auto flex min-h-dvh w-full max-w-lg flex-col px-4 pt-safe pb-[calc(5rem+var(--safe-bottom))] md:max-w-3xl md:pt-[max(var(--safe-top),2.5rem)] md:pr-[max(var(--safe-right),2rem)] md:pb-0 md:pl-8">
+        <TabBar hideOnPhone={workout} />
+        <div
+          className={`mx-auto flex min-h-dvh w-full max-w-lg flex-col px-4 pt-safe ${workout ? "pb-safe" : "pb-[calc(4.5rem+var(--safe-bottom))]"} md:max-w-3xl md:pt-[max(var(--safe-top),2.5rem)] md:pr-[max(var(--safe-right),2rem)] md:pb-0 md:pl-8`}
+        >
           <main className="flex-1 pt-3">
             <Outlet />
           </main>
-          <TellKoach />
+          <TellKoach dock={!workout} />
         </div>
         {import.meta.env.DEV && <TanStackRouterDevtools position="top-right" />}
       </div>

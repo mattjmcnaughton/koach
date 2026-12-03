@@ -192,9 +192,11 @@ export function lastText(
 ): string {
   if (!last?.sets.length) return "–";
   const set = last.sets[Math.min(number, last.sets.length) - 1];
-  const load = loadShown(set.load_kg, exercise);
-  const amount = amountOf(set, units, exercise) || "–";
-  return load ? `${load} × ${amount}` : amount;
+  return setText(
+    { load: loadShown(set.load_kg, exercise), amount: amountOf(set, units, exercise) || "–" },
+    exercise,
+    units,
+  );
 }
 
 /**
@@ -286,4 +288,63 @@ export function elapsed(startedAt: string, now: number): string {
   const m = Math.floor((total % 3600) / 60);
   const s = String(total % 60).padStart(2, "0");
   return h ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
+}
+
+/** What was typed in a row; a field never typed is absent, not blank. */
+export type Draft = { load?: string; amount?: string };
+
+/** A row with the row before it (for its pre-filled values) and its exercise's block. */
+export type Item = { row: Row; before: Row | undefined; block: Block };
+
+/** A load as read, not typed: at most one decimal (A12). */
+export function roundLoad(text: string): string {
+  const n = Number(text);
+  return text && Number.isFinite(n) ? String(Math.round(n * 10) / 10) : text;
+}
+
+/** The unit a distance is typed in; time and reps have none. */
+export function amountUnit(exercise: Exercise | undefined, units: Units): string {
+  return exercise?.measured_by === "distance" ? (units === "us" ? "mi" : "km") : "";
+}
+
+function loadText(load: string, exercise: Exercise | undefined): string {
+  if (!load || load === "BW") return load;
+  return `${roundLoad(load)} ${exercise?.unit ?? "kg"}`;
+}
+
+/** A set as one figure, always with its units: "100 kg × 5", "BW × 8", "5 km". */
+export function setText(
+  values: { load: string; amount: string },
+  exercise: Exercise | undefined,
+  units: Units,
+): string {
+  const unit = amountUnit(exercise, units);
+  const amount = unit && values.amount !== "–" ? `${values.amount} ${unit}` : values.amount;
+  const load = loadText(values.load, exercise);
+  return load ? `${load} × ${amount}` : amount;
+}
+
+/**
+ * What's left of one exercise as a prescription, "3 × 6–8 at 80 kg": its
+ * working sets, with the first working set's figures (a warm-up isn't counted).
+ */
+export function prescription(group: Item[], exercise: Exercise | undefined, units: Units): string {
+  const working = group.filter((item) => item.row.label !== "W");
+  const lead = working[0] ?? group[0];
+  const plan = shown(lead.row, lead.before, exercise, units);
+  const unit = amountUnit(exercise, units);
+  const amount = `${plan.amount || "–"}${unit && plan.amount ? ` ${unit}` : ""}`;
+  const load = plan.load === "BW" ? "" : loadText(plan.load, exercise);
+  return `${working.length || group.length} × ${amount}${load ? ` at ${load}` : ""}`;
+}
+
+/** Runs of upcoming rows of one exercise, so Then lists each exercise once. */
+export function groups(items: Item[]): Item[][] {
+  const out: Item[][] = [];
+  for (const item of items) {
+    const last = out[out.length - 1];
+    if (last && last[0].row.exerciseId === item.row.exerciseId) last.push(item);
+    else out.push([item]);
+  }
+  return out;
 }

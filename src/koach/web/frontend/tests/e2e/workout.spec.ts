@@ -69,25 +69,54 @@ test("Live workout: start, tick, resume after a reload, finish", async ({ browse
   await expect(page).toHaveURL(/\/workout$/);
   await expect(page.getByRole("heading", { name: "Upper A" })).toBeVisible();
 
-  // Set 1 as planned; set 2 at 4 reps reads in honey. Each tick saves.
-  await page.getByRole("button", { name: "Tick Bench press set 1" }).click();
+  // The next set leads, full screen: no tabs on a phone, and Record set saves it.
+  const next = (set: string) => page.getByRole("article", { name: `Next: ${set}` });
+  const record = (set: string) => next(set).getByRole("button", { name: /^Record set/ });
+  await expect(next("Bench press set 1")).toContainText("Set 1 of 2");
+  if (test.info().project.name === "phone") {
+    await expect(page.getByRole("navigation", { name: "Main" })).toBeHidden();
+  }
+  await record("Bench press set 1").click();
   await expect(page.getByRole("button", { name: "Untick Bench press set 1" })).toBeVisible();
   await expect(page.getByText("Rest · next: Bench press set 2")).toBeVisible();
-  await page.getByRole("textbox", { name: "Bench press set 2 reps" }).fill("4");
-  await page.getByRole("button", { name: "Tick Bench press set 2" }).click();
-  await expect(page.getByRole("textbox", { name: "Bench press set 2 reps" })).toHaveClass(
-    /text-honey/,
+  // Set 2 at 4 reps reads in honey once done.
+  await next("Bench press set 2")
+    .getByRole("textbox", { name: "Bench press set 2 reps" })
+    .fill("4");
+  await record("Bench press set 2").click();
+  await expect(page.getByRole("button", { name: "Change Bench press set 2" })).toContainText(
+    "175 lb × 4",
   );
-  // A range is never guessed: ticking it blank asks.
-  await page.getByRole("button", { name: "Tick Chin-up set 1" }).click();
+  await expect(
+    page.getByRole("button", { name: "Change Bench press set 2" }).getByText("175 lb × 4"),
+  ).toHaveClass(/text-honey/);
+  // A range is never guessed: recording it blank asks.
+  await record("Chin-up set 1").click();
   await expect(page.getByText("The plan says 4–6: how many did you do?")).toBeVisible();
   await expect(page.getByRole("button", { name: "Untick Chin-up set 1" })).toHaveCount(0);
 
   // A reload resumes the same sets from the server.
-  await expect(page.getByText("✓ Saved")).toHaveCSS("opacity", "1");
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
   await page.reload();
   await expect(page.getByRole("button", { name: "Untick Bench press set 2" })).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "Bench press set 2 reps" })).toHaveValue("4");
+  await page.getByRole("button", { name: "Change Bench press set 2" }).click();
+  const reps = page.getByRole("textbox", { name: "Bench press set 2 reps" });
+  await expect(reps).toHaveValue("4");
+  // A − or + on a done set saves at once, and a reload keeps it.
+  const saved = () =>
+    page.waitForResponse((r) => r.request().method() === "PUT" && /\/sets\//.test(r.url()));
+  const less = saved();
+  await page.getByRole("button", { name: "Less Bench press set 2 reps" }).click();
+  expect((await less).ok()).toBe(true);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Change Bench press set 2" })).toContainText(
+    "175 lb × 3",
+  );
+  await page.getByRole("button", { name: "Change Bench press set 2" }).click();
+  const more = saved();
+  await page.getByRole("button", { name: "More Bench press set 2 reps" }).click();
+  expect((await more).ok()).toBe(true);
+  await expect(reps).toHaveValue("4");
   // Today holds nothing of it yet but Resume.
   await page.goto("/today");
   await expect(card).toContainText("In progress");

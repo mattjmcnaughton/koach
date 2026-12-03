@@ -133,7 +133,8 @@ function HistoryIcon() {
 
 export { HistoryIcon };
 
-export function TellKoach() {
+/** `dock` false hides the wide layout's field, as on the live workout, which has Koach in its own bar. */
+export function TellKoach({ dock = true }: { dock?: boolean }) {
   const queryClient = useQueryClient();
   const profile = useQuery({ queryKey: ["profile"], queryFn: () => apiFetch("/api/profile") });
   const tell = useTell();
@@ -205,7 +206,7 @@ export function TellKoach() {
     <>
       {/* The field is the wide layout's way in; a phone has the Koach tab. It
           gives way while Koach is open, so one composer shows. */}
-      {wide && !opened && (
+      {wide && dock && !opened && (
         <div className="tell-koach-dock">
           <div className="flex items-center gap-2">
             <div className="flex min-h-11 w-full min-w-0 items-center rounded-2xl border border-edge bg-card pr-0.5 shadow-soft [@media(hover:hover)]:hover:border-pine">

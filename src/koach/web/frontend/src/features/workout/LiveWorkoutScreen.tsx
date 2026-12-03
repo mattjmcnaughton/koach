@@ -3,38 +3,43 @@ import { FinishSheet } from "@/features/today/FinishSheet";
 import { focusOf } from "@/features/today/planText";
 import { type Exercise, type RecordedSet, activityLabel } from "@/features/training/training";
 import { ApiError, apiFetch } from "@/lib/api";
-import { FailureNote, Sheet, inputClass, primaryButton } from "@/ui";
+import {
+  FailureNote,
+  Icon,
+  Sheet,
+  card,
+  ghostButton,
+  inputClass,
+  primaryButton,
+  sectionTitle,
+} from "@/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
+import { NextSet, SetFields } from "./NextSet";
+import { type Rest, WorkoutBar } from "./WorkoutBar";
 import {
   type Added,
+  type Draft,
   IN_PROGRESS,
+  type Item,
   type LiveSetIn,
   type LiveWorkout,
   type Row,
   blocks,
   differs,
   elapsed,
-  lastText,
+  groups,
   optimistic,
+  prescription,
   recorded,
+  setText,
   setToSend,
   shown,
 } from "./live";
 
 /** Today shows this once Finish saves and the screen goes back (T74). */
 export const finished: { message: string | null } = { message: null };
-
-/** What was typed in a row; a field never typed is absent, not blank. */
-type Draft = { load?: string; amount?: string };
-type Rest = { endsAt: number; next: string | null };
-
-const cell =
-  "h-10 w-full rounded-xl border-0 bg-cream text-center text-base font-semibold tabular-nums text-ink outline-none placeholder:font-medium placeholder:text-faint/70 focus:ring-2 transition-colors duration-200";
-const changed = "bg-honey-soft text-honey ring-1 ring-inset ring-honey/40";
-const asking = "ring-2 ring-honey focus:ring-honey";
-const typing = "focus:ring-pine";
 
 /**
  * The live workout (T74), as in the prototype: each exercise's sets
@@ -142,6 +147,9 @@ function Live({
   const [finishing, setFinishing] = useState<LiveWorkout | null>(null);
   const [picking, setPicking] = useState(false);
   const [discarding, setDiscarding] = useState(false);
+  // The set picked from Then to do next, and the done set open to change.
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
   const ids = useRef(new Map<string, string>());
   const idFor = (targetId: string) => {
     let id = ids.current.get(targetId);
@@ -168,10 +176,12 @@ function Live({
   }, [saved]);
 
   const shownBlocks = blocks(workout, added, idFor);
-  const rows = shownBlocks.flatMap((b) => b.rows);
-  const current = rows.find((r) => !r.set)?.id ?? null;
-  const label = (row: Row) =>
-    `${library.get(row.exerciseId)?.name ?? "Exercise"} ${row.label === "W" ? "warm-up" : `set ${row.label}`}`;
+  const items: Item[] = shownBlocks.flatMap((block) =>
+    block.rows.map((row, i) => ({ row, before: block.rows[i - 1], block })),
+  );
+  const nameOf = (id: string) => library.get(id)?.name ?? "Exercise";
+  const setName = (row: Row) => (row.label === "W" ? "warm-up" : `set ${row.label}`);
+  const label = (row: Row) => `${nameOf(row.exerciseId)} ${setName(row)}`;
 
   const write = (update: (sets: RecordedSet[]) => RecordedSet[]) =>
     queryClient.setQueryData<{ workout: LiveWorkout | null }>(IN_PROGRESS, (old) =>
@@ -299,22 +309,19 @@ function Live({
     }
     setAsk(null);
     put.mutate({ id: row.id, body: found.body });
-    const next = rows.find((r) => !r.set && r.id !== row.id);
+    const next = items.find((i) => !i.row.set && i.row.id !== row.id)?.row;
     const seconds = row.target?.rest_seconds;
     if (seconds && next) setRest({ endsAt: Date.now() + seconds * 1000, next: label(next) });
     else setRest(null);
-    if (next) {
-      requestAnimationFrame(() =>
-        document
-          .getElementById(`row-${next.id}`)
-          ?.scrollIntoView({ block: "center", behavior: "smooth" }),
-      );
-    }
+    setChosen(null);
+    requestAnimationFrame(() =>
+      document.getElementById("next-set")?.scrollIntoView({ block: "nearest", behavior: "smooth" }),
+    );
   };
 
   // A value changed on a ticked set saves when the field is left.
-  const resave = (row: Row, before: Row | undefined) => {
-    const draft = drafts.get(row.id);
+  const resave = (row: Row, before: Row | undefined, change?: Partial<Draft>) => {
+    const draft = change ? { ...drafts.get(row.id), ...change } : drafts.get(row.id);
     if (!row.set || !draft) return;
     const exercise = library.get(row.exerciseId);
     // From what was recorded, so a resumed set keeps the values it has.
@@ -344,205 +351,226 @@ function Live({
     month: "short",
   });
 
+  const next =
+    items.find((item) => item.row.id === chosen && !item.row.set) ??
+    items.find((item) => !item.row.set) ??
+    null;
+  const done = items.filter((item) => item.row.set);
+  const later = items.filter((item) => !item.row.set && item !== next);
+  const lastBlock = shownBlocks[shownBlocks.length - 1];
+  const failure = (id: string) =>
+    failed.has(id) && (
+      <p role="alert" className="text-xs font-semibold text-danger">
+        Not saved. Try again.
+      </p>
+    );
+
   return (
-    <div className="space-y-3 pb-24 md:mx-auto md:max-w-2xl">
-      <header className="sticky top-0 z-10 -mx-4 flex items-center justify-between gap-3 bg-cream/95 px-4 pt-2 pb-2 backdrop-blur">
-        <div className="min-w-0">
-          <p className="text-xs text-muted">{plan ? `From plan · ${day}` : `Started · ${day}`}</p>
-          <h1 className="truncate font-display text-2xl leading-tight font-medium">{name}</h1>
+    <div className="space-y-4 pb-28 md:mx-auto md:max-w-2xl md:pb-6">
+      <header className="sticky top-0 z-10 -mx-4 flex items-center gap-1 bg-cream/95 py-1 pr-2 pl-1 backdrop-blur">
+        <Link
+          to="/today"
+          aria-label="Back to Today, the workout keeps going"
+          className="grid size-11 shrink-0 place-items-center rounded-full text-ink active:bg-cream-deep [@media(hover:hover)]:hover:bg-cream-deep"
+        >
+          <Icon name="left" className="size-6" />
+        </Link>
+        <div className="min-w-0 flex-1">
+          <h1 className="truncate font-display text-xl leading-7 font-medium">{name}</h1>
+          <p className="text-sm text-muted tabular-nums">
+            <span aria-label="Time since start">
+              {workout.session.started_at ? elapsed(workout.session.started_at, now) : "0:00"}
+            </span>
+            {" · "}
+            <span aria-live="polite" className={saved ? "font-semibold text-pine-strong" : ""}>
+              {saved ? "Saved" : plan ? `From plan · ${day}` : `Started · ${day}`}
+            </span>
+          </p>
         </div>
-        <div className="flex shrink-0 items-center gap-3">
-          <div className="text-right">
-            <p
-              className="text-sm font-semibold text-muted tabular-nums"
-              aria-label="Time since start"
-            >
-              {workout.session.started_at ? elapsed(workout.session.started_at, now) : ""}
-            </p>
-            <p
-              aria-live="polite"
-              className={`text-2xs font-semibold text-pine-strong transition-opacity duration-200 ${saved ? "opacity-100" : "opacity-0"}`}
-            >
-              ✓ Saved
-            </p>
-          </div>
-          <button
-            type="button"
-            disabled={review.isPending}
-            onClick={() => {
-              setRest(null);
-              review.mutate();
-            }}
-            className={`${primaryButton} min-h-10 rounded-xl px-4`}
-          >
-            Finish
-          </button>
-        </div>
+        <button
+          type="button"
+          disabled={review.isPending}
+          onClick={() => {
+            setRest(null);
+            review.mutate();
+          }}
+          className={next ? ghostButton : primaryButton}
+        >
+          Finish
+        </button>
       </header>
 
       {focus && (
-        <section
-          aria-label="Focus"
-          className="rounded-2xl bg-pine-soft px-3 py-2.5 text-pine-strong"
-        >
-          <p className="text-2xs font-bold tracking-wide uppercase">◎ Focus · {focus.goal.title}</p>
-          <dl className="mt-1 grid grid-cols-[1fr_1fr_1.3fr] gap-1.5 text-2xs text-muted">
-            <div>
-              <dt>Best</dt>
-              <dd className="text-base font-semibold text-ink tabular-nums">{focus.best}</dd>
-            </div>
-            <div>
-              <dt>Gap</dt>
-              <dd className="text-base font-semibold text-ink tabular-nums">{focus.gap}</dd>
-            </div>
-            <div>
-              <dt>Today</dt>
-              <dd className="text-base leading-tight font-semibold text-ink">
-                {focus.today ?? "–"}
-              </dd>
-            </div>
-          </dl>
-        </section>
+        <p className="rounded-2xl bg-pine-soft px-3.5 py-2.5 text-sm text-pine-strong">
+          <span className="font-semibold">Focus: {focus.goal.title}</span>
+          <span className="text-ink">
+            {" · best "}
+            <span className="tabular-nums">{focus.best}</span>
+            {" · "}
+            <span className="tabular-nums">{focus.gap}</span>
+          </span>
+          {focus.today && <span className="block text-muted">Today: {focus.today}</span>}
+        </p>
       )}
 
-      {shownBlocks.map((block) => {
-        const exercise = library.get(block.exerciseId);
-        const measured = exercise?.measured_by ?? "reps";
-        const loads = measured === "reps";
-        const amountHead =
-          measured === "time"
-            ? "Time"
-            : measured === "distance"
-              ? units === "us"
-                ? "mi"
-                : "km"
-              : "Reps";
-        const isFocus = plan?.focus_goal_id != null && focus?.goal.exercise_id === block.exerciseId;
-        return (
-          <section
-            key={block.exerciseId}
-            aria-label={exercise?.name ?? "Exercise"}
-            className="rounded-3xl bg-card px-2.5 pt-3 pb-1.5 shadow-soft"
-          >
-            <div className="mb-1.5 flex items-baseline justify-between gap-2 px-1">
-              <h2 className="text-base font-semibold">
-                {isFocus ? "◎ " : ""}
-                {exercise?.name ?? "Exercise"}
-              </h2>
-              {!block.planned && <span className="text-xs text-faint">added</span>}
-            </div>
-            <div
-              className="grid grid-cols-[1.5rem_minmax(0,1fr)_4rem_3.5rem_2.75rem] items-center gap-1.5 px-0.5 pb-1 text-2xs tracking-wide text-faint uppercase"
-              aria-hidden="true"
-            >
-              <span className="text-center">Set</span>
-              <span>Last time</span>
-              <span className="text-center">{loads ? (exercise?.unit ?? "kg") : ""}</span>
-              <span className="text-center">{amountHead}</span>
-              <span />
-            </div>
-            <ul>
-              {block.rows.map((row, i) => {
-                const before = block.rows[i - 1];
-                const plan = shown(row, before, exercise, units);
-                const draft = drafts.get(row.id);
-                const done = !!row.set;
-                const values = row.set ? recorded(row.set, exercise, units) : null;
-                const load = draft?.load ?? (values?.load || "");
-                const amount = draft?.amount ?? (values?.amount || "");
-                const loadChanged = differs(load, plan.load, false);
-                const amountChanged = differs(amount, plan.amount, plan.range);
-                return (
-                  <li
-                    key={row.id}
-                    id={`row-${row.id}`}
-                    className={`mb-1.5 rounded-xl transition-shadow duration-200 ${current === row.id ? "ring-2 ring-pine" : ""}`}
+      {done.length > 0 && (
+        <ul aria-label="Done" className="divide-y divide-line border-y border-line">
+          {done.map(({ row, before }) => {
+            const exercise = library.get(row.exerciseId);
+            const values = recorded(row.set as RecordedSet, exercise, units);
+            const plan = shown(row, before, exercise, units);
+            const off =
+              differs(values.load, plan.load, false) ||
+              differs(values.amount, plan.amount, plan.range);
+            const open = editing === row.id;
+            return (
+              <li key={row.id} id={`row-${row.id}`}>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    aria-label={`Untick ${label(row)}`}
+                    aria-pressed={true}
+                    onClick={() => tick(row, before)}
+                    className="-ml-2 grid size-11 shrink-0 place-items-center"
                   >
-                    <div className="grid grid-cols-[1.5rem_minmax(0,1fr)_4rem_3.5rem_2.75rem] items-center gap-1.5 py-0.5">
-                      <span className="text-center text-sm font-semibold text-muted">
-                        {row.label}
-                      </span>
-                      <span className="truncate text-xs text-faint">
-                        {lastText(block.last, row.number, exercise, units)}
-                      </span>
-                      {loads ? (
-                        <input
-                          id={`${row.id}-load`}
-                          aria-label={`${label(row)} load`}
-                          inputMode="decimal"
-                          placeholder={plan.load}
-                          value={load}
-                          onChange={(e) => setDraft(row.id, { load: e.target.value })}
-                          onBlur={() => resave(row, before)}
-                          className={`${cell} ${loadChanged ? changed : done ? "bg-pine-soft" : ""} ${ask === `${row.id}:load` ? asking : typing}`}
-                        />
-                      ) : (
-                        <span />
-                      )}
-                      <input
-                        id={`${row.id}-amount`}
-                        aria-label={`${label(row)} ${amountHead.toLowerCase()}`}
-                        inputMode={measured === "reps" ? "numeric" : "decimal"}
-                        placeholder={plan.amount}
-                        value={amount}
-                        onChange={(e) => {
-                          setDraft(row.id, { amount: e.target.value });
-                          if (ask?.startsWith(row.id)) setAsk(null);
-                        }}
-                        onBlur={() => resave(row, before)}
-                        className={`${cell} ${amountChanged ? changed : done ? "bg-pine-soft" : ""} ${ask === `${row.id}:amount` ? asking : typing}`}
-                      />
-                      <button
-                        type="button"
-                        aria-label={done ? `Untick ${label(row)}` : `Tick ${label(row)}`}
-                        aria-pressed={done}
-                        onClick={() => tick(row, before)}
-                        className={`flex h-10 items-center justify-center rounded-xl border-[1.5px] text-base font-bold transition-[background-color,border-color,color,transform] duration-150 active:scale-95 ${done ? "border-pine bg-pine text-on-pine" : "border-edge bg-card text-faint"}`}
-                      >
-                        ✓
-                      </button>
-                    </div>
-                    {ask === `${row.id}:amount` && (
-                      <p className="px-8 pb-1 text-xs font-semibold text-honey">
-                        {plan.range
-                          ? `The plan says ${plan.amount}: how many did you do?`
-                          : "Type what you did first."}
-                      </p>
-                    )}
-                    {failed.has(row.id) && (
-                      <p role="alert" className="px-8 pb-1 text-xs font-semibold text-danger">
-                        Not saved. Tap ✓ to try again.
-                      </p>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
+                    <span className="grid size-7 place-items-center rounded-full bg-pine text-on-pine">
+                      <Icon name="check" className="size-4" />
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-expanded={open}
+                    aria-label={`Change ${label(row)}`}
+                    onClick={() => setEditing(open ? null : row.id)}
+                    className="flex min-h-12 min-w-0 flex-1 items-center justify-between gap-3 text-left"
+                  >
+                    <span className="truncate text-base">
+                      {nameOf(row.exerciseId)} · {setName(row)}
+                    </span>
+                    <span
+                      className={`shrink-0 text-base font-semibold tabular-nums ${off ? "text-honey" : "text-ink"}`}
+                    >
+                      {setText(values, exercise, units)}
+                    </span>
+                  </button>
+                </div>
+                {open && (
+                  <div className="space-y-2 pb-3 pl-10">
+                    <SetFields
+                      row={row}
+                      label={label(row)}
+                      exercise={exercise}
+                      units={units}
+                      plan={plan}
+                      load={drafts.get(row.id)?.load ?? values.load}
+                      amount={drafts.get(row.id)?.amount ?? values.amount}
+                      asking={null}
+                      onChange={(change) => setDraft(row.id, change)}
+                      onStep={(change) => {
+                        setDraft(row.id, change);
+                        resave(row, before, change);
+                      }}
+                      onBlur={() => resave(row, before)}
+                    />
+                  </div>
+                )}
+                {failure(row.id)}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      {next ? (
+        <NextSet
+          item={next}
+          resting={!!rest}
+          label={label(next.row)}
+          name={nameOf(next.row.exerciseId)}
+          exercise={library.get(next.row.exerciseId)}
+          units={units}
+          draft={drafts.get(next.row.id)}
+          asking={ask?.startsWith(`${next.row.id}:`) ? ask.slice(next.row.id.length + 1) : null}
+          onChange={(change) => {
+            setDraft(next.row.id, change);
+            if (change.amount !== undefined && ask?.startsWith(next.row.id)) setAsk(null);
+          }}
+          onRecord={() => tick(next.row, next.before)}
+          onAddSet={() =>
+            setAdded([...added, { id: crypto.randomUUID(), exerciseId: next.row.exerciseId }])
+          }
+        >
+          {failure(next.row.id)}
+        </NextSet>
+      ) : (
+        <article aria-label="Every set is in" className={`${card} space-y-3`}>
+          <p className="font-display text-2xl font-medium">
+            {lastBlock ? "Every set is in" : "Nothing to do yet"}
+          </p>
+          <p className="text-sm text-muted">
+            {lastBlock
+              ? "Finish to save the workout, or add another set."
+              : "Add an exercise to start."}
+          </p>
+          {lastBlock && (
             <button
               type="button"
               onClick={() =>
-                setAdded([...added, { id: crypto.randomUUID(), exerciseId: block.exerciseId }])
+                setAdded([...added, { id: crypto.randomUUID(), exerciseId: lastBlock.exerciseId }])
               }
-              className="min-h-11 px-1 text-sm font-semibold text-pine-strong"
+              className={ghostButton}
             >
-              + Add set
+              <Icon name="plus" /> Add a set of {nameOf(lastBlock.exerciseId)}
             </button>
-          </section>
-        );
-      })}
+          )}
+        </article>
+      )}
 
-      <div className="flex items-center justify-between px-1">
-        <button
-          type="button"
-          onClick={() => setPicking(true)}
-          className="min-h-11 text-sm font-semibold text-pine-strong"
-        >
-          + Add exercise
+      {later.length > 0 && (
+        <section aria-labelledby="then-title">
+          <h2 id="then-title" className={`${sectionTitle} pb-1`}>
+            Then
+          </h2>
+          <ul className="divide-y divide-line border-y border-line">
+            {groups(later).map((group) => {
+              const first = group[0];
+              const exercise = library.get(first.row.exerciseId);
+              const whole = group.length === first.block.rows.length;
+              return (
+                <li key={first.row.id}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setChosen(first.row.id);
+                      setRest((r) => (r ? { ...r, next: label(first.row) } : r));
+                    }}
+                    aria-label={`Do ${nameOf(first.row.exerciseId)} ${whole ? "" : `set ${first.row.label} `}next`}
+                    className="flex min-h-12 w-full items-center gap-3 text-left"
+                  >
+                    <span className="size-7 shrink-0 rounded-full border-[1.5px] border-line-strong" />
+                    <span className="min-w-0 flex-1 truncate text-base">
+                      {nameOf(first.row.exerciseId)}
+                    </span>
+                    <span className="shrink-0 text-sm text-muted tabular-nums">
+                      {prescription(group, exercise, units)}
+                    </span>
+                  </button>
+                  {group.map((item) => failure(item.row.id))}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+
+      <div className="flex items-center justify-between">
+        <button type="button" onClick={() => setPicking(true)} className={`${ghostButton} -ml-2.5`}>
+          <Icon name="plus" /> Add exercise
         </button>
         <button
           type="button"
           onClick={() => setDiscarding(true)}
-          className="min-h-11 text-sm font-semibold text-muted"
+          className="tap-44 min-h-10 px-2.5 text-sm font-semibold text-muted"
         >
           Discard workout
         </button>
@@ -551,44 +579,13 @@ function Live({
         <FailureNote>Koach couldn't load the workout to finish it. Try again.</FailureNote>
       )}
 
-      <div
-        aria-live="polite"
-        className={`fixed inset-x-3 bottom-[calc(var(--safe-bottom)+4.5rem)] z-20 mx-auto flex max-w-lg items-center justify-between gap-3 rounded-2xl bg-pine-strong px-4 py-2.5 text-card shadow-dock transition-[opacity,transform] duration-300 motion-reduce:transition-none md:bottom-28 ${rest ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-5 opacity-0"}`}
-      >
-        <div>
-          <p className="text-xs opacity-85">Rest{rest?.next ? ` · next: ${rest.next}` : ""}</p>
-          <p className="text-2xl font-semibold tabular-nums" aria-label="Rest left">
-            {rest ? elapsed(new Date(now).toISOString(), rest.endsAt) : "0:00"}
-          </p>
-        </div>
-        <div className="flex gap-1.5">
-          {(
-            [
-              ["−15", -15],
-              ["+15", 15],
-            ] as const
-          ).map(([text, by]) => (
-            <button
-              key={text}
-              type="button"
-              tabIndex={rest ? 0 : -1}
-              aria-label={by < 0 ? "15 seconds less rest" : "15 seconds more rest"}
-              onClick={() => setRest((r) => (r ? { ...r, endsAt: r.endsAt + by * 1000 } : r))}
-              className="min-h-10 rounded-xl bg-card/15 px-2.5 text-sm font-semibold"
-            >
-              {text}
-            </button>
-          ))}
-          <button
-            type="button"
-            tabIndex={rest ? 0 : -1}
-            onClick={() => setRest(null)}
-            className="min-h-10 rounded-xl bg-card/15 px-2.5 text-sm font-semibold"
-          >
-            Skip
-          </button>
-        </div>
-      </div>
+      <WorkoutBar
+        rest={rest}
+        now={now}
+        restAfter={next?.row.target?.rest_seconds ?? null}
+        nextLabel={next ? label(next.row) : null}
+        onRest={setRest}
+      />
 
       {picking && (
         <ExercisePicker

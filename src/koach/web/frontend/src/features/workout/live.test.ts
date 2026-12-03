@@ -1,7 +1,18 @@
 import type { SetTargetOut } from "@/features/training/templates";
 import type { Exercise } from "@/features/training/training";
 import { describe, expect, it } from "vitest";
-import { type LiveWorkout, type Row, blocks, differs, setToSend, shown } from "./live";
+import {
+  type Item,
+  type LiveWorkout,
+  type Row,
+  blocks,
+  differs,
+  groups,
+  prescription,
+  setText,
+  setToSend,
+  shown,
+} from "./live";
 
 const bench = {
   id: "bench",
@@ -79,5 +90,32 @@ describe("live workout rows", () => {
     expect(differs("3", "4–6", true)).toBe(true);
     expect(differs("7", "4–6", true)).toBe(true);
     expect(differs("", "5", false)).toBe(false);
+  });
+});
+
+describe("live workout text", () => {
+  const items = (targets: SetTargetOut[]): Item[] => {
+    const [block] = blocks(live(targets), [], (t) => t);
+    return block.rows.map((row, i) => ({ row, before: block.rows[i - 1], block }));
+  };
+
+  it("reads a set with its units and at most one decimal", () => {
+    expect(setText({ load: "220.46", amount: "5" }, bench, "us")).toBe("220.5 lb × 5");
+    expect(setText({ load: "BW", amount: "8" }, bench, "us")).toBe("BW × 8");
+    const run = { ...bench, measured_by: "distance" } as Exercise;
+    expect(setText({ load: "", amount: "5" }, run, "metric")).toBe("5 km");
+  });
+
+  it("counts working sets only, with the first working set's figures", () => {
+    // A 20 kg warm-up of 10 leads three working sets of 5 at 175 lb.
+    const warm = target("w", { set_type: "warm_up", reps_min: 10, reps_max: 10, load_kg: "20" });
+    const rows = items([warm, target("a"), target("b"), target("c")]);
+    expect(prescription(rows, bench, "us")).toBe("3 × 5 at 175 lb");
+  });
+
+  it("groups consecutive rows of one exercise", () => {
+    const rows = items([target("a"), target("b")]);
+    const other = { ...rows[0], row: { ...rows[0].row, exerciseId: "row", id: "x" } };
+    expect(groups([...rows, other]).map((g) => g.length)).toEqual([2, 1]);
   });
 });
