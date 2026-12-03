@@ -1,7 +1,12 @@
 import { useConversationOpener, useTell } from "@/components/TellKoach";
 import { WIDE } from "@/features/conversation/ConversationSheet";
 import { AGENT_NAME } from "@/features/conversation/conversation";
+import { todayIn } from "@/features/log/measurements";
+import { seasonWeek } from "@/features/today/today";
+import { apiFetch } from "@/lib/api";
+import { signedIn } from "@/lib/session";
 import { useMedia } from "@/lib/useMedia";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
@@ -46,7 +51,7 @@ const tabs: { to: "/today" | "/week" | "/season" | "/you"; label: string; icon: 
 // One navigation for every width, as in accanto: on a phone it is the tab bar at the
 // bottom edge, with Koach in the centre; from md (768 px) up it is a sidebar with the
 // logo and the four screens as rows, and Koach opens from the Tell Koach field at the
-// foot of the screen's column (docs/product/design.md, Layout).
+// top bar (mock 7). The sidebar's foot holds the season's progress and the account.
 export function TabBar({ hideOnPhone = false }: { hideOnPhone?: boolean }) {
   const wide = useMedia(WIDE);
   const link = (tab: (typeof tabs)[number]) => (
@@ -68,17 +73,18 @@ export function TabBar({ hideOnPhone = false }: { hideOnPhone?: boolean }) {
   return (
     <nav
       aria-label="Main"
-      className={`${hideOnPhone ? "hidden md:block" : ""} fixed inset-x-0 bottom-0 z-10 border-t border-line bg-card pb-safe md:sticky md:top-0 md:h-dvh md:w-56 md:border-t-0 md:border-r md:bg-card md:pt-[max(var(--safe-top),1.5rem)] md:pr-3 md:pl-[max(var(--safe-left),0.75rem)]`}
+      className={`${hideOnPhone ? "hidden md:block" : ""} fixed inset-x-0 bottom-0 z-10 border-t border-line bg-card pb-safe md:sticky md:top-0 md:flex md:h-dvh md:w-[13.75rem] md:flex-col md:border-t-0 md:border-r md:bg-card md:pt-[max(var(--safe-top),1.5rem)] md:pr-3 md:pl-[max(var(--safe-left),0.75rem)]`}
     >
       <p className="hidden items-center gap-2.5 px-3 pb-6 font-display text-2xl font-medium text-pine-strong md:flex">
         <img src="/icons/favicon.svg" alt="" className="size-7" />
         Koach
       </p>
-      <ul className="mx-auto grid max-w-lg grid-cols-5 px-2 md:flex md:flex-col md:gap-1 md:p-0">
+      <ul className="mx-auto grid max-w-lg grid-cols-5 px-2 md:mx-0 md:flex md:w-full md:max-w-none md:flex-col md:gap-1 md:p-0">
         {tabs.slice(0, 2).map(link)}
         {!wide && <KoachTab />}
         {tabs.slice(2).map(link)}
       </ul>
+      {wide && <SidebarFoot />}
     </nav>
   );
 }
@@ -144,5 +150,45 @@ function KoachTab() {
         </span>
       )}
     </li>
+  );
+}
+
+/** The season by name, its week and a bar for how far through it is; then who is signed in. */
+function SidebarFoot() {
+  const me = useQuery({ queryKey: ["me"], queryFn: () => signedIn() });
+  const profile = useQuery({ queryKey: ["profile"], queryFn: () => apiFetch("/api/profile") });
+  const today = profile.data ? todayIn(profile.data.time_zone) : null;
+  const tree = useQuery({
+    queryKey: ["season", "current", today],
+    enabled: today !== null,
+    queryFn: () => apiFetch("/api/seasons/current", { query: { on: today ?? "" } }),
+  });
+  const season = tree.data?.current?.season;
+  const week = season && today ? seasonWeek(season.starts_on, today) : null;
+  // ends_on is the season's last day, so its week is the season's count.
+  const weeks = season?.ends_on ? seasonWeek(season.starts_on, season.ends_on) : null;
+  return (
+    <div className="mt-auto space-y-3 px-3 pb-[max(var(--safe-bottom),1.25rem)]">
+      {season && week !== null && (
+        <Link to="/season" className="block">
+          <span className="block font-display text-base font-medium">{season.name}</span>
+          <span className="block text-xs text-muted">
+            Week {week}
+            {weeks ? ` of ${weeks}` : ""}
+          </span>
+          {weeks ? (
+            <span className="mt-2 block h-1 overflow-hidden rounded-full bg-cream-deep">
+              <span
+                className="block h-full rounded-full bg-pine"
+                style={{ width: `${Math.min(100, (week / weeks) * 100)}%` }}
+              />
+            </span>
+          ) : null}
+        </Link>
+      )}
+      {me.data && (
+        <p className="truncate border-t border-line pt-3 text-xs text-faint">{me.data.email}</p>
+      )}
+    </div>
   );
 }

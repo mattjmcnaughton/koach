@@ -7,6 +7,7 @@ import { TrainingSheet } from "@/features/training/TrainingSheet";
 import { type Session, activityLabel, sessionDetail } from "@/features/training/training";
 import { PlanItemSheet, PlanSheet } from "@/features/week/PlanRows";
 import type { PlanItem } from "@/features/week/plans";
+import { spoken } from "@/features/you/reminders";
 import { apiFetch } from "@/lib/api";
 import { MeasurementSheet } from "./MeasurementSheet";
 import {
@@ -127,7 +128,7 @@ export function EntryRows({
                 )}
               </span>
               <span className="shrink-0 text-xs text-faint tabular-nums">
-                {entry.local_time?.slice(0, 5) ?? ""}
+                {entry.local_time ? spoken(entry.local_time.slice(0, 5)) : ""}
               </span>
             </button>
           </li>

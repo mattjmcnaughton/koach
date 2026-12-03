@@ -2,7 +2,16 @@ import { todayIn } from "@/features/log/measurements";
 import { timeIn } from "@/features/today/today";
 import { spoken } from "@/features/you/reminders";
 import { ApiError, apiFetch } from "@/lib/api";
-import { FailureNote, Field, Icon, Sheet, dangerButton, ghostButton, inputClass } from "@/ui";
+import {
+  FailureNote,
+  Field,
+  Icon,
+  Sheet,
+  dangerButton,
+  ghostButton,
+  inputClass,
+  toast,
+} from "@/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { PortionsEditor } from "./PortionsEditor";
@@ -82,10 +91,11 @@ export function MealSheet({ date, entry, onClose }: Props) {
   const zone = profile.data?.time_zone;
   const now = zone && date === todayIn(zone) ? timeIn(zone) : null;
 
-  const done = async () => {
+  const done = async (message: string) => {
     await queryClient.invalidateQueries({ queryKey: ["entries"] });
     await queryClient.invalidateQueries({ queryKey: ["usual-meals"] });
     onClose();
+    toast(message);
   };
 
   const typedTotals = () =>
@@ -162,12 +172,12 @@ export function MealSheet({ date, entry, onClose }: Props) {
         });
       }
     },
-    onSuccess: done,
+    onSuccess: () => done(`${description.trim() || "Meal"} saved`),
   });
   const remove = useMutation({
     mutationFn: () =>
       apiFetch("/api/entries/{entry_id}", { method: "delete", params: { entry_id: id } }),
-    onSuccess: done,
+    onSuccess: () => done("Meal deleted"),
   });
   const busy = save.isPending || remove.isPending;
   const failed = save.error ?? remove.error;
@@ -210,11 +220,16 @@ export function MealSheet({ date, entry, onClose }: Props) {
       )}
       {!entry && !!usual.data?.usual_meals.length && (
         <div>
-          <p className="mb-2 text-xs text-muted">Your usual meals</p>
+          <p className="mb-2 text-sm font-semibold">Your usual meals</p>
           <ul aria-label="Usual meals to record" className="flex flex-wrap gap-2">
             {usual.data.usual_meals.map((m) => (
               <li key={m.id}>
-                <UsualMealChip date={date} now={now} meal={m} onRecorded={done} />
+                <UsualMealChip
+                  date={date}
+                  now={now}
+                  meal={m}
+                  onRecorded={() => done(`${m.name} saved`)}
+                />
               </li>
             ))}
           </ul>

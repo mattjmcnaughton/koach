@@ -398,7 +398,7 @@ function ExerciseRows({
                   })}
               {loads.length === 1 && load != null && loadText(load, exercise) !== "BW" && (
                 <Honey on={sets.some((s) => changedLoad(s, targets.get(s.set_target_id ?? "")))}>
-                  {` @ ${loadText(load, exercise)}`}
+                  {` @ ${loadText(load, exercise)} ${exercise?.unit ?? "kg"}`}
                 </Honey>
               )}
             </span>

@@ -286,11 +286,8 @@ test("Today: numbers, check-ins, the log and the chips through the morning and a
   await page.goto("/today");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Today");
   const chips = page.getByRole("group", { name: "Quick add" });
-  await expect(chips.getByRole("button")).toHaveText([
-    "Steps · 4,100",
-    "Oats and berries",
-    "Weigh in",
-  ]);
+  // Steps are in the log's add row, so the morning's chips are the breakfast and Weigh in.
+  await expect(chips.getByRole("button")).toHaveText(["Oats and berries", "Weigh in"]);
   const log = page.getByRole("region", { name: "Today's log" });
   await expect(log.getByRole("button", { name: /^Coffee with milk/ })).toBeVisible();
   await quiet();
@@ -386,7 +383,7 @@ test("Today: numbers, check-ins, the log and the chips through the morning and a
   lose = false;
   await breakfast.click();
   await expect(log.getByRole("button", { name: /^Oats and berries/ })).toBeVisible();
-  await expect(chips.getByRole("button")).toHaveText(["Steps · 4,100", "Weigh in"]);
+  await expect(chips.getByRole("button")).toHaveText(["Weigh in"]);
   await expect(rings.nth(1)).toContainText("470");
   await expect(rings.nth(2)).toContainText("27");
   await expect(rings.nth(3)).toContainText("1");
@@ -401,7 +398,7 @@ test("Today: numbers, check-ins, the log and the chips through the morning and a
   await page.route("**/api/measurements**", (route) =>
     fail ? route.abort("internetdisconnected") : route.fallback(),
   );
-  await chips.getByRole("button", { name: "Steps · 4,100" }).click();
+  await log.getByRole("button", { name: "Steps", exact: true }).click();
   const steps = page.getByRole("dialog", { name: "Steps" });
   await steps.getByLabel("Steps").fill("9,250");
   await steps.getByRole("button", { name: "Save" }).click();
@@ -414,15 +411,17 @@ test("Today: numbers, check-ins, the log and the chips through the morning and a
   fail = false;
   await steps.getByRole("button", { name: "Save again" }).click();
   await expect(steps).toHaveCount(0);
-  await expect(chips.getByRole("button", { name: "Steps · 9,250" })).toBeVisible();
+  await expect(log).toContainText("9,250 steps");
   // Reached: the number turns pine.
   await expect(rings.nth(0)).toContainText("9,250");
   await expect(rings.nth(0).locator(".text-pine-strong")).toHaveCount(1);
 
-  // At 14:00 only steps remain.
+  // At 14:00 the morning's chips are gone.
   await page.clock.setFixedTime(at(14));
   await page.reload();
-  await expect(chips.getByRole("button")).toHaveText(["Steps · 9,250"]);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Today");
+  await expect(rings.nth(0)).toContainText("9,250");
+  await expect(chips).toHaveCount(0);
   await page.evaluate(() => window.scrollTo(0, 0));
   await shot(page, "today-1400");
   if (!phone) await shot(page, "today-1400-full", true);

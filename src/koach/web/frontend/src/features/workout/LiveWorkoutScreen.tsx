@@ -12,6 +12,7 @@ import {
   inputClass,
   primaryButton,
   sectionTitle,
+  toast,
 } from "@/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -37,9 +38,6 @@ import {
   setToSend,
   shown,
 } from "./live";
-
-/** Today shows this once Finish saves and the screen goes back (T74). */
-export const finished: { message: string | null } = { message: null };
 
 /**
  * The live workout (T74), as in the prototype: each exercise's sets
@@ -110,7 +108,7 @@ export function LiveWorkoutScreen() {
       goals={(season.data?.current?.goals ?? []).map((g) => g.goal)}
       statuses={statuses.data?.goals ?? []}
       onDone={async (message) => {
-        finished.message = message;
+        toast(message);
         await queryClient.invalidateQueries({ queryKey: ["entries"] });
         navigate({ to: "/today" });
       }}

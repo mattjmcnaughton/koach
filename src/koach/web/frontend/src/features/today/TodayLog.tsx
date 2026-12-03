@@ -1,5 +1,5 @@
 import { EntryRows, EntrySheet, type Open } from "@/features/log/EntryRows";
-import { type Units, newestFirst } from "@/features/log/measurements";
+import { type Entry, type Units, newestFirst } from "@/features/log/measurements";
 import { Icon, card, sectionTitle } from "@/ui";
 import { useState } from "react";
 import { useDayLog } from "./dayLog";
@@ -12,6 +12,18 @@ const chip =
 // Today's log (UI-2 item 6, mock 1): newest five with "Show all", in the entry
 // rows Week and Earlier use, then a row of what can be added, meal first, in
 // Week's words. Steps open today's steps to change, once recorded, as on Week.
+/** What can be added to a day, in Week's words; Steps opens the day's steps once recorded. */
+export function logChoices(date: string, steps: Entry | undefined): [string, Open][] {
+  return [
+    ["Log a meal", { kind: "meal", date }],
+    ["Log a drink", { kind: "drink", date }],
+    ["Log a workout", { kind: "workout", date }],
+    ["Steps", steps ? { entry: steps } : { kind: "measurement", date, kinds: ["steps"] }],
+    ["Sleep or weight", { kind: "measurement", date, kinds: ["sleep", "body_weight"] }],
+    ["How was the day?", { kind: "reflection", date }],
+  ];
+}
+
 export function TodayLog({ date, units }: { date: string; units: Units }) {
   const log = useDayLog(date);
   const [open, setOpen] = useState<Open>(null);
@@ -67,18 +79,9 @@ export function TodayLog({ date, units }: { date: string; units: Units }) {
       )}
       <fieldset
         aria-label="Add to today's log"
-        className="-mx-4 mt-3 flex min-w-0 gap-2 overflow-x-auto px-4 pb-0.5 [scrollbar-width:none]"
+        className="-mx-4 mt-3 flex min-w-0 gap-2 overflow-x-auto px-4 pb-0.5 [scrollbar-width:none] lg:flex-wrap lg:overflow-visible"
       >
-        {(
-          [
-            ["Log a meal", { kind: "meal", date }],
-            ["Log a drink", { kind: "drink", date }],
-            ["Log a workout", { kind: "workout", date }],
-            ["Steps", steps ? { entry: steps } : { kind: "measurement", date, kinds: ["steps"] }],
-            ["Sleep or weight", { kind: "measurement", date, kinds: ["sleep", "body_weight"] }],
-            ["How was the day?", { kind: "reflection", date }],
-          ] satisfies [string, Open][]
-        ).map(([label, add], i) => (
+        {logChoices(date, steps).map(([label, add], i) => (
           <button
             key={label}
             type="button"

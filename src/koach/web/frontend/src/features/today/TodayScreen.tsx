@@ -23,7 +23,6 @@ import {
   planTitle,
   plansByDate,
 } from "@/features/week/plans";
-import { finished } from "@/features/workout/LiveWorkoutScreen";
 import { IN_PROGRESS } from "@/features/workout/live";
 import { ApiError, apiFetch } from "@/lib/api";
 import {
@@ -35,10 +34,11 @@ import {
   screenTitle,
   secondaryButton,
   sectionTitle,
+  toast,
 } from "@/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { FinishSheet } from "./FinishSheet";
 import { OfferLine } from "./OfferLine";
 import { type CardAction, PlanCard } from "./PlanCard";
@@ -124,15 +124,34 @@ export function TodayScreen() {
             </section>
           )}
           {tree.data && !tree.data.current && <NoSeason />}
-          <Plans
-            today={today}
-            units={profile.data.units}
-            goals={(tree.data?.current?.goals ?? []).map((g) => g.goal)}
-          />
-          <Numbers rings={rings} progressOf={progressOf} />
-          <OfferLine />
-          <TodayLog date={today} units={profile.data.units} />
-          <HabitLines habits={rest} today={today} progressOf={progressOf} />
+          {/* Phones keep one column in reading order; from lg the plan and log
+              take the main column and the numbers sit in an aside (mock 7). The
+              wrappers are display:contents below lg so `order` sets the phone order. */}
+          <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-6">
+            <div className="contents lg:flex lg:flex-col lg:gap-4">
+              <div className="order-1 empty:hidden">
+                <Plans
+                  today={today}
+                  units={profile.data.units}
+                  goals={(tree.data?.current?.goals ?? []).map((g) => g.goal)}
+                />
+              </div>
+              <div className="order-4 empty:hidden">
+                <TodayLog date={today} units={profile.data.units} />
+              </div>
+            </div>
+            <aside aria-label="Today's numbers" className="contents lg:flex lg:flex-col lg:gap-4">
+              <div className="order-2 empty:hidden">
+                <Numbers rings={rings} progressOf={progressOf} />
+              </div>
+              <div className="order-3 empty:hidden">
+                <OfferLine />
+              </div>
+              <div className="order-5 space-y-4 empty:hidden">
+                <HabitLines habits={rest} today={today} progressOf={progressOf} />
+              </div>
+            </aside>
+          </div>
         </>
       ) : profile.isError ? (
         <section role="alert" className="rounded-3xl bg-danger-soft p-4 text-sm text-danger">
@@ -199,12 +218,6 @@ function Plans({ today, units, goals }: { today: string; units: Units; goals: Go
   const [running, setRunning] = useState<PlanItem | null>(null);
   const [finishing, setFinishing] = useState<PlanRecording | null>(null);
   const [logging, setLogging] = useState(false);
-  // A live workout just finished shows its toast here (T74).
-  const [toast, setToast] = useState<string | null>(() => {
-    const message = finished.message;
-    finished.message = null;
-    return message;
-  });
   const navigate = useNavigate();
   // The workout in progress, on any device (T74): its card resumes it.
   const live = useQuery({
@@ -229,11 +242,6 @@ function Plans({ today, units, goals }: { today: string; units: Units; goals: Go
       navigate({ to: "/workout" });
     },
   });
-  useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => setToast(null), 2600);
-    return () => clearTimeout(t);
-  }, [toast]);
   // Done as planned: the plan's sets, recorded at once, then Finish to confirm (T73).
   // One entry ID per plan item, so a retry after a lost reply returns the session.
   const entryIds = useRef(new Map<string, string>());
@@ -350,16 +358,10 @@ function Plans({ today, units, goals }: { today: string; units: Units; goals: Go
           onClose={() => setFinishing(null)}
           onSaved={(message) => {
             setFinishing(null);
-            setToast(message);
+            toast(message);
           }}
         />
       )}
-      <output
-        aria-live="polite"
-        className={`fixed bottom-[calc(4.25rem+env(safe-area-inset-bottom))] left-1/2 z-50 -translate-x-1/2 md:bottom-24 rounded-2xl bg-ink px-4 py-2 text-sm font-semibold whitespace-nowrap text-card shadow-dock transition-[opacity,transform] duration-300 motion-reduce:transition-none ${toast ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-4 opacity-0"}`}
-      >
-        {toast}
-      </output>
     </>
   );
   if (isOpen(plans) && !off) {

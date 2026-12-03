@@ -65,7 +65,7 @@ function targetLoad(target: SetTargetOut, exercise: Exercise | undefined): strin
 }
 
 /**
- * An exercise's working sets: "3 × 5 @ 175", "3 × 4–6", "5, 5, 3 @ 135"; a
+ * An exercise's working sets: "3 × 5 @ 175 lb", "3 × 4–6", "5, 5, 3 @ 135 lb"; a
  * load shown only when the sets share it.
  */
 export function targetsLine(sets: SetTargetOut[], exercise: Exercise | undefined, units: Units) {
@@ -78,7 +78,9 @@ export function targetsLine(sets: SetTargetOut[], exercise: Exercise | undefined
       ? `${shown.length} × ${amounts[0]}`
       : shown.map((s) => targetAmount(s, units)).join(", ");
   const [load] = loads;
-  return loads.length === 1 && load && load !== "BW" ? `${amount} @ ${load}` : amount;
+  return loads.length === 1 && load && load !== "BW"
+    ? `${amount} @ ${load} ${exercise?.unit ?? "kg"}`
+    : amount;
 }
 
 /**
@@ -126,7 +128,7 @@ export function planParts(
     return {
       name: exercise?.name ?? "Exercise",
       amount,
-      load: load ? `${load} ${exercise?.unit ?? "kg"}` : null,
+      load: load ?? null,
     };
   });
 }

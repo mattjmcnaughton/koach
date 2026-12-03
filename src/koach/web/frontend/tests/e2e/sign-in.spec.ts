@@ -64,7 +64,8 @@ test("You signs out, and Koach and Keycloak both forget the person", async ({ br
   await signInAs(page, "ada");
   await landsOnToday(page);
   await page.goto("/you");
-  await expect(page.getByText("ada@example.test")).toBeVisible();
+  // The sidebar's foot names the person too; You's own section is the one that signs out.
+  await expect(page.getByLabel("Signed in").getByText("ada@example.test")).toBeVisible();
   await shot(page, "you-signed-in");
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
   await expect(page).toHaveURL(/\/sign-in$/);

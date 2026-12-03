@@ -78,7 +78,8 @@
   --color-card: #1a211e;
   --color-ink: #e7ece8;
   --color-muted: #a8b2ac;
-  --color-faint: #8b958f;
+  /* 6.5:1 on the card, so placeholders and hints read clearly on dark sheets. */
+  --color-faint: #97a19b;
   --color-line: #2a322e;
   --color-line-strong: #3c4641;
   --color-edge: #6e7872;
