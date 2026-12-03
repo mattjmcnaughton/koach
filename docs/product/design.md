@@ -304,11 +304,13 @@ One of each, in `prototype/src/ui.tsx`:
   the agent closes its open offers to an inset, "Closed: <name> was
   disconnected" (default (recommendation), awaiting Matt; TDD R3 Q10).
 - **Connecting an app (R3).** The consent page at `/connect/{id}` sits outside
-  the tabs, as sign-in does: one column at most 512 wide at every width, no
-  sidebar. "Connect <name>?" in the serif, the hosts that publish and receive,
-  a stone note for apps that run on a computer, the name field, the agent mode,
-  the line "Everything <name> reads goes to its provider.", and a pine Connect
-  beside Cancel. You › External agents lists connections and keys together, each
+  the tabs, as sign-in does: one column at most 480 wide at every width, no
+  sidebar, and the first screen on the redesign's Figtree and dark mode. "<name>
+  wants to connect to your Koach" in the serif; ruled rows for who published it,
+  where Koach sends you back and the account it reaches; a honey note for apps
+  that run on a computer; "What <name> can do" under the external agents' mode,
+  as rows marked Can, Only as a suggestion and Can't; the name field; and Deny
+  beside a pine Approve, which arms only once the page has been focused a moment. You › External agents lists connections and keys together, each
   with Disconnect or Revoke behind a one-line confirmation (TDD R3 9).
 - **The daily review (R4).** Each of its suggestions is a turn of its own,
   labelled "Daily review · Mon 30 Nov" where the agent's name would be, over its

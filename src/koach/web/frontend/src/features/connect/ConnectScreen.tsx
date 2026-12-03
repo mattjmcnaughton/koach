@@ -1,14 +1,16 @@
 import { ApiError } from "@/lib/api";
 import { useNavigate } from "@tanstack/react-router";
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { ConnectFrame, EndedCard, card, primary, secondary } from "./ConnectFrame";
 import {
+  type Ability,
   type Ended,
   type OAuthRequest,
+  abilities,
   endedBy,
   endedWords,
   isWebAddress,
-  modeLine,
+  modeLabels,
   nameProblem,
   useAnswer,
   useArmed,
@@ -16,12 +18,12 @@ import {
 } from "./connect";
 
 /**
- * The consent page at /connect/{id} (T58, R3 TDD 9): who is asking, where Koach
- * sends the person back, what the connection will be called, and Connect or
- * Cancel. Only the person answers it, in the browser that started the request
+ * The consent page at /connect/{id} (T58, R3 TDD 9): who is asking, which
+ * account it reaches, what it can do in the mode it gets, what the connection
+ * will be called, and Approve or Deny. Only the person answers it, in the browser that started the request
  * (PERSON_ONLY, ADR 0008).
  */
-export function ConnectScreen({ requestId }: { requestId: string }) {
+export function ConnectScreen({ requestId, email }: { requestId: string; email?: string }) {
   const request = useOAuthRequest(requestId);
   const navigate = useNavigate();
   const signedOut = request.error instanceof ApiError && request.error.status === 401;
@@ -40,7 +42,7 @@ export function ConnectScreen({ requestId }: { requestId: string }) {
   if (request.isPending || signedOut) {
     body = (
       <section aria-busy="true" className={card}>
-        <p className="text-sm text-muted">Loading the request…</p>
+        <p className="text-base text-muted">Loading the request…</p>
       </section>
     );
   } else if (request.isError) {
@@ -62,18 +64,19 @@ export function ConnectScreen({ requestId }: { requestId: string }) {
   } else if (request.data.status !== "pending") {
     body = <EndedCard {...endedWords("answered", request.data.client_name)} />;
   } else {
-    body = <Consent request={request.data} />;
+    body = <Consent request={request.data} email={email} />;
   }
   return <ConnectFrame>{body}</ConnectFrame>;
 }
 
-function Consent({ request }: { request: OAuthRequest }) {
+function Consent({ request, email }: { request: OAuthRequest; email?: string }) {
   const answer = useAnswer(request.id);
   const armed = useArmed();
   const navigate = useNavigate();
   const [name, setName] = useState(request.client_name);
   const [ended, setEnded] = useState<Ended | null>(null);
-  const [leaving, setLeaving] = useState(false);
+  // The answer sent, once Koach accepted it: the browser is leaving.
+  const [leaving, setLeaving] = useState<boolean | null>(null);
   const problem = nameProblem(name);
   const shownName = problem ? request.client_name : name.trim();
 
@@ -84,7 +87,7 @@ function Consent({ request }: { request: OAuthRequest }) {
           setEnded("not_found");
           return;
         }
-        setLeaving(true);
+        setLeaving(approve);
         window.location.assign(redirect_to);
       },
       onError: (error) => {
@@ -98,14 +101,17 @@ function Consent({ request }: { request: OAuthRequest }) {
   }
 
   if (ended) return <EndedCard {...endedWords(ended, request.client_name)} />;
-  if (leaving) {
+  if (leaving !== null) {
     return (
       <section aria-live="polite" className={card}>
-        <h1 className="font-display text-2xl font-semibold">Returning you to the app</h1>
-        <p className="text-sm text-muted">
-          Koach is sending you back to{" "}
-          <span className="break-all font-semibold text-ink">{request.redirect_host}</span>.
-        </p>
+        <div className="space-y-2">
+          <h1 className="font-display text-2xl font-medium">Returning you to the app</h1>
+          <p className="text-base text-muted">
+            {leaving ? `${shownName} is connected. ` : `${request.client_name} isn't connected. `}
+            Koach is sending you back to{" "}
+            <span className="break-all font-semibold text-ink">{request.redirect_host}</span>.
+          </p>
+        </div>
       </section>
     );
   }
@@ -122,29 +128,56 @@ function Consent({ request }: { request: OAuthRequest }) {
         ? "Koach didn't accept that name. Choose another."
         : "Koach didn't get your answer, so nothing has changed. Try again."
       : null;
+  const sending = answer.isPending ? answer.variables?.approve : null;
 
   return (
     <form aria-labelledby="connect-title" onSubmit={submit} className={card} noValidate>
-      <div className="space-y-1">
-        <h1 id="connect-title" className="break-words font-display text-2xl font-semibold">
-          Connect {request.client_name}?
+      <div className="space-y-1.5">
+        <p className="text-sm font-semibold text-muted">Connection request</p>
+        <h1
+          id="connect-title"
+          className="break-words font-display text-[1.75rem] leading-8 font-medium"
+        >
+          {request.client_name} wants to connect to your Koach
         </h1>
-        <p className="text-sm text-muted">
-          Published by{" "}
-          <span className="break-all font-semibold text-ink">{request.client_host}</span>
-        </p>
-        <p className="text-sm text-muted">
-          Returns you to{" "}
-          <span className="break-all font-semibold text-ink">{request.redirect_host}</span>
-        </p>
       </div>
+
+      <dl className="divide-y divide-line border-y border-line text-base">
+        <Fact term="Published by">{request.client_host}</Fact>
+        <Fact term="Sends you back to">{request.redirect_host}</Fact>
+        {email && <Fact term="Your account">{email}</Fact>}
+      </dl>
+
       {request.loopback && (
-        <p className="rounded-2xl bg-stone-soft px-3 py-2 text-sm text-ink">
-          This app runs on a computer. Connect only if you just started it there.
+        <p className="flex gap-2.5 rounded-xl bg-honey-soft px-3 py-2.5 text-base text-ink">
+          <Icon path={computer} className="mt-0.5 shrink-0 text-honey" />
+          <span>This app runs on a computer. Approve only if you just started it there.</span>
         </p>
       )}
-      <div className="space-y-1">
-        <label htmlFor="connection-name" className="block text-sm font-semibold">
+
+      <section aria-labelledby="abilities-title" className="space-y-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+          <h2 id="abilities-title" className="break-words text-lg font-semibold">
+            What {shownName} can do
+          </h2>
+          <p className="text-sm text-muted">
+            External agents' mode:{" "}
+            <span className="font-semibold text-ink">{modeLabels[request.agent_mode]}</span>
+          </p>
+        </div>
+        <ul className="space-y-3">
+          {abilities(request.agent_mode).map((ability) => (
+            <AbilityRow key={ability.title} ability={ability} />
+          ))}
+        </ul>
+        <p className="text-sm text-muted">
+          The mode applies to every app you connect; change it any time in You › External agents.
+          Everything {shownName} reads goes to its provider.
+        </p>
+      </section>
+
+      <div className="space-y-1.5">
+        <label htmlFor="connection-name" className="block text-base font-semibold">
           Its name in Koach
         </label>
         <input
@@ -154,21 +187,18 @@ function Consent({ request }: { request: OAuthRequest }) {
           aria-invalid={problem !== null}
           aria-describedby="connection-name-hint"
           onChange={(event) => setName(event.target.value)}
-          className="min-h-11 w-full rounded-xl border border-edge bg-card px-3 text-base text-ink placeholder:text-faint"
+          className="min-h-11 w-full rounded-lg border border-edge bg-card px-3 text-base text-ink placeholder:text-faint"
         />
         <p
           id="connection-name-hint"
-          className={`text-xs ${problem ? "text-danger" : "text-muted"}`}
+          className={`text-sm ${problem ? "text-danger" : "text-muted"}`}
         >
-          {problem ?? "It appears on what this app records and offers."}
+          {problem ?? "Shown on what it records. Disconnect it any time in You › External agents."}
         </p>
       </div>
-      <div className="space-y-1 text-sm">
-        <p className="text-muted">{modeLine(request.agent_mode)}</p>
-        <p className="break-words text-ink">Everything {shownName} reads goes to its provider.</p>
-      </div>
+
       {failure && (
-        <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">
+        <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-base text-danger">
           {failure}
         </p>
       )}
@@ -179,16 +209,72 @@ function Consent({ request }: { request: OAuthRequest }) {
           onClick={() => send(false)}
           className={secondary}
         >
-          Cancel
+          {sending === false ? "Denying…" : "Deny"}
         </button>
         <button
           type="submit"
           disabled={answer.isPending || problem !== null || !armed}
           className={primary}
         >
-          {answer.isPending && answer.variables?.approve ? "Connecting…" : "Connect"}
+          {sending ? "Approving…" : "Approve"}
         </button>
       </div>
     </form>
+  );
+}
+
+function Fact({ term, children }: { term: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-baseline justify-between gap-x-4 py-2.5">
+      <dt className="text-muted">{term}</dt>
+      <dd className="min-w-0 break-all text-right font-semibold">{children}</dd>
+    </div>
+  );
+}
+
+// Each kind of ability: what a screen reader hears, its tone and its mark.
+const kinds: Record<Ability["kind"], { said: string; tone: string; path: string }> = {
+  yes: { said: "Can", tone: "bg-pine-soft text-pine-strong", path: "M5 10.5l3.2 3.2L15 7" },
+  ask: {
+    said: "Only as a suggestion",
+    tone: "bg-plum-soft text-plum",
+    path: "M4.5 10a5.5 5.5 0 1 1 2.2 4.4L4 15.5l.9-2.6A5.4 5.4 0 0 1 4.5 10z",
+  },
+  no: { said: "Can't", tone: "bg-stone-soft text-muted", path: "M6 6l8 8M14 6l-8 8" },
+};
+const computer = "M3.5 5.5h13v8h-13zM7.5 16.5h5M10 13.5v3";
+
+function AbilityRow({ ability }: { ability: Ability }) {
+  const { said, tone, path } = kinds[ability.kind];
+  return (
+    <li className="flex gap-3">
+      <span className={`mt-0.5 grid size-7 shrink-0 place-items-center rounded-full ${tone}`}>
+        <Icon path={path} />
+      </span>
+      <div className="min-w-0">
+        <p className="font-semibold">
+          <span className="sr-only">{said}: </span>
+          {ability.title}
+        </p>
+        <p className="text-sm text-muted">{ability.line}</p>
+      </div>
+    </li>
+  );
+}
+
+function Icon({ path, className = "" }: { path: string; className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 20 20"
+      aria-hidden="true"
+      className={`size-5 ${className}`}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.6}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d={path} />
+    </svg>
   );
 }

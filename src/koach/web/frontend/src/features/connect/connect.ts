@@ -28,15 +28,61 @@ export function nameProblem(name: string): string | null {
   return null;
 }
 
-const modes: Record<AgentMode, string> = {
+export const modeLabels: Record<AgentMode, string> = {
   read_only: "Read only",
   ask_first: "Ask first",
   apply_directly: "Apply directly",
 };
 
-/** "External agents' mode: Read only. Change it in You › External agents." (T80) */
-export function modeLine(mode: AgentMode): string {
-  return `External agents' mode: ${modes[mode]}. Change it in You › External agents.`;
+/** One line of what a connected app may do: allowed, offered for you to apply, or never. */
+export type Ability = { kind: "yes" | "ask" | "no"; title: string; line: string };
+
+// What depends on the mode (docs/mcp.md, What the agent can do). Instructions
+// and skills are always offers (ALWAYS_OFFERS); Read only refuses them too.
+const byMode: Record<AgentMode, Ability[]> = {
+  read_only: [
+    { kind: "no", title: "Record or change anything", line: "It can read, and that's all." },
+  ],
+  ask_first: [
+    {
+      kind: "ask",
+      title: "Suggest changes",
+      line: "Each one waits for you to apply it in Koach.",
+    },
+  ],
+  apply_directly: [
+    {
+      kind: "yes",
+      title: "Record, change and delete",
+      line: "Your log, plans, seasons and profile, at once. What it records shows its name.",
+    },
+    {
+      kind: "ask",
+      title: "Suggest changes to your Instructions and skills",
+      line: "They wait for you to apply them in Koach.",
+    },
+  ],
+};
+
+/**
+ * What an app connected in `mode` can do: read everything, record per the
+ * mode, and never reach PERSON_ONLY (sign-in, keys, the mode, reminders,
+ * Delete all my data) or answer offers.
+ */
+export function abilities(mode: AgentMode): Ability[] {
+  return [
+    {
+      kind: "yes",
+      title: "Read everything in your Koach",
+      line: "Your profile (birth date, height, home city), log, training, food, reflections, seasons, goals, Instructions and skills.",
+    },
+    ...byMode[mode],
+    {
+      kind: "no",
+      title: "Touch your sign-in, keys or agent modes",
+      line: "Nor reminders, Delete all my data, or applying its own suggestions. Those stay with you.",
+    },
+  ];
 }
 
 /** Why the consent page can't ask, each with its own wording (R3 TDD 9). */

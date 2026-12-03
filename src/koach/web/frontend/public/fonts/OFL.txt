@@ -7,7 +7,10 @@ All Rights Reserved. Source is a trademark of Adobe in the United States and/or 
 koach-serif.woff2 (weights 500 to 700) and koach-serif-italic.woff2 (400 italic) are Newsreader.
 Copyright 2020 The Newsreader Project Authors (https://github.com/productiontype/Newsreader).
 
-Both are licensed under the SIL Open Font License, Version 1.1, copied below and
+koach-sans-figtree.woff2 is Figtree (variable, weights 300 to 900), the file Accanto ships.
+Copyright 2022 The Figtree Project Authors (https://github.com/erikdkennedy/figtree).
+
+All are licensed under the SIL Open Font License, Version 1.1, copied below and
 available with a FAQ at https://openfontlicense.org
 
 -----------------------------------------------------------

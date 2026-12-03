@@ -1,6 +1,13 @@
 import { ApiError } from "@/lib/api";
 import { describe, expect, it } from "vitest";
-import { CONNECT_PATH, endedBy, isWebAddress, nameProblem, refusalLine } from "./connect";
+import {
+  CONNECT_PATH,
+  abilities,
+  endedBy,
+  isWebAddress,
+  nameProblem,
+  refusalLine,
+} from "./connect";
 
 describe("a connection's name", () => {
   it("takes 1 to 60 characters once trimmed", () => {
@@ -65,5 +72,31 @@ describe("the consent page's states", () => {
       false,
     );
     expect(CONNECT_PATH.test("/connect/00000000-0000-4000-8000-000000000001?x")).toBe(false);
+  });
+});
+
+describe("what a connected app can do", () => {
+  // kind:title for each mode, from docs/mcp.md: reads always; writes per mode;
+  // Instructions and skills only ever offered; PERSON_ONLY never.
+  const shown = (mode: Parameters<typeof abilities>[0]) =>
+    abilities(mode).map(({ kind, title }) => `${kind}:${title}`);
+
+  it("claims writes only in Apply directly, and suggestions only where they happen", () => {
+    expect(shown("read_only")).toEqual([
+      "yes:Read everything in your Koach",
+      "no:Record or change anything",
+      "no:Touch your sign-in, keys or agent modes",
+    ]);
+    expect(shown("ask_first")).toEqual([
+      "yes:Read everything in your Koach",
+      "ask:Suggest changes",
+      "no:Touch your sign-in, keys or agent modes",
+    ]);
+    expect(shown("apply_directly")).toEqual([
+      "yes:Read everything in your Koach",
+      "yes:Record, change and delete",
+      "ask:Suggest changes to your Instructions and skills",
+      "no:Touch your sign-in, keys or agent modes",
+    ]);
   });
 });

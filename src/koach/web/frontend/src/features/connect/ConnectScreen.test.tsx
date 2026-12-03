@@ -39,15 +39,15 @@ function renderScreen(...responses: Response[]) {
   const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <ConnectScreen requestId={ID} />
+      <ConnectScreen requestId={ID} email="ada@example.test" />
     </QueryClientProvider>,
   );
   return fetch;
 }
 
-/** Connect, once it is armed: polled, never a fixed wait. */
+/** Approve, once it is armed: polled, never a fixed wait. */
 async function armedConnect() {
-  const connect = await screen.findByRole("button", { name: "Connect" });
+  const connect = await screen.findByRole("button", { name: "Approve" });
   await waitFor(() => expect(connect).toBeEnabled(), { timeout: 2000 });
   return connect;
 }
@@ -66,9 +66,9 @@ afterEach(() => {
 });
 
 describe("ConnectScreen", () => {
-  it("arms Connect only after the page has been focused a moment, and disarms it on blur", async () => {
+  it("arms Approve only after the page has been focused a moment, and disarms it on blur", async () => {
     renderScreen(json(200, pending));
-    const connect = await screen.findByRole("button", { name: "Connect" });
+    const connect = await screen.findByRole("button", { name: "Approve" });
     // A click arriving as the page appears is not an answer.
     expect(connect).toBeDisabled();
     await armedConnect();
@@ -82,10 +82,37 @@ describe("ConnectScreen", () => {
     await waitFor(() => expect(connect).toBeEnabled(), { timeout: 2000 });
   });
 
+  it("says who asks, for which account, and only what its mode allows", async () => {
+    renderScreen(json(200, { ...pending, agent_mode: "read_only" }));
+    expect(
+      await screen.findByRole("heading", {
+        level: 1,
+        name: "Claude wants to connect to your Koach",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("ada@example.test")).toBeInTheDocument();
+    expect(screen.getByText("Read only")).toBeInTheDocument();
+    expect(screen.getByText("Record or change anything").closest("li")).toHaveTextContent(
+      /^Can't:/,
+    );
+    // Read only never claims the app can record.
+    expect(screen.queryByText("Record, change and delete")).not.toBeInTheDocument();
+    expect(screen.queryByText("Suggest changes")).not.toBeInTheDocument();
+  });
+
+  it("says Deny left the app unconnected while it goes back", async () => {
+    const back = "https://claude.example.test/callback?error=access_denied&state=s";
+    renderScreen(json(200, pending), json(200, { redirect_to: back }));
+    fireEvent.click(await screen.findByRole("button", { name: "Deny" }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith(back));
+    expect(screen.getByText(/Claude isn't connected/)).toBeInTheDocument();
+    expect(screen.queryByText(/is connected\./)).not.toBeInTheDocument();
+  });
+
   it("sends the trimmed name and goes back to the app", async () => {
     const back = "https://claude.example.test/callback?code=synthetic&state=s";
     const fetch = renderScreen(json(200, pending), json(200, { redirect_to: back }));
-    await screen.findByRole("button", { name: "Connect" });
+    await screen.findByRole("button", { name: "Approve" });
     fireEvent.change(screen.getByLabelText("Its name in Koach"), {
       target: { value: "  My Claude " },
     });
@@ -93,6 +120,7 @@ describe("ConnectScreen", () => {
     await waitFor(() => expect(assign).toHaveBeenCalledWith(back));
     expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({ name: "My Claude" });
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Returning you to the app");
+    expect(screen.getByText(/My Claude is connected\./)).toBeInTheDocument();
   });
 
   it("never follows an answer that isn't a web address", async () => {
@@ -110,8 +138,8 @@ describe("ConnectScreen", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Koach didn't get your answer, so nothing has changed. Try again.",
     );
-    expect(screen.getByRole("button", { name: "Connect" })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Cancel" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Approve" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Deny" })).toBeEnabled();
   });
 
   it("asks for another name when Koach refuses the name", async () => {
@@ -143,7 +171,10 @@ describe("ConnectScreen", () => {
     renderScreen(failure(503, "storage_unavailable"), json(200, pending));
     fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
     expect(
-      await screen.findByRole("heading", { level: 1, name: "Connect Claude?" }),
+      await screen.findByRole("heading", {
+        level: 1,
+        name: "Claude wants to connect to your Koach",
+      }),
     ).toBeInTheDocument();
   });
 

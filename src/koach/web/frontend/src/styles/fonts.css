@@ -12,6 +12,15 @@
   font-display: swap;
 }
 
+/* Figtree, the redesign's sans (Koach design audit); only the connect pages use it so far. */
+@font-face {
+  font-family: "Koach Figtree";
+  src: url("/fonts/koach-sans-figtree.woff2") format("woff2");
+  font-weight: 300 900;
+  font-style: normal;
+  font-display: swap;
+}
+
 @font-face {
   font-family: "Koach Serif";
   src: url("/fonts/koach-serif.woff2") format("woff2");

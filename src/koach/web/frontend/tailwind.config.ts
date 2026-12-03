@@ -29,6 +29,7 @@ const colors = [
   "stone-soft",
   "danger",
   "danger-soft",
+  "on-pine",
 ];
 
 // The type scale from docs/product/design.md (Type): 12 is the floor, 15 is body,
