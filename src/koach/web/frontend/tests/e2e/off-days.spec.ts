@@ -1,5 +1,6 @@
 import { type Browser, type Page, expect, test } from "@playwright/test";
 import { signInAs } from "./keycloak";
+import { routeOnce } from "./routes";
 
 // Off days and the confirmation sheet on screen (T43, PLAN-8 to PLAN-10, UI-2,
 // UI-4, UI-5, UI-10, SEA-11), from data recorded through the API, with
@@ -202,13 +203,10 @@ test("Week: the confirmation sheet lists the plans, refreshes on a conflict, and
 
   // Planned after a preview that listed nothing: the set without a basis is
   // refused and changes nothing, so the sheet lists what is there.
-  await page.route(
-    `**/api/off-days/${other}/preview`,
-    (route) =>
-      route.fulfill({
-        json: { on_date: other, off_day: null, lines: [], count: 0, basis: [] },
-      }),
-    { times: 1 },
+  await routeOnce(page, `**/api/off-days/${other}/preview`, (route) =>
+    route.fulfill({
+      json: { on_date: other, off_day: null, lines: [], count: 0, basis: [] },
+    }),
   );
   const addTo = row.getByRole("button", { name: `Add to ${long(other)}` });
   await addTo.click();

@@ -1,6 +1,7 @@
 import { type Browser, type Locator, type Page, expect, test } from "@playwright/test";
 import { signInAs } from "./keycloak";
 import { koachOpener } from "./koach";
+import { routeOnce } from "./routes";
 
 // Offer cards, Today's offer line and Ask first (T41, TDD R2 9) against the
 // real backend with the stub model. A prompt with "[stub-calls]" and a JSON
@@ -205,9 +206,7 @@ test("an Apply that fails on the network keeps the card open, and a refused one 
   const sheet = await openConversation(page);
   const card = sheet.getByRole("article", { name: /^Offer: / }).last();
 
-  await page.route("**/api/offers/*/apply", (route) => route.abort("internetdisconnected"), {
-    times: 1,
-  });
+  await routeOnce(page, "**/api/offers/*/apply", (route) => route.abort("internetdisconnected"));
   await card.getByRole("button", { name: "Yes" }).click();
   await expect(card.getByRole("alert")).toHaveText("That didn't reach Koach. Nothing changed yet.");
   await expect(card.getByRole("button", { name: "Apply again" })).toBeVisible();

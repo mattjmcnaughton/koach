@@ -1,6 +1,7 @@
 import { type Page, type Route, expect, test } from "@playwright/test";
 import { landsOnToday, signInAs } from "./keycloak";
 import { koachOpener } from "./koach";
+import { routeOnce } from "./routes";
 
 // Tell Koach and the conversation (T26, ADR 0004) against the real backend
 // with the stub model, which answers "Stub reply <hash>." and fails on
@@ -171,15 +172,10 @@ test("a stream dropped mid-reply recovers by re-reading the saved Turn", async (
 test("a failed send keeps the text, with Send again", async ({ browser }) => {
   const page = await freshPage(browser);
   await signInFresh(page);
-  // The first send never reaches the server. The route stays installed: one
-  // with `times: 1` turns interception off as it expires, and Chromium can then
-  // hold the app's next request, its read of the conversation, for 30 s.
-  let aborted = false;
-  await page.route("**/api/conversation/turns", (route) => {
-    if (aborted) return route.fallback();
-    aborted = true;
-    return route.abort("internetdisconnected");
-  });
+  // The first send never reaches the server.
+  await routeOnce(page, "**/api/conversation/turns", (route) =>
+    route.abort("internetdisconnected"),
+  );
   const sheet = await openConversation(page);
   const box = sheet.getByRole("textbox", { name: "Message Koach" });
   const said = words("Two eggs and toast");

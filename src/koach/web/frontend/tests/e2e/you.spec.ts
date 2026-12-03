@@ -1,5 +1,6 @@
 import { type Page, expect, test } from "@playwright/test";
 import { landsOnToday, signInAs } from "./keycloak";
+import { routeOnce } from "./routes";
 
 async function shot(page: Page, name: string) {
   await page.evaluate(() => document.fonts.ready);
@@ -92,19 +93,16 @@ test("Delete all my data asks first, then deletes and signs out", async ({ brows
 
   // A refusal from Koach says nothing was deleted; a lost connection can't say that.
   await page.getByRole("button", { name: "Delete all my data" }).click();
-  await page.route(
-    "**/api/delete-all-my-data",
-    (route) =>
-      route.fulfill({
-        status: 500,
-        json: { error: { code: "internal_error", message: "Synthetic.", details: [] } },
-      }),
-    { times: 1 },
+  await routeOnce(page, "**/api/delete-all-my-data", (route) =>
+    route.fulfill({
+      status: 500,
+      json: { error: { code: "internal_error", message: "Synthetic.", details: [] } },
+    }),
   );
   await sheet.getByRole("button", { name: "Delete everything" }).click();
   await expect(sheet.getByRole("alert")).toHaveText(/nothing was deleted/);
   await shot(page, "you-delete-failed");
-  await page.route("**/api/delete-all-my-data", (route) => route.abort(), { times: 1 });
+  await routeOnce(page, "**/api/delete-all-my-data", (route) => route.abort());
   await sheet.getByRole("button", { name: "Delete again" }).click();
   await expect(sheet.getByRole("alert")).toHaveText(/if it already went through/);
 

@@ -9,11 +9,13 @@ starts on Sunday 29 November. All data is synthetic.
 
 # ruff: noqa: F811
 
+import asyncio
 from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
 from pydantic_ai.messages import ToolCallPart, ToolReturnPart
+from sqlalchemy import text
 
 from koach.services import seasons
 from koach.services.models_stub import scripted_model
@@ -74,7 +76,29 @@ async def _goals(ada) -> tuple[dict[str, str], dict]:
     return goals, library
 
 
-async def _send(ada, said: str, conversation_id: str | None = None) -> list[dict]:
+async def _no_turn_running(engine, attempts: int = 500) -> None:
+    """Poll until no agent Turn is `running` in the database.
+
+    A Turn is refused with 409 `reply_running` while another runs, so each send
+    first waits for the suggestions its sessions started, as the database
+    records them. Never a fixed sleep.
+    """
+    await suggestions_settled()
+    for _ in range(attempts):
+        async with engine.connect() as connection:
+            running = await connection.scalar(
+                text("SELECT count(*) FROM turns WHERE status = 'running'")
+            )
+        if not running:
+            return
+        await asyncio.sleep(0.01)
+    raise AssertionError("timed out waiting for the running Turn to end")
+
+
+async def _send(
+    ada, engine, said: str, conversation_id: str | None = None
+) -> list[dict]:
+    await _no_turn_running(engine)
     body = {"id": str(uuid4()), "text": said}
     if conversation_id:
         body["conversation_id"] = conversation_id
@@ -84,9 +108,13 @@ async def _send(ada, said: str, conversation_id: str | None = None) -> list[dict
 
 
 async def test_chart_my_squat_draws_the_log_since_the_goal_started_and_replays_it(
-    browsers, koach_model
+    browsers, koach_model, owner_engine
 ):
     ada, _ = await _signed_in(browsers)
+    # The setup's strength sessions each start a suggestion. With a model they
+    # run, and fail, while `_goals` waits for them; without one they wait and
+    # run after the first reply, beside this test's reads of `seen`.
+    koach_model(scripted_model())
     goals, library = await _goals(ada)
     squat_query = {"kind": "goal", "goal_id": goals["squat"]}
     seen = koach_model(
@@ -96,7 +124,7 @@ async def test_chart_my_squat_draws_the_log_since_the_goal_started_and_replays_i
         )
     )
 
-    events = await _send(ada, "Chart my squat")
+    events = await _send(ada, owner_engine, "Chart my squat")
     calls = [e for e in events if e["type"] == "tool_call"]
     assert [c["tool"] for c in calls] == ["show_chart"]
     squat = await _series(ada, **squat_query)
@@ -132,7 +160,7 @@ async def test_chart_my_squat_draws_the_log_since_the_goal_started_and_replays_i
             "No 10K since it started.",
         )
     )
-    events = await _send(ada, "And my 10K?", conversation_id)
+    events = await _send(ada, owner_engine, "And my 10K?", conversation_id)
     [ten_k] = [e for e in events if e["type"] == "tool_call"]
     assert ten_k["chart"]["points"] == []
     assert ten_k["chart"]["start"] == START
@@ -152,7 +180,7 @@ async def test_every_kind_of_series_names_itself_for_its_card(browsers):
         assert (await _series(ada, **query))["title"] == title
 
 
-async def test_a_refused_chart_query_draws_nothing(browsers, koach_model):
+async def test_a_refused_chart_query_draws_nothing(browsers, koach_model, owner_engine):
     ada, _ = await _signed_in(browsers)
     koach_model(
         scripted_model(
@@ -163,7 +191,7 @@ async def test_a_refused_chart_query_draws_nothing(browsers, koach_model):
             "I couldn't draw that.",
         )
     )
-    events = await _send(ada, "Chart 90 kg")
+    events = await _send(ada, owner_engine, "Chart 90 kg")
     [call] = [e for e in events if e["type"] == "tool_call"]
     assert (call["status"], call["chart"]) == ("failed", None)
 

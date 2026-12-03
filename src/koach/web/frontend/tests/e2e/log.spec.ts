@@ -1,5 +1,6 @@
 import { type Page, expect, test } from "@playwright/test";
 import { landsOnToday, signInAs } from "./keycloak";
+import { routeOnce } from "./routes";
 
 async function shot(page: Page, name: string) {
   await page.evaluate(() => document.fonts.ready);
@@ -116,14 +117,10 @@ test("Today's log records, replaces, edits and deletes measurements", async ({ b
 
   // The answer to a save is lost after Koach stored it; the person changes the
   // value and saves again, which updates that entry instead of failing.
-  await page.route(
-    "**/api/measurements",
-    async (route) => {
-      await route.fetch();
-      await route.abort("connectionreset");
-    },
-    { times: 1 },
-  );
+  await routeOnce(page, "**/api/measurements", async (route) => {
+    await route.fetch();
+    await route.abort("connectionreset");
+  });
   await page.getByRole("button", { name: "Sleep or weight" }).click();
   const lost = page.getByRole("dialog", { name: "Add a measurement" });
   await lost.getByRole("radio", { name: "Sleep" }).check();

@@ -65,6 +65,8 @@ async function api(page: Page, method: "post" | "patch" | "get", path: string, d
 
 /** Taps `target` and waits for `responds`, counting the tap and timing the response. */
 async function tap(taps: number[], target: Locator, responds: () => Promise<void>) {
+  // The clock starts at the tap: the screen loading before it is not the tap's response.
+  await expect(target).toBeEnabled();
   const started = Date.now();
   await target.click();
   await responds();
