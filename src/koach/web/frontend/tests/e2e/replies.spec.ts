@@ -1,5 +1,6 @@
 import { type Browser, type Page, expect, test } from "@playwright/test";
 import { landsOnToday, signInAs } from "./keycloak";
+import { koachOpener } from "./koach";
 
 // Markdown and charts in the agent's replies (T86, plan 4.6) against the real
 // backend with the stub model, never a real one. "[stub-calls]" makes the stub
@@ -183,7 +184,7 @@ test("a reply renders Markdown safely and shows the chart it asked for", async (
   );
 
   // Tell Koach resumes the chat: its saved Turns, drawn as they were shown.
-  await page.locator(".tell-koach-dock button[aria-haspopup=dialog]").click();
+  await koachOpener(page).click();
   const sheet = page.getByRole("dialog", { name: "Koach" });
   await expect(sheet.locator("#conversation-title")).toHaveText("Chart my squat");
   const reply = sheet.locator("li[data-turn=agent]").first();

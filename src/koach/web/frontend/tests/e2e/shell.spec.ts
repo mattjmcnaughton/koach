@@ -114,7 +114,8 @@ test.describe("desktop", () => {
   test("the navigation is a full-height sidebar beside the content", async ({ page }) => {
     await page.goto("/");
     const nav = page.getByRole("navigation", { name: "Main" });
-    await expect(nav.getByText("Koach")).toBeVisible();
+    // The logo; the Koach tab is the phone's alone.
+    await expect(nav.getByText("Koach").first()).toBeVisible();
     const sidebar = await nav.boundingBox();
     expect(sidebar).toMatchObject({ x: 0, y: 0, height: 900 });
     expect(sidebar?.width ?? 0).toBeLessThan(260);

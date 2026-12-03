@@ -28,12 +28,11 @@ function useNow(): Date {
 const chipClass =
   "inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-line-strong bg-card px-3 text-xs font-semibold text-ink transition-[background-color,transform] active:scale-[0.98] disabled:opacity-60 [@media(hover:hover)]:hover:bg-cream";
 
-// Quick-add chips above the Tell Koach bar (UI-10), which Today mounts into
-// the dock: steps at any time, the usual breakfast and Weigh in in the
-// morning, and "How was today?" in the evening, each in one tap from opening
-// the app (NFR-1). They read nothing of their own: today's log and the usual
-// meals are Today's reads, shared. The camera for a meal photo sits on the bar
-// itself (T20), beside these.
+// Quick-add chips under Today's header (UI-10): steps at any time, the usual
+// breakfast and Weigh in in the morning, and "How was today?" in the evening,
+// each in one tap from opening the app (NFR-1). They read nothing of their own:
+// today's log and the usual meals are Today's reads, shared. The camera for a
+// meal photo is in Koach's composer (T20).
 export function QuickChips({ today, zone, units }: { today: string; zone: string; units: Units }) {
   const now = useNow();
   const log = useDayLog(today);

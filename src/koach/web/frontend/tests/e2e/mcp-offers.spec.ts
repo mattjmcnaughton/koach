@@ -1,5 +1,6 @@
 import { type APIRequestContext, type Browser, type Page, expect, test } from "@playwright/test";
 import { signInAs } from "./keycloak";
+import { koachOpener } from "./koach";
 
 // External agents' offers on screen (T60, R3 TDD 6.6 and 9): offers stored
 // through /mcp by an API key named "Claude", against the real backend, with
@@ -99,11 +100,9 @@ async function claude(page: Page, request: APIRequestContext) {
 
 /** Claude's own conversation, from the list one tap from the bar (T81). */
 async function openClaudes(page: Page) {
-  await page
-    .locator(".tell-koach-dock")
-    .getByRole("button", { name: "Past conversations" })
-    .click();
+  await koachOpener(page).click();
   const sheet = page.getByRole("dialog", { name: "Koach" });
+  await sheet.getByRole("button", { name: "Past conversations" }).click();
   await sheet
     .getByRole("button", { name: /^Claude/ })
     .first()

@@ -1,5 +1,6 @@
 import { type Page, expect, test } from "@playwright/test";
 import { landsOnToday, signInAs } from "./keycloak";
+import { koachOpener } from "./koach";
 
 // Meal photos and clarifying questions (T20, TDD 8) against the real backend
 // with the stub model. The photo is synthetic: a plate drawn on a canvas. The
@@ -71,18 +72,18 @@ async function freshPage(browser: import("@playwright/test").Browser) {
 
 const sheetOf = (page: Page) => page.getByRole("dialog", { name: "Koach" });
 
-test("the dock's camera attaches a photo, and the Turn records only that one was sent", async ({
+test("the composer's camera attaches a photo, and the Turn records only that one was sent", async ({
   browser,
 }) => {
   const page = await freshPage(browser);
   await signInFresh(page);
   const photo = await mealPhoto(page);
-  const dock = page.locator(".tell-koach-dock");
+  await koachOpener(page).click();
   // A file input for images with no `capture`: iOS offers the camera and the library.
-  const input = dock.locator("input[type=file]");
+  const input = sheetOf(page).locator("input[type=file]");
   await expect(input).toHaveAttribute("accept", "image/*");
   expect(await input.getAttribute("capture")).toBeNull();
-  await shot(page, "dock");
+  await shot(page, "composer");
 
   const posted: { text: string; photos?: string[] }[] = [];
   page.on("request", (request) => {
@@ -112,7 +113,7 @@ test("the dock's camera attaches a photo, and the Turn records only that one was
   // Saved: the person's Turn shows a Photo chip from `photo_count` after a reload,
   // in the same chat, resumed as its last message is under 2 hours old (T81).
   await page.reload();
-  await page.locator(".tell-koach-dock button[aria-haspopup=dialog]").click();
+  await koachOpener(page).click();
   const again = sheetOf(page);
   const mine = again.locator("li[data-turn=person]").filter({ hasText: said });
   await expect(mine.getByText("Photo", { exact: true })).toBeVisible();
@@ -124,7 +125,7 @@ test("the dock's camera attaches a photo, and the Turn records only that one was
     .setInputFiles({ name: "meal.jpg", mimeType: "image/jpeg", buffer: photo });
   await expect(again.getByRole("img", { name: "Attached 1 of 1" })).toBeVisible();
   await again.getByRole("button", { name: "Close" }).click();
-  await page.locator(".tell-koach-dock button[aria-haspopup=dialog]").click();
+  await koachOpener(page).click();
   await expect(sheetOf(page).getByRole("img", { name: "Attached 1 of 1" })).toBeHidden();
   await page.close();
 });
@@ -207,8 +208,9 @@ test("a clarifying question is answered by a tap, sent with the same photo", asy
     }),
   );
 
-  await page
-    .locator(".tell-koach-dock input[type=file]")
+  await koachOpener(page).click();
+  await sheetOf(page)
+    .locator("input[type=file]")
     .setInputFiles({ name: "meal.jpg", mimeType: "image/jpeg", buffer: photo });
   const sheet = sheetOf(page);
   await sheet.getByRole("textbox", { name: "Message Koach" }).fill("lunch");

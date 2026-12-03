@@ -1,5 +1,6 @@
 import { type Browser, type Locator, type Page, expect, test } from "@playwright/test";
 import { signInAs } from "./keycloak";
+import { koachOpener } from "./koach";
 
 // Offer cards, Today's offer line and Ask first (T41, TDD R2 9) against the
 // real backend with the stub model. A prompt with "[stub-calls]" and a JSON
@@ -100,7 +101,7 @@ const workout = (days: number): Call => ({
 });
 
 async function openConversation(page: Page) {
-  await page.locator(".tell-koach-dock button[aria-haspopup=dialog]").click();
+  await koachOpener(page).click();
   const sheet = page.getByRole("dialog", { name: "Koach" });
   await expect(sheet.getByText("Loading the conversation…")).toBeHidden();
   return sheet;

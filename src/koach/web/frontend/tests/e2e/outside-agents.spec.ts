@@ -1,5 +1,6 @@
 import { type APIRequestContext, type Browser, type Page, expect, test } from "@playwright/test";
 import { signInAs } from "./keycloak";
+import { koachOpener } from "./koach";
 
 // Outside agents' own mode (T80, ADR 0020): set in You › External agents, apart
 // from Koach's own agent's. In Apply directly, Claude over /mcp sets up a
@@ -157,11 +158,9 @@ test("Claude applies directly in its own mode, offers in Ask first, and is refus
 
   // Claude's conversation shows Claude's mode, not Koach's, and the one card.
   await page.goto("/today");
-  await page
-    .locator(".tell-koach-dock")
-    .getByRole("button", { name: "Past conversations" })
-    .click();
+  await koachOpener(page).click();
   const sheet = page.getByRole("dialog", { name: "Koach" });
+  await sheet.getByRole("button", { name: "Past conversations" }).click();
   await sheet
     .getByRole("button", { name: /^Claude/ })
     .first()

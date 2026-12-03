@@ -1,5 +1,6 @@
 import { type Browser, type Locator, type Page, expect, test } from "@playwright/test";
 import { signInAs } from "./keycloak";
+import { koachOpener } from "./koach";
 
 // The Instructions interview and drafting a skill with Koach (T52, TDD R2 6.6,
 // Q12 default) against the real backend with the stub model. A prompt with
@@ -180,7 +181,7 @@ test("Draft with Koach in a new skill's form offers the skill with its name and 
 
 test("an empty conversation offers the interview as a chip", async ({ browser }) => {
   const page = await freshUser(browser);
-  await page.locator(".tell-koach-dock button[aria-haspopup=dialog]").click();
+  await koachOpener(page).click();
   const sheet = page.getByRole("dialog", { name: "Koach" });
   const chip = sheet.getByRole("button", { name: "Interview me for my Instructions" });
   await expect(chip).toBeVisible();

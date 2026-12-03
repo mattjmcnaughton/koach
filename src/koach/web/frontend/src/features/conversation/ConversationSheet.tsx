@@ -2,6 +2,7 @@ import { type ConversationFocus, HistoryIcon } from "@/components/TellKoach";
 import type { Units } from "@/features/log/measurements";
 import { todayIn } from "@/features/log/measurements";
 import { apiFetch } from "@/lib/api";
+import { useMedia } from "@/lib/useMedia";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -31,8 +32,38 @@ import { useConversation, useConversations } from "./useTellKoach";
 
 type TellKoach = ReturnType<typeof useTellKoach>;
 
-/** From this width Koach docks beside the screen, with the list as its own column (T81). */
+/** From this width Koach docks beside the screen as a panel. */
 const DOCKED = "(min-width: 1100px)";
+/** From this width Koach can fill the window, with Chats as its own column (T81). */
+export const WIDE = "(min-width: 768px)";
+/**
+ * The docked panel's width, dragged from its left edge, and whether Koach fills the
+ * window. Both are remembered on this device, as accanto remembers its agent panel's.
+ */
+const WIDTH_KEY = "koach.chat-width";
+const FULL_KEY = "koach.chat-full";
+const WIDTH_DEFAULT = 440;
+const WIDTH_MIN = 360;
+const WIDTH_STEP = 16;
+/** The sidebar and a 512 px screen column stay beside the panel; it never narrows below the default. */
+const clampWidth = (width: number) =>
+  Math.round(
+    Math.min(Math.max(WIDTH_DEFAULT, window.innerWidth - 736), Math.max(WIDTH_MIN, width)),
+  );
+function recall(key: string): string | null {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+function remember(key: string, value: string) {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    // Private browsing: it lasts until Koach closes.
+  }
+}
 const BLOCKED = `${AGENT_NAME} is still answering. Switch chats when it's done.`;
 
 /**
@@ -60,18 +91,6 @@ function useVisualViewport(sheet: React.RefObject<HTMLElement | null>, onFit: ()
       viewport.removeEventListener("scroll", fit);
     };
   }, []);
-}
-
-function useWide(): boolean {
-  const [wide, setWide] = useState(() => window.matchMedia?.(DOCKED).matches ?? false);
-  useEffect(() => {
-    const query = window.matchMedia?.(DOCKED);
-    if (!query) return;
-    const change = () => setWide(query.matches);
-    query.addEventListener("change", change);
-    return () => query.removeEventListener("change", change);
-  }, []);
-  return wide;
 }
 
 type Recognition = {
@@ -152,6 +171,8 @@ const DOWN = "M6 9l6 6 6-6";
 const BACK = "M15 6l-6 6 6 6";
 const ARCHIVE = "M4 5h16v4H4zM6 9v10h12V9M10 13h4";
 const MIC = "M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5 11a7 7 0 0 0 14 0M12 18v3";
+const EXPAND = "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5";
+const SHRINK = "M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5";
 
 const iconButton =
   "grid size-11 shrink-0 place-items-center rounded-full text-muted [@media(hover:hover)]:hover:bg-cream";
@@ -375,9 +396,10 @@ function ConversationList({
 }
 
 /**
- * Koach: a tall sheet over any screen on a phone, a panel docked beside the
- * screen from 1100px with the list as its own column (UI-9, T81). It shows one
- * conversation with the composer at its foot, or the list of conversations.
+ * Koach: the whole screen on a phone, a dialog from md and a resizable panel
+ * docked beside the screen from 1100px (UI-9, T81). From md it can fill the
+ * window, with Chats as its own column and the conversation at a reading width.
+ * It shows one conversation with the composer at its foot, or the list.
  */
 export function ConversationSheet({
   tell,
@@ -421,7 +443,33 @@ export function ConversationSheet({
     endStarter,
   } = tell;
   const queryClient = useQueryClient();
-  const wide = useWide();
+  const docked = useMedia(DOCKED);
+  const wide = useMedia(WIDE);
+  const [full, setFull] = useState(() => recall(FULL_KEY) === "true");
+  const toggleFull = () => {
+    setFull(!full);
+    remember(FULL_KEY, String(!full));
+  };
+  /** How Koach sits, which conversation.css draws from `data-layout`. */
+  const layout = !wide ? "sheet" : full ? "full" : docked ? "panel" : "dialog";
+  const [width, setWidth] = useState(() => clampWidth(Number(recall(WIDTH_KEY)) || WIDTH_DEFAULT));
+  const resizeTo = (next: number) => setWidth(clampWidth(next));
+  const drag = useRef<{ x: number; width: number } | null>(null);
+  // A narrower window narrows the panel too, so the screen beside it keeps its room.
+  useEffect(() => {
+    const fit = () => setWidth((now) => clampWidth(now));
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, []);
+  // The screen beside the panel makes room for it (conversation.css).
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    root.style.setProperty("--chat-width", `${width}px`);
+    remember(WIDTH_KEY, String(width));
+    return () => {
+      root.style.removeProperty("--chat-width");
+    };
+  }, [width]);
   const [view, setView] = useState<"chat" | "list">(list ? "list" : "chat");
   const [filter, setFilter] = useState<"all" | "offers">(list ?? "all");
   const [recentsOpen, setRecentsOpen] = useState(false);
@@ -449,14 +497,18 @@ export function ConversationSheet({
   };
   useVisualViewport(dialog, toEnd);
 
-  // Docked, the screen stays usable beside it; as a sheet, it is modal.
+  // As a panel, the screen stays usable beside it; otherwise it is modal.
+  const modal = layout !== "panel";
   useLayoutEffect(() => {
     const el = dialog.current;
     if (!el) return;
+    const focused = document.activeElement;
     if (el.open) el.close();
-    if (wide) el.show();
-    else el.showModal();
-  }, [wide]);
+    if (modal) el.showModal();
+    else el.show();
+    // Reopening moves focus to the dialog; keep it where it was, such as on Full screen.
+    if (focused instanceof HTMLElement && el.contains(focused)) focused.focus();
+  }, [modal]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: on opening only.
   useLayoutEffect(() => {
@@ -514,8 +566,9 @@ export function ConversationSheet({
     turn.scrollIntoView({ block: "center" });
   }, [data, earlier.data, view]);
 
+  // A new layout or width reflows the log, so following keeps to its end then too.
   // biome-ignore lint/correctness/useExhaustiveDependencies: follow whenever the log changes.
-  useLayoutEffect(toEnd, [data, pending, view]);
+  useLayoutEffect(toEnd, [data, pending, view, layout, width]);
 
   /** Open a conversation from the list or the recents, at its offer from the offers filter. */
   const openChat = (summary: Summary | null, atOffer = false) => {
@@ -556,9 +609,10 @@ export function ConversationSheet({
   const title = chat.fresh ? "New chat" : (data?.title ?? "Koach");
   const others = (recent.data?.conversations ?? []).filter((c) => c.id !== chat.id);
   const lastAt = last?.started_at;
+  // The box grows with what is typed up to its CSS max-height, then scrolls.
   const resize = (el: HTMLTextAreaElement) => {
     el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+    el.style.height = `${el.scrollHeight}px`;
   };
 
   const blockedNote = blocked && pending && (
@@ -567,12 +621,12 @@ export function ConversationSheet({
     </output>
   );
 
-  const listPane = (docked: boolean) => (
+  const listPane = (side: boolean) => (
     <div
-      className={`flex min-h-0 flex-col ${docked ? "w-64 shrink-0 border-r border-line bg-cream/40" : "h-full"}`}
+      className={`flex min-h-0 flex-col ${side ? "w-64 shrink-0 border-r border-line bg-cream/40" : "h-full"}`}
     >
       <div className="flex min-h-14 items-center gap-1 border-b border-line py-1.5 pr-1.5 pl-2">
-        {!docked && (
+        {!side && (
           <button
             type="button"
             aria-label="Back to the chat"
@@ -583,38 +637,38 @@ export function ConversationSheet({
           </button>
         )}
         <h2
-          id={docked ? "conversations-title" : "conversation-title"}
-          className={`min-w-0 flex-1 font-display font-semibold ${docked ? "pl-2 text-lg" : "text-xl"}`}
+          id={side ? "conversations-title" : "conversation-title"}
+          className={`min-w-0 flex-1 font-display font-semibold ${side ? "pl-2 text-lg" : "text-xl"}`}
         >
           Conversations
         </h2>
         <button
           type="button"
           onClick={() => openChat(null)}
-          aria-label={docked ? "New chat" : undefined}
+          aria-label={side ? "New chat" : undefined}
           className={
-            docked
+            side
               ? iconButton
               : "inline-flex min-h-9 items-center gap-1 rounded-xl bg-pine px-3 text-sm font-semibold text-white"
           }
         >
           <Icon d={PLUS} className="size-4" />
-          {!docked && "New chat"}
+          {!side && "New chat"}
         </button>
-        {!docked && (
+        {!side && (
           <button type="button" aria-label="Close" onClick={onClose} className={iconButton}>
             <Icon d={CLOSE} />
           </button>
         )}
       </div>
-      {!docked && blockedNote}
+      {!side && blockedNote}
       <ConversationList
         current={chat.fresh ? null : chat.id}
         timeZone={timeZone}
         filter={filter}
         setFilter={setFilter}
         onOpen={(summary) => openChat(summary, filter === "offers")}
-        archive={!docked}
+        archive={!side}
       />
     </div>
   );
@@ -622,7 +676,7 @@ export function ConversationSheet({
   const chatPane = (
     <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
       <header className="flex min-h-14 items-center gap-1 border-b border-line py-1.5 pr-1.5 pl-1.5">
-        {!wide && (
+        {layout !== "full" && (
           <button
             type="button"
             aria-label="Past conversations"
@@ -640,7 +694,7 @@ export function ConversationSheet({
           aria-expanded={recentsOpen}
           aria-haspopup="menu"
           onClick={() => setRecentsOpen((now) => !now)}
-          className={`min-w-0 flex-1 text-left ${wide ? "pl-2.5" : ""}`}
+          className={`min-w-0 flex-1 text-left ${layout === "full" ? "pl-2.5" : ""}`}
         >
           <h2
             id="conversation-title"
@@ -667,6 +721,17 @@ export function ConversationSheet({
           className={iconButton}
         >
           <Icon d={PLUS} />
+        </button>
+        {/* A phone's sheet already fills the screen. */}
+        <button
+          type="button"
+          aria-label="Full screen"
+          aria-pressed={full}
+          title={full ? "Back to the side panel" : "Fill the window"}
+          onClick={toggleFull}
+          className={`${iconButton} max-md:hidden`}
+        >
+          <Icon d={full ? SHRINK : EXPAND} />
         </button>
         <button type="button" aria-label="Close" onClick={onClose} className={iconButton}>
           <Icon d={CLOSE} />
@@ -708,7 +773,7 @@ export function ConversationSheet({
 
       <div
         ref={log}
-        className="flex min-h-0 flex-1 flex-col overflow-y-auto px-5 py-3"
+        className="conversation-measure flex min-h-0 flex-1 flex-col overflow-y-auto px-5 py-3"
         // Only the person's own scroll decides whether to follow the end. The
         // browser can move the log by itself as a finished reply is swapped for
         // its saved Turn, which left the end under the composer (T86); while
@@ -855,7 +920,7 @@ export function ConversationSheet({
       </div>
 
       {agentsOwn ? (
-        <div className="conversation-foot space-y-2 border-t border-line px-4 pt-3">
+        <div className="conversation-foot conversation-measure space-y-2 border-t border-line px-4 pt-3">
           <p className="text-sm text-muted">
             Only {data?.title} writes here. Start a new chat to tell {AGENT_NAME}.
           </p>
@@ -870,7 +935,7 @@ export function ConversationSheet({
         </div>
       ) : (
         <form
-          className="conversation-foot space-y-2 border-t border-line px-4 pt-3"
+          className="conversation-foot conversation-measure space-y-2 px-4 pt-2"
           onSubmit={(event) => {
             event.preventDefault();
             void send(draft);
@@ -946,15 +1011,16 @@ export function ConversationSheet({
               Listening… pause or tap the mic to stop
             </output>
           )}
-          <div className="flex items-end gap-2">
-            <PhotoButton onPhotos={(files) => void attach(files)} disabled={pending !== null} />
+          {/* After accanto's: a box two lines tall that grows with what is typed, with
+              photos, dictation and Send in a row beneath it. */}
+          <div className="conversation-compose rounded-2xl border border-edge bg-card focus-within:border-pine">
             <textarea
               ref={(el) => {
                 input.current = el;
                 if (el) resize(el);
               }}
               aria-label={`Message ${AGENT_NAME}`}
-              rows={1}
+              rows={2}
               maxLength={4000}
               enterKeyHint="send"
               value={draft}
@@ -970,43 +1036,48 @@ export function ConversationSheet({
                   void send(draft);
                 }
               }}
-              className="min-h-11 min-w-0 flex-1 resize-none rounded-2xl border border-edge bg-card px-3 py-2.5 text-base leading-6 placeholder:text-faint focus:border-pine"
+              className="block w-full resize-none bg-transparent px-3.5 pt-2.5 pb-1 text-base leading-6 placeholder:text-faint focus:outline-none"
             />
-            {pending ? (
-              <button
-                type="button"
-                aria-label="Stop"
-                onClick={() => void stop()}
-                disabled={!pending.agentTurnId}
-                className="grid size-11 shrink-0 place-items-center rounded-2xl bg-ink text-white disabled:opacity-60"
-              >
-                <svg viewBox="0 0 24 24" aria-hidden="true" className="size-5">
-                  <rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" />
-                </svg>
-              </button>
-            ) : (
-              <>
-                {dictation.available && (
-                  <button
-                    type="button"
-                    aria-label={dictation.listening ? "Stop dictating" : "Dictate"}
-                    aria-pressed={dictation.listening}
-                    onClick={dictation.toggle}
-                    className="grid size-11 shrink-0 place-items-center rounded-2xl border border-edge bg-card text-muted aria-pressed:border-plum aria-pressed:bg-plum aria-pressed:text-white"
-                  >
-                    <Icon d={MIC} />
-                  </button>
-                )}
+            <div className="flex items-center gap-1 p-1">
+              <PhotoButton
+                inset
+                onPhotos={(files) => void attach(files)}
+                disabled={pending !== null}
+              />
+              {dictation.available && !pending && (
+                <button
+                  type="button"
+                  aria-label={dictation.listening ? "Stop dictating" : "Dictate"}
+                  aria-pressed={dictation.listening}
+                  onClick={dictation.toggle}
+                  className="grid size-11 shrink-0 place-items-center rounded-2xl text-muted aria-pressed:bg-plum aria-pressed:text-white [@media(hover:hover)]:hover:bg-cream"
+                >
+                  <Icon d={MIC} />
+                </button>
+              )}
+              {pending ? (
+                <button
+                  type="button"
+                  aria-label="Stop"
+                  onClick={() => void stop()}
+                  disabled={!pending.agentTurnId}
+                  className="ml-auto grid size-11 shrink-0 place-items-center rounded-2xl bg-ink text-white disabled:opacity-60"
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true" className="size-5">
+                    <rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" />
+                  </svg>
+                </button>
+              ) : (
                 <button
                   type="submit"
                   aria-label="Send"
                   disabled={!draft.trim() && photos.length === 0}
-                  className="grid size-11 shrink-0 place-items-center rounded-2xl bg-pine text-white disabled:opacity-50 [@media(hover:hover)]:hover:bg-pine-strong"
+                  className="ml-auto grid size-11 shrink-0 place-items-center rounded-2xl bg-pine text-white disabled:opacity-50 [@media(hover:hover)]:hover:bg-pine-strong"
                 >
                   <Icon d={SEND} />
                 </button>
-              </>
-            )}
+              )}
+            </div>
           </div>
         </form>
       )}
@@ -1020,18 +1091,62 @@ export function ConversationSheet({
       // Its name stays Koach's; the chat's title is its heading.
       aria-label={AGENT_NAME}
       tabIndex={-1}
-      data-docked={wide ? "" : undefined}
+      data-layout={layout}
       className="conversation-sheet"
       onCancel={(event) => {
         event.preventDefault();
         onClose();
       }}
       onClick={(event) => {
-        if (event.target === dialog.current) onClose();
+        // Only a tap on the backdrop around it closes; the sheet's own safe-area band is inside.
+        const box = dialog.current?.getBoundingClientRect();
+        if (event.target !== dialog.current || !box) return;
+        const { clientX: x, clientY: y } = event;
+        if (x < box.left || x > box.right || y < box.top || y > box.bottom) onClose();
       }}
     >
+      {layout === "panel" && (
+        <div
+          className="conversation-resize"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label={`Resize ${AGENT_NAME}`}
+          aria-valuenow={width}
+          aria-valuemin={WIDTH_MIN}
+          aria-valuemax={clampWidth(Number.POSITIVE_INFINITY)}
+          tabIndex={0}
+          title="Drag to resize; double-click to reset"
+          onPointerDown={(event) => {
+            event.preventDefault();
+            event.currentTarget.setPointerCapture(event.pointerId);
+            drag.current = { x: event.clientX, width };
+          }}
+          onPointerMove={(event) => {
+            // The handle is on the panel's left edge: moving left widens it.
+            if (drag.current) resizeTo(drag.current.width + drag.current.x - event.clientX);
+          }}
+          onPointerUp={() => {
+            drag.current = null;
+          }}
+          onPointerCancel={() => {
+            drag.current = null;
+          }}
+          onDoubleClick={() => resizeTo(WIDTH_DEFAULT)}
+          onKeyDown={(event) => {
+            const next = {
+              ArrowLeft: width + WIDTH_STEP,
+              ArrowRight: width - WIDTH_STEP,
+              Home: WIDTH_MIN,
+              End: Number.POSITIVE_INFINITY,
+            }[event.key];
+            if (next === undefined) return;
+            event.preventDefault();
+            resizeTo(next);
+          }}
+        />
+      )}
       <div className="flex h-full">
-        {wide ? (
+        {layout === "full" ? (
           <>
             {listPane(true)}
             {chatPane}

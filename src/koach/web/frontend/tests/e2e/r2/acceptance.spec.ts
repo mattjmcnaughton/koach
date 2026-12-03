@@ -1,5 +1,6 @@
 import { type Browser, type Locator, type Page, expect, test } from "@playwright/test";
 import { signInAs } from "../keycloak";
+import { koachOpener } from "../koach";
 
 // R2 acceptance (T55, TDD R2 10 and 12): the PRD's exit criterion with the
 // stub model. In Ask first the person asks Koach for a program, applies its
@@ -137,7 +138,7 @@ test("a program Koach offered runs, and the progression suggestion after its fir
   ];
   const words = "Make me a 4-week strength program, starting today";
   const script = rounds.map((calls) => ` [stub-calls] ${JSON.stringify(calls)}`).join("");
-  await page.locator(".tell-koach-dock button[aria-haspopup=dialog]").click();
+  await koachOpener(page).click();
   const sheet = page.getByRole("dialog", { name: "Koach" });
   await expect(sheet.getByText("Loading the conversation…")).toBeHidden();
   await expect(sheet.locator("header")).toContainText("Agent mode: Ask first");

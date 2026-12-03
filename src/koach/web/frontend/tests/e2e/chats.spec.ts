@@ -1,5 +1,6 @@
 import { type Page, expect, test } from "@playwright/test";
 import { landsOnToday, signInAs } from "./keycloak";
+import { koachOpener } from "./koach";
 
 // Several conversations (T81, ADR 0017) against the real backend with the stub
 // model: the list one tap from the bar, a new chat titled by its first
@@ -56,10 +57,9 @@ async function send(page: Page, headers: object, text: string, conversation_id?:
 
 test("chats: a new chat, the list, resuming it, and Open offers", async ({ browser }) => {
   const { page, headers } = await freshUser(browser);
-  const dock = page.locator(".tell-koach-dock");
 
   // A first message makes the chat, titled by its words.
-  await dock.locator("button[aria-haspopup=dialog]").click();
+  await koachOpener(page).click();
   const sheet = page.getByRole("dialog", { name: "Koach" });
   await expect(sheet.locator("#conversation-title")).toHaveText("New chat");
   // No mic on iPhone: the keyboard's dictation key is the voice there.
@@ -71,7 +71,7 @@ test("chats: a new chat, the list, resuming it, and Open offers", async ({ brows
   await sheet.getByRole("button", { name: "Close" }).click();
 
   // Under 2 hours: Tell Koach resumes it, and says so.
-  await dock.locator("button[aria-haspopup=dialog]").click();
+  await koachOpener(page).click();
   await expect(sheet.locator("#conversation-title")).toHaveText("Slept six hours");
   await expect(sheet.getByText(/^Resumed · last message/)).toBeVisible();
   await shot(page, "resumed");

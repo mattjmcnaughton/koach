@@ -1,5 +1,6 @@
 /*
- * The conversation sheet and the Tell Koach dock (UI-9, design.md Layout).
+ * Koach's sheet, side panel and full screen, and the Tell Koach field (UI-9,
+ * design.md Layout).
  * Plain CSS beside the feature, so the shell's stylesheet is untouched.
  */
 
@@ -20,27 +21,25 @@
 }
 
 /*
- * On a phone the sheet fills the visual viewport, which the keyboard shrinks;
- * `position: fixed` follows the layout viewport, which it does not. useVisualViewport
- * sets --vvtop and --vvh, so the header stays at the top and the composer sits just
+ * On a phone, and as the base of the wider layouts, Koach fills the visual
+ * viewport over the tabs. The keyboard shrinks the visual viewport; `position:
+ * fixed` follows the layout viewport, which it does not. useVisualViewport sets
+ * --vvtop and --vvh, so the header stays at the top and the composer sits just
  * above the keyboard (after accanto's agent sheet).
  */
 .conversation-sheet {
-  --gap: max(var(--safe-top), 0.75rem);
   position: fixed;
   inset: auto 0;
-  top: calc(var(--vvtop, 0px) + var(--gap));
-  height: calc(var(--vvh, 100dvh) - var(--gap));
+  top: var(--vvtop, 0px);
+  height: var(--vvh, 100dvh);
   width: 100%;
   max-width: none;
   max-height: none;
   margin: 0;
-  padding: 0;
+  padding: var(--safe-top) 0 0;
   border: 0;
-  border-radius: 1.25rem 1.25rem 0 0;
   background: var(--color-card);
   color: var(--color-ink);
-  box-shadow: 0 -8px 40px rgb(27 35 32 / 0.18);
   animation: conversation-rise 0.18s ease-out;
   overscroll-behavior: contain;
 }
@@ -57,6 +56,12 @@
 .conversation-sheet[data-keyboard] .conversation-foot {
   padding-bottom: 0.5rem;
 }
+/* Two lines to start, growing with what is typed to a third of the visible screen. */
+.conversation-compose textarea {
+  min-height: 3.75rem;
+  max-height: calc(var(--vvh, 100dvh) * 0.35);
+  overflow-y: auto;
+}
 @keyframes conversation-rise {
   from {
     opacity: 0;
@@ -64,57 +69,61 @@
   }
 }
 
-/* The dock sits on the tab bar: 3.25rem of tabs, 0.25rem above them and a hairline. */
+/* The Tell Koach field, from md, at the foot of the screen's column so it stays
+   next to what it records into. */
 .tell-koach-dock {
-  position: fixed;
-  inset-inline: 0;
-  bottom: calc(3.5rem + 1px + var(--safe-bottom));
+  position: sticky;
+  bottom: 0;
   z-index: 10;
-  padding: 0.5rem 1rem;
+  padding: 1rem 0 max(var(--safe-bottom), 1.25rem);
   background: linear-gradient(to top, var(--color-cream) 70%, transparent);
 }
 
 @media (min-width: 768px) {
-  .conversation-sheet {
+  .conversation-sheet[data-layout="dialog"] {
     inset: 0;
     margin: auto;
     width: min(40rem, calc(100vw - 4rem));
     height: min(85dvh, 52rem);
+    padding-top: 0;
     border-radius: 1.25rem;
   }
   .conversation-foot,
   .conversation-sheet[data-keyboard] .conversation-foot {
     padding-bottom: 1rem;
   }
-  /* At the foot of the screen's column, so the bar stays next to what it records into. */
-  .tell-koach-dock {
-    position: sticky;
-    bottom: 0;
-    padding: 1rem 0 max(var(--safe-bottom), 1.25rem);
+  /* Filling the window, Chats is a column beside the conversation, which keeps a
+     reading width in the middle (accanto's full screen). Inset, not 100vw, so a
+     page scrollbar never hides its right edge. */
+  .conversation-sheet[data-layout="full"] {
+    inset: 0;
+    width: auto;
+    height: auto;
+    animation: none;
+  }
+  .conversation-sheet[data-layout="full"] .conversation-measure {
+    padding-inline: max(1.5rem, calc((100% - 47.5rem) / 2));
+  }
+  .conversation-sheet[data-layout="full"] .conversation-compose textarea {
+    min-height: 5.25rem;
   }
 }
 
 /*
- * From 1100px Koach docks beside the screen as a panel, with the conversation
- * list as its own column (T81, Accanto's sidebar mode). It is not modal, so the
- * screen stays usable, and the screen makes room for it.
+ * From 1100px Koach is a panel beside the screen, resized from its left edge
+ * (accanto's side panel). It is not modal, so the screen stays usable, and the
+ * screen makes room for it: ConversationSheet sets --chat-width on the root.
  */
 @media (min-width: 1100px) {
-  .conversation-sheet[data-docked] {
-    position: fixed;
+  .conversation-sheet[data-layout="panel"] {
     inset: 0 0 0 auto;
-    top: 0;
-    width: min(45rem, 54vw);
-    height: 100dvh;
-    margin: 0;
-    border-radius: 0;
+    width: var(--chat-width, 27.5rem);
     border-left: 1px solid var(--color-line);
-    box-shadow: none;
     z-index: 30;
     animation: conversation-dock 0.25s ease-out;
   }
-  body:has(.conversation-sheet[data-docked][open]) .koach-shell {
-    padding-right: min(45rem, 54vw);
+  body:has(.conversation-sheet[data-layout="panel"][open]) .koach-shell {
+    padding-right: var(--chat-width, 27.5rem);
   }
   @keyframes conversation-dock {
     from {
@@ -122,6 +131,19 @@
       transform: translateX(16px);
     }
   }
+}
+.conversation-resize {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 6px;
+  z-index: 20;
+  cursor: col-resize;
+  touch-action: none;
+}
+.conversation-resize:hover,
+.conversation-resize:focus-visible {
+  outline: none;
+  background: color-mix(in srgb, var(--color-pine) 45%, transparent);
 }
 
 /* A chart the agent showed, under its words (T86); its look is the --chart-card-* tokens. */

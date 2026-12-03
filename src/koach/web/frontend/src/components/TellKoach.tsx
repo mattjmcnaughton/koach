@@ -1,10 +1,11 @@
-import { ConversationSheet } from "@/features/conversation/ConversationSheet";
+import { ConversationSheet, WIDE } from "@/features/conversation/ConversationSheet";
 import { PhotoButton } from "@/features/conversation/PhotoButton";
 import { AGENT_NAME, conversationsKey } from "@/features/conversation/conversation";
 import "@/features/conversation/conversation.css";
 import { useTellKoach } from "@/features/conversation/useTellKoach";
 import type { Starter } from "@/lib/agentStream";
 import { apiFetch } from "@/lib/api";
+import { useMedia } from "@/lib/useMedia";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   type ReactNode,
@@ -16,11 +17,12 @@ import {
   useState,
 } from "react";
 
-// The Tell Koach bar on every screen (UI-9): above the tabs on a phone, at the
-// foot of the screen's column from md up. Tapping it opens Koach as a sheet
-// over the current screen; from 1100px it docks beside the screen with the
-// conversation list as its own column (T81). The draft and a reply on its way
-// live here, above the sheet, so closing the sheet loses neither (NFR-3).
+// Koach opens from the centre tab on a phone, where it fills the screen, and
+// from the Tell Koach field at the foot of the screen's column from md up. From
+// 1100px it is a resizable panel beside the screen, which can fill the window
+// with Chats beside it (after accanto's agent panel). The field hides while
+// Koach is open, so only one composer shows. The draft and a reply on its way
+// live in the opener, above the sheet, so closing the sheet loses neither (NFR-3).
 //
 // Which conversation opens (core refactor plan 4.2, ADR 0017):
 // - a purpose wins: an offer opens its conversation at its Turn, "Tell Koach
@@ -29,10 +31,6 @@ import {
 // - otherwise the newest conversation the person started resumes if its last
 //   message was under 2 hours ago, else a new chat starts, made only by its
 //   first message.
-// Above the bar, a screen may mount its quick-add chips into QUICK_ADD_SLOT.
-
-/** Where a screen mounts its quick-add chips, above the bar (UI-10): Today's. */
-export const QUICK_ADD_SLOT = "quick-add";
 
 /** A Turn to open the conversation at, ringed, and when its offer was drafted. */
 export interface ConversationFocus {
@@ -69,11 +67,17 @@ const Opener = createContext<{
   openNew: (typed: string) => void;
   /** Open the conversation and send a Turn that starts the interview or drafting (Q12). */
   start: (start: ConversationStart) => void;
+  /** Close Koach; its photos go and an interview ends, the draft stays. */
   close: () => void;
 } | null>(null);
 
-/** Whether Koach is open, and how; above every screen. */
+/** The conversation being written in, its draft and a reply on its way: above the sheet. */
+const Tell = createContext<ReturnType<typeof useTellKoach> | null>(null);
+
+/** Whether Koach is open, and how, and what is being written to it; above every screen. */
 export function ConversationOpener({ children }: { children: ReactNode }) {
+  const tell = useTellKoach();
+  const { removePhoto, endStarter } = tell;
   const [opened, setOpened] = useState<Opened>(null);
   const value = useMemo(
     () => ({
@@ -84,11 +88,19 @@ export function ConversationOpener({ children }: { children: ReactNode }) {
       openNew: (typed: string) => setOpened({ focus: null, fresh: typed, key: Date.now() }),
       start: (start: ConversationStart) =>
         setOpened({ focus: null, start, fresh: "", key: Date.now() }),
-      close: () => setOpened(null),
+      close: () => {
+        removePhoto();
+        endStarter();
+        setOpened(null);
+      },
     }),
-    [opened],
+    [opened, removePhoto, endStarter],
   );
-  return <Opener.Provider value={value}>{children}</Opener.Provider>;
+  return (
+    <Tell.Provider value={tell}>
+      <Opener.Provider value={value}>{children}</Opener.Provider>
+    </Tell.Provider>
+  );
 }
 
 /** Open or close Koach: at a Turn, as Today's offer line does (UI-2), or to type. */
@@ -96,6 +108,13 @@ export function useConversationOpener() {
   const opener = useContext(Opener);
   if (!opener) throw new Error("useConversationOpener needs a ConversationOpener above it");
   return opener;
+}
+
+/** What is being written to Koach, and whether a reply is on its way or failed. */
+export function useTell() {
+  const tell = useContext(Tell);
+  if (!tell) throw new Error("useTell needs a ConversationOpener above it");
+  return tell;
 }
 
 function HistoryIcon() {
@@ -117,7 +136,7 @@ export { HistoryIcon };
 export function TellKoach() {
   const queryClient = useQueryClient();
   const profile = useQuery({ queryKey: ["profile"], queryFn: () => apiFetch("/api/profile") });
-  const tell = useTellKoach();
+  const tell = useTell();
   const { opened, open, openList, close } = useConversationOpener();
   const start = opened?.start;
   const { begin, switchTo, setDraft } = tell;
@@ -180,49 +199,55 @@ export function TellKoach() {
     begin(start.starter, start.text);
   }, [start, begin, ready]);
 
+  const wide = useMedia(WIDE);
   const label = tell.draft.trim() || `Tell ${AGENT_NAME}…`;
   return (
-    <div className="tell-koach-dock">
-      <div id={QUICK_ADD_SLOT} className="mx-auto max-w-lg md:max-w-none" />
-      <div className="mx-auto flex max-w-lg items-center gap-2 md:max-w-none">
-        <div className="flex min-h-11 w-full min-w-0 items-center rounded-2xl border border-edge bg-card pr-0.5 shadow-soft [@media(hover:hover)]:hover:border-pine">
-          <button
-            type="button"
-            aria-haspopup="dialog"
-            onClick={() => open()}
-            className="flex min-h-11 min-w-0 flex-1 items-center gap-2 pl-3 text-left text-base"
-          >
-            <span className="size-2 shrink-0 rounded-full bg-plum" aria-hidden="true" />
-            <span className={`truncate ${tell.draft.trim() ? "text-ink" : "text-faint"}`}>
-              {label}
-            </span>
-            {tell.pending && (
-              <output className="ml-auto shrink-0 pr-1 text-xs text-muted">
-                {AGENT_NAME} is answering…
-              </output>
-            )}
-            {!tell.pending && tell.failure && (
-              <span className="ml-auto shrink-0 pr-1 text-xs font-semibold text-danger">
-                Not sent
-              </span>
-            )}
-          </button>
-          <button
-            type="button"
-            aria-label="Past conversations"
-            onClick={() => openList()}
-            className="grid size-11 shrink-0 place-items-center rounded-xl text-muted [@media(hover:hover)]:hover:bg-cream"
-          >
-            <HistoryIcon />
-          </button>
+    <>
+      {/* The field is the wide layout's way in; a phone has the Koach tab. It
+          gives way while Koach is open, so one composer shows. */}
+      {wide && !opened && (
+        <div className="tell-koach-dock">
+          <div className="flex items-center gap-2">
+            <div className="flex min-h-11 w-full min-w-0 items-center rounded-2xl border border-edge bg-card pr-0.5 shadow-soft [@media(hover:hover)]:hover:border-pine">
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                onClick={() => open()}
+                className="flex min-h-11 min-w-0 flex-1 items-center gap-2 pl-3 text-left text-base"
+              >
+                <span className="size-2 shrink-0 rounded-full bg-plum" aria-hidden="true" />
+                <span className={`truncate ${tell.draft.trim() ? "text-ink" : "text-faint"}`}>
+                  {label}
+                </span>
+                {tell.pending && (
+                  <output className="ml-auto shrink-0 pr-1 text-xs text-muted">
+                    {AGENT_NAME} is answering…
+                  </output>
+                )}
+                {!tell.pending && tell.failure && (
+                  <span className="ml-auto shrink-0 pr-1 text-xs font-semibold text-danger">
+                    Not sent
+                  </span>
+                )}
+              </button>
+              <button
+                type="button"
+                aria-label="Past conversations"
+                onClick={() => openList()}
+                className="grid size-11 shrink-0 place-items-center rounded-xl text-muted [@media(hover:hover)]:hover:bg-cream"
+              >
+                <HistoryIcon />
+              </button>
+            </div>
+            <PhotoButton
+              onPhotos={(files) => {
+                open();
+                void tell.attach(files);
+              }}
+            />
+          </div>
         </div>
-        <PhotoButton
-          onPhotos={(files) => {
-            open();
-            void tell.attach(files);
-          }}
-        />
-      </div>
+      )}
       {opened && profile.data && (
         <ConversationSheet
           key={opened.key}
@@ -233,13 +258,9 @@ export function TellKoach() {
           timeZone={profile.data.time_zone}
           focus={opened.focus}
           list={opened.list ?? null}
-          onClose={() => {
-            tell.removePhoto();
-            tell.endStarter();
-            close();
-          }}
+          onClose={close}
         />
       )}
-    </div>
+    </>
   );
 }

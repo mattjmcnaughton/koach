@@ -25,17 +25,22 @@ function CameraIcon() {
 export function PhotoButton({
   onPhotos,
   disabled = false,
+  inset = false,
 }: {
   onPhotos: (files: File[]) => void;
   disabled?: boolean;
+  /** Inside the composer's box, so drawn without its own edge. */
+  inset?: boolean;
 }) {
   const id = useId();
   return (
     <label
       htmlFor={id}
-      className={`relative grid size-11 shrink-0 cursor-pointer place-items-center rounded-2xl border border-edge bg-card text-pine-strong has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-pine [@media(hover:hover)]:hover:border-pine ${
-        disabled ? "pointer-events-none opacity-50" : ""
-      }`}
+      className={`relative grid size-11 shrink-0 cursor-pointer place-items-center rounded-2xl text-pine-strong has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-pine ${
+        inset
+          ? "[@media(hover:hover)]:hover:bg-cream"
+          : "border border-edge bg-card [@media(hover:hover)]:hover:border-pine"
+      } ${disabled ? "pointer-events-none opacity-50" : ""}`}
     >
       <CameraIcon />
       <span className="sr-only">Add photos</span>

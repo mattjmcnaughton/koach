@@ -1,5 +1,6 @@
 import { type Page, type Route, expect, test } from "@playwright/test";
 import { landsOnToday, signInAs } from "./keycloak";
+import { koachOpener } from "./koach";
 
 // Tell Koach and the conversation (T26, ADR 0004) against the real backend
 // with the stub model, which answers "Stub reply <hash>." and fails on
@@ -50,7 +51,7 @@ async function freshPage(browser: import("@playwright/test").Browser) {
 
 async function openConversation(page: Page) {
   // The bar shows a kept draft in place of its placeholder, so find it by place.
-  await page.locator(".tell-koach-dock button[aria-haspopup=dialog]").click();
+  await koachOpener(page).click();
   const sheet = page.getByRole("dialog", { name: "Koach" });
   await expect(sheet).toBeVisible();
   await expect(sheet.getByText("Loading the conversation…")).toBeHidden();
@@ -192,7 +193,13 @@ test("a failed send keeps the text, with Send again", async ({ browser }) => {
 
   // Closing the sheet keeps the draft too (NFR-3).
   await sheet.getByRole("button", { name: "Close" }).click();
-  await expect(page.getByRole("button", { name: /^Two eggs and toast/ })).toContainText("Not sent");
+  // On a phone the Koach tab says so; on the web the field shows the draft too.
+  if (test.info().project.name === "phone")
+    await expect(koachOpener(page)).toHaveAccessibleDescription("Not sent");
+  else
+    await expect(page.getByRole("button", { name: /^Two eggs and toast/ })).toContainText(
+      "Not sent",
+    );
   await openConversation(page);
   await sheet.getByRole("button", { name: "Send again" }).click();
   await expect(sheet.locator("li[data-turn=agent]").last().locator(".md")).toHaveText(STUB_REPLY);
@@ -223,6 +230,75 @@ test("Read only shows beside the title", async ({ browser }) => {
   await expect(sheet.locator("li[data-turn=agent]").last().locator(".md")).toHaveText(STUB_REPLY);
   await shot(page, "read-only");
   await page.request.put("/api/agent-mode", { data: { agent_mode: "apply_directly" }, headers });
+  await page.close();
+});
+
+test("Koach fills a phone's screen; on the web it is a resizable panel that can fill the window", async ({
+  browser,
+}) => {
+  const page = await freshPage(browser);
+  await signInFresh(page);
+  const sheet = page.getByRole("dialog", { name: "Koach" });
+  const field = page.locator(".tell-koach-dock");
+  const box = sheet.getByRole("textbox", { name: "Message Koach" });
+  const fullScreen = sheet.getByRole("button", { name: "Full screen" });
+
+  if (test.info().project.name === "phone") {
+    // No Tell Koach footer: the centre tab opens Koach over the whole screen, tabs included.
+    await expect(field).toBeHidden();
+    await koachOpener(page).click();
+    await expect(sheet.locator("#conversation-title")).toBeVisible();
+    // After its rise, to the pixel.
+    await expect
+      .poll(async () => Object.values((await sheet.boundingBox()) ?? {}).map(Math.round))
+      .toEqual([0, 0, 390, 844]);
+    expect(
+      await page.evaluate(() => !!document.elementFromPoint(195, 820)?.closest("dialog")),
+    ).toBe(true);
+    await expect(fullScreen).toBeHidden();
+    // Two lines tall and the sheet's full width, with its tools beneath.
+    const typed = await box.boundingBox();
+    expect(typed?.height ?? 0).toBeGreaterThanOrEqual(56);
+    expect(typed?.width ?? 0).toBeGreaterThan(330);
+    await shot(page, "full-phone");
+    await page.close();
+    return;
+  }
+
+  await koachOpener(page).click();
+  await expect(sheet.locator("#conversation-title")).toBeVisible();
+  // One composer: the field gives way while the panel is open, and the screen makes room.
+  await expect(field).toBeHidden();
+  await expect.poll(() => sheet.boundingBox()).toEqual({ x: 1000, y: 0, width: 440, height: 900 });
+  const screen = await page.locator("main").boundingBox();
+  expect((screen?.x ?? 0) + (screen?.width ?? 0)).toBeLessThanOrEqual(1000);
+
+  // Dragged from its left edge, the panel widens.
+  const handle = await sheet.getByRole("separator", { name: "Resize Koach" }).boundingBox();
+  const y = (handle?.y ?? 0) + 200;
+  await page.mouse.move((handle?.x ?? 0) + 3, y);
+  await page.mouse.down();
+  await page.mouse.move((handle?.x ?? 0) - 97, y, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(async () => (await sheet.boundingBox())?.width).toBe(540);
+  await shot(page, "panel");
+
+  // Full screen: the whole window, Chats beside, the conversation at a reading width.
+  await fullScreen.click();
+  await expect.poll(() => sheet.boundingBox()).toEqual({ x: 0, y: 0, width: 1440, height: 900 });
+  await expect(sheet.locator("#conversations-title")).toBeVisible();
+  const composer = await sheet.locator(".conversation-compose").boundingBox();
+  expect(composer?.width).toBe(760);
+  expect((composer?.x ?? 0) + (composer?.width ?? 0) / 2).toBe(256 + (1440 - 256) / 2);
+  await shot(page, "full");
+
+  // Remembered: Koach opens full again, and leaving it returns to the panel at its width.
+  await sheet.getByRole("button", { name: "Close" }).click();
+  await expect(field).toBeVisible();
+  await koachOpener(page).click();
+  await expect(fullScreen).toHaveAttribute("aria-pressed", "true");
+  await fullScreen.click();
+  await expect.poll(async () => (await sheet.boundingBox())?.width).toBe(540);
   await page.close();
 });
 

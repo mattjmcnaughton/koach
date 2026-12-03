@@ -107,7 +107,8 @@ The clickable prototype ran in cycles with `CONTEXT.md` until the interactions a
 language held. It settled the following, which the requirements below build on:
 
 - Four tabs (Today, Week, Season, You), with the log as "Earlier" in Week and a
-  Tell Koach bar above the tabs on every screen.
+  Tell Koach bar above the tabs on every screen. (Since 2026-12-03 Koach is the
+  centre tab on a phone; see UI-9.)
 - Today puts the plan first, with one-tap outcomes.
 - Summary first, details on tap; compact progress numbers whose colour carries the
   state, never red.
@@ -661,10 +662,12 @@ period by period, and systems give habits a shape.
   adopting it, and progression rules by activity type (R2), OAuth connections (R3),
   and the daily review's settings and home city (AGT-16, R4), which no agent can
   change (default (recommendation), awaiting Matt; TDD R4 Q4).
-- **UI-9 (R1).** A Tell Koach bar sits above the tabs on every screen. Typing in it
-  opens the conversation as a sheet over the current screen. A camera button beside
-  it attaches a meal photo.
-- **UI-10 (R1).** Quick-add chips sit above the bar and follow the time of day:
+- **UI-9 (R1).** Koach is one tap from every screen: the centre tab on a phone,
+  which opens the conversation over the whole screen, and the Tell Koach field at
+  the foot of the screen's column on wider screens, which opens it as a panel beside
+  the screen that can fill the window. Its composer's camera attaches a meal photo.
+  (Changed 2026-12-03 from a bar above the tabs, at Matt's request.)
+- **UI-10 (R1).** Quick-add chips sit under Today's header and follow the time of day:
   - today's steps, at any time, opening today's entry once there is one;
   - the usual breakfast, in the morning until a breakfast is recorded; the usual
     breakfast is the usual meal recorded most often before 11:00, and with none

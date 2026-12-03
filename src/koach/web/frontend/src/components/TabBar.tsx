@@ -1,3 +1,7 @@
+import { useConversationOpener, useTell } from "@/components/TellKoach";
+import { WIDE } from "@/features/conversation/ConversationSheet";
+import { AGENT_NAME } from "@/features/conversation/conversation";
+import { useMedia } from "@/lib/useMedia";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
@@ -40,9 +44,27 @@ const tabs: { to: "/today" | "/week" | "/season" | "/you"; label: string; icon: 
 ];
 
 // One navigation for every width, as in accanto: on a phone it is the tab bar at the
-// bottom edge; from md (768 px) up it is a sidebar with the logo and the same four
-// tabs as rows (docs/product/design.md, Layout).
+// bottom edge, with Koach in the centre; from md (768 px) up it is a sidebar with the
+// logo and the four screens as rows, and Koach opens from the Tell Koach field at the
+// foot of the screen's column (docs/product/design.md, Layout).
 export function TabBar() {
+  const wide = useMedia(WIDE);
+  const link = (tab: (typeof tabs)[number]) => (
+    <li key={tab.to}>
+      <Link
+        to={tab.to}
+        className="group flex min-h-[3.25rem] w-full flex-col items-center justify-center gap-0.5 text-2xs font-semibold md:min-h-11 md:flex-row md:justify-start md:gap-3 md:rounded-2xl md:px-3 md:text-sm"
+        activeProps={{ className: "text-pine-strong md:bg-pine-soft" }}
+        inactiveProps={{ className: "text-muted hover:text-ink md:hover:bg-cream" }}
+      >
+        {/* On a phone the current tab has a pine tint behind its icon; in the sidebar the whole row is tinted. */}
+        <span className="grid h-7 w-14 place-items-center rounded-full group-aria-[current=page]:bg-pine-soft md:h-auto md:w-auto md:group-aria-[current=page]:bg-transparent">
+          <TabIcon>{tab.icon}</TabIcon>
+        </span>
+        {tab.label}
+      </Link>
+    </li>
+  );
   return (
     <nav
       aria-label="Main"
@@ -52,35 +74,66 @@ export function TabBar() {
         <img src="/icons/favicon.svg" alt="" className="size-7" />
         Koach
       </p>
-      <ul className="mx-auto grid max-w-lg grid-cols-4 px-2 pt-1 md:flex md:flex-col md:gap-1 md:p-0">
-        {tabs.map((tab) => (
-          <li key={tab.to}>
-            <Link
-              to={tab.to}
-              className="group flex min-h-[3.25rem] w-full flex-col items-center justify-center gap-0.5 text-2xs font-semibold md:min-h-11 md:flex-row md:justify-start md:gap-3 md:rounded-2xl md:px-3 md:text-sm"
-              activeProps={{ className: "text-pine-strong md:bg-pine-soft" }}
-              inactiveProps={{ className: "text-muted hover:text-ink md:hover:bg-cream" }}
-            >
-              {/* On a phone the current tab has a pine tint behind its icon; in the sidebar the whole row is tinted. */}
-              <span className="grid h-7 w-14 place-items-center rounded-full group-aria-[current=page]:bg-pine-soft md:h-auto md:w-auto md:group-aria-[current=page]:bg-transparent">
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={1.8}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="size-[1.375rem] md:size-5"
-                  aria-hidden="true"
-                >
-                  {tab.icon}
-                </svg>
-              </span>
-              {tab.label}
-            </Link>
-          </li>
-        ))}
+      <ul className="mx-auto grid max-w-lg grid-cols-5 px-2 pt-1 md:flex md:flex-col md:gap-1 md:p-0">
+        {tabs.slice(0, 2).map(link)}
+        {!wide && <KoachTab />}
+        {tabs.slice(2).map(link)}
       </ul>
     </nav>
+  );
+}
+
+function TabIcon({ children }: { children: ReactNode }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="size-[1.375rem] md:size-5"
+      aria-hidden="true"
+    >
+      {children}
+    </svg>
+  );
+}
+
+/** The phone's way into Koach, full screen over the tabs; a dot while it answers or a send failed. */
+function KoachTab() {
+  const { opened, open } = useConversationOpener();
+  const { pending, failure } = useTell();
+  const status = pending ? `${AGENT_NAME} is answering…` : failure ? "Not sent" : "";
+  return (
+    <li>
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        aria-expanded={opened !== null}
+        aria-describedby={status ? "koach-tab-status" : undefined}
+        onClick={() => open()}
+        className="flex min-h-[3.25rem] w-full flex-col items-center justify-center gap-0.5 text-2xs font-semibold text-plum"
+      >
+        <span className="relative grid h-7 w-14 place-items-center">
+          <TabIcon>
+            <path d="M4 5.5h16v10H9l-5 4z" />
+            <path d="M8.5 10.5h.01M12 10.5h.01M15.5 10.5h.01" strokeWidth={2.4} />
+          </TabIcon>
+          {status && (
+            <span
+              aria-hidden="true"
+              className={`absolute top-0 right-3 size-2 rounded-full ring-2 ring-card ${pending ? "animate-pulse bg-plum" : "bg-danger"}`}
+            />
+          )}
+        </span>
+        {AGENT_NAME}
+      </button>
+      {status && (
+        <span id="koach-tab-status" className="sr-only">
+          {status}
+        </span>
+      )}
+    </li>
   );
 }

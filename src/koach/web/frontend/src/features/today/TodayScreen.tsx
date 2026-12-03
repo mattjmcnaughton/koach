@@ -1,4 +1,3 @@
-import { QUICK_ADD_SLOT } from "@/components/TellKoach";
 import { FailureNote, primaryButton, secondaryButton } from "@/features/food/FoodDialog";
 import { FoodQuickAdd } from "@/features/food/FoodQuickAdd";
 import { type Units, todayIn } from "@/features/log/measurements";
@@ -32,7 +31,6 @@ import { ApiError, apiFetch } from "@/lib/api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { FinishSheet } from "./FinishSheet";
 import { OfferLine } from "./OfferLine";
 import { type CardAction, PlanCard } from "./PlanCard";
@@ -46,8 +44,8 @@ import { dayLine, ringFill, ringHabits, ringValue, seasonWeek } from "./today";
 // Today (UI-2), top to bottom: the day and the season's week, the forecast
 // line (T78), up to four
 // rings, today's plan items or an open day, the remaining habits, then today's
-// log, with the Food and Training cards that record into it, and the quick-add
-// chips in the dock. The screen makes a
+// log, with the Food and Training cards that record into it. The quick-add
+// chips sit under the header, one tap from opening the app. The screen makes a
 // fixed set of reads whatever the day holds: the profile, the season tree and
 // habit progress for today, today's entries and training sessions in one range
 // read each, the usual meals, and the newest open offer for its line.
@@ -70,10 +68,6 @@ export function TodayScreen() {
   const byHabit = new Map(progress.data?.habits.map((h) => [h.habit_id, h]));
   const progressOf: ProgressOf = (id) => byHabit.get(id);
   const { rings, rest } = ringHabits(treeHabits(tree.data?.current?.goals ?? []));
-  // The quick-add chips sit above the Tell Koach bar (UI-10): Today mounts
-  // them into the dock's slot, so the shared dock knows nothing of Today.
-  const [dock, setDock] = useState<Element | null>(null);
-  useEffect(() => setDock(document.getElementById(QUICK_ADD_SLOT)), []);
 
   return (
     <div className="space-y-4">
@@ -96,6 +90,7 @@ export function TodayScreen() {
       </header>
       {profile.data && today ? (
         <>
+          <QuickChips today={today} zone={profile.data.time_zone} units={profile.data.units} />
           {tree.isError && (
             <section role="alert" className="rounded-3xl bg-danger-soft p-4 text-sm text-danger">
               <p>Koach couldn't load your habits.</p>
@@ -132,11 +127,6 @@ export function TodayScreen() {
           <TodayLog date={today} units={profile.data.units} />
           <FoodQuickAdd date={today} units={profile.data.units} />
           <TrainingQuickAdd date={today} units={profile.data.units} />
-          {dock &&
-            createPortal(
-              <QuickChips today={today} zone={profile.data.time_zone} units={profile.data.units} />,
-              dock,
-            )}
         </>
       ) : profile.isError ? (
         <section role="alert" className="rounded-3xl bg-danger-soft p-4 text-sm text-danger">

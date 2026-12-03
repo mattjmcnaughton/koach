@@ -42,7 +42,7 @@ const typing = "focus:ring-pine";
  * that saves at once, honey where a value differs from the plan, a prompt
  * when the plan gives a range, a rest timer from the set's rest, + Add set,
  * + Add exercise, and Finish. The workout lives on the server, so a reload or
- * another device opens it where it was; Tell Koach stays docked below.
+ * another device opens it where it was; Koach stays a tap away.
  */
 export function LiveWorkoutScreen() {
   const queryClient = useQueryClient();
@@ -553,7 +553,7 @@ function Live({
 
       <div
         aria-live="polite"
-        className={`fixed inset-x-3 bottom-[calc(var(--safe-bottom)+10.5rem)] z-20 mx-auto flex max-w-lg items-center justify-between gap-3 rounded-2xl bg-pine-strong px-4 py-2.5 text-white shadow-dock transition-[opacity,transform] duration-300 motion-reduce:transition-none md:bottom-28 ${rest ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-5 opacity-0"}`}
+        className={`fixed inset-x-3 bottom-[calc(var(--safe-bottom)+4.5rem)] z-20 mx-auto flex max-w-lg items-center justify-between gap-3 rounded-2xl bg-pine-strong px-4 py-2.5 text-white shadow-dock transition-[opacity,transform] duration-300 motion-reduce:transition-none md:bottom-28 ${rest ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-5 opacity-0"}`}
       >
         <div>
           <p className="text-xs opacity-85">Rest{rest?.next ? ` · next: ${rest.next}` : ""}</p>

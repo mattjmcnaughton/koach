@@ -122,7 +122,7 @@ in capitals, and labels are sentence case.
 - **Radius.** 20 for a card and a sheet, 14 for a control and an inset, 12 for an
   input and an answer button, full for pills and chips. Nested corners step down.
 - **Elevation.** Cards sit on the ground with a hairline and almost no shadow.
-  Only the sheet, the toast and the desktop dock float.
+  Only the sheet, the toast and the Tell Koach field float.
 - **Tap targets.** Every control answers a tap of at least 44 by 44 points
   (NFR-4). Controls drawn smaller, such as a 36-point answer button or chip,
   extend their hit area to 44 (`tap-44`).
@@ -138,17 +138,23 @@ The shell (`fe/routes/__root.tsx` and `fe/components/TabBar.tsx`) owns the switc
 so screens never build their own navigation.
 
 - **Phone, below 768 wide (`md`).** The primary layout. One column, at most 512
-  wide, with the dock and the four tabs fixed to the bottom edge. Content clears
-  the notch and the dock clears the home indicator (PLAT-8).
+  wide, with five tabs fixed to the bottom edge: Today, Week, Koach in the centre,
+  Season and You. Koach opens over the whole screen, tabs included. Content clears
+  the notch and the tabs clear the home indicator (PLAT-8).
 - **Wide, from 768 (`md`).** As in accanto, a sidebar 224 wide holds the logo
   and the same four tabs as rows, with the current tab in a pine tint. It stays
   in place while the content scrolls. The screen's column sits beside it,
   centred in the rest of the window and at most 768 wide, so lines stay
-  readable on a large monitor. There is no bottom tab bar. An iPhone in
+  readable on a large monitor. There is no bottom tab bar, and no Koach tab: the
+  Tell Koach field opens Koach. An iPhone in
   landscape is wide enough for this layout, so the sidebar clears a notch at its
   left edge.
-- **The dock on wide screens** sits at the foot of the screen's column, not in
-  the sidebar, so the Tell Koach bar stays next to what it records into.
+- **Koach on wide screens.** The Tell Koach field sits at the foot of the screen's
+  column, so it stays next to what it records into. From 1100 Koach is a panel
+  beside the screen, as in accanto, resized from its left edge; from 768 it can
+  fill the window, with Chats beside the conversation at a reading width. The
+  field hides while Koach is open, so only one composer shows. The panel's width
+  and full screen are remembered on the device.
 - **Asides, from 1024 (`lg`).** A screen may add a second column for context,
   about 256 wide, as accanto's month view does. An aside only repeats or
   summarises: everything in it is reachable in the single column on a phone.
@@ -196,9 +202,12 @@ One of each, in `prototype/src/ui.tsx`:
   every line listed, a count, Cancel and Confirm. See Offers.
 - **Field.** Label above, 16-point input with a 3:1 edge, an optional one-line
   hint below. Hints appear only where the person commits to something (UI-11).
-- **Dock.** Quick-add chips, the Tell Koach bar with its camera, and the four
-  tabs, on every screen. The current tab has a pine tint behind its icon. On
-  wide screens the tabs move to the sidebar (see Layout).
+- **Tabs.** Today, Week, Koach, Season and You on every phone screen. The current
+  tab has a pine tint behind its icon; Koach is plum, with a dot while it answers.
+  On wide screens the screens move to the sidebar and Koach to the Tell Koach
+  field (see Layout). Today's quick-add chips sit under its header.
+- **Composer.** A box two lines tall that grows with what is typed, with photos,
+  dictation and Send in a row beneath it.
 - **Failure note.** See States.
 
 ## States
