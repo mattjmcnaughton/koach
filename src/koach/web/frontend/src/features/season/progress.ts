@@ -41,12 +41,19 @@ export function compactProgress(habit: Habit, reading: Reading, target: Target |
   const approx = reading.estimated ? "≈" : "";
   const plus = reading.incomplete ? "+" : "";
   const known = `${approx}${amount(habit, reading.value)}${plus}`;
-  if (!target || target.value == null) {
+  const goal = targetText(habit, target);
+  if (goal === null) {
     return withUnit(known, shortUnit(habit, Number(reading.value), reading.incomplete));
   }
+  return `${known} / ${goal}`;
+}
+
+/** The target alone, for Today's numbers: "2,250 kcal", "≤1 portion", "8,000"; null without one. */
+export function targetText(habit: Habit, target: Target | null): string | null {
+  if (!target || target.value == null) return null;
   const mark = target.direction === "at_most" ? "≤" : target.direction === "about" ? "~" : "";
   const goal = Number(target.value);
-  return `${known} / ${withUnit(`${mark}${amount(habit, target.value)}`, shortUnit(habit, goal, false))}`;
+  return withUnit(`${mark}${amount(habit, target.value)}`, shortUnit(habit, goal, false));
 }
 
 /** Colour carries the state: grey unknown, ink in progress, pine reached, honey over. */

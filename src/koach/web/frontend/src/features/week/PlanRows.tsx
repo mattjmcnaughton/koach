@@ -322,7 +322,7 @@ export function PlanItemSheet({
       } else if (action === "replaced") {
         return newSession(activity, "replaced");
       } else if (kind && action === "done") {
-        // Did it as planned: the plan's sets, each answering its target (T73).
+        // Done as planned: the plan's sets, each answering its target (T73).
         const found = await apiFetch("/api/planned-workouts/{plan_item_id}/record", {
           method: "post",
           params,
@@ -449,7 +449,7 @@ export function PlanItemSheet({
             onClick={() => choose("done")}
             className={`${primaryButton} min-h-12 w-full text-base`}
           >
-            {rest ? "Done" : "Did it as planned"}
+            {rest ? "Done" : "Done as planned"}
           </button>
           <div className="flex gap-2">
             {choices.map(([kind, label]) => (

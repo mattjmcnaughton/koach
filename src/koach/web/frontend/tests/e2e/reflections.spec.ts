@@ -123,7 +123,7 @@ test('"How was today?" from 18:00 records a reflection with ratings and a long n
   // Recorded today, so the chip goes.
   await expect(chips.getByRole("button")).toHaveText(["Add steps"]);
   const log = page.getByRole("region", { name: "Today's log" });
-  const row = log.getByRole("button", { name: /Reflection/ });
+  const row = log.getByRole("button", { name: /^Reflection / });
   await expect(row).toContainText("Energy 4 · Mood 4 · Soreness 2 · Stress 4 · Sleep 2");
 
   // Opened again, it reads back whole; clearing a rating saves it as unknown.

@@ -170,12 +170,12 @@ test("Week shows plan items and planned rest; Done, rest replaced, planning, Ear
   await expect(row("Rest day", today)).toContainText("Instead: Run workout");
   await expect(todayRow.getByRole("button", { name: /^Run workout/ })).toHaveCount(0);
 
-  // Did it as planned records the plan's sets and offers Add details (T73).
+  // Done as planned records the plan's sets and offers Add details (T73).
   await row("Strength A", today).click();
   const sheet = page.getByRole("dialog", { name: "Strength A" });
   await expect(sheet.getByText(`Planned ${long(today)}`)).toBeVisible();
   await shot(page, "plan-sheet");
-  await sheet.getByRole("button", { name: "Did it as planned" }).click();
+  await sheet.getByRole("button", { name: "Done as planned" }).click();
   await expect(sheet.getByRole("button", { name: "Add details" })).toBeVisible();
   await shot(page, "plan-done");
   // Changing it in the same sheet keeps the session Done made, in one tap.
@@ -288,7 +288,7 @@ test("A session two planned workouts match is offered to each, and one tap marks
   await page.close();
 });
 
-test("Today shows its planned workout and planned rest; Did it as planned records and finishes", async ({
+test("Today shows its planned workout and planned rest; Done as planned records and finishes", async ({
   browser,
 }) => {
   const page = await freshUser(browser);
@@ -306,17 +306,21 @@ test("Today shows its planned workout and planned rest; Did it as planned record
   const run = section.getByRole("article", { name: "Easy run" });
   await expect(run).toContainText("Not recorded");
   await expect(section.getByRole("button", { name: `Rest day, ${long(today)}` })).toBeVisible();
-  // Rest offers Done and Something else; the run Record run, Did it as planned
-  // and Skipped (T73).
+  // Rest offers Done and Something else; the run Record run, Done as planned
+  // and Other options, which holds Skipped (T73, mock 1).
   await expect(section.getByRole("button", { name: "Done", exact: true })).toHaveCount(1);
   await expect(run.getByRole("button", { name: "Record run" })).toBeVisible();
-  await expect(run.getByRole("button", { name: "Skipped" })).toBeVisible();
   await expect(section.getByRole("button", { name: "Something else" })).toHaveCount(1);
+  await run.getByRole("button", { name: "Other options" }).click();
+  const options = page.getByRole("dialog", { name: "Easy run" });
+  await expect(options.getByRole("button", { name: "Skipped" })).toBeVisible();
+  await expect(options.getByRole("button", { name: "Did something else" })).toHaveCount(0);
+  await options.getByRole("button", { name: "Close" }).click();
   await section.evaluate((el) => el.scrollIntoView({ block: "start" }));
   await shot(page, "today-plans");
 
-  // Did it as planned on the run: recorded at once, then Finish to confirm.
-  await run.getByRole("button", { name: "Did it as planned" }).click();
+  // Done as planned on the run: recorded at once, then Finish to confirm.
+  await run.getByRole("button", { name: "Done as planned" }).click();
   const sheet = page.getByRole("dialog", { name: "Finish Easy run" });
   await expect(sheet.getByText("Koach suggests “Done”")).toBeVisible();
   await shot(page, "today-plan-done");
@@ -324,7 +328,7 @@ test("Today shows its planned workout and planned rest; Did it as planned record
   await expect(sheet).toBeHidden();
   await expect(run).toContainText("Done");
   // Recorded, so its buttons go; the rest keeps its own.
-  await expect(run.getByRole("button", { name: "Did it as planned" })).toHaveCount(0);
+  await expect(run.getByRole("button", { name: "Done as planned" })).toHaveCount(0);
   await expect(section.getByRole("button", { name: "Done", exact: true })).toHaveCount(1);
   await page.close();
 });

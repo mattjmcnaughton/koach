@@ -37,6 +37,7 @@ const ICONS = {
   left: "M15 5l-7 7 7 7",
   right: "M9 5l7 7-7 7",
   more: "M5 12h.01M12 12h.01M19 12h.01",
+  play: "M7 4.5v15l12-7.5z",
 };
 
 export function Icon({
@@ -49,6 +50,7 @@ export function Icon({
         d={ICONS[name]}
         stroke="currentColor"
         strokeWidth={name === "more" ? 3 : 1.6}
+        fill={name === "play" ? "currentColor" : "none"}
         strokeLinecap="round"
         strokeLinejoin="round"
       />

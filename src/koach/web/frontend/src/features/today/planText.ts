@@ -108,16 +108,26 @@ export function isSegments(exercise: Exercise | undefined): boolean {
   return exercise?.measured_by === "distance";
 }
 
-/** The plan in short lines: "Bench press · 3 × 5 @ 175", one per exercise. */
-export function planLines(
+/**
+ * The plan in sentence parts, one per exercise, with units (A12):
+ * { name: "Back squat", amount: "3 × 5", load: "100 kg" }; a run's segments
+ * are the amount alone.
+ */
+export function planParts(
   workout: Workout,
   library: Map<string, Exercise>,
   units: Units,
-): string[] {
+): { name: string; amount: string; load: string | null }[] {
   return workout.exercises.map((e) => {
     const exercise = library.get(e.exercise_id);
-    if (isSegments(exercise)) return segmentsLine(e.sets, units);
-    return `${exercise?.name ?? "Exercise"} · ${targetsLine(e.sets, exercise, units)}`;
+    if (isSegments(exercise)) return { name: "", amount: segmentsLine(e.sets, units), load: null };
+    // targetsLine adds " @ load" only when the shown sets share one load.
+    const [amount, load] = targetsLine(e.sets, exercise, units).split(" @ ");
+    return {
+      name: exercise?.name ?? "Exercise",
+      amount,
+      load: load ? `${load} ${exercise?.unit ?? "kg"}` : null,
+    };
   });
 }
 

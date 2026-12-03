@@ -11,8 +11,10 @@ import {
   compactProgress,
   progressSentence,
   progressTone,
+  targetText,
 } from "@/features/season/progress";
 import { TrainingQuickAdd } from "@/features/training/TrainingQuickAdd";
+import { TrainingSheet } from "@/features/training/TrainingSheet";
 import { activityLabel } from "@/features/training/training";
 import { TodayForecast } from "@/features/weather/Weather";
 import { PlanItemSheet, PlanRow, outcomeChoices } from "@/features/week/PlanRows";
@@ -28,6 +30,8 @@ import { IN_PROGRESS } from "@/features/workout/live";
 import { ApiError, apiFetch } from "@/lib/api";
 import {
   FailureNote,
+  Icon,
+  card,
   ghostButton,
   primaryButton,
   screenTitle,
@@ -47,14 +51,14 @@ import { useDayLog } from "./dayLog";
 import type { PlanRecording } from "./planText";
 import { dayLine, ringFill, ringHabits, ringValue, seasonWeek } from "./today";
 
-// Today (UI-2), top to bottom: the day and the season's week, the forecast
-// line (T78), up to four
-// rings, today's plan items or an open day, the remaining habits, then today's
-// log, with the Food and Training cards that record into it. The quick-add
-// chips sit under the header, one tap from opening the app. The screen makes a
-// fixed set of reads whatever the day holds: the profile, the season tree and
-// habit progress for today, today's entries and training sessions in one range
-// read each, the usual meals, and the newest open offer for its line.
+// Today (UI-2, mock 1), top to bottom: the day and the season's week over the
+// title, the forecast line (T78), the quick-add chips one tap from opening the
+// app, today's plan items or an open day, up to four numbers, the offer line,
+// today's log with its add row, the day's check-ins and a line for the week's
+// habits, then the Food and Training cards. The screen makes a fixed set of
+// reads whatever the day holds: the profile, the season tree and habit progress
+// for today, today's entries and training sessions in one range read each, the
+// usual meals, and the newest open offer for its line.
 export function TodayScreen() {
   // Today is the profile's date, not the device's (constitution 6.1).
   const profile = useQuery({ queryKey: ["profile"], queryFn: () => apiFetch("/api/profile") });
@@ -65,7 +69,7 @@ export function TodayScreen() {
     queryFn: () => apiFetch("/api/seasons/current", { query: { on: today ?? "" } }),
   });
   const season = tree.data?.current?.season;
-  // Progress fills in the rings and rows, under "entries" so a save refreshes it.
+  // Progress fills in the numbers and rows, under "entries" so a save refreshes it.
   const progress = useQuery({
     queryKey: ["entries", "progress", today],
     enabled: today !== null && !!tree.data?.current,
@@ -78,19 +82,18 @@ export function TodayScreen() {
   return (
     <div className="space-y-4">
       <header className="pt-2">
-        <h1 className={screenTitle}>Today</h1>
         {today && (
-          <p className="text-sm text-muted">
+          <p className="text-xs font-medium text-muted">
             {dayLine(today)}
             {season && (
               <>
-                {" · "}
-                <span className="font-semibold text-pine-strong">{season.name}</span>, week{" "}
-                {seasonWeek(season.starts_on, today)}
+                {" · "}Week {seasonWeek(season.starts_on, today)} of{" "}
+                <span className="font-semibold text-pine-strong">{season.name}</span>
               </>
             )}
           </p>
         )}
+        <h1 className={screenTitle}>Today</h1>
         {/* The day's forecast at the home city, or how to get one (T78). */}
         {today && profile.data && <TodayForecast today={today} zone={profile.data.time_zone} />}
       </header>
@@ -122,15 +125,15 @@ export function TodayScreen() {
             </section>
           )}
           {tree.data && !tree.data.current && <NoSeason />}
-          <Rings rings={rings} progressOf={progressOf} />
           <Plans
             today={today}
             units={profile.data.units}
             goals={(tree.data?.current?.goals ?? []).map((g) => g.goal)}
           />
+          <Numbers rings={rings} progressOf={progressOf} />
           <OfferLine />
-          <HabitLines habits={rest} today={today} progressOf={progressOf} />
           <TodayLog date={today} units={profile.data.units} />
+          <HabitLines habits={rest} today={today} progressOf={progressOf} />
           <FoodQuickAdd date={today} units={profile.data.units} />
           <TrainingQuickAdd date={today} units={profile.data.units} />
         </>
@@ -198,6 +201,7 @@ function Plans({ today, units, goals }: { today: string; units: Units; goals: Go
   const [changing, setChanging] = useState<PlanItem | null>(null);
   const [running, setRunning] = useState<PlanItem | null>(null);
   const [finishing, setFinishing] = useState<PlanRecording | null>(null);
+  const [logging, setLogging] = useState(false);
   // A live workout just finished shows its toast here (T74).
   const [toast, setToast] = useState<string | null>(() => {
     const message = finished.message;
@@ -233,7 +237,7 @@ function Plans({ today, units, goals }: { today: string; units: Units; goals: Go
     const t = setTimeout(() => setToast(null), 2600);
     return () => clearTimeout(t);
   }, [toast]);
-  // Did it as planned: the plan's sets, recorded at once, then Finish to confirm (T73).
+  // Done as planned: the plan's sets, recorded at once, then Finish to confirm (T73).
   // One entry ID per plan item, so a retry after a lost reply returns the session.
   const entryIds = useRef(new Map<string, string>());
   const asPlanned = useMutation({
@@ -291,11 +295,11 @@ function Plans({ today, units, goals }: { today: string; units: Units; goals: Go
     !plans.workouts.some((item) => item.id === inProgress.plan_item?.id) && (
       <article
         aria-label="Workout in progress"
-        className="flex items-center justify-between gap-3 rounded-3xl bg-card p-4 shadow-soft"
+        className={`flex items-center justify-between gap-3 ${card}`}
       >
         <span>
           <span className="block text-xs text-muted">In progress</span>
-          <span className="block font-display text-xl font-semibold">
+          <span className="block font-display text-2xl font-medium">
             {inProgress.plan_item?.workout?.name ?? activityLabel(inProgress.session.activity_type)}
           </span>
         </span>
@@ -304,7 +308,8 @@ function Plans({ today, units, goals }: { today: string; units: Units; goals: Go
           onClick={() => navigate({ to: "/workout" })}
           className={`${primaryButton} shrink-0`}
         >
-          ▶︎ Resume
+          <Icon name="play" />
+          Resume
         </button>
       </article>
     );
@@ -365,18 +370,27 @@ function Plans({ today, units, goals }: { today: string; units: Units; goals: Go
       <>
         {resume}
         <section aria-label="Today's plan" className="rounded-3xl bg-pine-soft p-4">
-          <p className="font-display text-xl font-semibold text-pine-strong">An open day</p>
-          <p className="text-sm text-pine-strong">
+          <p className="font-display text-2xl font-medium text-pine-strong">An open day</p>
+          <p className="mt-0.5 text-sm text-pine-strong">
             Nothing planned. Move, rest, or see what happens.
           </p>
-          <button
-            type="button"
-            disabled={offDay.set.isPending}
-            onClick={() => offDay.set.mutate()}
-            className={`${ghostButton} mt-1 -mb-2 -ml-3`}
-          >
-            Off day
-          </button>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <button type="button" onClick={() => setLogging(true)} className={primaryButton}>
+              <Icon name="plus" />
+              Log a workout
+            </button>
+            <button
+              type="button"
+              disabled={offDay.set.isPending}
+              onClick={() => offDay.set.mutate()}
+              className={ghostButton}
+            >
+              Take the day off
+            </button>
+          </div>
+          {logging && (
+            <TrainingSheet date={today} units={units} onClose={() => setLogging(false)} />
+          )}
           {failed}
           {offDay.sheet}
         </section>
@@ -391,7 +405,7 @@ function Plans({ today, units, goals }: { today: string; units: Units; goals: Go
       {resume}
       {off && (
         <article aria-label="Off day" className="rounded-3xl bg-stone-soft p-4">
-          <p className="font-display text-xl font-semibold">Off day</p>
+          <p className="font-display text-2xl font-medium">Off day</p>
           <p className="text-sm text-muted">Set aside from the season.</p>
           <button
             type="button"
@@ -489,8 +503,11 @@ function Plans({ today, units, goals }: { today: string; units: Units; goals: Go
 
 type ProgressOf = (habitId: string) => HabitProgress | undefined;
 
-// Up to four rings in the fixed order (UI-2 item 2).
-function Rings({
+// Today's numbers (mock 1): each ring habit's label, its value large, "of"
+// its target, and a thin bar; "—" before anything is recorded, honey when over.
+const COLUMNS = ["", "grid-cols-1", "grid-cols-2", "grid-cols-3", "grid-cols-2 sm:grid-cols-4"];
+
+function Numbers({
   rings,
   progressOf,
 }: {
@@ -501,10 +518,10 @@ function Rings({
   return (
     <ul
       aria-label="Today at a glance"
-      className="grid grid-cols-4 rounded-3xl bg-card px-1.5 py-3 shadow-soft"
+      className={`grid gap-x-5 gap-y-4 ${card} ${COLUMNS[rings.length]}`}
     >
       {rings.map((ring) => (
-        <RingItem
+        <NumberItem
           key={ring.habit.id}
           node={ring}
           label={ring.label}
@@ -515,37 +532,7 @@ function Rings({
   );
 }
 
-// The remaining habits, one line each, with Yes and No for a check-in (UI-2 item 5).
-function HabitLines({
-  habits,
-  today,
-  progressOf,
-}: {
-  habits: HabitNode[];
-  today: string;
-  progressOf: ProgressOf;
-}) {
-  if (habits.length === 0) return null;
-  return (
-    <section aria-labelledby="habits-title" className="rounded-3xl bg-card p-4 shadow-soft">
-      <h2 id="habits-title" className={sectionTitle}>
-        Habits
-      </h2>
-      <ul className="mt-1 divide-y divide-line">
-        {habits.map((node) => (
-          <HabitLine
-            key={node.habit.id}
-            node={node}
-            today={today}
-            progress={progressOf(node.habit.id)}
-          />
-        ))}
-      </ul>
-    </section>
-  );
-}
-
-function RingItem({
+function NumberItem({
   node,
   label,
   progress,
@@ -556,22 +543,36 @@ function RingItem({
 }) {
   const target: Target | null = progress ? progress.target : node.target;
   const reading = progress?.progress;
-  const fill = reading ? ringFill(reading, target) : null;
+  const fill = reading && reading.state !== "off" ? ringFill(reading, target) : null;
+  const goal = targetText(node.habit, target);
+  const of =
+    goal === null ? null : /\D$/.test(goal) ? `of ${goal}` : `of ${goal} ${label.toLowerCase()}`;
   return (
-    <li className="flex flex-col items-center gap-1.5">
-      <span className="relative grid place-items-center" aria-hidden="true">
-        <Ring fill={fill} over={reading?.state === "over"} />
-        <span
-          className={`absolute text-xs font-semibold tabular-nums ${
+    <li className="min-w-0">
+      <div aria-hidden="true">
+        <p className="text-2xs font-semibold text-muted">{label}</p>
+        <p
+          className={`mt-0.5 text-stat font-semibold tabular-nums ${
             reading ? progressTone(reading) : "text-faint"
           }`}
         >
           {reading ? ringValue(reading) : "—"}
-        </span>
-      </span>
-      <span className="text-2xs font-semibold text-muted" aria-hidden="true">
-        {label}
-      </span>
+        </p>
+        <p className="truncate text-xs text-muted">
+          {reading?.state === "off" ? "Off day" : (of ?? "\u00a0")}
+        </p>
+        <div
+          className="mt-2 h-1 overflow-hidden rounded-full bg-cream-deep"
+          data-bar={fill === null ? "empty" : "filled"}
+        >
+          {fill !== null && fill > 0 && (
+            <div
+              className={`h-full rounded-full ${reading?.state === "over" ? "bg-honey" : "bg-pine"} transition-[width] duration-500 motion-reduce:transition-none`}
+              style={{ width: `${fill * 100}%` }}
+            />
+          )}
+        </div>
+      </div>
       <span className="sr-only">
         {node.habit.title}: {reading ? progressSentence(node.habit, reading, target) : "Loading"}
       </span>
@@ -579,40 +580,64 @@ function RingItem({
   );
 }
 
-/** A 60-point ring: a dashed empty ring when nothing is recorded, honey when over. */
-function Ring({ fill, over }: { fill: number | null; over: boolean }) {
-  const r = 26;
-  const length = 2 * Math.PI * r;
+// The remaining day habits, one ruled line each, with Yes and No for a
+// check-in (UI-2 item 5); the week's habits are one line that opens Week.
+function HabitLines({
+  habits,
+  today,
+  progressOf,
+}: {
+  habits: HabitNode[];
+  today: string;
+  progressOf: ProgressOf;
+}) {
+  // A weekly check-in is answered here too; the week's counts are one line.
+  const answered = (node: HabitNode) =>
+    node.habit.period !== "week" || node.habit.measure === "check_in";
+  const day = habits.filter(answered);
+  const week = habits.filter((node) => !answered(node));
   return (
-    <svg
-      viewBox="0 0 60 60"
-      aria-hidden="true"
-      className="size-[3.75rem] -rotate-90"
-      data-ring={fill === null ? "empty" : "filled"}
-    >
-      <circle
-        cx="30"
-        cy="30"
-        r={r}
-        fill="none"
-        strokeWidth="5"
-        className={fill === null ? "stroke-edge" : "stroke-cream-deep"}
-        strokeDasharray={fill === null ? "3 5" : undefined}
-      />
-      {fill !== null && fill > 0 && (
-        <circle
-          cx="30"
-          cy="30"
-          r={r}
-          fill="none"
-          strokeWidth="5"
-          strokeLinecap="round"
-          className={`${over ? "stroke-honey" : "stroke-pine"} transition-[stroke-dashoffset] duration-500 motion-reduce:transition-none`}
-          strokeDasharray={length}
-          strokeDashoffset={length * (1 - fill)}
-        />
+    <>
+      {day.length > 0 && (
+        <section aria-labelledby="habits-title" className={card}>
+          <h2 id="habits-title" className={sectionTitle}>
+            Check-ins
+          </h2>
+          <ul className="mt-1 divide-y divide-line">
+            {day.map((node) => (
+              <HabitLine
+                key={node.habit.id}
+                node={node}
+                today={today}
+                progress={progressOf(node.habit.id)}
+              />
+            ))}
+          </ul>
+        </section>
       )}
-    </svg>
+      {week.length > 0 && (
+        <Link to="/week" className={`flex items-center gap-3 ${card} py-3`}>
+          <span className="min-w-0 flex-1">
+            <span className={`block ${sectionTitle}`}>This week</span>
+            <span className="block truncate text-sm text-muted">
+              {week
+                .map((node) => {
+                  const progress = progressOf(node.habit.id);
+                  const value = progress
+                    ? compactProgress(node.habit, progress.progress, progress.target).replace(
+                        " / ",
+                        " of ",
+                      )
+                    : "";
+                  return `${node.habit.title} ${value}`.trim();
+                })
+                .join(" · ")}
+            </span>
+          </span>
+          <Icon name="right" />
+        </Link>
+      )}
+    </>
   );
 }
 
@@ -631,7 +656,6 @@ function HabitLine({
     <li className="flex min-h-12 items-center gap-3 py-1">
       <span className="min-w-0 flex-1 text-sm">
         <span className="line-clamp-2">{habit.title}</span>
-        {habit.period === "week" && <span className="block text-xs text-muted">This week</span>}
       </span>
       {/* On an off day a day habit reads Off, a check-in too (PLAN-9). */}
       {habit.measure === "check_in" && progress?.progress.state !== "off" ? (
@@ -641,7 +665,9 @@ function HabitLine({
           <span
             className={`shrink-0 text-sm font-semibold tabular-nums ${progressTone(progress.progress)}`}
           >
-            <span aria-hidden="true">{compactProgress(habit, progress.progress, target)}</span>
+            <span aria-hidden="true">
+              {compactProgress(habit, progress.progress, target).replace(" / ", " of ")}
+            </span>
             <span className="sr-only">{progressSentence(habit, progress.progress, target)}</span>
           </span>
         )

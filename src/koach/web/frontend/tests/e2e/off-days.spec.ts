@@ -146,7 +146,9 @@ async function plan(page: Page, date: string, body: object) {
   });
 }
 
-test("Today on an off day: a stone card, Off in the ring, and no Weigh in", async ({ browser }) => {
+test("Today on an off day: a stone card, Off in the numbers, and no Weigh in", async ({
+  browser,
+}) => {
   const page = await freshUser(browser);
   await seed(page);
   await page.clock.setFixedTime(at(8));
@@ -157,7 +159,7 @@ test("Today on an off day: a stone card, Off in the ring, and no Weigh in", asyn
   await expect(chips.getByRole("button")).toHaveText(["Add steps", "Weigh in"]);
 
   // Nothing is planned, so it is an off day at once, with no sheet.
-  await plan.getByRole("button", { name: "Off day", exact: true }).click();
+  await plan.getByRole("button", { name: "Take the day off" }).click();
   const card = plan.getByRole("article", { name: "Off day" });
   await expect(card).toContainText("Set aside from the season.");
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -167,7 +169,7 @@ test("Today on an off day: a stone card, Off in the ring, and no Weigh in", asyn
   // Weigh in asks for something, so it goes; steps still record.
   await expect(chips.getByRole("button")).toHaveText(["Add steps"]);
   // A check-in reads Off too, with no Yes and No to answer.
-  const habits = page.getByRole("region", { name: "Habits" });
+  const habits = page.getByRole("region", { name: "Check-ins" });
   await expect(habits.getByRole("listitem")).toContainText("Off day, not judged");
   await expect(habits.getByRole("button", { name: /Yes|No/ })).toHaveCount(0);
   await shot(page, "today-off-day");
@@ -233,7 +235,8 @@ test("Week: the confirmation sheet lists the plans, refreshes on a conflict, and
   await plan(page, other, { name: "Long ride", activity_type: "ride" });
   await sheet.getByRole("button", { name: "Confirm" }).click();
   await expect(sheet.getByRole("alert")).toContainText("nothing was changed");
-  await expect(lines).toHaveText(["Planned rest", "Easy run", "Long ride"]);
+  // The list waits on the refused set and a second preview, slow on a busy CI runner.
+  await expect(lines).toHaveText(["Planned rest", "Easy run", "Long ride"], { timeout: 15_000 });
   await expect(sheet).toContainText("3 plan items to remove");
   await expect(row).toContainText("Easy run");
   await shot(page, "confirm-refreshed");

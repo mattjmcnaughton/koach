@@ -112,6 +112,7 @@ async function seed(page: Page) {
     target: { value: "3", direction: "at_least" },
   });
   await habit({ title: "Screens off by 10 pm", period: "day", measure: "check_in" });
+  await habit({ title: "Alcohol-free week", period: "week", measure: "check_in" });
   await habit({
     title: "140 g protein",
     period: "day",
@@ -248,7 +249,7 @@ async function seed(page: Page) {
   await mcp.dispose();
 }
 
-test("Today: rings, habits, the log and the chips through the morning and afternoon", async ({
+test("Today: numbers, check-ins, the log and the chips through the morning and afternoon", async ({
   browser,
 }) => {
   const page = await freshUser(browser);
@@ -311,8 +312,8 @@ test("Today: rings, habits, the log and the chips through the morning and aftern
   );
 
   // The header: weekday and date, the season and its week (seven weeks in).
-  await expect(page.getByText(/Winter strength, week 7$/)).toBeVisible();
-  // Up to four rings in the fixed order, a dashed ring when nothing is recorded.
+  await expect(page.getByText(/Week 7 of Winter strength$/)).toBeVisible();
+  // Up to four numbers in the fixed order, an empty bar when nothing is recorded.
   const rings = page.getByRole("list", { name: "Today at a glance" }).getByRole("listitem");
   await expect(rings).toHaveCount(4);
   await expect(rings.nth(0)).toContainText("4,100");
@@ -320,16 +321,26 @@ test("Today: rings, habits, the log and the chips through the morning and aftern
   await expect(rings.nth(1)).toContainText("Calories");
   await expect(rings.nth(2)).toContainText("Protein");
   await expect(rings.nth(3)).toContainText("Vegetables");
-  await expect(rings.nth(0).locator("[data-ring=filled]")).toHaveCount(1);
-  await expect(rings.nth(1).locator("[data-ring=empty]")).toHaveCount(1);
+  await expect(rings.nth(0).locator("[data-bar=filled]")).toHaveCount(1);
+  await expect(rings.nth(1).locator("[data-bar=empty]")).toHaveCount(1);
   await expect(rings.nth(0)).toContainText("4,100 steps; target at least 8,000 · In progress");
   // Nothing is planned until T15: an open day, a positive state.
   await expect(page.getByRole("region", { name: "Today's plan" })).toContainText("An open day");
-  // The remaining habits, one line each: a check-in with Yes and No, sleep, the week's strength.
-  const habits = page.getByRole("region", { name: "Habits" });
+  // The day's habits and the weekly check-in, one line each, each check-in with
+  // Yes and No; the week's strength is one line that opens Week.
+  const habits = page.getByRole("region", { name: "Check-ins" });
   await expect(habits.getByRole("listitem")).toHaveCount(3);
+  await expect(
+    habits
+      .getByRole("listitem")
+      .filter({ hasText: "Alcohol-free week" })
+      .getByRole("button", { name: "Yes", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: /^This week Strength twice a week/ }),
+  ).toHaveAttribute("href", "/week");
   await expect(habits.getByRole("listitem").filter({ hasText: "Seven hours" })).toContainText(
-    "7.4 / 7 h",
+    "7.4 of 7 h",
   );
   // The log: newest five, the external agent's name on its row, then Show all.
   await expect(log.getByRole("button", { name: /^Coffee with milk Claude Code/ })).toBeVisible();

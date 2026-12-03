@@ -1,79 +1,36 @@
 import { EntryRows, EntrySheet, type Open } from "@/features/log/EntryRows";
 import { type Units, newestFirst } from "@/features/log/measurements";
-import { sectionTitle } from "@/ui";
+import { Icon, card, sectionTitle } from "@/ui";
 import { useState } from "react";
 import { useDayLog } from "./dayLog";
 
 const NEWEST = 5;
 
 const ADD = [
-  ["workout", "Workout"],
   ["meal", "Meal"],
   ["drink", "Drink"],
-  ["reflection", "Reflection"],
+  ["workout", "Workout"],
   ["measurement", "Measurement"],
+  ["reflection", "Reflection"],
 ] as const;
 
-// Today's log (UI-2 item 6): newest five with "Show all", in the entry rows
-// Week and Earlier use. The "+" offers what can be added, as Week's does.
+const chip =
+  "tap-44 inline-flex min-h-9 shrink-0 items-center gap-1 rounded-full px-3 text-xs font-semibold transition-[background-color,transform] active:scale-[0.98]";
+
+// Today's log (UI-2 item 6, mock 1): newest five with "Show all", in the entry
+// rows Week and Earlier use, then a row of what can be added, meal first.
 export function TodayLog({ date, units }: { date: string; units: Units }) {
   const log = useDayLog(date);
   const [open, setOpen] = useState<Open>(null);
-  const [adding, setAdding] = useState(false);
   const [showAll, setShowAll] = useState(false);
   const entries = log.data ? newestFirst(log.data.entries) : [];
   const shown = showAll ? entries : entries.slice(0, NEWEST);
 
   return (
-    <section aria-labelledby="log-title" className="rounded-3xl bg-card p-4 shadow-soft">
-      <div className="flex items-center justify-between">
-        <h2 id="log-title" className={sectionTitle}>
-          Today's log
-        </h2>
-        <button
-          type="button"
-          aria-label="Add to today's log"
-          aria-expanded={adding}
-          onClick={() => setAdding(!adding)}
-          className={`-mr-2 inline-flex size-11 items-center justify-center rounded-full transition-colors ${
-            adding
-              ? "bg-pine text-on-pine"
-              : "text-pine-strong [@media(hover:hover)]:hover:bg-pine-soft"
-          }`}
-        >
-          <svg
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-            className={`size-5 transition-transform ${adding ? "rotate-45" : ""}`}
-            fill="none"
-          >
-            <path
-              d="M12 5v14M5 12h14"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-            />
-          </svg>
-        </button>
-      </div>
-      {adding && (
-        <div className="mt-1 mb-2 flex flex-wrap gap-2">
-          {ADD.map(([kind, label]) => (
-            <button
-              key={kind}
-              type="button"
-              onClick={() => {
-                setAdding(false);
-                setOpen({ kind, date });
-              }}
-              className="inline-flex min-h-11 items-center rounded-2xl bg-cream-deep px-3 text-sm font-semibold transition-colors [@media(hover:hover)]:hover:bg-line"
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      )}
-
+    <section aria-labelledby="log-title" className={card}>
+      <h2 id="log-title" className={sectionTitle}>
+        Today's log
+      </h2>
       {log.isError ? (
         <div
           role="alert"
@@ -114,6 +71,26 @@ export function TodayLog({ date, units }: { date: string; units: Units }) {
           )}
         </>
       )}
+      <fieldset
+        aria-label="Add to today's log"
+        className="-mx-4 mt-3 flex min-w-0 gap-2 overflow-x-auto px-4 pb-0.5 [scrollbar-width:none]"
+      >
+        {ADD.map(([kind, label]) => (
+          <button
+            key={kind}
+            type="button"
+            onClick={() => setOpen({ kind, date })}
+            className={`${chip} ${
+              kind === "meal"
+                ? "bg-pine text-on-pine [@media(hover:hover)]:hover:brightness-110"
+                : "bg-cream-deep text-ink [@media(hover:hover)]:hover:bg-line"
+            }`}
+          >
+            {kind === "meal" && <Icon name="plus" />}
+            {label}
+          </button>
+        ))}
+      </fieldset>
       <EntrySheet open={open} units={units} onClose={() => setOpen(null)} />
     </section>
   );

@@ -161,8 +161,8 @@ function Editor({
       </p>
       {/* Matt's trap: typing what he lifted here changed the plan instead (T73). */}
       <p className="rounded-xl bg-sky-soft px-3 py-2 text-sm text-sky">
-        This changes what's planned. To record what you did, use Did it as planned, or tell Koach
-        what was different.
+        This changes what's planned. To record what you did, use Done as planned, or tell Koach what
+        was different.
       </p>
       {inRun && (
         <p className="text-sm text-muted">

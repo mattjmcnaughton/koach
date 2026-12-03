@@ -1,6 +1,6 @@
 import { ApiError, apiFetch } from "@/lib/api";
 import { FailureNote, Segmented, Sheet, dangerButton, inputClass } from "@/ui";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import {
   type Entry,
@@ -8,6 +8,7 @@ import {
   type Units,
   displayNumber,
   kindLabels,
+  todayIn,
   unitFor,
   unitText,
 } from "./measurements";
@@ -45,6 +46,22 @@ export function MeasurementSheet({ date, units, entry, kind: one, kinds, guide, 
   const [value, setValue] = useState(initialValue);
   const [time, setTime] = useState(initialTime);
   const unit = unitFor(kind, units);
+  // The day a new reading replaces, named when it isn't today: "Mon 30 Nov's".
+  const profile = useQuery({
+    queryKey: ["profile"],
+    queryFn: () => apiFetch("/api/profile"),
+    enabled: kind !== "body_weight" && !entry,
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+  const whose =
+    profile.data && date !== todayIn(profile.data.time_zone)
+      ? `${new Date(`${date}T12:00:00Z`).toLocaleDateString("en-GB", {
+          timeZone: "UTC",
+          weekday: "short",
+          day: "numeric",
+          month: "short",
+        })}'s`
+      : "today's";
 
   const done = async () => {
     await queryClient.invalidateQueries({ queryKey: ["entries"] });
@@ -165,8 +182,8 @@ export function MeasurementSheet({ date, units, entry, kind: one, kinds, guide, 
       {kind !== "body_weight" && !entry && (
         <p className="text-xs text-muted">
           {kind === "sleep"
-            ? "Counts for the day you woke. Saving replaces today's sleep."
-            : "Saving replaces today's steps."}
+            ? `Counts for the day you woke. Saving replaces ${whose} sleep.`
+            : `Saving replaces ${whose} steps.`}
         </p>
       )}
 

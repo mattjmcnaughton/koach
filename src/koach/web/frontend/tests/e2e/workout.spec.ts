@@ -65,7 +65,7 @@ test("Live workout: start, tick, resume after a reload, finish", async ({ browse
   });
   await page.goto("/today");
   const card = page.getByRole("article", { name: "Upper A" });
-  await card.getByRole("button", { name: "▶︎ Start workout" }).click();
+  await card.getByRole("button", { name: "Start workout" }).click();
   await expect(page).toHaveURL(/\/workout$/);
   await expect(page.getByRole("heading", { name: "Upper A" })).toBeVisible();
 
@@ -121,7 +121,7 @@ test("Live workout: start, tick, resume after a reload, finish", async ({ browse
   await page.goto("/today");
   await expect(card).toContainText("In progress");
   await expect(card).not.toContainText("Partly done");
-  await card.getByRole("button", { name: "▶︎ Resume workout" }).click();
+  await card.getByRole("button", { name: "Resume workout" }).click();
 
   await page.getByRole("button", { name: "Finish" }).click();
   const finish = page.getByRole("dialog", { name: "Finish Upper A" });

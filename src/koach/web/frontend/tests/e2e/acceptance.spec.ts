@@ -126,7 +126,7 @@ test("R1: a usual meal, a planned workout's Done and today's steps, each in thre
     taps,
     plan
       .getByRole("article", { name: "Easy run" })
-      .getByRole("button", { name: "Did it as planned" }),
+      .getByRole("button", { name: "Done as planned" }),
     () => expect(page.getByRole("dialog", { name: "Finish Easy run" })).toBeVisible(),
   );
 

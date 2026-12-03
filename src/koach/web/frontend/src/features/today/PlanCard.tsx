@@ -12,7 +12,8 @@ import {
 import { RunForecast } from "@/features/weather/Weather";
 import { OutcomePill, changeLink } from "@/features/week/PlanRows";
 import type { OutcomeKind, PlanItem } from "@/features/week/plans";
-import { primaryButton, secondaryButton } from "@/ui";
+import { Icon, Sheet, card, primaryButton, secondaryButton } from "@/ui";
+import { useState } from "react";
 import { SplitsLine } from "./SplitsLine";
 import {
   changedLoad,
@@ -24,24 +25,23 @@ import {
   offPace,
   paceClock,
   paceUnit,
-  planLines,
+  planParts,
   segmentPace,
 } from "./planText";
 import { steadyTarget } from "./splits";
 
-// The quiet ways to record it, in one line at 390 wide, as in the prototype.
-const row = "min-w-0 px-1.5 text-[0.8125rem] whitespace-nowrap";
+const option =
+  "flex min-h-12 w-full items-center text-left text-base font-semibold disabled:opacity-50";
 
 export type CardAction = "start" | "as_planned" | "record_run" | "open" | "change" | OutcomeKind;
 
 /**
  * A planned workout on Today (T73), as in the prototype: ◎ its focus goal
  * with best, gap and today's target, the plan in short lines, then the ways
- * to record it. A lift: ▶ Start workout (T74), then Did it as planned, Skipped
- * and Something else; while its workout is in progress, Resume workout. A
- * run: Record run, Did it as planned and Skipped, under the forecast at its
- * planned hour (T78).
- * Change the plan… is a quiet link. Recorded, it shows the outcome, what was
+ * to record it (mock 1): one filled action, ▶ Start workout (T74) or Record
+ * run, then Done as planned, and ··· for Skipped, Did something else, Tell Koach
+ * and Change the plan. While its workout is in progress, Resume workout. A
+ * run shows the forecast at its planned hour (T78). Recorded, it shows the outcome, what was
  * done (a value off the plan in honey), and the best and gap as they read now.
  */
 export function PlanCard({
@@ -70,6 +70,7 @@ export function PlanCard({
   onAction: (action: CardAction) => void;
 }) {
   const { openNew } = useConversationOpener();
+  const [more, setMore] = useState(false);
   const workout = item.workout;
   if (!workout) return null;
   const run = workout.activity_type === "run";
@@ -79,12 +80,11 @@ export function PlanCard({
   const targets = new Map<string, SetTargetOut>(
     workout.exercises.flatMap((e) => e.sets.map((s) => [s.id, s] as const)),
   );
-  const tone = run ? "bg-sage-soft text-sage" : "bg-pine-soft text-pine-strong";
 
   return (
     <article
       aria-label={workout.name}
-      className={`rounded-3xl p-4 shadow-soft transition-colors duration-300 ${recorded ? "bg-pine-soft/60" : "bg-card"}`}
+      className={`${card} transition-colors duration-300 ${recorded ? "bg-pine-soft/60" : ""}`}
     >
       <button
         type="button"
@@ -95,7 +95,7 @@ export function PlanCard({
           <span className="block text-xs text-muted">
             {activityLabel(workout.activity_type)} · planned
           </span>
-          <span className="block font-display text-2xl leading-tight font-medium">
+          <span className="mt-0.5 block font-display text-2xl leading-7 font-medium">
             {workout.name}
           </span>
         </span>
@@ -108,43 +108,50 @@ export function PlanCard({
         )}
       </button>
 
+      {/* The focus goal in one sentence-case line (A3). */}
       {focus && (
-        <section aria-label="Focus" className={`mt-3 rounded-2xl px-3 py-2.5 ${tone}`}>
-          <p className="text-2xs font-bold tracking-wide uppercase">◎ Focus · {focus.goal.title}</p>
-          <dl className="mt-1 grid grid-cols-[1fr_1fr_1.3fr] gap-1.5 text-2xs text-muted">
-            <div>
-              <dt>Best</dt>
-              <dd className="text-base font-semibold text-ink tabular-nums">{focus.best}</dd>
-            </div>
-            <div>
-              <dt>Gap</dt>
-              <dd className="text-base font-semibold text-ink tabular-nums">{focus.gap}</dd>
-            </div>
-            <div>
-              <dt>Today</dt>
-              <dd className="text-base leading-tight font-semibold text-ink">
-                {focus.today ?? "–"}
-              </dd>
-            </div>
-          </dl>
-        </section>
+        <p className="mt-2 text-sm text-pine-strong">
+          <span className="font-semibold">Focus: {focus.goal.title}</span>
+          <span className="text-muted">
+            {" · best "}
+            <span className="tabular-nums">{focus.best}</span>
+            {focus.gap !== "–" && (
+              <>
+                {" · "}
+                <span className="tabular-nums">{focus.gap}</span>
+                {/^(Reached|Holding)$/.test(focus.gap) ? "" : " to go"}
+              </>
+            )}
+            {focus.today ? ` · today ${focus.today}` : ""}
+          </span>
+        </p>
       )}
 
       {/* The forecast at its planned hour, until it's recorded (T78). */}
       {run && !recorded && <RunForecast date={item.local_date} localTime={item.local_time} />}
 
-      <div className="mt-2 text-sm leading-relaxed text-muted">
+      <div className="mt-2 text-base leading-6 tabular-nums">
         {recorded && session ? (
-          <>
+          <div className="text-sm text-muted">
             <Done session={session} targets={targets} library={library} units={units} />
             <SplitsLine
               splits={session.splits ?? []}
               target={steadyTarget(workout, library)}
               units={units}
             />
-          </>
+          </div>
         ) : workout.exercises.length ? (
-          planLines(workout, library, units).map((line) => <p key={line}>{line}</p>)
+          planParts(workout, library, units).map((part, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: exercises in plan order
+            <p key={i}>
+              {part.name && `${part.name} `}
+              <span className="text-muted">
+                {part.amount}
+                {part.load ? " at" : ""}
+              </span>
+              {part.load ? ` ${part.load}` : ""}
+            </p>
+          ))
         ) : (
           <p>{activityLabel(workout.activity_type)}</p>
         )}
@@ -157,9 +164,10 @@ export function PlanCard({
           <button
             type="button"
             onClick={() => onAction("start")}
-            className={`${primaryButton} min-h-12 w-full text-base`}
+            className={`${primaryButton} w-full`}
           >
-            ▶︎ Resume workout
+            <Icon name="play" className="size-3.5" />
+            Resume workout
           </button>
         </div>
       ) : recorded ? (
@@ -169,61 +177,97 @@ export function PlanCard({
           </button>
         </div>
       ) : come ? (
-        <div className="mt-3 space-y-2">
+        <div className="mt-4 flex gap-1.5">
           <button
             type="button"
             disabled={!!pending}
             aria-busy={pending === "start"}
             onClick={() => onAction(run ? "record_run" : "start")}
-            className={`${primaryButton} min-h-12 w-full text-base`}
+            className={`${primaryButton} min-w-0 flex-1 px-3 whitespace-nowrap`}
           >
-            {run ? "Record run" : pending === "start" ? "Starting…" : "▶︎ Start workout"}
+            {!run && <Icon name="play" className="size-3.5" />}
+            {run ? "Record run" : pending === "start" ? "Starting…" : "Start workout"}
           </button>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              disabled={!!pending}
-              aria-busy={pending === "as_planned"}
-              onClick={() => onAction("as_planned")}
-              className={`${secondaryButton} ${row} flex-[1.4]`}
+          <button
+            type="button"
+            disabled={!!pending}
+            aria-busy={pending === "as_planned"}
+            onClick={() => onAction("as_planned")}
+            className={`${secondaryButton} shrink-0 px-3 whitespace-nowrap`}
+          >
+            {pending === "as_planned" ? "Saving…" : "Done as planned"}
+          </button>
+          <button
+            type="button"
+            aria-label="Other options"
+            aria-haspopup="dialog"
+            disabled={!!pending}
+            onClick={() => setMore(true)}
+            className={`${secondaryButton} tap-44 w-10 shrink-0 px-0`}
+          >
+            <Icon name="more" className="size-5" />
+          </button>
+          {more && (
+            <Sheet
+              title={workout.name}
+              busy={false}
+              onClose={() => setMore(false)}
+              onSubmit={() => setMore(false)}
+              submitLabel=""
+              closeOnly
             >
-              {pending === "as_planned" ? "Saving…" : "Did it as planned"}
-            </button>
-            <button
-              type="button"
-              disabled={!!pending}
-              onClick={() => onAction("skipped")}
-              className={`${secondaryButton} ${row} flex-1`}
-            >
-              Skipped
-            </button>
-            {!run && (
-              <button
-                type="button"
-                disabled={!!pending}
-                onClick={() => onAction("replaced")}
-                className={`${secondaryButton} ${row} flex-[1.4]`}
-              >
-                Something else
-              </button>
-            )}
-          </div>
-          <div className="flex flex-wrap items-center justify-center gap-x-4">
-            {/* A new chat about this workout, its words ready to finish (T81). */}
-            <button
-              type="button"
-              onClick={() => openNew(`${workout.name}: as planned, except `)}
-              className={`${changeLink} inline-flex items-center gap-1.5 text-plum`}
-            >
-              <span className="size-1.5 rounded-full bg-plum" aria-hidden="true" />
-              Tell Koach how it went
-            </button>
-            {workout.activity_type === "strength" && (
-              <button type="button" onClick={() => onAction("change")} className={changeLink}>
-                Change the plan…
-              </button>
-            )}
-          </div>
+              <ul className="divide-y divide-line">
+                {(
+                  [
+                    ["skipped", "Skipped"],
+                    ...(run ? [] : [["replaced", "Did something else"]]),
+                  ] as [CardAction, string][]
+                ).map(([action, label]) => (
+                  <li key={action}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMore(false);
+                        onAction(action);
+                      }}
+                      className={option}
+                    >
+                      {label}
+                    </button>
+                  </li>
+                ))}
+                <li>
+                  {/* A new chat about this workout, its words ready to finish (T81). */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMore(false);
+                      openNew(`${workout.name}: as planned, except `);
+                    }}
+                    className={`${option} gap-2 text-plum`}
+                  >
+                    <span className="size-1.5 rounded-full bg-plum" aria-hidden="true" />
+                    Tell Koach how it went
+                  </button>
+                </li>
+                {workout.activity_type === "strength" && (
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMore(false);
+                        onAction("change");
+                      }}
+                      className={`${option} justify-between`}
+                    >
+                      Change the plan
+                      <Icon name="right" className="size-4 text-muted" />
+                    </button>
+                  </li>
+                )}
+              </ul>
+            </Sheet>
+          )}
         </div>
       ) : null}
     </article>

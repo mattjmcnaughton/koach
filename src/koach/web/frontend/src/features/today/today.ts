@@ -3,7 +3,7 @@ import type { Entry } from "@/features/log/measurements";
 import type { Habit, Target } from "@/features/season/format";
 import type { Reading } from "@/features/season/progress";
 
-// ---- Rings (UI-2 item 2) ----
+// ---- Today's numbers (UI-2 item 2, mock 1) ----
 
 const RINGS: { label: string; is: (h: Habit) => boolean }[] = [
   { label: "Steps", is: (h) => h.matcher === "measurement" && h.measurement_kind === "steps" },
@@ -13,9 +13,9 @@ const RINGS: { label: string; is: (h: Habit) => boolean }[] = [
 ];
 
 /**
- * Up to four rings: for each of steps, calories, protein and vegetables in
+ * Up to four numbers: for each of steps, calories, protein and vegetables in
  * that order, the first day habit summing it, in the season's own order.
- * Check-ins and week habits never get a ring; the rest are Today's habit rows.
+ * Check-ins and week habits never get a number; the rest are Today's habit rows.
  */
 export function ringHabits<H extends { habit: Habit }>(
   habits: H[],
@@ -31,7 +31,7 @@ export function ringHabits<H extends { habit: Habit }>(
   return { rings, rest: habits.filter((h) => !ringed.has(h.habit.id)) };
 }
 
-/** The number inside a ring: "4,100", "≈650+", "1.2k+" when too long, "—" unknown, "Off". */
+/** The value of a number: "4,100", "≈650+", "1.2k+" when too long, "—" unknown, "Off". */
 export function ringValue(reading: Reading): string {
   if (reading.state === "off") return "Off";
   if (reading.value == null) return "—";
@@ -42,7 +42,7 @@ export function ringValue(reading: Reading): string {
   return full.length > 6 && value >= 1000 ? `${approx}${(value / 1000).toFixed(1)}k${plus}` : full;
 }
 
-/** How full a ring is, 0 to 1; null for a dashed, empty ring (not recorded). */
+/** How full a ring is, 0 to 1; null for an empty bar (not recorded). */
 export function ringFill(reading: Reading, target: Target | null): number | null {
   if (reading.value == null) return null;
   if (!target?.value || Number(target.value) <= 0) return 1;
