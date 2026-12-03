@@ -134,3 +134,27 @@ class RecordedSet(UserOwned, Base):
     effort: Mapped[int | None] = mapped_column(Integer)
     # The planned set it answers (T73), so plan and actual compare per set.
     set_target_id: Mapped[UUID | None] = mapped_column()
+
+
+class RunSplit(UserOwned, Base):
+    """One split of a session, in `position` order: its time over its distance.
+
+    Mile splits are 1609.344 m each, with the last often shorter; each split
+    keeps its own distance, so another length needs no change. Splits are not
+    recorded sets: records, best times and the plan's comparison never read
+    them. Replaced whole, never edited in place (migration 0038).
+    """
+
+    __tablename__ = "run_splits"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["session_id", "user_id"],
+            ["training_sessions.id", "training_sessions.user_id"],
+            ondelete="CASCADE",
+        ),
+    )
+
+    session_id: Mapped[UUID] = mapped_column()
+    position: Mapped[int] = mapped_column(Integer)
+    duration_seconds: Mapped[int] = mapped_column(Integer)
+    distance_m: Mapped[Decimal] = mapped_column(Numeric)

@@ -33,7 +33,7 @@ from koach.dtos.plans import (
 from koach.dtos.templates import WorkoutExerciseOut
 from koach.middleware import request_id
 from koach.routers.templates import exercises_in, set_target_out
-from koach.routers.training import exercise_library, session_out
+from koach.routers.training import exercise_library, session_out, splits_in
 from koach.services import plan_recording, plans, suggestion_runs
 from koach.services.auth import CurrentUser
 from koach.services.unit_of_work import Actor
@@ -218,6 +218,7 @@ async def record_session_from_plan(
         else metres(body.distance.value, body.distance.unit),
         effort=body.effort,
         note=body.note,
+        splits=splits_in(body.splits),
     )
     if found.recorded.suggestion_queued:
         suggestion_runs.kick(sessions, user.user_id)
@@ -243,6 +244,7 @@ async def record_session_from_plan(
                 kind=m.kind,
                 planned=m.planned,
                 actual=m.actual,
+                split=m.split,
             )
             for m in found.suggestion.misses
         ],

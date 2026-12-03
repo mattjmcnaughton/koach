@@ -9,9 +9,9 @@ Repeat-safe (constitution 3.4):
 - adding an exercise or recording a session takes a client-chosen ID, so
   repeating it returns the original, and the same ID with different input is
   a conflict;
-- editing an exercise or a session sets what is given; a session's sets are
-  sent whole and replace the old list, so sending them again gives the same
-  sets;
+- editing an exercise or a session sets what is given; a session's sets and
+  its splits are each sent whole and replace the old list, so sending them
+  again gives the same ones;
 - deleting a session is deleting its entry (services/entries.py).
 
 Rules the database can't check, because they read another row (TDD 5.6):
@@ -45,7 +45,7 @@ from koach.domain.personal_records import (
     PersonalRecords,
     personal_records,
 )
-from koach.domain.plan_recording import is_rep, paces_known
+from koach.domain.plan_recording import is_rep, paces_known, steady_target
 from koach.domain.plans import FulfilOutcome
 from koach.domain.training import (
     ActivityType,
@@ -55,6 +55,7 @@ from koach.domain.training import (
     MeasuredBy,
     SetType,
     SetValues,
+    Split,
     metres,
     refused_fields,
     suggests_progression,
@@ -66,6 +67,7 @@ from koach.models.training import (
     SESSION_ESTIMABLE,
     Exercise,
     RecordedSet,
+    RunSplit,
     TrainingSession,
 )
 from koach.repositories.base import ConflictError
@@ -79,6 +81,7 @@ from koach.repositories.templates import (
 from koach.repositories.training import (
     ExerciseRepository,
     RecordedSetRepository,
+    RunSplitRepository,
     TrainingSessionRepository,
 )
 from koach.repositories.training_maxes import TrainingMaxRepository
@@ -122,6 +125,8 @@ class RecordedSession:
     suggestion_queued: bool = False
     # The goals it served and its focus (T72); read with the session.
     goals: "goal_links.EntryGoals | None" = None
+    # Its splits, in order: each split's time over its distance.
+    splits: Sequence[RunSplit] = ()
 
 
 class InvalidSetError(AppError):
@@ -378,6 +383,34 @@ async def _write_sets(
     await session.flush()
 
 
+async def _write_splits(
+    session: AsyncSession, user_id: UUID, session_id: UUID, splits: Sequence[Split]
+) -> None:
+    for position, split in enumerate(splits):
+        session.add(
+            RunSplit(
+                id=uuid4(),
+                user_id=user_id,
+                session_id=session_id,
+                position=position,
+                duration_seconds=split.duration_seconds,
+                distance_m=split.distance_m,
+            )
+        )
+    await session.flush()
+
+
+def _split_values(rows: Sequence[RunSplit]) -> list[Split]:
+    return [Split(row.duration_seconds, row.distance_m) for row in rows]
+
+
+def _check_splits(activity_type: ActivityType, splits: Sequence[Split]) -> None:
+    if splits and activity_type == "strength":
+        raise InvalidFieldError(
+            "splits", "a strength session has no splits; record them on a run"
+        )
+
+
 def _set_signature(rows: Sequence[RecordedSet]) -> list[tuple]:
     return [
         (
@@ -448,6 +481,9 @@ async def qualifies(
     """
     if training.activity_type != "run":
         return suggests_progression(training.activity_type, [_values(s) for s in sets])
+    # Imported here: the templates service records through this one.
+    from koach.services.templates import _target
+
     rules = await progression_rules.session_rules(session, user_id, training.id)
     if rules.planned_workout_id is None:
         return False
@@ -471,7 +507,18 @@ async def qualifies(
         for s in sets
         if s.set_target_id is not None and s.set_target_id in paced
     }
-    if not paces_known(list(paced), answered):
+    # A steady run's splits judge its one rep, so its own time may be unknown.
+    splits = (await RunSplitRepository(session, user_id).for_sessions([training.id]))[
+        training.id
+    ]
+    steady = (
+        steady_target([(t.id, _target(t)) for e in exercises for t in targets[e.id]])
+        # Only when every segment answers the plan: an added warm-up's mile
+        # would be judged as the rep's.
+        if splits and all(s.set_target_id is not None for s in sets)
+        else None
+    )
+    if not paces_known(list(paced), answered, steady):
         return False
     return any(
         fit.rule is not None and fit.exercise_id in set(paced.values())
@@ -499,11 +546,12 @@ async def record_training_session(
     effort: int | None = None,
     note: str | None = None,
     sets: Sequence[SetIn] = (),
+    splits: Sequence[Split] = (),
     estimated: Collection[str] = (),
     fulfils: UUID | Literal["auto"] | None = None,
     fulfils_outcome: FulfilOutcome = "done",
 ) -> RecordedSession:
-    """Record a training session with its sets (TRN-5).
+    """Record a training session with its sets and splits (TRN-5).
 
     `fulfils` names a plan item the session fulfils, on any date (D6,
     PLAN-6): in the same transaction it records `fulfils_outcome`, done unless
@@ -525,6 +573,7 @@ async def record_training_session(
             effort=effort,
             note=note,
             sets=sets,
+            splits=splits,
             estimated=estimated,
             fulfils=fulfils,
             fulfils_outcome=fulfils_outcome,
@@ -544,11 +593,21 @@ async def record_in(
     effort: int | None = None,
     note: str | None = None,
     sets: Sequence[SetIn] = (),
+    splits: Sequence[Split] = (),
     estimated: Collection[str] = (),
     fulfils: UUID | Literal["auto"] | None = None,
     fulfils_outcome: FulfilOutcome = "done",
 ) -> RecordedSession:
-    """`record_training_session` inside the caller's transaction (T73)."""
+    """`record_training_session` inside the caller's transaction (T73).
+
+    With splits, a time or distance left unknown is the splits' sum.
+    """
+    _check_splits(activity_type, splits)
+    if splits:
+        if duration_seconds is None:
+            duration_seconds = sum(s.duration_seconds for s in splits)
+        if distance_m is None:
+            distance_m = sum((s.distance_m for s in splits), Decimal(0))
     values = {
         "activity_type": activity_type,
         "duration_seconds": duration_seconds,
@@ -562,6 +621,7 @@ async def record_in(
     entries = EntryRepository(session, actor.user_id)
     trainings = TrainingSessionRepository(session, actor.user_id)
     recorded_sets = RecordedSetRepository(session, actor.user_id)
+    run_splits = RunSplitRepository(session, actor.user_id)
     exercises = ExerciseRepository(session, actor.user_id)
     await _checked_sets(exercises, sets)
     repeat = await entries.recorded(entry_id)
@@ -581,10 +641,14 @@ async def record_in(
         existing = (await recorded_sets.for_sessions([entry_id]))[entry_id]
         if _set_signature(existing) != _given_signature(sets):
             raise ConflictError(f"{entry_id} already exists with different sets")
+        found_splits = (await run_splits.for_sessions([entry_id]))[entry_id]
+        if _split_values(found_splits) != list(splits):
+            raise ConflictError(f"{entry_id} already exists with different splits")
         made = OutcomeRepository(session, actor.user_id)
         auto = outcomes.AutoFulfil(fulfilled=await made.plan_item_of(entry_id))
     else:
         await _write_sets(session, actor.user_id, entry_id, sets)
+        await _write_splits(session, actor.user_id, entry_id, splits)
         if fulfils == "auto":
             auto = await outcomes.fulfil_auto(
                 session, actor, entry_id, local_date, activity_type
@@ -616,7 +680,15 @@ async def record_in(
         entry_id
     ]
     return RecordedSession(
-        entry, training, found, rest, auto.fulfilled, list(auto.choices), queued, goals
+        entry,
+        training,
+        found,
+        rest,
+        auto.fulfilled,
+        list(auto.choices),
+        queued,
+        goals,
+        (await run_splits.for_sessions([entry_id]))[entry_id],
     )
 
 
@@ -627,9 +699,11 @@ async def edit_training_session(
     *,
     changes: dict[str, object],
     sets: Sequence[SetIn] | None = None,
+    splits: Sequence[Split] | None = None,
     estimated: Collection[str] = (),
 ) -> RecordedSession:
-    """Set the given fields; `sets`, when given, replaces the whole set list.
+    """Set the given fields; `sets` and `splits`, when given, each replace
+    the whole list.
 
     `changes` may hold local_date, local_time, activity_type, duration_seconds,
     distance_m, effort and note; a value of None clears one.
@@ -670,13 +744,30 @@ async def edit_training_session(
                 await _write_sets(session, actor.user_id, entry_id, sets)
         await session.refresh(entry)
         await session.refresh(training)
+        run_splits = RunSplitRepository(session, actor.user_id)
+        current_splits = (await run_splits.for_sessions([entry_id]))[entry_id]
+        # Against the activity as edited: a run with splits can't turn strength
+        # unless its splits go too.
+        _check_splits(
+            training.activity_type,
+            _split_values(current_splits) if splits is None else splits,
+        )
+        if splits is not None and _split_values(current_splits) != list(splits):
+            await run_splits.soft_delete_for_session(entry_id)
+            await _write_splits(session, actor.user_id, entry_id, splits)
         found = (await recorded_sets.for_sessions([entry_id]))[entry_id]
         queued = await _follow(session, actor.user_id, training, found)
         goals = (await goal_links.read_entry_goals(session, actor.user_id, [entry]))[
             entry_id
         ]
+        found_splits = (await run_splits.for_sessions([entry_id]))[entry_id]
     return RecordedSession(
-        entry, training, found, suggestion_queued=queued, goals=goals
+        entry,
+        training,
+        found,
+        suggestion_queued=queued,
+        goals=goals,
+        splits=found_splits,
     )
 
 
@@ -740,9 +831,16 @@ async def list_training_sessions(
         entries = [entry for entry, _ in found]
         ids = [entry.id for entry in entries]
         sets = await RecordedSetRepository(session, user_id).for_sessions(ids)
+        splits = await RunSplitRepository(session, user_id).for_sessions(ids)
         goals = await goal_links.read_entry_goals(session, user_id, entries)
     return [
-        RecordedSession(entry, training, sets[entry.id], goals=goals[entry.id])
+        RecordedSession(
+            entry,
+            training,
+            sets[entry.id],
+            goals=goals[entry.id],
+            splits=splits[entry.id],
+        )
         for entry, training in found
     ]
 
@@ -766,4 +864,7 @@ async def read_in(
         entry_id
     ]
     goals = (await goal_links.read_entry_goals(session, user_id, [entry]))[entry_id]
-    return RecordedSession(entry, training, sets, goals=goals)
+    splits = (await RunSplitRepository(session, user_id).for_sessions([entry_id]))[
+        entry_id
+    ]
+    return RecordedSession(entry, training, sets, goals=goals, splits=splits)

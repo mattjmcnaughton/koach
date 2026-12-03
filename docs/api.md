@@ -488,8 +488,8 @@ known, none for bodyweight plus added), derived on read.
 | Read personal records | GET `/api/exercises/{id}/records` → `{exercise, records}` | person; agents (`read_exercise_records`) | A read. Records are `estimated_one_rep_max`, `reps` (heaviest load for at least 1, 3, 5, 8, 10), `sets` (heaviest load at which every working set of a session reached N reps), `longest` and `load_for` (time or distance exercises). Warm-ups and unknown values never count |
 | Read sessions | GET `/api/training-sessions?from=&to=&before=&limit=&activity_type=&exercise_id=&exercise=` → `{training_sessions}` | person; agents (`list_training_sessions`) | A read of finished sessions. With `from` and `to` (inclusive, at most a year apart), oldest first. Without them, the newest `limit` (1–50, default 10) dated before `before`, newest first (T82); `from`/`to` with `before` or `limit` is `422`. `exercise` matches an exercise name, ignoring case |
 | Read a session | GET `/api/training-sessions/{id}` | person; agents (`read_training_session`) | A read; another User's or a deleted one is `404` |
-| Record a session | POST `/api/training-sessions` `{id, local_date, activity_type, local_time?, duration_seconds?, distance?, effort?, note?, sets?, fulfils?, fulfils_outcome?}` | person; agents (`record_training_session`) | Client-chosen `id`: repeating returns the original, different input or sets is `409 conflict`. `fulfils` records the outcome in the same write (T15) |
-| Edit a session | PATCH `/api/training-sessions/{id}` `{local_date?, local_time?, activity_type?, duration_seconds?, distance?, effort?, note?, sets?}` | person; agents (`edit_training_session`) | Sets what is given; `null` clears a value. `sets` is the whole list and replaces it; sending the same list again changes nothing. The person's value clears its estimate mark |
+| Record a session | POST `/api/training-sessions` `{id, local_date, activity_type, local_time?, duration_seconds?, distance?, effort?, note?, sets?, splits?, fulfils?, fulfils_outcome?}` | person; agents (`record_training_session`) | Client-chosen `id`: repeating returns the original, different input or sets is `409 conflict`. `fulfils` records the outcome in the same write (T15) |
+| Edit a session | PATCH `/api/training-sessions/{id}` `{local_date?, local_time?, activity_type?, duration_seconds?, distance?, effort?, note?, sets?, splits?}` | person; agents (`edit_training_session`) | Sets what is given; `null` clears a value. `sets` and `splits` are each the whole list and replace it (`splits: []` clears them); sending the same list again changes nothing. The person's value clears its estimate mark |
 | Delete a session | DELETE `/api/entries/{id}` → `204` | person; agents (`delete_entry`) | Soft delete; again changes nothing |
 | Set a session's goals | PUT `/api/entries/{id}/goals` `{goal_ids?, focus_goal_id?, none?}` → `{entry_id, goal_links, goals}` | person; agents (`set_entry_goals`) | Replaces its links; the same again changes nothing. See below |
 
@@ -632,8 +632,21 @@ suggested_outcome, misses}`: each set says which values came `from_plan`, were
 `changed`, `stated` or stay `unknown`, and `misses` lists the working targets
 not met. `outcome` left out records the suggested one (Done, or Partly done
 after a miss); the person confirms it in Finish. A run's distance and time are
-its segments' sums unless given. Repeating with the same entry `id` returns
-the same session.
+its segments' sums unless given, else its splits'. Repeating with the same
+entry `id` returns the same session.
+
+**Splits.** Recording a session from its plan, recording one and editing one
+take `splits`: a run's splits in order, each `{duration_seconds, distance:
+{value, unit}}`, both known and above 0. They are mile splits for now, the last
+often shorter (the 0.2 mi left over). Each split keeps its own distance, so
+800 m splits need no API change. Sessions read back `splits` as
+`{duration_seconds, distance_m}`. A strength session with splits is `422`. A
+**steady run**, whose plan's one target is a rep with a pace range, is judged
+by its splits: it misses its pace when any split but a shorter last one ran
+slower than the range, and that miss names the split (`split`, from 1) though
+the average is on pace. Its splits also make its pace known for run progression
+(T85) when the rep's own time was left out. A plan with warm-up, jog or
+cool-down segments is judged by each rep's own time, as before.
 
 ### Live workouts (T74)
 

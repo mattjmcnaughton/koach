@@ -135,6 +135,7 @@ async def test_did_upper_a_bench_3_was_4_records_9_sets_8_from_the_plan(
             "kind": "reps",
             "planned": "5",
             "actual": "4",
+            "split": None,
         }
     ]
 

@@ -76,6 +76,7 @@ def live_out(
                 kind=m.kind,
                 planned=m.planned,
                 actual=m.actual,
+                split=m.split,
             )
             for m in found.suggestion.misses
         ],

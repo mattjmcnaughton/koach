@@ -57,6 +57,19 @@ class SetValues:
     effort: int | None = None
 
 
+@dataclass(frozen=True)
+class Split:
+    """One split of a session: its time over its distance, both known.
+
+    Mile splits are 1609.344 m, the last often shorter (the 0.2 mi left
+    over); each split keeps its own distance, so another split length, such
+    as 800 m, is only a different distance.
+    """
+
+    duration_seconds: int
+    distance_m: Decimal
+
+
 def refused_fields(measured_by: MeasuredBy, values: SetValues) -> list[str]:
     """The fields a set states that its exercise is not measured by.
 

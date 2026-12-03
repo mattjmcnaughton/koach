@@ -1,4 +1,5 @@
 import { paceClock, paceUnit } from "@/features/today/planText";
+import { SPLIT } from "@/features/today/splits";
 import {
   displayDistance,
   displayLoad,
@@ -44,7 +45,10 @@ function load(kg: string, miss: ReviewMiss): string {
 
 /** "Bench press set 3: 4 of 5 reps", in the person's units. */
 export function missText(miss: ReviewMiss, units: Units): string {
-  const which = `${miss.exercise_name ?? "Exercise"} set ${miss.working_set}`;
+  // A steady run's slow mile names the mile, not its one rep.
+  const which = miss.split
+    ? `${miss.exercise_name ?? "Run"} ${SPLIT.name.toLowerCase()} ${miss.split}`
+    : `${miss.exercise_name ?? "Exercise"} set ${miss.working_set}`;
   const planned = miss.planned;
   const actual = miss.actual;
   if (miss.kind === "not_done" || planned == null || actual == null) return `${which}: not done`;

@@ -2032,7 +2032,8 @@ export interface paths {
     head?: never;
     /**
      * Edit Training Session
-     * @description Set what is given; `null` clears a value; `sets` replaces the whole list.
+     * @description Set what is given; `null` clears a value; `sets` and `splits` each
+     *     replace the whole list.
      */
     patch: operations["edit_training_session_api_training_sessions__entry_id__patch"];
     trace?: never;
@@ -3887,6 +3888,8 @@ export interface components {
       planned: string | null;
       /** Set */
       set: number;
+      /** Split */
+      split?: number | null;
     };
     /**
      * MissingOut
@@ -4256,7 +4259,9 @@ export interface components {
      *     `local_date` is the day it was done (the plan's date when left out); for
      *     `auto`, it and `activity_type` pick the one unrecorded planned workout.
      *     `outcome` left out records the suggested one. A run's distance and time
-     *     are its segments' sums unless given.
+     *     are its segments' sums unless given, else its splits'. `splits` are the
+     *     run's splits in order (mile splits, the last often shorter); a steady
+     *     run's splits judge its pace.
      */
     PlanRecordIn: {
       /** Activity Type */
@@ -4281,6 +4286,8 @@ export interface components {
       note?: string | null;
       /** Outcome */
       outcome?: ("done" | "partly_done") | null;
+      /** Splits */
+      splits?: components["schemas"]["SplitIn"][];
     };
     /** PlanRecordingOut */
     PlanRecordingOut: {
@@ -5068,6 +5075,8 @@ export interface components {
       planned: string | null;
       /** Set */
       set: number;
+      /** Split */
+      split?: number | null;
       /** Working Set */
       working_set: number;
     };
@@ -5584,6 +5593,24 @@ export interface components {
       weekday: number;
     };
     /**
+     * SplitIn
+     * @description One split: its time over its distance, both known, such as a mile in
+     *     7:41 as `{"duration_seconds": 461, "distance": {"value": "1", "unit": "mi"}}`.
+     *     The last split may be shorter (the 0.2 mi left over).
+     */
+    SplitIn: {
+      distance: components["schemas"]["DistanceIn"];
+      /** Duration Seconds */
+      duration_seconds: number;
+    };
+    /** SplitOut */
+    SplitOut: {
+      /** Distance M */
+      distance_m: string;
+      /** Duration Seconds */
+      duration_seconds: number;
+    };
+    /**
      * StartPreviewOut
      * @description What starting the program on `starts_on` would plan (5.7).
      *
@@ -5984,6 +6011,8 @@ export interface components {
       note?: string | null;
       /** Sets */
       sets?: components["schemas"]["RecordedSetIn"][] | null;
+      /** Splits */
+      splits?: components["schemas"]["SplitIn"][] | null;
     };
     /**
      * TrainingSessionIn
@@ -6020,6 +6049,8 @@ export interface components {
       note?: string | null;
       /** Sets */
       sets?: components["schemas"]["RecordedSetIn"][];
+      /** Splits */
+      splits?: components["schemas"]["SplitIn"][];
     };
     /** TrainingSessionOut */
     TrainingSessionOut: {
@@ -6076,6 +6107,8 @@ export interface components {
        * @enum {string}
        */
       source: "person" | "agent" | "device";
+      /** Splits */
+      splits?: components["schemas"]["SplitOut"][];
       /** Started At */
       started_at?: string | null;
     };

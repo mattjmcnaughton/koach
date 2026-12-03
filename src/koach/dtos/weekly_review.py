@@ -44,6 +44,8 @@ class ReviewMissOut(BaseModel):
     kind: MissKind
     planned: Decimal | None
     actual: Decimal | None
+    # A steady run's slow split, from 1, when its splits judged its pace.
+    split: int | None = None
 
 
 class ReviewPlanOut(BaseModel):
@@ -141,6 +143,7 @@ def _miss_out(found: "ReviewMiss") -> ReviewMissOut:
         kind=m.kind,
         planned=m.planned,
         actual=m.actual,
+        split=m.split,
     )
 
 

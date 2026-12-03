@@ -66,7 +66,11 @@ def instructions(context: RunContext[SuggestionDeps]) -> str:
         "units (read_profile): seconds per mile with unit mi for US units, "
         "otherwise per km, so a step the rule gives per mile stays exact. In "
         "your reply, give each rep's pace against its range, as in "
-        '"7:41 in 7:35–7:45".',
+        '"7:41 in 7:35–7:45". A steady run (one rep, such as "5 mi @ '
+        '8:45–9:15") with splits is judged by its splits, which '
+        "read_training_session lists: it is on pace only when no split ran "
+        "slower than the range (a shorter last split decides nothing), so "
+        "give each mile's pace against the range in your reply.",
         "Offer everything in one offer_changes call with a short title, and "
         "say in your reply which rule it follows and what it changes.",
         "When no change is due, reply with one short sentence and call no "

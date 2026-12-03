@@ -14,7 +14,9 @@ unrecorded planned workout, in one transaction:
    and the achievements it can move (T72).
 
 A run records its segments the same way; the session's distance and time are
-the segments' sums when every segment's is known, unless given. What the plan
+the segments' sums when every segment's is known, unless given, and else its
+splits' sums. Its splits are recorded as given; a steady run's splits judge
+its one rep's pace (domain/plan_recording.py). What the plan
 doesn't fix stays unknown: a reps range, a run's time (constitution 1.1). The
 reply says which values came from the plan, which changed, and which are
 unknown, so the agent asks once and never guesses (§4).
@@ -54,9 +56,10 @@ from koach.domain.training import (
     LoadUnit,
     SetType,
     SetValues,
+    Split,
 )
 from koach.errors import AppError, InvalidFieldError, NotFoundError
-from koach.models.training import RecordedSet
+from koach.models.training import RecordedSet, RunSplit
 from koach.repositories.entries import EntryRepository
 from koach.repositories.plans import OutcomeRepository, PlanItemRepository
 from koach.repositories.training import ExerciseRepository
@@ -145,7 +148,9 @@ def planned_sets(plan: Plan, library: dict) -> list[PlannedSet]:
 
 
 def account(
-    planned: Sequence[PlannedSet], rows: Sequence[RecordedSet]
+    planned: Sequence[PlannedSet],
+    rows: Sequence[RecordedSet],
+    splits: Sequence[RunSplit] = (),
 ) -> tuple[list[RecordedFromPlan], Suggestion]:
     by_target = {p.set_target_id: p for p in planned}
     values = {
@@ -165,7 +170,13 @@ def account(
         for row in rows
         if row.set_target_id is not None
     }
-    return sets, suggest(planned, answered)
+    # An added segment (a warm-up mile) would be judged as the steady rep.
+    judged = all(row.set_target_id is not None for row in rows)
+    return sets, suggest(
+        planned,
+        answered,
+        [Split(s.duration_seconds, s.distance_m) for s in splits] if judged else [],
+    )
 
 
 def _sum(values: Sequence[int | Decimal | None]):
@@ -210,6 +221,7 @@ async def record_session_from_plan(
     distance_m: Decimal | None = None,
     effort: int | None = None,
     note: str | None = None,
+    splits: Sequence[Split] = (),
 ) -> PlanRecording:
     """Record the plan's sets with only `changes` made (see the module).
 
@@ -231,7 +243,9 @@ async def record_session_from_plan(
             item = await PlanItemRepository(session, user_id).get(item_id)
             assert item is not None
             plan = (await read_plans(session, user_id, [item]))[0]
-            sets, suggestion = account(planned_sets(plan, library), recorded.sets)
+            sets, suggestion = account(
+                planned_sets(plan, library), recorded.sets, recorded.splits
+            )
             return PlanRecording(recorded, plan, sets, suggestion)
 
         item_id = await choose(session, actor, plan_item, local_date, activity_type)
@@ -255,7 +269,8 @@ async def record_session_from_plan(
             if duration_seconds is None:
                 duration_seconds = _sum([v.duration_seconds for v in segments])
         answered = {target: values for _, values, target in made if target is not None}
-        chosen = outcome or suggest(planned, answered).outcome
+        judged = all(target is not None for _, _, target in made)
+        chosen = outcome or suggest(planned, answered, splits if judged else ()).outcome
         recorded = await training.record_in(
             session,
             actor,
@@ -271,9 +286,10 @@ async def record_session_from_plan(
                 training.SetIn(exercise_id, values, target)
                 for exercise_id, values, target in made
             ],
+            splits=splits,
             fulfils=item_id,
             fulfils_outcome=chosen,
         )
         plan = (await read_plans(session, user_id, [item]))[0]
-        sets, suggestion = account(planned, recorded.sets)
+        sets, suggestion = account(planned, recorded.sets, recorded.splits)
     return PlanRecording(recorded, plan, sets, suggestion)

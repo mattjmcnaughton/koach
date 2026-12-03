@@ -252,6 +252,10 @@ _Avoid_: Weight type
 One intended set of an exercise in a template or planned workout: its reps (exact, a range such as 8–12, or as many as possible), or a time or distance for an exercise measured that way, such as a plank or a carry; its load (absolute, or a percentage of the training max when one is set, otherwise of the estimated one-rep max), its set type, and optionally the rest after it. A run's set targets are its segments: a distance or a time, optionally a pace range and a label (warm-up, rep, jog, cool-down). "3 × 5 at 135 lb" is shorthand for three identical set targets.
 _Avoid_: Prescription, scheme
 
+**Split**:
+A run's time over one stretch of its distance, in order: a mile for now, the last often shorter (the 0.2 mi left over). A steady run (one rep with a pace range) is on pace only when no split but a shorter last one ran slower than the range. Splits are not sets: personal records and best times never read them.
+_Avoid_: Lap
+
 **Set type**:
 Whether a set is a *warm-up* or a *working* set. Warm-up sets never count toward personal records or progression.
 _Avoid_: Set kind

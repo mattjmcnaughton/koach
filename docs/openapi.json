@@ -4527,6 +4527,17 @@
           "set": {
             "title": "Set",
             "type": "integer"
+          },
+          "split": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Split"
           }
         },
         "required": [
@@ -5562,7 +5573,7 @@
       },
       "PlanRecordIn": {
         "additionalProperties": false,
-        "description": "Record the plan's sets, with only `changes` made (T73).\n\n`local_date` is the day it was done (the plan's date when left out); for\n`auto`, it and `activity_type` pick the one unrecorded planned workout.\n`outcome` left out records the suggested one. A run's distance and time\nare its segments' sums unless given.",
+        "description": "Record the plan's sets, with only `changes` made (T73).\n\n`local_date` is the day it was done (the plan's date when left out); for\n`auto`, it and `activity_type` pick the one unrecorded planned workout.\n`outcome` left out records the suggested one. A run's distance and time\nare its segments' sums unless given, else its splits'. `splits` are the\nrun's splits in order (mile splits, the last often shorter); a steady\nrun's splits judge its pace.",
         "properties": {
           "activity_type": {
             "anyOf": [
@@ -5682,6 +5693,14 @@
               }
             ],
             "title": "Outcome"
+          },
+          "splits": {
+            "items": {
+              "$ref": "#/components/schemas/SplitIn"
+            },
+            "maxItems": 200,
+            "title": "Splits",
+            "type": "array"
           }
         },
         "required": [
@@ -8424,6 +8443,17 @@
             "title": "Set",
             "type": "integer"
           },
+          "split": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Split"
+          },
           "working_set": {
             "title": "Working Set",
             "type": "integer"
@@ -10017,6 +10047,46 @@
         "title": "SlotOut",
         "type": "object"
       },
+      "SplitIn": {
+        "additionalProperties": false,
+        "description": "One split: its time over its distance, both known, such as a mile in\n7:41 as `{\"duration_seconds\": 461, \"distance\": {\"value\": \"1\", \"unit\": \"mi\"}}`.\nThe last split may be shorter (the 0.2 mi left over).",
+        "properties": {
+          "distance": {
+            "$ref": "#/components/schemas/DistanceIn"
+          },
+          "duration_seconds": {
+            "maximum": 86400.0,
+            "minimum": 1.0,
+            "title": "Duration Seconds",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "duration_seconds",
+          "distance"
+        ],
+        "title": "SplitIn",
+        "type": "object"
+      },
+      "SplitOut": {
+        "properties": {
+          "distance_m": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Distance M",
+            "type": "string"
+          },
+          "duration_seconds": {
+            "title": "Duration Seconds",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "duration_seconds",
+          "distance_m"
+        ],
+        "title": "SplitOut",
+        "type": "object"
+      },
       "StartPreviewOut": {
         "description": "What starting the program on `starts_on` would plan (5.7).\n\nOne line per workout; `basis` holds their slot IDs, to send back as\n`slots`. `left_out` lists the slots it would not plan.",
         "properties": {
@@ -11274,6 +11344,21 @@
               }
             ],
             "title": "Sets"
+          },
+          "splits": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SplitIn"
+                },
+                "maxItems": 200,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Splits"
           }
         },
         "title": "TrainingSessionEdit",
@@ -11399,6 +11484,14 @@
             },
             "maxItems": 200,
             "title": "Sets",
+            "type": "array"
+          },
+          "splits": {
+            "items": {
+              "$ref": "#/components/schemas/SplitIn"
+            },
+            "maxItems": 200,
+            "title": "Splits",
             "type": "array"
           }
         },
@@ -11570,6 +11663,13 @@
             ],
             "title": "Source",
             "type": "string"
+          },
+          "splits": {
+            "items": {
+              "$ref": "#/components/schemas/SplitOut"
+            },
+            "title": "Splits",
+            "type": "array"
           },
           "started_at": {
             "anyOf": [
@@ -19305,7 +19405,7 @@
         ]
       },
       "patch": {
-        "description": "Set what is given; `null` clears a value; `sets` replaces the whole list.",
+        "description": "Set what is given; `null` clears a value; `sets` and `splits` each\nreplace the whole list.",
         "operationId": "edit_training_session_api_training_sessions__entry_id__patch",
         "parameters": [
           {

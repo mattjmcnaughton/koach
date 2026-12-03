@@ -16,7 +16,7 @@ from fastapi import APIRouter, Query, Response
 from koach.dependencies import CurrentUserDep, Sessions
 from koach.domain.one_rep_max import estimated_one_rep_max
 from koach.domain.personal_records import PersonalRecords
-from koach.domain.training import ActivityType, metres
+from koach.domain.training import ActivityType, Split, metres
 from koach.dtos.entries import entry_goals_out
 from koach.dtos.training import (
     DistanceIn,
@@ -28,6 +28,8 @@ from koach.dtos.training import (
     RecordedSetIn,
     RecordedSetOut,
     RecordOut,
+    SplitIn,
+    SplitOut,
     TrainingSessionEdit,
     TrainingSessionIn,
     TrainingSessionOut,
@@ -84,6 +86,13 @@ def _sets(sets: list[RecordedSetIn]) -> list[training.SetIn]:
     return [set_in(s) for s in sets]
 
 
+def splits_in(splits: list[SplitIn]) -> list[Split]:
+    return [
+        Split(s.duration_seconds, metres(s.distance.value, s.distance.unit))
+        for s in splits
+    ]
+
+
 def set_out(row: RecordedSet, exercises: dict[UUID, Exercise]) -> RecordedSetOut:
     exercise = exercises.get(row.exercise_id)
     one_rep_max = (
@@ -131,6 +140,10 @@ def session_out(
         started_at=session.started_at,
         finished_at=session.finished_at,
         sets=[set_out(row, exercises) for row in recorded.sets],
+        splits=[
+            SplitOut(duration_seconds=s.duration_seconds, distance_m=s.distance_m)
+            for s in recorded.splits
+        ],
     )
 
 
@@ -326,6 +339,7 @@ async def record_training_session(
         effort=body.effort,
         note=body.note,
         sets=_sets(body.sets),
+        splits=splits_in(body.splits),
         fulfils=body.fulfils,
         fulfils_outcome=body.fulfils_outcome or "done",
     )
@@ -342,7 +356,8 @@ async def edit_training_session(
     user: CurrentUserDep,
     sessions: Sessions,
 ) -> TrainingSessionOut:
-    """Set what is given; `null` clears a value; `sets` replaces the whole list."""
+    """Set what is given; `null` clears a value; `sets` and `splits` each
+    replace the whole list."""
     given = body.model_fields_set
     changes: dict[str, object] = {
         name: getattr(body, name)
@@ -364,6 +379,7 @@ async def edit_training_session(
         entry_id,
         changes=changes,
         sets=_sets(body.sets) if body.sets is not None else None,
+        splits=splits_in(body.splits) if body.splits is not None else None,
     )
     if recorded.suggestion_queued:
         suggestion_runs.kick(sessions, user.user_id)

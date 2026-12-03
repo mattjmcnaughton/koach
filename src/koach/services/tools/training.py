@@ -29,6 +29,7 @@ from koach.domain.training import (
     LoadUnit,
     MeasuredBy,
     SetType,
+    Split,
     metres,
 )
 from koach.dtos.entries import EntryGoalOut, entry_goals_out
@@ -76,6 +77,31 @@ class SetArg(ToolInput):
     load: LoadArg | None = None
     effort: int | None = Field(default=None, ge=1, le=10)
     set_target_id: UUID | None = None
+
+
+class SplitArg(ToolInput):
+    """One split of a run, in order: its time over its distance, both as the
+    person or their watch gave them. Mile splits are 1 mi each, the last often
+    shorter (the 0.2 mi left over)."""
+
+    duration_seconds: int = Field(ge=1, le=86_400)
+    distance: DistanceArg
+
+
+def splits_in(splits: list[SplitArg]) -> list[Split]:
+    found = []
+    for i, s in enumerate(splits):
+        if s.distance.value <= 0:
+            raise ToolInputError(f"splits.{i}: a split's distance is above 0.")
+        found.append(
+            Split(s.duration_seconds, metres(s.distance.value, s.distance.unit))
+        )
+    return found
+
+
+class SplitReply(BaseModel):
+    duration_seconds: int
+    distance_m: Decimal
 
 
 def _sets(sets: list[SetArg]) -> list[training.SetIn]:
@@ -137,6 +163,8 @@ class SessionReply(BaseModel):
     note: UntrustedText | None
     estimated: list[str]
     sets: list[SetReply]
+    # A run's splits in order, each its time over its distance.
+    splits: list[SplitReply] = Field(default_factory=list)
     # PLAN-11: unrecorded planned rest that day, which the person can mark
     # replaced with one tap. Set only when a session is recorded.
     replace_rest_offer: UUID | None = None
@@ -179,6 +207,10 @@ def session_reply(recorded: training.RecordedSession) -> SessionReply:
                 set_target_id=row.set_target_id,
             )
             for row in recorded.sets
+        ],
+        splits=[
+            SplitReply(duration_seconds=s.duration_seconds, distance_m=s.distance_m)
+            for s in recorded.splits
         ],
     )
 
@@ -360,6 +392,9 @@ class RecordTrainingSessionIn(ToolInput):
     effort: int | None = Field(default=None, ge=1, le=10)
     note: str | None = Field(default=None, max_length=4000)
     sets: list[SetArg] = Field(default_factory=list, max_length=200)
+    # A run's splits in order, when the person gave them; its time and
+    # distance are their sums unless given.
+    splits: list[SplitArg] = Field(default_factory=list, max_length=200)
     # Which of duration_seconds and distance are your estimates.
     estimated: list[str] = Field(default_factory=list)
     # "auto" finds the planned workout it fulfils; an ID when the person names
@@ -391,6 +426,7 @@ async def _record_training_session(
         effort=body.effort,
         note=body.note,
         sets=_sets(body.sets),
+        splits=splits_in(body.splits),
         estimated=_session_marks(body.estimated),
         fulfils=body.fulfils,
         fulfils_outcome=body.fulfils_outcome,
@@ -399,7 +435,8 @@ async def _record_training_session(
 
 
 class EditTrainingSessionIn(ToolInput):
-    """Set the fields given; `null` clears one; `sets`, if given, replaces all."""
+    """Set the fields given; `null` clears one; `sets` or `splits`, if given,
+    replaces that whole list ([] clears the splits)."""
 
     entry_id: UUID
     local_date: date | None = None
@@ -410,6 +447,7 @@ class EditTrainingSessionIn(ToolInput):
     effort: int | None = Field(default=None, ge=1, le=10)
     note: str | None = Field(default=None, max_length=4000)
     sets: list[SetArg] | None = Field(default=None, max_length=200)
+    splits: list[SplitArg] | None = Field(default=None, max_length=200)
     estimated: list[str] = Field(default_factory=list)
 
 
@@ -417,7 +455,7 @@ async def _edit_training_session(
     context: ToolCallContext, body: EditTrainingSessionIn
 ) -> ToolOutcome:
     given = body.model_fields_set
-    for name in ("local_date", "activity_type", "sets"):
+    for name in ("local_date", "activity_type", "sets", "splits"):
         if name in given and getattr(body, name) is None:
             raise ToolInputError(f"{name} can't be null.")
     changes: dict[str, object] = {
@@ -443,6 +481,7 @@ async def _edit_training_session(
         body.entry_id,
         changes=changes,
         sets=None if body.sets is None else _sets(body.sets),
+        splits=None if body.splits is None else splits_in(body.splits),
         estimated=_session_marks(body.estimated),
     )
     return _session_outcome(recorded)
@@ -535,7 +574,10 @@ TRAINING_TOOLS: tuple[CatalogTool, ...] = (
             "ID as `fulfils` instead (and `fulfils_outcome` partly_done if they "
             "say so). If the reply has `fulfil_choices` or `replace_rest_offer`, "
             "tell them they can mark which plan it was, or the planned rest "
-            "replaced, with one tap on Week; don't record either yourself."
+            "replaced, with one tap on Week; don't record either yourself. "
+            "When they give a run's splits (mile by mile, from their watch), "
+            "send them in order as `splits`, each its time and distance; the "
+            "last is often shorter. Never make splits up from an average."
         ),
         operation="POST /api/training-sessions",
         input=RecordTrainingSessionIn,
@@ -546,7 +588,8 @@ TRAINING_TOOLS: tuple[CatalogTool, ...] = (
         name="edit_training_session",
         description=(
             "Change a training session as the person asked. Send `sets` only to "
-            "replace the whole list of sets."
+            "replace the whole list of sets, and `splits` only to replace every "
+            "split of a run ([] removes them)."
         ),
         operation="PATCH /api/training-sessions/{entry_id}",
         input=EditTrainingSessionIn,

@@ -132,6 +132,8 @@ export default defineConfig({
           "reminders-desktop@example.test",
           "replies-phone@example.test",
           "replies-desktop@example.test",
+          "splits-phone@example.test",
+          "splits-desktop@example.test",
         ].join(","),
       // The fake OAuth client's metadata is served from loopback (R3 TDD 5.3);
       // test-only, and production refuses to start with it.

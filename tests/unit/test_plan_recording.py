@@ -15,7 +15,7 @@ from koach.domain.plan_recording import (
     suggest,
 )
 from koach.domain.set_targets import SetTarget
-from koach.domain.training import SetValues
+from koach.domain.training import SetValues, Split
 from koach.services.templates import per_km
 
 BENCH, CHINS, RUN = uuid4(), uuid4(), uuid4()
@@ -113,3 +113,58 @@ def test_only_a_timed_segment_slower_than_its_range_misses_its_pace():
     # A jog, even a working one, decides nothing: skipping it is still done.
     skipped = apply(planned, [SetChange(RUN, 2, remove=True)])
     assert suggest(planned, _answered(planned, skipped)).outcome == "done"
+
+
+def test_a_steady_runs_splits_judge_its_pace_and_a_short_last_split_does_not():
+    mile = Decimal("1609.344")
+    # 5 mi @ 8:45–9:15/mi, its only target.
+    steady = SetTarget(
+        distance_m=5 * mile,
+        pace_min_s_per_km=per_km(Decimal(525), "mi"),
+        pace_max_s_per_km=per_km(Decimal(555), "mi"),
+        label="rep",
+    )
+    planned = expand([PlannedExercise(RUN, "distance", [(uuid4(), steady)])], {})
+    made = apply(planned, [SetChange(RUN, 1, duration_seconds=5 * 540)])
+    answered = _answered(planned, made)
+
+    def splits(*seconds, last=None):
+        found = [Split(s, mile) for s in seconds]
+        return found + ([Split(last[0], last[1])] if last else [])
+
+    # Every mile inside the range, and a slow 0.2 mi left over: done.
+    on = splits(540, 540, 540, 540, 555, last=(150, Decimal("321.8688")))
+    assert suggest(planned, answered, on).outcome == "done"
+    # The average (9:00) is inside the range, but mile 4 ran 9:20: a miss
+    # naming that split, though the session's own time is on pace.
+    slow = splits(530, 530, 540, 560, 540)
+    (miss,) = suggest(planned, answered, slow).misses
+    assert (miss.kind, miss.split, miss.actual) == ("pace", 4, Decimal("348.0"))
+    assert suggest(planned, answered).outcome == "done"
+    # Splits replace the rep's own pace: a 9:20 average with every mile on
+    # pace is done (the miles say so; the 5 mi total was mistyped).
+    averaged = _answered(
+        planned, apply(planned, [SetChange(RUN, 1, duration_seconds=5 * 560)])
+    )
+    assert suggest(planned, averaged, splits(540, 540, 540, 540, 540)).outcome == "done"
+    # With splits, an unknown whole time still judges by them.
+    untimed = _answered(planned, apply(planned, []))
+    assert suggest(planned, untimed, slow).misses[0].split == 4
+
+
+def test_splits_do_not_judge_a_run_with_jogs_between_reps():
+    mile = Decimal("1609.344")
+    rep = SetTarget(
+        distance_m=mile,
+        pace_min_s_per_km=per_km(Decimal(450), "mi"),
+        pace_max_s_per_km=per_km(Decimal(480), "mi"),
+        label="rep",
+    )
+    jog = SetTarget(duration_seconds=120, label="jog")
+    planned = expand(
+        [PlannedExercise(RUN, "distance", [(uuid4(), rep), (uuid4(), jog)])], {}
+    )
+    made = apply(planned, [SetChange(RUN, 1, duration_seconds=470)])
+    # A slow mile split here spans the jog, so only the rep's own time judges.
+    slow = [Split(470, mile), Split(600, mile)]
+    assert suggest(planned, _answered(planned, made), slow).outcome == "done"

@@ -135,7 +135,7 @@ async def _read(session: AsyncSession, user_id: UUID, entry_id: UUID) -> LiveWor
             e.id: e for e in await ExerciseRepository(session, user_id).library()
         }
         sets, suggestion = plan_recording.account(
-            plan_recording.planned_sets(plan, library), recorded.sets
+            plan_recording.planned_sets(plan, library), recorded.sets, recorded.splits
         )
     exercise_ids = list(
         dict.fromkeys(

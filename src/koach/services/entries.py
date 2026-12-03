@@ -58,6 +58,7 @@ from koach.repositories.food import (
 from koach.repositories.plans import OutcomeRepository
 from koach.repositories.training import (
     RecordedSetRepository,
+    RunSplitRepository,
     TrainingSessionRepository,
 )
 from koach.services.api_keys import agent_names
@@ -142,6 +143,7 @@ async def _soft_delete(session: AsyncSession, user_id: UUID, entry_id: UUID) -> 
     await ReflectionRepository(session, user_id).soft_delete(entry_id)
     await soft_delete_food(session, user_id, entry_id)
     await RecordedSetRepository(session, user_id).soft_delete_for_session(entry_id)
+    await RunSplitRepository(session, user_id).soft_delete_for_session(entry_id)
     await TrainingSessionRepository(session, user_id).soft_delete(entry_id)
     await OutcomeRepository(session, user_id).clear_for_entry(entry_id)
 

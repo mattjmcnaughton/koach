@@ -52,6 +52,28 @@ class DistanceIn(BaseModel):
     unit: DistanceUnit
 
 
+class SplitIn(BaseModel):
+    """One split: its time over its distance, both known, such as a mile in
+    7:41 as `{"duration_seconds": 461, "distance": {"value": "1", "unit": "mi"}}`.
+    The last split may be shorter (the 0.2 mi left over)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    duration_seconds: int = Field(ge=1, le=86_400)
+    distance: DistanceIn
+
+    @model_validator(mode="after")
+    def _distance_above_zero(self) -> Self:
+        if self.distance.value <= 0:
+            raise ValueError("a split's distance is above 0")
+        return self
+
+
+class SplitOut(BaseModel):
+    duration_seconds: int
+    distance_m: Decimal
+
+
 class ExerciseIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -121,6 +143,8 @@ class TrainingSessionIn(BaseModel):
     effort: int | None = _Effort
     note: str | None = Field(default=None, max_length=4000)
     sets: list[RecordedSetIn] = Field(default_factory=list, max_length=200)
+    # A run's splits in order; its time and distance are their sums unless given.
+    splits: list[SplitIn] = Field(default_factory=list, max_length=200)
     # A plan item this session fulfils, on any date (D6, PLAN-6), and the
     # outcome it records: done when left out.
     fulfils: UUID | None = None
@@ -140,10 +164,12 @@ class TrainingSessionEdit(BaseModel):
     effort: int | None = _Effort
     note: str | None = Field(default=None, max_length=4000)
     sets: list[RecordedSetIn] | None = Field(default=None, max_length=200)
+    # Replaces every split; [] clears them.
+    splits: list[SplitIn] | None = Field(default=None, max_length=200)
 
     @model_validator(mode="after")
     def _required_are_never_absent(self) -> Self:
-        for name in ("local_date", "activity_type", "sets"):
+        for name in ("local_date", "activity_type", "sets", "splits"):
             if name in self.model_fields_set and getattr(self, name) is None:
                 raise ValueError(f"{name} can't be null")
         return self
@@ -178,6 +204,8 @@ class TrainingSessionOut(BaseModel):
     note: str | None
     estimated: list[str]
     sets: list[RecordedSetOut]
+    # A run's splits in order, each its time over its distance.
+    splits: list[SplitOut] = Field(default_factory=list)
     # Set only when a session is recorded on a date with unrecorded planned
     # rest: Koach offers to mark that rest replaced in one tap (PLAN-11).
     replace_rest_offer: UUID | None = None

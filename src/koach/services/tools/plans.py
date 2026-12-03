@@ -46,7 +46,13 @@ from koach.services.tools.templates import (
     exercise_targets,
     set_target_reply,
 )
-from koach.services.tools.training import DistanceArg, LoadArg
+from koach.services.tools.training import (
+    DistanceArg,
+    LoadArg,
+    SplitArg,
+    SplitReply,
+    splits_in,
+)
 
 
 class ProgramMarkReply(BaseModel):
@@ -363,6 +369,9 @@ class RecordSessionFromPlanIn(ToolInput):
     distance: DistanceArg | None = None
     effort: int | None = Field(default=None, ge=1, le=10)
     note: str | None = Field(default=None, max_length=4000)
+    # A run's splits in order, when said (mile by mile, the last often
+    # shorter). A steady run's splits judge its pace: one slow mile is a miss.
+    splits: list[SplitArg] = Field(default_factory=list, max_length=200)
 
 
 class SetFromPlanReply(BaseModel):
@@ -386,12 +395,15 @@ class MissReply(BaseModel):
     kind: MissKind
     planned: Decimal | None
     actual: Decimal | None
+    # A steady run's slow split, from 1, when its splits judged its pace.
+    split: int | None = None
 
 
 class PlanRecordingReply(BaseModel):
     entry_id: UUID
     plan_item: PlanItemReply
     sets: list[SetFromPlanReply]
+    splits: list[SplitReply]
     suggested_outcome: SuggestedOutcome
     misses: list[MissReply]
     goal_links: GoalLinks
@@ -431,6 +443,7 @@ async def _record_session_from_plan(
         else metres(body.distance.value, body.distance.unit),
         effort=body.effort,
         note=body.note,
+        splits=splits_in(body.splits),
     )
     recorded = found.recorded
     entry_id = recorded.entry.id
@@ -453,6 +466,10 @@ async def _record_session_from_plan(
                 )
                 for row, account in zip(recorded.sets, found.sets, strict=True)
             ],
+            splits=[
+                SplitReply(duration_seconds=s.duration_seconds, distance_m=s.distance_m)
+                for s in recorded.splits
+            ],
             suggested_outcome=found.suggestion.outcome,
             misses=[
                 MissReply(
@@ -461,6 +478,7 @@ async def _record_session_from_plan(
                     kind=m.kind,
                     planned=m.planned,
                     actual=m.actual,
+                    split=m.split,
                 )
                 for m in found.suggestion.misses
             ],
@@ -566,7 +584,8 @@ PLAN_TOOLS: tuple[CatalogTool, ...] = (
             "workout. The reply lists each set: which values came from the "
             "plan, which changed, and which are unknown (a reps range, a "
             "run's time). Tell them what you recorded and ask once for what's "
-            "unknown; never guess it. Tell them the goals it counts toward."
+            "unknown; never guess it. Tell them the goals it counts toward. "
+            "When they give a run's splits, send them as `splits`, in order."
         ),
         operation="POST /api/planned-workouts/{plan_item_id}/record",
         input=RecordSessionFromPlanIn,

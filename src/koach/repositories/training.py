@@ -10,7 +10,7 @@ from sqlalchemy.dialects.postgresql import insert
 from koach.domain.training import ActivityType, LoadUnit
 from koach.models.entries import Entry
 from koach.models.seasons import Goal
-from koach.models.training import Exercise, RecordedSet, TrainingSession
+from koach.models.training import Exercise, RecordedSet, RunSplit, TrainingSession
 from koach.repositories.base import UserRepository, contains
 from koach.seeds.exercises import SEED_EXERCISES
 
@@ -329,4 +329,32 @@ class RecordedSetRepository(UserRepository[RecordedSet]):
             )
             .join(Entry, Entry.id == RecordedSet.session_id)
             .where(*self._live())
+        )
+
+
+class RunSplitRepository(UserRepository[RunSplit]):
+    model = RunSplit
+
+    async def for_sessions(self, ids: Sequence[UUID]) -> dict[UUID, list[RunSplit]]:
+        found: dict[UUID, list[RunSplit]] = {session: [] for session in ids}
+        if not ids:
+            return found
+        rows = await self.session.scalars(
+            self.select()
+            .where(RunSplit.session_id.in_(ids))
+            .order_by(RunSplit.position)
+        )
+        for row in rows:
+            found[row.session_id].append(row)
+        return found
+
+    async def soft_delete_for_session(self, session_id: UUID) -> None:
+        await self.session.execute(
+            update(RunSplit)
+            .where(
+                RunSplit.user_id == self.user_id,
+                RunSplit.session_id == session_id,
+                RunSplit.deleted_at.is_(None),
+            )
+            .values(deleted_at=func.now())
         )

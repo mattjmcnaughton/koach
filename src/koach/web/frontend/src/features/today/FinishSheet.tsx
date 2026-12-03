@@ -11,6 +11,7 @@ import { apiFetch } from "@/lib/api";
 import { FailureNote, Sheet } from "@/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
+import { SplitsLine } from "./SplitsLine";
 import {
   type PlanRecording,
   changedLoad,
@@ -26,6 +27,7 @@ import {
   segmentsLine,
   targetsLine,
 } from "./planText";
+import { steadyTarget } from "./splits";
 
 type Outcome = PlanRecording["suggested_outcome"];
 type Target = SetTargetOut;
@@ -188,7 +190,15 @@ export function FinishSheet({
     >
       <section aria-label="Plan and what you did" className="rounded-2xl bg-cream p-3">
         {segments ? (
-          <SegmentRows found={found} targets={targets} units={units} />
+          <>
+            <SegmentRows found={found} targets={targets} units={units} />
+            <SplitsLine
+              splits={session.splits ?? []}
+              target={steadyTarget(workout, library)}
+              units={units}
+              className="mt-2 border-t border-edge pt-2 text-sm"
+            />
+          </>
         ) : (
           <ExerciseRows found={found} targets={targets} library={library} units={units} />
         )}

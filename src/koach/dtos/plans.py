@@ -24,6 +24,7 @@ from koach.dtos.training import (
     LoadIn,
     RecordedSetIn,
     RecordedSetOut,
+    SplitIn,
     TrainingSessionOut,
 )
 from koach.models.entries import Source
@@ -167,7 +168,9 @@ class PlanRecordIn(BaseModel):
     `local_date` is the day it was done (the plan's date when left out); for
     `auto`, it and `activity_type` pick the one unrecorded planned workout.
     `outcome` left out records the suggested one. A run's distance and time
-    are its segments' sums unless given.
+    are its segments' sums unless given, else its splits'. `splits` are the
+    run's splits in order (mile splits, the last often shorter); a steady
+    run's splits judge its pace.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -182,6 +185,7 @@ class PlanRecordIn(BaseModel):
     distance: DistanceIn | None = None
     effort: int | None = Field(default=None, ge=1, le=10)
     note: str | None = Field(default=None, max_length=4000)
+    splits: list[SplitIn] = Field(default_factory=list, max_length=200)
 
 
 class SetFromPlanOut(BaseModel):
@@ -207,6 +211,8 @@ class MissOut(BaseModel):
     kind: MissKind
     planned: Decimal | None
     actual: Decimal | None
+    # A steady run's slow split, from 1, when its splits judged its pace.
+    split: int | None = None
 
 
 class PlanRecordingOut(BaseModel):

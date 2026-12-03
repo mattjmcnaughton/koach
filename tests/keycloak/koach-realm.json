@@ -1124,6 +1124,36 @@
       ]
     },
     {
+      "username": "splits-phone",
+      "email": "splits-phone@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Sami",
+      "lastName": "Synthetic",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "synthetic-password",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "splits-desktop",
+      "email": "splits-desktop@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Saul",
+      "lastName": "Synthetic",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "synthetic-password",
+          "temporary": false
+        }
+      ]
+    },
+    {
       "username": "reminders-desktop",
       "email": "reminders-desktop@example.test",
       "emailVerified": true,

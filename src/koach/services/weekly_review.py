@@ -56,6 +56,7 @@ from koach.repositories.seasons import (
 from koach.repositories.training import (
     ExerciseRepository,
     RecordedSetRepository,
+    RunSplitRepository,
     TrainingSessionRepository,
 )
 from koach.services import plan_recording, progress, seasons
@@ -158,6 +159,7 @@ async def read_weekly_review(
         ids = [e.id for e in entries]
         trainings = await TrainingSessionRepository(session, user_id).for_entries(ids)
         sets = await RecordedSetRepository(session, user_id).for_sessions(ids)
+        splits = await RunSplitRepository(session, user_id).for_sessions(ids)
         linked = await links.entry_links(session, user_id, ids)
         library = {
             e.id: e for e in await ExerciseRepository(session, user_id).library()
@@ -192,7 +194,7 @@ async def read_weekly_review(
         if outcome is not None and entry is not None and entry.id in trainings:
             answers[entry.id] = plan.item.id
             if plan.workout is not None and outcome.outcome in ("done", "partly_done"):
-                misses = _misses(plan, library, sets[entry.id])
+                misses = _misses(plan, library, sets[entry.id], splits[entry.id])
         state = plan_state(
             None if outcome is None else outcome.outcome, plan.item.local_date, today
         )
@@ -252,9 +254,9 @@ def _during(started: date, ended: date | None, start: date, end: date) -> bool:
     return started <= end and (ended is None or ended > start)
 
 
-def _misses(plan: Plan, library: dict, rows) -> list[ReviewMiss]:
+def _misses(plan: Plan, library: dict, rows, splits) -> list[ReviewMiss]:
     planned = plan_recording.planned_sets(plan, library)
-    _, suggestion = plan_recording.account(planned, rows)
+    _, suggestion = plan_recording.account(planned, rows, splits)
     found = []
     for m in suggestion.misses:
         working = sum(

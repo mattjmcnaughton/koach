@@ -13,6 +13,7 @@ import { RunForecast } from "@/features/weather/Weather";
 import { OutcomePill, changeLink } from "@/features/week/PlanRows";
 import type { OutcomeKind, PlanItem } from "@/features/week/plans";
 import { primaryButton, secondaryButton } from "@/ui";
+import { SplitsLine } from "./SplitsLine";
 import {
   changedLoad,
   changedReps,
@@ -26,6 +27,7 @@ import {
   planLines,
   segmentPace,
 } from "./planText";
+import { steadyTarget } from "./splits";
 
 // The quiet ways to record it, in one line at 390 wide, as in the prototype.
 const row = "min-w-0 px-1.5 text-[0.8125rem] whitespace-nowrap";
@@ -133,7 +135,14 @@ export function PlanCard({
 
       <div className="mt-2 text-sm leading-relaxed text-muted">
         {recorded && session ? (
-          <Done session={session} targets={targets} library={library} units={units} />
+          <>
+            <Done session={session} targets={targets} library={library} units={units} />
+            <SplitsLine
+              splits={session.splits ?? []}
+              target={steadyTarget(workout, library)}
+              units={units}
+            />
+          </>
         ) : workout.exercises.length ? (
           planLines(workout, library, units).map((line) => <p key={line}>{line}</p>)
         ) : (

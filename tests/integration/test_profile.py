@@ -316,6 +316,19 @@ async def test_delete_all_my_data_removes_everything_of_that_user_only(
             },
         )
         assert trained.status_code == 200, trained.text
+        # A run with its mile splits.
+        ran = await browser.koach.post(
+            "/api/training-sessions",
+            json={
+                "id": str(uuid4()),
+                "local_date": "2026-11-29",
+                "activity_type": "run",
+                "splits": [
+                    {"duration_seconds": 480, "distance": {"value": "1", "unit": "mi"}}
+                ],
+            },
+        )
+        assert ran.status_code == 200, ran.text
         # The goal it served (T72).
         linked = await browser.koach.put(
             f"/api/entries/{trained.json()['id']}/goals",
@@ -452,6 +465,7 @@ async def test_delete_all_my_data_removes_everything_of_that_user_only(
         "recorded_sets",
         "reflections",
         "reminder_sends",
+        "run_splits",
         "seasons",
         "set_targets",
         "sign_ins",

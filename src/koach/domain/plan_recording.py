@@ -22,6 +22,14 @@ range left unknown or an untimed segment decides nothing. Warm-ups, a run's
 warm-up, jog and cool-down segments, and added sets decide nothing. The
 person confirms it.
 
+A **steady run** is a plan whose one target is a rep with a pace range
+("5 mi @ 8:45–9:15"). When the run has splits, its splits judge that rep: it
+is on pace when no split ran slower than the range, so one slow mile counts
+even when the average hides it. A last split shorter than the others (the
+0.2 mi left over) decides nothing. A plan with warm-up, jog or cool-down
+segments is not steady: its splits can't be told apart from its reps, so
+each rep's own time judges it.
+
 Pure, with no database (constitution 3.2).
 """
 
@@ -32,7 +40,7 @@ from typing import Literal
 from uuid import UUID
 
 from koach.domain.set_targets import SetTarget
-from koach.domain.training import MeasuredBy, SetType, SetValues
+from koach.domain.training import MeasuredBy, SetType, SetValues, Split
 
 MissKind = Literal["not_done", "reps", "load", "distance", "time", "pace"]
 SuggestedOutcome = Literal["done", "partly_done"]
@@ -287,6 +295,8 @@ class Miss:
     # Reps, kg, metres, seconds, or seconds per km for a pace; None when not done.
     planned: Decimal | None = None
     actual: Decimal | None = None
+    # A steady run's slow split, numbered from 1, when splits judged it.
+    split: int | None = None
 
 
 @dataclass(frozen=True)
@@ -331,17 +341,67 @@ def _miss(p: PlannedSet, actual: SetValues) -> Miss | None:
         t.pace_max_s_per_km is not None
         and actual.duration_seconds is not None
         and actual.distance_m
+        and _slower(t.pace_max_s_per_km, actual.duration_seconds, actual.distance_m)
     ):
-        # Compared at the precision the limit is stored in, so a run exactly
-        # at a per-mile limit is on pace; reported to a tenth of a second.
-        exact = Decimal(actual.duration_seconds) * 1000 / actual.distance_m
-        if exact.quantize(Decimal("0.000001")) > t.pace_max_s_per_km:
-            return missed(
-                "pace",
-                t.pace_max_s_per_km,
-                pace_s_per_km(actual.duration_seconds, actual.distance_m),
-            )
+        return missed(
+            "pace",
+            t.pace_max_s_per_km,
+            pace_s_per_km(actual.duration_seconds, actual.distance_m),
+        )
     return None
+
+
+def _slower(limit: Decimal, seconds: int, metres: Decimal) -> bool:
+    """Whether a pace is slower than its range's limit, in seconds per km.
+
+    Compared at the precision the limit is stored in, so a run exactly at a
+    per-mile limit is on pace.
+    """
+    exact = Decimal(seconds) * 1000 / metres
+    return exact.quantize(Decimal("0.000001")) > limit
+
+
+def steady_target(targets: Sequence[tuple[UUID, SetTarget]]) -> UUID | None:
+    """The one target of a steady run, whose splits judge it; else None.
+
+    A plan is steady when its only target is a rep with a pace range. With
+    warm-up, jog or cool-down segments its splits span them too, so they
+    can't judge a rep.
+    """
+    if len(targets) != 1:
+        return None
+    target_id, target = targets[0]
+    if target.pace_max_s_per_km is None or not is_rep(target.set_type, target.label):
+        return None
+    return target_id
+
+
+def judged_splits(splits: Sequence[Split]) -> list[tuple[int, Split]]:
+    """The splits that judge a steady run, numbered from 1: every one but a
+    last split shorter than the others, the 0.2 mi left over."""
+    numbered = list(enumerate(splits, start=1))
+    if len(splits) > 1 and splits[-1].distance_m < max(
+        s.distance_m for s in splits[:-1]
+    ):
+        numbered.pop()
+    return numbered
+
+
+def slow_split(target: SetTarget, splits: Sequence[Split]) -> tuple[int, Split] | None:
+    """A steady run's slowest split that ran slower than its range, if any."""
+    limit = target.pace_max_s_per_km
+    if limit is None:
+        return None
+    slow = [
+        (n, s)
+        for n, s in judged_splits(splits)
+        if _slower(limit, s.duration_seconds, s.distance_m)
+    ]
+    return (
+        max(slow, key=lambda ns: Decimal(ns[1].duration_seconds) / ns[1].distance_m)
+        if slow
+        else None
+    )
 
 
 _EASY = ("warm_up", "jog", "cool_down")
@@ -353,30 +413,50 @@ def is_rep(set_type: SetType, label: str | None) -> bool:
     return set_type == "working" and label not in _EASY
 
 
-def paces_known(paced: Sequence[UUID], answered: Mapping[UUID, SetValues]) -> bool:
+def paces_known(
+    paced: Sequence[UUID],
+    answered: Mapping[UUID, SetValues],
+    by_splits: UUID | None = None,
+) -> bool:
     """Whether a run's paces are known well enough to progress (T85).
 
     `paced` are the plan's reps with a pace range, by set target ID, and
     `answered` the recorded segment answering each. Every one answered, each
     with its time and distance: a rep left out or untimed has an unknown
-    pace, and unknown is never on pace (constitution 1.1).
+    pace, and unknown is never on pace (constitution 1.1). `by_splits` is a
+    steady run's rep when its splits judge it, so its own time may be unknown.
     """
     return bool(paced) and all(
         (s := answered.get(t)) is not None
-        and s.duration_seconds is not None
-        and s.distance_m is not None
-        and s.distance_m > 0
+        and (
+            t == by_splits
+            or (
+                s.duration_seconds is not None
+                and s.distance_m is not None
+                and s.distance_m > 0
+            )
+        )
         for t in paced
     )
 
 
 def suggest(
-    planned: Sequence[PlannedSet], recorded: Mapping[UUID, SetValues]
+    planned: Sequence[PlannedSet],
+    recorded: Mapping[UUID, SetValues],
+    splits: Sequence[Split] = (),
 ) -> Suggestion:
     """Done when every working target was met; otherwise Partly done.
 
-    `recorded` is each answered target's recorded values, by set target ID.
+    `recorded` is each answered target's recorded values, by set target ID,
+    and `splits` the session's, which judge a steady run's pace. The caller
+    passes none when the session added a segment the plan didn't have, whose
+    split would be judged as the rep's.
     """
+    steady = (
+        steady_target([(p.set_target_id, p.target) for p in planned])
+        if splits
+        else None
+    )
     misses: list[Miss] = []
     for p in planned:
         if not is_rep(p.target.set_type, p.target.label):
@@ -384,6 +464,23 @@ def suggest(
         actual = recorded.get(p.set_target_id)
         if actual is None:
             misses.append(Miss(p.exercise_id, p.number, "not_done"))
+        elif p.set_target_id == steady:
+            # Its distance as any rep's; its pace by its splits, not its average.
+            if (miss := _miss(p, replace(actual, duration_seconds=None))) is not None:
+                misses.append(miss)
+            elif (slow := slow_split(p.target, splits)) is not None:
+                number, split = slow
+                assert p.target.pace_max_s_per_km is not None
+                misses.append(
+                    Miss(
+                        p.exercise_id,
+                        p.number,
+                        "pace",
+                        p.target.pace_max_s_per_km,
+                        pace_s_per_km(split.duration_seconds, split.distance_m),
+                        split=number,
+                    )
+                )
         elif (miss := _miss(p, actual)) is not None:
             misses.append(miss)
     return Suggestion("partly_done" if misses else "done", misses)

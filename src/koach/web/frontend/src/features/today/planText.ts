@@ -6,6 +6,7 @@ import type { Exercise, RecordedSet, Units } from "@/features/training/training"
 import { displayLoad } from "@/features/training/training";
 import type { PlanItem } from "@/features/week/plans";
 import type { components } from "@/lib/api.gen";
+import { SPLIT } from "./splits";
 
 // What Today's planned workout card and its sheets say (T73): the focus goal's
 // best, gap and today's target, the plan in short lines, and plan beside
@@ -237,9 +238,11 @@ export function missLine(
   workout?: Workout | null,
 ): string {
   const name = segments ? "rep" : (library.get(miss.exercise_id)?.name ?? "a set").toLowerCase();
-  const which = segments
-    ? `segment ${miss.set}`
-    : `${name} set ${workingNumber(workout, miss.exercise_id, miss.set)}`;
+  const which = miss.split
+    ? `${SPLIT.name.toLowerCase()} ${miss.split}`
+    : segments
+      ? `segment ${miss.set}`
+      : `${name} set ${workingNumber(workout, miss.exercise_id, miss.set)}`;
   const planned = miss.planned == null ? null : Number(miss.planned);
   switch (miss.kind) {
     case "not_done":

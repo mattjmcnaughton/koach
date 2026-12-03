@@ -34,6 +34,13 @@ describe("missText", () => {
     expect(
       missText(miss({ exercise_name: "Run", kind: "pace", planned: "285.2", actual: "290" }), "us"),
     ).toMatch(/^Run set 3: 7:4[67]\/mi, slower than 7:3[89]$/);
+    // A steady run's slow mile names the mile.
+    expect(
+      missText(
+        miss({ exercise_name: "Run", kind: "pace", planned: "285.2", actual: "290", split: 4 }),
+        "us",
+      ),
+    ).toMatch(/^Run mile 4: 7:4[67]\/mi/);
   });
 
   it("says a set not done, never zero", () => {
