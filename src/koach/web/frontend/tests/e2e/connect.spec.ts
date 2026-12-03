@@ -91,6 +91,9 @@ test("the consent page asks who connects, and Deny tells the app no", async ({ p
   ).toBeVisible();
   // No tabs: the person arrived from another app.
   await expect(page.getByRole("navigation", { name: "Main" })).toHaveCount(0);
+  // Approve and Deny are in view on arrival, without scrolling, at every size.
+  await expect(page.getByRole("button", { name: "Approve" })).toBeInViewport();
+  await expect(page.getByRole("button", { name: "Deny" })).toBeInViewport();
   // Captured once Approve is armed, as the person sees it a moment in.
   await expect(page.getByRole("button", { name: "Approve" })).toBeEnabled();
   await shot(page, "ready");

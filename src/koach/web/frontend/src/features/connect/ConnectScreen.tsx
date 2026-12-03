@@ -197,27 +197,31 @@ function Consent({ request, email }: { request: OAuthRequest; email?: string }) 
         </p>
       </div>
 
-      {failure && (
-        <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-base text-danger">
-          {failure}
-        </p>
-      )}
-      <div className="grid grid-cols-2 gap-2">
-        <button
-          type="button"
-          disabled={answer.isPending}
-          onClick={() => send(false)}
-          className={secondary}
-        >
-          {sending === false ? "Denying…" : "Deny"}
-        </button>
-        <button
-          type="submit"
-          disabled={answer.isPending || problem !== null || !armed}
-          className={primary}
-        >
-          {sending ? "Approving…" : "Approve"}
-        </button>
+      {/* Pinned to the screen's foot while the card scrolls under it, so the answer
+          is always in reach on a phone; it settles back into the card at its end. */}
+      <div className="sticky bottom-0 -mx-5 -mb-5 space-y-2 rounded-b-2xl border-t border-line bg-card px-5 pt-3 pb-[max(var(--safe-bottom),1.25rem)]">
+        {failure && (
+          <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-base text-danger">
+            {failure}
+          </p>
+        )}
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            disabled={answer.isPending}
+            onClick={() => send(false)}
+            className={secondary}
+          >
+            {sending === false ? "Denying…" : "Deny"}
+          </button>
+          <button
+            type="submit"
+            disabled={answer.isPending || problem !== null || !armed}
+            className={primary}
+          >
+            {sending ? "Approving…" : "Approve"}
+          </button>
+        </div>
       </div>
     </form>
   );
