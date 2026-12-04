@@ -1,7 +1,7 @@
 import { type Browser, type Page, expect, test } from "@playwright/test";
 import { signInAs } from "./keycloak";
 
-// Plan items and planned rest on Week and Earlier (T15, PLAN-1 to PLAN-7,
+// Plan items and planned rest on Week and the Log (T15, PLAN-1 to PLAN-7,
 // PLAN-11), from plans recorded through the API, with synthetic data only.
 // Dates are relative to today in the profile's zone, so any day works.
 
@@ -123,7 +123,7 @@ async function seed(page: Page) {
   await session(plus(monday, -5), { activity_type: "strength", fulfils: moved.id });
 }
 
-test("Week shows plan items and planned rest; Done, rest replaced, planning, Earlier's Plans", async ({
+test("Week shows plan items and planned rest; Done, rest replaced, planning, the Log's Plans", async ({
   browser,
 }) => {
   const page = await freshUser(browser);
@@ -227,25 +227,18 @@ test("Week shows plan items and planned rest; Done, rest replaced, planning, Ear
   await futureDay.getByRole("button", { name: "Remove rest day" }).click();
   await expect(row("Rest day", future)).toHaveCount(0);
 
-  // Earlier's Plans filter: last week's plan, done on another day.
-  await page.evaluate(() => window.scrollTo(0, 0));
-  await page.getByRole("button", { name: "This week" }).click();
-  await expect(page.getByText(/^This week · /)).toBeVisible();
-  const earlier = page.getByRole("region", { name: "Earlier" });
-  await page.evaluate(() =>
-    document.getElementById("earlier-title")?.scrollIntoView({ block: "start" }),
-  );
+  // The Log's Plans filter: last week's plan, done on another day.
+  await page.getByRole("link", { name: /^Log/ }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Log");
+  const earlier = page.getByRole("region", { name: "Log" });
   await earlier
-    .getByRole("group", { name: "Filter Earlier" })
+    .getByRole("group", { name: "Filter the log" })
     .getByRole("button", { name: "Plans" })
     .click();
   const lastWeek = earlier.getByRole("button", { name: `Strength A, ${long(plus(monday, -6))}` });
   await expect(lastWeek).toContainText(`Done ${short(plus(monday, -5))}`);
   await expect(earlier.getByRole("button", { name: /^Strength workout/ })).toHaveCount(0);
-  await page.evaluate(() =>
-    document.getElementById("earlier-title")?.scrollIntoView({ block: "start" }),
-  );
-  await shot(page, "earlier-plans");
+  await shot(page, "log-plans");
   await page.close();
 });
 

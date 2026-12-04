@@ -21,7 +21,6 @@ import { card, screenTitle, secondaryButton, sectionTitle } from "@/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { Earlier } from "./Earlier";
 import { PlanList } from "./PlanRows";
 import { addDays, longDate, weekDays, weekLabel, weekStart, weekdayShort } from "./dates";
 import { byDate, readWeek } from "./log";
@@ -35,8 +34,9 @@ import {
   weekSummary,
 } from "./plans";
 
-// Week (UI-5): the week's habits, then one card of seven day rows with a
-// single "+" each, then Earlier (UI-6). The screen makes a fixed set of reads
+// Week (UI-5, mock 3): a seven-day strip and the week in one line, one card
+// of seven day rows with a single "+" each, the week's habits, then the Log
+// (UI-6, its own screen) and training setup. The screen makes a fixed set of reads
 // for the week shown, whatever it holds: the profile, the season tree and
 // habit progress for the week, and its entries and training sessions in one
 // range read each.
@@ -200,7 +200,6 @@ function WeekBody({ start, today, units }: { start: string; today: string; units
         )}
       <WeekHabits start={start} current={start === weekStart(today)} />
       <TrainingSetup />
-      <Earlier before={start} today={today} units={units} onOpen={setOpen} />
       <EntrySheet open={open} units={units} onClose={() => setOpen(null)} />
     </>
   );
@@ -234,15 +233,12 @@ function DayRow({
   weather: Day | undefined;
   onOpen: (open: Open) => void;
 }) {
-  const [showLog, setShowLog] = useState(false);
   const [adding, setAdding] = useState(false);
   const isToday = date === today;
-  // Training shows on the day itself, as in the prototype; the rest of the
-  // log opens from "N in log".
+  // Training shows on the day itself; the rest of the day is in the Log.
   // A workout an outcome links shows through its plan item instead.
   const workouts = entries?.filter((e) => e.kind === "training_session" && !linked.has(e.id)) ?? [];
   const rest = entries?.filter((e) => e.kind !== "training_session") ?? [];
-  const count = rest.length;
   const steps = rest.find((e) => e.measurement?.kind === "steps");
   const offers = planOffers(
     plans,
@@ -292,16 +288,6 @@ function DayRow({
           )}
         </div>
         <DayForecast day={weather} />
-        {count > 0 && (
-          <button
-            type="button"
-            aria-expanded={showLog}
-            onClick={() => setShowLog(!showLog)}
-            className="inline-flex min-h-11 items-center rounded-2xl px-2 text-xs font-semibold text-muted transition-colors [@media(hover:hover)]:hover:bg-cream"
-          >
-            {count} in log
-          </button>
-        )}
         <button
           type="button"
           aria-label={`Add to ${longDate(date)}`}
@@ -343,11 +329,6 @@ function DayRow({
       {workouts.length > 0 && (
         <div className="-mx-2 pb-1.5">
           <EntryRows entries={workouts} sessions={sessions} units={units} onOpen={onOpen} />
-        </div>
-      )}
-      {showLog && rest.length > 0 && (
-        <div className="-mx-2 pb-1.5">
-          <EntryRows entries={rest} sessions={sessions} units={units} onOpen={onOpen} />
         </div>
       )}
       {adding && (
@@ -488,7 +469,7 @@ function WeekStrip({
 const addClass =
   "inline-flex min-h-11 items-center rounded-2xl bg-cream-deep px-3 text-sm font-semibold transition-colors disabled:opacity-50 [@media(hover:hover)]:hover:bg-line";
 
-// Training setup, as in the prototype: the workouts that plans copy their
+// The Log, then training setup: the workouts that plans copy their
 // targets from (TRN-3), the programs that plan them by week (PROP-1), and the
 // exercise library with each exercise's records and training max (TRN-8).
 function TrainingSetup() {
@@ -500,6 +481,11 @@ function TrainingSetup() {
       aria-label="Training setup"
       className="divide-y divide-line overflow-hidden rounded-3xl bg-card shadow-soft"
     >
+      <Link to="/week/log" className={row}>
+        <span className="flex-1">Log</span>
+        <span className="text-xs font-normal text-muted">Every day, newest first</span>
+        <Chevron />
+      </Link>
       <button type="button" onClick={() => setOpen("workouts")} className={row}>
         <span className="flex-1">Workouts</span>
         <Chevron />

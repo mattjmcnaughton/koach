@@ -131,7 +131,7 @@ function planDetail(
  * workout) or replaced (planned rest, PLAN-11) by that session, in one tap by
  * the person (plans.ts planOffers).
  */
-/** A date's plan items, as Week and Earlier list them; `offer` is Week's. */
+/** A date's plan items, as Week and the Log list them; `offer` is Week's. */
 export function PlanList({
   date,
   items,

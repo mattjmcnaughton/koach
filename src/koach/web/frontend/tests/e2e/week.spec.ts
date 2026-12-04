@@ -13,6 +13,13 @@ const today = new Intl.DateTimeFormat("en-CA", { timeZone: zone }).format(new Da
 const plus = (iso: string, days: number) =>
   new Date(Date.parse(`${iso}T00:00:00Z`) + days * DAY).toISOString().slice(0, 10);
 const monday = plus(today, -((new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7));
+const long = (iso: string) =>
+  new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", {
+    timeZone: "UTC",
+    weekday: "long",
+    month: "short",
+    day: "numeric",
+  });
 
 async function newPage(browser: Browser) {
   return browser.newPage({
@@ -214,15 +221,14 @@ async function seed(page: Page): Promise<Map<string, string>> {
   return library;
 }
 
-test("Week and Earlier: the week's days and habits, then the log a week at a time", async ({
+test("Week and the Log: the week's days and habits, then the log a week at a time", async ({
   browser,
 }) => {
   const page = await freshUser(browser);
   const library = await seed(page);
-  const phone = test.info().project.name === "phone";
 
   // Requests per screen: a fixed set of reads, and one range read per week
-  // Earlier loads, never one per day or entry (no N+1 on Neon).
+  // the Log loads, never one per day or entry (no N+1 on Neon).
   const reads: string[] = [];
   const weeksRead: string[] = [];
   const trainingRead: string[] = [];
@@ -253,13 +259,14 @@ test("Week and Earlier: the week's days and habits, then the log a week at a tim
       expect(still).toBe(true);
     }).toPass({ intervals: [400] });
   };
-  const earlierWeeks = page.locator("[data-earlier-week]");
-  // Every read since the screen opened, after its first four (the fourth the
-  // week's off days, which Earlier does not read), is an entries,
+  const earlierWeeks = page.locator("[data-log-week]");
+  // Every read since the Log opened, besides the profile, is an entries,
   // training or plan-items read of a week not read before, the three reads in
   // step, and each week read since `from` added a week.
   const oneReadPerWeek = async (from: number, weeksBefore: number) => {
-    expect(reads.length).toBe(4 + weeksRead.length + trainingRead.length + plansRead.length);
+    expect(reads.filter((r) => r !== "GET /api/profile").length).toBe(
+      weeksRead.length + trainingRead.length + plansRead.length,
+    );
     expect([...trainingRead].sort()).toEqual([...weeksRead].sort());
     expect([...plansRead].sort()).toEqual([...weeksRead].sort());
     expect(new Set(weeksRead).size, weeksRead.join(" ")).toBe(weeksRead.length);
@@ -287,7 +294,6 @@ test("Week and Earlier: the week's days and habits, then the log a week at a tim
   await expect(strip.filter({ hasText: "a workout recorded" })).toHaveCount(1);
   await expect(strip.first()).toContainText("a workout recorded");
   await expect(days.getByText("Today", { exact: true })).toBeVisible();
-  await expect(earlierWeeks.first()).toBeAttached();
   await quiet();
   expect([...new Set(reads)].sort()).toEqual(
     [
@@ -300,23 +306,18 @@ test("Week and Earlier: the week's days and habits, then the log a week at a tim
       "GET /api/training-sessions",
     ].sort(),
   );
-  // The week's own read, and one per Earlier week shown.
-  expect(weeksRead).toContain(monday);
-  await oneReadPerWeek(1, 0);
-  // On a phone Earlier starts below the fold, so it has read one week.
-  if (phone) expect(await earlierWeeks.count()).toBe(1);
+  // The week's own reads, once each: the Log is its own screen.
+  expect(weeksRead).toEqual([monday]);
+  expect(plansRead).toEqual([monday]);
   await page.evaluate(() => window.scrollTo(0, 0));
   await shot(page, "week");
 
-  // A day's workouts show on the day; the rest of its log opens in place, and
-  // its "+" offers what can be added to it.
+  // A day's workouts show on the day, the rest of it is in the Log, and its
+  // "+" offers what can be added to it.
   const first = dayRows.first();
   await expect(
     first.getByRole("button", { name: /^Strength workout 2 exercises · 5 working sets · 50 min/ }),
   ).toBeVisible();
-  await expect(first.getByRole("button", { name: "6 in log" })).toBeVisible();
-  await first.getByRole("button", { name: /in log$/ }).click();
-  await expect(first.getByRole("button", { name: /^Oats/ })).toBeVisible();
   await first.getByRole("button", { name: /^Add to / }).click();
   await expect(first.getByRole("button", { name: "Log a workout" })).toBeVisible();
   await expect(first.getByRole("button", { name: "Sleep or weight" })).toBeVisible();
@@ -329,17 +330,26 @@ test("Week and Earlier: the week's days and habits, then the log a week at a tim
   await steps.getByRole("button", { name: "Close" }).click();
   await expect(steps).toBeHidden();
 
-  // Earlier loads the week before on scroll, one range read each, and stops
-  // by itself after a week with nothing recorded.
-  const earlier = page.getByRole("region", { name: "Earlier" });
-  let mark = weeksRead.length;
-  let weeksBefore = await earlierWeeks.count();
+  // The Log starts with this week, each day in one line above its entries,
+  // loads the weeks before on scroll, one range read each, and stops by itself
+  // after a week with nothing recorded.
+  for (const list of [reads, weeksRead, trainingRead, plansRead]) list.length = 0;
+  await page.getByRole("link", { name: /^Log/ }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Log");
+  const earlier = page.getByRole("region", { name: "Log" });
+  const monday0 = earlier.getByRole("article", { name: long(monday) });
+  await expect(monday0.getByRole("heading")).toContainText("1 workout");
+  await expect(monday0.getByRole("button", { name: /^Oats/ })).toBeVisible();
+  await quiet();
+  expect(weeksRead[0]).toBe(monday);
+  let mark = 0;
+  let weeksBefore = 0;
   await expect(async () => {
     await page.mouse.wheel(0, 4000);
     await expect(earlier.getByText(/^Nothing recorded /)).toBeVisible({ timeout: 1000 });
   }).toPass();
   await quiet();
-  await expect(earlierWeeks).toHaveCount(4);
+  await expect(earlierWeeks).toHaveCount(5);
   await oneReadPerWeek(mark, weeksBefore);
   await expect(earlier.getByText(/^Nothing recorded /)).toContainText(
     new Date(`${plus(monday, -28)}T12:00:00Z`).toLocaleDateString("en-US", {
@@ -348,7 +358,7 @@ test("Week and Earlier: the week's days and habits, then the log a week at a tim
       day: "numeric",
     }),
   );
-  await shot(page, "earlier-stopped");
+  await shot(page, "log-stopped");
 
   // Look further back finds the drink five weeks ago.
   await earlier.getByRole("button", { name: "Look further back" }).click();
@@ -356,13 +366,11 @@ test("Week and Earlier: the week's days and habits, then the log a week at a tim
 
   // Each filter shows only its kind, from the weeks loaded. A filter reads
   // nothing itself; a shorter list may bring the foot into view and load a week.
-  await page.evaluate(() =>
-    document.getElementById("earlier-title")?.scrollIntoView({ block: "start" }),
-  );
+  await page.evaluate(() => window.scrollTo(0, 0));
   await quiet();
   mark = weeksRead.length;
   weeksBefore = await earlierWeeks.count();
-  const filters = earlier.getByRole("group", { name: "Filter Earlier" });
+  const filters = earlier.getByRole("group", { name: "Filter the log" });
   await expect(filters.getByRole("button")).toHaveText([
     "Everything",
     "Training",
@@ -372,7 +380,7 @@ test("Week and Earlier: the week's days and habits, then the log a week at a tim
     "Measurements",
     "Plans",
   ]);
-  await shot(page, "earlier-everything");
+  await shot(page, "log-everything");
   for (const [label, shows, hides] of [
     ["Training", /^Run workout/, /^Oats/],
     ["Meals", /^Lentil soup/, /^Run workout/],
@@ -386,10 +394,8 @@ test("Week and Earlier: the week's days and habits, then the log a week at a tim
     );
     await expect(earlier.getByRole("button", { name: shows }).first()).toBeVisible();
     await expect(earlier.getByRole("button", { name: hides })).toHaveCount(0);
-    await page.evaluate(() =>
-      document.getElementById("earlier-title")?.scrollIntoView({ block: "start" }),
-    );
-    await shot(page, `earlier-${label.toLowerCase()}`);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await shot(page, `log-${label.toLowerCase()}`);
   }
   await quiet();
   await oneReadPerWeek(mark, weeksBefore);
@@ -399,11 +405,11 @@ test("Week and Earlier: the week's days and habits, then the log a week at a tim
   await expect(earlier.getByText(/^No measurements /)).toBeVisible();
 
   // The week before: its habits are "Week habits", with their own progress.
-  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.getByRole("link", { name: "Week", exact: true }).first().click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Week");
   await page.getByRole("button", { name: "Previous week" }).click();
   await expect(page.getByText(/^This week · /)).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Week habits" })).toBeVisible();
-  await expect(days.getByRole("button", { name: /in log$/ })).toHaveCount(4);
   await page.evaluate(() => window.scrollTo(0, 0));
   await shot(page, "week-before");
   // Its Tuesday has nothing recorded: Steps records only steps, and Sleep or

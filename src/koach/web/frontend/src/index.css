@@ -35,7 +35,7 @@
   /* A sheet rises from the bottom on a phone and settles in place from md up;
    * its scrim fades in under it (design.md, Motion). */
   dialog.ui-sheet[open] {
-    animation: sheet-rise 0.22s var(--ease-out);
+    animation: sheet-rise 0.26s var(--ease-out);
   }
   dialog.ui-sheet::backdrop {
     background: var(--color-scrim);
@@ -46,10 +46,10 @@
       animation-name: sheet-pop;
     }
   }
+  /* Opaque the whole way, so the page never shows through it; the scrim fades. */
   @keyframes sheet-rise {
     from {
-      transform: translateY(2rem);
-      opacity: 0.4;
+      transform: translateY(100%);
     }
   }
   @keyframes sheet-pop {
