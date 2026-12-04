@@ -9,6 +9,7 @@ import { PlanItemSheet, PlanSheet } from "@/features/week/PlanRows";
 import type { PlanItem } from "@/features/week/plans";
 import { spoken } from "@/features/you/reminders";
 import { apiFetch } from "@/lib/api";
+import { Icon } from "@/ui";
 import { MeasurementSheet } from "./MeasurementSheet";
 import {
   type Entry,
@@ -110,9 +111,9 @@ export function EntryRows({
               {done && (
                 <span
                   aria-hidden="true"
-                  className="grid size-6 shrink-0 place-items-center rounded-full bg-pine text-xs font-bold text-on-pine"
+                  className="grid size-6 shrink-0 place-items-center rounded-full bg-pine text-on-pine"
                 >
-                  ✓
+                  <Icon name="check" className="size-4" />
                 </span>
               )}
               <span className="min-w-0 flex-1">

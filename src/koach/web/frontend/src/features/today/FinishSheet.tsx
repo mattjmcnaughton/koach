@@ -8,7 +8,7 @@ import {
 } from "@/features/training/training";
 import { OUTCOME_LABELS, type PlanItem } from "@/features/week/plans";
 import { apiFetch } from "@/lib/api";
-import { FailureNote, Sheet } from "@/ui";
+import { FailureNote, Icon, Sheet } from "@/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { SplitsLine } from "./SplitsLine";
@@ -42,13 +42,13 @@ export type FinishFound = Omit<PlanRecording, "plan_item" | "suggested_outcome">
 };
 
 const chip =
-  "inline-flex min-h-11 items-center rounded-xl border px-3 text-sm font-semibold transition-colors duration-150 active:scale-[0.98]";
+  "inline-flex min-h-11 items-center gap-1.5 rounded-xl border px-3 text-sm font-semibold transition-colors duration-150 active:scale-[0.98]";
 const chipOff = `${chip} border-transparent bg-cream-deep text-ink [@media(hover:hover)]:hover:bg-line`;
 const chipOn = `${chip} border-pine bg-pine-soft text-pine-strong`;
 
 /**
  * Finish (T73): what was planned beside what was recorded, the outcome Koach
- * suggests for the person to confirm, effort, and Counts toward with ◎ the
+ * suggests for the person to confirm, effort, and Counts toward with a target on the
  * focus first, + Goal and No goal. The session is already recorded; Save
  * sends only what was changed here, and Close keeps it as recorded.
  *
@@ -281,7 +281,7 @@ export function FinishSheet({
                   onClick={() => toggle(goalId)}
                   className={on ? chipOn : chipOff}
                 >
-                  {isFocus ? "◎ " : on ? "✓ " : ""}
+                  {isFocus ? <Icon name="target" /> : on ? <Icon name="check" /> : null}
                   {byId.get(goalId)?.title ?? "A goal"}
                   {isFocus ? " · focus" : ""}
                 </button>
@@ -290,7 +290,7 @@ export function FinishSheet({
           {none && <span className={chipOn}>No goal</span>}
           {!adding && addable.length > 0 && (
             <button type="button" onClick={() => setAdding(true)} className={chipOff}>
-              + Goal
+              <Icon name="plus" /> Goal
             </button>
           )}
         </div>
@@ -306,7 +306,7 @@ export function FinishSheet({
                 }}
                 className={`${chipOff} border-dashed`}
               >
-                + {g.title}
+                <Icon name="plus" /> {g.title}
               </button>
             ))}
           </div>

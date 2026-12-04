@@ -142,7 +142,7 @@ test("last week's review reads plan vs done, misses, goals, habits, and settles 
     "Bench press set 3: 4 of 5 reps",
   );
   const goals = page.getByRole("region", { name: "Sessions per goal" });
-  await expect(goals).toContainText("Bench 185 × 51 session · ◎ 1");
+  await expect(goals).toContainText("Bench 185 × 51 session · focus 1");
   await expect(goals).toContainText("No sessions toward these yet");
   await expect(goals).toContainText("Squat 275 × 5");
   // Mon, Wed, Fri reached; Tue, Sat, Sun not recorded; Thu off and skipped.

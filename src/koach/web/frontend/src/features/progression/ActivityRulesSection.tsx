@@ -1,6 +1,6 @@
 import { ACTIVITIES, type ActivityType, activityLabel } from "@/features/training/training";
 import { ApiError } from "@/lib/api";
-import { FailureNote, Field, Sheet, dangerButton, inputClass } from "@/ui";
+import { FailureNote, Field, Icon, Sheet, dangerButton, inputClass } from "@/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { MAX_RULE, type Rule, ruleFor, rulesKey, useRules, writeRule } from "./rules";
@@ -25,7 +25,7 @@ export function ActivityRulesSection() {
             onClick={() => setOpen("new")}
             className="-mr-2 ml-auto inline-flex min-h-11 items-center gap-1 rounded-2xl px-3 text-sm font-semibold text-pine-strong [@media(hover:hover)]:hover:bg-pine-soft"
           >
-            <span aria-hidden="true">+</span> Add rule
+            <Icon name="plus" /> Add rule
           </button>
         )}
       </div>

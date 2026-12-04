@@ -3,7 +3,7 @@ import type { Units } from "@/features/log/measurements";
 import { todayIn } from "@/features/log/measurements";
 import { apiFetch } from "@/lib/api";
 import { useMedia } from "@/lib/useMedia";
-import { ghostButton } from "@/ui";
+import { Icon as UiIcon, ghostButton } from "@/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -688,9 +688,7 @@ export function ConversationSheet({
             }}
             className={`${ghostButton} shrink-0`}
           >
-            <span aria-hidden="true" className="text-lg leading-none">
-              ‹
-            </span>
+            <UiIcon name="left" />
             Chats
           </button>
         )}

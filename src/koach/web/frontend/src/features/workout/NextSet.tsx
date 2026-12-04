@@ -54,9 +54,9 @@ function Stepper({
         type="button"
         aria-label={`${sign < 0 ? "Less" : "More"} ${label} ${head.toLowerCase()}`}
         onClick={() => onStep(step(value, placeholder, sign * by))}
-        className={`grid h-12 w-10 shrink-0 place-items-center text-xl font-medium text-muted active:bg-line ${sign < 0 ? "rounded-l-2xl" : "rounded-r-2xl"}`}
+        className={`grid h-12 w-10 shrink-0 place-items-center text-muted active:bg-line ${sign < 0 ? "rounded-l-2xl" : "rounded-r-2xl"}`}
       >
-        {sign < 0 ? "−" : "+"}
+        <Icon name={sign < 0 ? "minus" : "plus"} className="size-5" />
       </button>
     );
   return (

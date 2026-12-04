@@ -1,4 +1,5 @@
 import type { MealPhoto } from "@/lib/mealPhoto";
+import { Icon } from "@/ui";
 import { useId } from "react";
 import { MAX_PHOTOS } from "./conversation";
 
@@ -102,9 +103,9 @@ export function AttachedPhotos({
             >
               <span
                 aria-hidden="true"
-                className="grid size-5 place-items-center rounded-full bg-ink/70 text-xs text-card"
+                className="grid size-5 place-items-center rounded-full bg-ink/70 text-card"
               >
-                ×
+                <Icon name="close" className="size-4" />
               </span>
             </button>
           </li>

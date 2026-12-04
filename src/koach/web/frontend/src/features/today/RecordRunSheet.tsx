@@ -4,7 +4,7 @@ import { changeLink } from "@/features/week/PlanRows";
 import type { PlanItem } from "@/features/week/plans";
 import { ApiError, apiFetch } from "@/lib/api";
 import type { components } from "@/lib/api.gen";
-import { FailureNote, Sheet, inputClass } from "@/ui";
+import { FailureNote, Icon, Sheet, inputClass } from "@/ui";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import {
@@ -307,7 +307,7 @@ export function RecordRunSheet({
               setSplitDistances([...splitDistances, ""]);
             }}
           >
-            + Add {SPLIT.name.toLowerCase()}
+            <Icon name="plus" /> Add {SPLIT.name.toLowerCase()}
           </button>
           {splitTimes.length > 0 && (
             <button

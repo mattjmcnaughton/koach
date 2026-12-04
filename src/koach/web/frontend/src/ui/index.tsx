@@ -42,8 +42,14 @@ const ICONS = {
   right: "M9 5l7 7-7 7",
   more: "M5 12h.01M12 12h.01M19 12h.01",
   play: "M7 4.5v15l12-7.5z",
+  minus: "M5 12h14",
+  // A goal's focus: two rings, as a target.
+  target: "M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0zM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z",
+  // A planned rest day.
+  moon: "M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z",
 };
 
+/** The one icon set (A16): 24 px paths drawn at 1.6, shown at 16 or 20 px. */
 export function Icon({
   name,
   className = "size-4",

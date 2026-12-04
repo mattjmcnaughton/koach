@@ -16,6 +16,7 @@ import type { components } from "@/lib/api.gen";
 import {
   FailureNote,
   Field,
+  Icon,
   Sheet,
   dangerButton,
   inputClass,
@@ -32,7 +33,7 @@ type OutcomeIn = components["schemas"]["OutcomeIn"];
 const PILL =
   "inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 text-2xs font-semibold whitespace-nowrap";
 
-/** An outcome is a filled pill; none is a dashed one, never a miss (design.md). */
+/** An outcome is a filled pill; none is words, never a miss (design.md, A16). */
 export function OutcomePill({ item, today }: { item: PlanItem; today: string }) {
   if (item.outcome) {
     return (
@@ -44,23 +45,19 @@ export function OutcomePill({ item, today }: { item: PlanItem; today: string }) 
   // Still to come, the ring before the title says so; a day that has come
   // without a record says that in words.
   if (item.local_date > today) return null;
-  return (
-    <span className={`${PILL} border border-dashed border-edge py-px font-medium text-muted`}>
-      Not recorded
-    </span>
-  );
+  return <span className="shrink-0 text-xs whitespace-nowrap text-muted">Not recorded</span>;
 }
 
-/** What a plan item is, before its title: ✓ done in part or whole, ☾ rest, ○ to do. */
+/** What a plan item is, before its title: a check done in part or whole, a moon rest, a ring to do. */
 function PlanMark({ item, today }: { item: PlanItem; today: string }) {
   const kind = item.outcome?.outcome;
   if (kind === "done" || kind === "partly_done") {
     return (
       <span
         aria-hidden="true"
-        className="grid size-6 shrink-0 place-items-center rounded-full bg-pine text-xs font-bold text-on-pine"
+        className="grid size-6 shrink-0 place-items-center rounded-full bg-pine text-on-pine"
       >
-        ✓
+        <Icon name="check" className="size-4" />
       </span>
     );
   }
@@ -69,8 +66,8 @@ function PlanMark({ item, today }: { item: PlanItem; today: string }) {
   return (
     <span className="grid size-6 shrink-0 place-items-center">
       {item.kind === "rest" ? (
-        <span aria-hidden="true" className="text-sm text-sky">
-          ☾
+        <span className="text-sky">
+          <Icon name="moon" className="size-4" />
         </span>
       ) : (
         <span
@@ -266,7 +263,7 @@ type Action = OutcomeKind | "move" | "remove" | "clear";
 
 /** The quiet link to the plan editor (T73): changing a plan is rare and deliberate. */
 export const changeLink =
-  "inline-flex min-h-11 items-center rounded-xl px-2 text-sm font-semibold text-sky disabled:opacity-50 [@media(hover:hover)]:hover:underline";
+  "inline-flex min-h-11 items-center gap-1 rounded-xl px-2 text-sm font-semibold text-sky disabled:opacity-50 [@media(hover:hover)]:hover:underline";
 
 /**
  * A plan item's sheet (PLAN-2 to PLAN-7). On a day that has come: Did it as

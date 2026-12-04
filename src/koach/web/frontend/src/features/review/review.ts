@@ -27,14 +27,15 @@ export const STATE_LABELS: Record<PlanState, string> = {
   planned: "Planned",
 };
 
-/** Filled for an outcome, as Week's pills; an unrecorded plan is grey, never a miss. */
-export const STATE_TONES: Record<PlanState, string> = {
+/**
+ * A pill for an outcome, as Week's; an unrecorded or coming plan is words with
+ * no pill (A16), never a miss.
+ */
+export const STATE_TONES: Partial<Record<PlanState, string>> = {
   done: "bg-pine-soft text-pine-strong",
   partly_done: "bg-honey-soft text-honey",
   skipped: "bg-stone-soft text-muted",
   replaced: "bg-plum-soft text-plum",
-  unrecorded: "border border-dashed border-line-strong text-muted",
-  planned: "border border-line text-faint",
 };
 
 /** A load in the exercise's own unit, as Finish and Week show it. */

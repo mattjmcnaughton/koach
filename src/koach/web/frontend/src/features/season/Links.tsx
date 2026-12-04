@@ -1,5 +1,5 @@
 import { ApiError, apiFetch } from "@/lib/api";
-import { failureText, ghostButton } from "@/ui";
+import { Icon, failureText, ghostButton } from "@/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import type { Tree } from "./format";
@@ -139,7 +139,7 @@ export function LinkChips({
                     : "border-transparent bg-cream-deep text-ink [@media(hover:hover)]:hover:bg-line"
                 }`}
               >
-                {on && <span aria-hidden="true">✓</span>}
+                {on && <Icon name="check" />}
                 {item.title}
               </button>
             );

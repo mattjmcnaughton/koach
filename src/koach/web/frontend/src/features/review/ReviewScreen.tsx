@@ -4,7 +4,7 @@ import type { Units } from "@/features/training/training";
 import { Chevron } from "@/features/week/WeekScreen";
 import { addDays, longDate, weekLabel, weekStart, weekdayShort } from "@/features/week/dates";
 import { apiFetch } from "@/lib/api";
-import { screenTitle, sectionTitle } from "@/ui";
+import { Icon, screenTitle, sectionTitle } from "@/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
@@ -153,7 +153,11 @@ function ReviewBody({ review, units }: { review: Review; units: Units }) {
                     <div key={p.plan_item_id} className="flex flex-wrap items-center gap-2">
                       <span className="text-sm font-semibold">{p.name ?? "Rest day"}</span>
                       <span
-                        className={`rounded-full px-2 py-0.5 text-2xs font-semibold ${STATE_TONES[p.state]}`}
+                        className={
+                          STATE_TONES[p.state]
+                            ? `rounded-full px-2 py-0.5 text-2xs font-semibold ${STATE_TONES[p.state]}`
+                            : "text-xs text-muted"
+                        }
                       >
                         {STATE_LABELS[p.state]}
                       </span>
@@ -190,7 +194,11 @@ function ReviewBody({ review, units }: { review: Review; units: Units }) {
                 </p>
                 {plan.misses.map((m) => (
                   <p key={`${m.exercise_id}-${m.set}`} className="text-sm">
-                    <span className="text-honey">●</span> {missText(m, units)}
+                    <span
+                      aria-hidden="true"
+                      className="inline-block size-2 rounded-full bg-honey align-middle"
+                    />{" "}
+                    {missText(m, units)}
                   </p>
                 ))}
               </li>
@@ -213,7 +221,13 @@ function ReviewBody({ review, units }: { review: Review; units: Units }) {
                   <span className="shrink-0 text-sm tabular-nums">
                     {g.session_ids.length} session{g.session_ids.length === 1 ? "" : "s"}
                     {g.focus_session_ids.length > 0 && (
-                      <span className="text-muted"> · ◎ {g.focus_session_ids.length}</span>
+                      <span className="text-muted">
+                        {" · "}
+                        <span className="inline-flex align-[-3px]">
+                          <Icon name="target" />
+                        </span>
+                        <span className="sr-only">focus</span> {g.focus_session_ids.length}
+                      </span>
                     )}
                   </span>
                 </li>

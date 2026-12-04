@@ -1,6 +1,6 @@
 import { useConversationOpener, useTell } from "@/components/TellKoach";
 import { AGENT_NAME } from "@/features/conversation/conversation";
-import { secondaryButton } from "@/ui";
+import { Icon, secondaryButton } from "@/ui";
 import { elapsed } from "./live";
 
 export type Rest = { endsAt: number; next: string | null };
@@ -40,18 +40,19 @@ export function WorkoutBar({
           </div>
           {(
             [
-              ["−15", -15],
-              ["+15", 15],
+              ["minus", -15],
+              ["plus", 15],
             ] as const
-          ).map(([text, by]) => (
+          ).map(([icon, by]) => (
             <button
-              key={text}
+              key={icon}
               type="button"
               aria-label={by < 0 ? "15 seconds less rest" : "15 seconds more rest"}
               onClick={() => onRest((r) => (r ? { ...r, endsAt: r.endsAt + by * 1000 } : r))}
-              className="min-h-11 w-12 rounded-2xl bg-on-pine/15 text-sm font-semibold tabular-nums active:scale-95"
+              className="inline-flex min-h-11 w-14 items-center justify-center gap-0.5 rounded-2xl bg-on-pine/15 text-sm font-semibold tabular-nums active:scale-95"
             >
-              {text}
+              <Icon name={icon} />
+              15
             </button>
           ))}
           <button

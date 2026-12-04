@@ -280,7 +280,7 @@ export function GoalSheet({ view, onClose }: { view: GoalView; onClose: () => vo
   );
 }
 
-// The sessions toward the goal this week, ◎ where it was the focus. It shows
+// The sessions toward the goal this week, a target where it was the focus. It shows
 // only once there is one: an empty week is no news (A6).
 function ServedThisWeek({ served }: { served: Served[] | undefined }) {
   if (!served?.length) return null;
@@ -292,9 +292,8 @@ function ServedThisWeek({ served }: { served: Served[] | undefined }) {
           <li key={s.id} className="tabular-nums">
             <span className="font-semibold">{s.day}</span> · {s.what}
             {s.focus && (
-              <span className="text-pine-strong">
-                {" "}
-                <span aria-hidden="true">◎</span>
+              <span className="ml-1 inline-flex align-[-3px] text-pine-strong">
+                <Icon name="target" />
                 <span className="sr-only">(focus)</span>
               </span>
             )}

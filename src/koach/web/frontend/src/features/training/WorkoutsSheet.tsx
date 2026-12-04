@@ -7,10 +7,9 @@ import {
   writeRule,
 } from "@/features/progression/rules";
 import { ApiError, apiFetch } from "@/lib/api";
-import { FailureNote, Field, Sheet, dangerButton, inputClass } from "@/ui";
+import { FailureNote, Field, Icon, Sheet, dangerButton, inputClass } from "@/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Plus } from "./TrainingSheet";
 import {
   type TargetDraft,
   type Template,
@@ -72,7 +71,7 @@ export function WorkoutsSheet({ onClose }: { onClose: () => void }) {
         onClick={() => setEditing("new")}
         className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-2xl bg-cream-deep px-4 text-sm font-semibold text-ink [@media(hover:hover)]:hover:bg-line"
       >
-        <Plus /> New workout
+        <Icon name="plus" /> New workout
       </button>
       {templates.isError || library.isError ? (
         <FailureNote>Koach couldn't load your workouts. Close and open this again.</FailureNote>
@@ -298,7 +297,7 @@ export function ExerciseListEditor({
         }
         className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-2xl bg-cream-deep px-4 text-sm font-semibold text-ink [@media(hover:hover)]:hover:bg-line"
       >
-        <Plus /> Add exercise
+        <Icon name="plus" /> Add exercise
       </button>
       <p className="text-xs text-muted">
         Reps as 5, a range as 8–12, or AMRAP. Load and rest are optional.
@@ -351,7 +350,7 @@ function TargetsBlock({
           onClick={onRemove}
           className="grid size-11 shrink-0 place-items-center rounded-full text-muted [@media(hover:hover)]:hover:bg-line"
         >
-          <span aria-hidden="true">×</span>
+          <Icon name="close" />
         </button>
       </div>
       <p className="mt-1 text-xs text-muted">
@@ -423,7 +422,7 @@ function TargetsBlock({
                 }
                 className="grid size-11 place-items-center rounded-full text-muted [@media(hover:hover)]:hover:bg-line"
               >
-                <span aria-hidden="true">×</span>
+                <Icon name="close" />
               </button>
             </li>
           );
@@ -444,7 +443,7 @@ function TargetsBlock({
           }
           className={`${ghost} -ml-2`}
         >
-          <Plus /> Add set
+          <Icon name="plus" /> Add set
         </button>
         <button
           type="button"
@@ -452,7 +451,7 @@ function TargetsBlock({
           onClick={() => onChange((d) => ({ ...d, sets: [emptyTarget("warm_up"), ...d.sets] }))}
           className={ghost}
         >
-          <Plus /> Warm-up
+          <Icon name="plus" /> Warm-up
         </button>
       </div>
       {withRule && (

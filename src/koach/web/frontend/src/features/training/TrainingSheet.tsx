@@ -1,5 +1,5 @@
 import { ApiError, apiFetch } from "@/lib/api";
-import { FailureNote, Field, Sheet, dangerButton, inputClass } from "@/ui";
+import { FailureNote, Field, Icon, Sheet, dangerButton, inputClass } from "@/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import {
@@ -264,7 +264,7 @@ export function TrainingSheet({ date, units, session, title, onClose }: Props) {
               }
               className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-2xl bg-cream-deep px-4 text-sm font-semibold text-ink [@media(hover:hover)]:hover:bg-line"
             >
-              <Plus /> Add exercise
+              <Icon name="plus" /> Add exercise
             </button>
             <p className="text-xs text-muted">
               Blank sets are left out. W marks a warm-up set, which never counts toward records.
@@ -340,7 +340,7 @@ function ExerciseBlock({
           onClick={onRemove}
           className="grid size-11 shrink-0 place-items-center rounded-full text-muted [@media(hover:hover)]:hover:bg-line"
         >
-          <Cross />
+          <Icon name="close" />
         </button>
       </div>
       <p className="mt-1 text-xs text-muted">
@@ -444,7 +444,7 @@ function ExerciseBlock({
                 onClick={() => onSets((sets) => sets.filter((s) => s.key !== set.key))}
                 className="grid size-11 place-items-center rounded-full text-muted [@media(hover:hover)]:hover:bg-line"
               >
-                <Cross />
+                <Icon name="close" />
               </button>
             </li>
           );
@@ -457,7 +457,7 @@ function ExerciseBlock({
           onClick={() => onSets((sets) => [...sets, emptySet()])}
           className={`${ghost} -ml-2`}
         >
-          <Plus /> Add set
+          <Icon name="plus" /> Add set
         </button>
         <button
           type="button"
@@ -465,25 +465,9 @@ function ExerciseBlock({
           onClick={() => onSets((sets) => [emptySet("warm_up"), ...sets])}
           className={ghost}
         >
-          <Plus /> Warm-up
+          <Icon name="plus" /> Warm-up
         </button>
       </div>
     </div>
-  );
-}
-
-export function Plus() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" className="size-4" fill="none">
-      <path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-function Cross() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" className="size-4" fill="none">
-      <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-    </svg>
   );
 }

@@ -1,7 +1,7 @@
 import { todayIn } from "@/features/log/measurements";
 import { shortDate } from "@/features/season/format";
 import { apiFetch } from "@/lib/api";
-import { FailureNote, inputClass } from "@/ui";
+import { FailureNote, Icon, inputClass } from "@/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { type Exercise, readLoad } from "./training";
@@ -82,7 +82,7 @@ export function TrainingMaxes({ exercise }: { exercise: Exercise }) {
                 onClick={() => clear.mutate(t.effective_from)}
                 className="grid size-11 place-items-center rounded-full text-muted [@media(hover:hover)]:hover:bg-line"
               >
-                <span aria-hidden="true">×</span>
+                <Icon name="close" />
               </button>
             </li>
           ))}
