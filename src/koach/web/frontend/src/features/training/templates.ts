@@ -1,6 +1,6 @@
 import { segmentsLine } from "@/features/today/planText";
 import type { components } from "@/lib/api.gen";
-import { type Exercise, type Units, displayLoad, formatSeconds, readLoad, typed } from "./training";
+import { type Exercise, type Units, displayLoad, formatSeconds, planLoad, typed } from "./training";
 
 export type Template = components["schemas"]["TemplateOut"];
 /** A template's or a planned workout's exercise; only a template's has an `id`. */
@@ -195,24 +195,27 @@ export function templateDrafts(
   });
 }
 
-/** A load rounded for display to the nearest 5 lb or 2.5 kg (Q7 default, awaiting Matt). */
-function roughLoad(kg: string, unit: Exercise["unit"]): string {
-  const step = unit === "lb" ? 5 : 2.5;
-  return String(Math.round(Number(displayLoad(kg, unit)) / step) * step);
-}
-
 /**
  * A percentage target's load as read (TRN-7): "75% of training max 215 lb ≈ 160 lb",
  * "80% of 1RM 121 kg ≈ 97.5 kg", or "75% of 1RM, no recent sets" when nothing is known.
  */
-export function percentLine(target: SetTargetOut, unit: Exercise["unit"]): string {
+export function percentLine(
+  target: SetTargetOut,
+  exercise: Pick<Exercise, "unit" | "load_convention">,
+): string {
+  const unit = exercise.unit;
   const pct = `${Number(target.load_percent)}%`;
   const r = target.resolved;
   if (!r?.basis || r.basis_kg == null || r.load_kg == null) return `${pct} of 1RM, no recent sets`;
   const basis = r.basis === "training_max" ? "training max" : "1RM";
   // The basis to a tenth: an estimate kept to 0.01 kg reads 247.5 lb, not 247.49.
   const shown = Math.round(Number(displayLoad(r.basis_kg, unit)) * 10) / 10;
-  return `${pct} of ${basis} ${shown} ${unit} ≈ ${roughLoad(r.load_kg, unit)} ${unit}`;
+  // What to load: in lb to the plate increment (planLoad), in kg to the nearest 2.5.
+  const load =
+    unit === "lb"
+      ? planLoad(r.load_kg, exercise)
+      : String(Math.round(Number(r.load_kg) / 2.5) * 2.5);
+  return `${pct} of ${basis} ${shown} ${unit} ≈ ${load} ${unit}`;
 }
 
 /** One target's amount as read: "5", "8–12", "AMRAP", "45 s", "40 m". */
@@ -250,12 +253,12 @@ export function templateSummary(
     const [load] = loads;
     const [percent] = percents;
     if (percents.size === 1 && percent != null) {
-      line += ` at ${percentLine(working[0], exercise.unit)}`;
+      line += ` at ${percentLine(working[0], exercise)}`;
     } else if (loads.size === 1 && load != null) {
       line +=
         exercise.load_convention === "bodyweight_plus" && !Number(load)
           ? " at bodyweight"
-          : ` at ${readLoad(load, exercise.unit)} ${exercise.unit}`;
+          : ` at ${planLoad(load, exercise)} ${exercise.unit}`;
     }
     parts.push(line);
   }

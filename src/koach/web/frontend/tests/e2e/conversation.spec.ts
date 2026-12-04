@@ -164,7 +164,10 @@ test("a stream dropped mid-reply recovers by re-reading the saved Turn", async (
   await expect(page.getByText("Load failed")).toHaveCount(0);
   // Recovered by reading, not by sending again.
   expect(posts).toBe(1);
-  await expect(sheet.getByText(said)).toHaveCount(1);
+  // Once in the log; the header's title, named from this first message, isn't counted.
+  await expect(
+    sheet.getByRole("list", { name: "Conversation with Koach" }).getByText(said),
+  ).toHaveCount(1);
   await shot(page, "recovered");
   await page.close();
 });

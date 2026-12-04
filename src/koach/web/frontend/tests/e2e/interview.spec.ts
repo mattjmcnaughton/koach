@@ -101,7 +101,12 @@ test("the interview starts from Instructions and ends in an offer of the whole d
   const sheet = page.getByRole("dialog", { name: "Koach" });
   await expect(sheet.getByText("Instructions interview")).toBeVisible();
   // The starting Turn is sent for the person, and the stub answers it.
-  await expect(sheet.getByText("Interview me about how you should work with me.")).toBeVisible();
+  // In the log: the chat's title in the header becomes this same first message.
+  await expect(
+    sheet
+      .getByRole("list", { name: "Conversation with Koach" })
+      .getByText("Interview me about how you should work with me."),
+  ).toBeVisible();
   await expect(
     sheet.getByRole("list", { name: "Conversation with Koach" }).getByText(/Stub reply/),
   ).toBeVisible();

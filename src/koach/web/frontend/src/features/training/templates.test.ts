@@ -269,7 +269,7 @@ describe("percentage loads (TRN-7)", () => {
           load_kg: "73.1417696625",
         },
       },
-      "lb",
+      lbSquat,
     );
     expect(line).toBe("75% of training max 215 lb ≈ 160 lb");
   });
@@ -281,7 +281,7 @@ describe("percentage loads (TRN-7)", () => {
         load_percent: "80",
         resolved: { basis: "estimated_one_rep_max", basis_kg: "121.00", load_kg: "96.80" },
       },
-      "kg",
+      { ...squat, unit: "kg" },
     );
     expect(line).toBe("80% of 1RM 121 kg ≈ 97.5 kg");
   });
@@ -294,14 +294,30 @@ describe("percentage loads (TRN-7)", () => {
         load_percent: "80",
         resolved: { basis: "estimated_one_rep_max", basis_kg: "112.26", load_kg: "89.808" },
       },
-      "lb",
+      lbSquat,
     );
     expect(line).toBe("80% of 1RM 247.5 lb ≈ 200 lb");
   });
 
+  it("rounds a dumbbell's load per hand to 2.5 lb, where a barbell's goes to 5 (redesign 22)", () => {
+    // 70% of 55 lb is 38.5 lb: 37.5 per hand, though a barbell would read 40.
+    const resolved = {
+      basis: "estimated_one_rep_max" as const,
+      basis_kg: "24.94758035",
+      load_kg: "17.463306245",
+    };
+    const at70 = { ...percent, load_percent: "70", resolved };
+    expect(percentLine(at70, { unit: "lb", load_convention: "per_hand" })).toBe(
+      "70% of 1RM 55 lb ≈ 37.5 lb",
+    );
+    expect(percentLine(at70, lbSquat)).toBe("70% of 1RM 55 lb ≈ 40 lb");
+  });
+
   it("says so when nothing is known, never a guess", () => {
     const unknown = { basis: null, basis_kg: null, load_kg: null };
-    expect(percentLine({ ...percent, resolved: unknown }, "lb")).toBe("75% of 1RM, no recent sets");
+    expect(percentLine({ ...percent, resolved: unknown }, lbSquat)).toBe(
+      "75% of 1RM, no recent sets",
+    );
   });
 
   it("sends a typed percentage as load_percent and reads it back as typed", () => {

@@ -19,11 +19,11 @@ import {
   distanceText,
   focusOf,
   isSegments,
-  loadText,
   offPace,
   paceClock,
   paceUnit,
   planParts,
+  recordedLoad,
   segmentPace,
 } from "./planText";
 import { steadyTarget } from "./splits";
@@ -249,7 +249,12 @@ function Done({
             </p>
           );
         }
-        const loads = [...new Set(sets.map((s) => s.load_kg))];
+        // Each set's load as read: a kept plan load reads as planned, rounded (redesign 22).
+        const loads = [
+          ...new Set(
+            sets.map((s) => recordedLoad(s, targets.get(s.set_target_id ?? ""), exercise)),
+          ),
+        ];
         const [load] = loads;
         return (
           // biome-ignore lint/suspicious/noArrayIndexKey: groups in session order
@@ -267,15 +272,15 @@ function Done({
                 </span>
               );
             })}
-            {loads.length === 1 && load != null && loadText(load, exercise) !== "BW" && (
+            {loads.length === 1 && load != null && load !== "BW" && (
               <span
                 className={
-                  sets.some((s) => changedLoad(s, targets.get(s.set_target_id ?? "")))
+                  sets.some((s) => changedLoad(s, targets.get(s.set_target_id ?? ""), exercise))
                     ? "font-semibold text-honey"
                     : ""
                 }
               >
-                {` @ ${loadText(load, exercise)} ${exercise?.unit ?? "kg"}`}
+                {` @ ${load} ${exercise?.unit ?? "kg"}`}
               </span>
             )}
           </p>
