@@ -32,6 +32,14 @@ from koach.domain.training import (
     Split,
     metres,
 )
+from koach.domain.training_digest import (
+    PaceUnit,
+    Shown,
+    clock,
+    distance,
+    pace,
+    set_text,
+)
 from koach.dtos.entries import EntryGoalOut, entry_goals_out
 from koach.models.entries import GoalLinks
 from koach.models.training import Exercise
@@ -45,6 +53,7 @@ from koach.services.tools import (
     ToolOutcome,
     UntrustedText,
 )
+from koach.services.training_digest import shown_for
 
 # --- shared shapes ------------------------------------------------------------
 
@@ -102,6 +111,8 @@ def splits_in(splits: list[SplitArg]) -> list[Split]:
 class SplitReply(BaseModel):
     duration_seconds: int
     distance_m: Decimal
+    # In the person's units, as "1 mi in 7:52 (7:52/mi)".
+    shown: str | None = None
 
 
 def _sets(sets: list[SetArg]) -> list[training.SetIn]:
@@ -150,6 +161,8 @@ class SetReply(BaseModel):
     effort: int | None
     # The planned set it answers (T73).
     set_target_id: UUID | None = None
+    # In the person's units, as "255 lb × 5"; quote this, not load_kg.
+    shown: str | None = None
 
 
 class SessionReply(BaseModel):
@@ -176,11 +189,31 @@ class SessionReply(BaseModel):
     # undecided, linked, or none (the person's No goal).
     goal_links: GoalLinks = "undecided"
     goals: list[EntryGoalOut] = Field(default_factory=list)
+    # Its distance, time and average pace in the person's units, as "4 mi in
+    # 34:05 (8:31/mi)"; null when not known.
+    shown: str | None = None
 
 
-def session_reply(recorded: training.RecordedSession) -> SessionReply:
+def _total(session: Any, unit: PaceUnit) -> str | None:
+    words = []
+    if session.distance_m is not None:
+        words.append(distance(session.distance_m, unit))
+    if session.duration_seconds is not None:
+        words.append(f"in {clock(session.duration_seconds)}")
+        if session.distance_m:
+            words.append(
+                f"({pace(session.duration_seconds, session.distance_m, unit)})"
+            )
+    return " ".join(words) or None
+
+
+def session_reply(
+    recorded: training.RecordedSession, shown: Shown | None = None
+) -> SessionReply:
     entry, session = recorded.entry, recorded.session
+    unit = shown.distance if shown else None
     return SessionReply(
+        shown=None if unit is None else _total(session, unit),
         entry_id=entry.id,
         local_date=entry.local_date,
         local_time=entry.local_time,
@@ -205,17 +238,28 @@ def session_reply(recorded: training.RecordedSession) -> SessionReply:
                 load_kg=row.load_kg,
                 effort=row.effort,
                 set_target_id=row.set_target_id,
+                shown=None
+                if shown is None
+                else set_text(
+                    row, shown.loads.get(row.exercise_id, "kg"), shown.distance
+                ),
             )
             for row in recorded.sets
         ],
         splits=[
-            SplitReply(duration_seconds=s.duration_seconds, distance_m=s.distance_m)
+            SplitReply(
+                duration_seconds=s.duration_seconds,
+                distance_m=s.distance_m,
+                shown=None if unit is None else set_text(s, "kg", unit),
+            )
             for s in recorded.splits
         ],
     )
 
 
-def _session_outcome(recorded: training.RecordedSession) -> ToolOutcome:
+def _session_outcome(
+    recorded: training.RecordedSession, shown: Shown | None = None
+) -> ToolOutcome:
     entry_id = recorded.entry.id
     result: dict[str, Any] = {
         "entry_id": str(entry_id),
@@ -228,7 +272,9 @@ def _session_outcome(recorded: training.RecordedSession) -> ToolOutcome:
         result["fulfilled"] = str(recorded.fulfilled)
     if recorded.fulfil_choices:
         result["fulfil_choices"] = [str(i) for i in recorded.fulfil_choices]
-    return ToolOutcome(reply=session_reply(recorded), result=result, entry_id=entry_id)
+    return ToolOutcome(
+        reply=session_reply(recorded, shown), result=result, entry_id=entry_id
+    )
 
 
 # --- exercises ----------------------------------------------------------------
@@ -351,8 +397,9 @@ async def _list_training_sessions(
         context.actor.user_id,
         **body.model_dump(exclude_none=True),
     )
+    shown = await shown_for(context.sessions, context.actor.user_id)
     return ToolOutcome(
-        reply=SessionsReply(training_sessions=[session_reply(s) for s in found]),
+        reply=SessionsReply(training_sessions=[session_reply(s, shown) for s in found]),
         result={
             "read": "training_sessions",
             # References only: `exercise` is the person's words.
@@ -373,7 +420,9 @@ async def _read_training_session(
         context.sessions, context.actor.user_id, body.entry_id
     )
     return ToolOutcome(
-        reply=session_reply(found),
+        reply=session_reply(
+            found, await shown_for(context.sessions, context.actor.user_id)
+        ),
         result={"read": "training_session", "entry_id": str(body.entry_id)},
     )
 
@@ -431,7 +480,9 @@ async def _record_training_session(
         fulfils=body.fulfils,
         fulfils_outcome=body.fulfils_outcome,
     )
-    return _session_outcome(recorded)
+    return _session_outcome(
+        recorded, await shown_for(context.sessions, context.actor.user_id)
+    )
 
 
 class EditTrainingSessionIn(ToolInput):
@@ -484,7 +535,9 @@ async def _edit_training_session(
         splits=None if body.splits is None else splits_in(body.splits),
         estimated=_session_marks(body.estimated),
     )
-    return _session_outcome(recorded)
+    return _session_outcome(
+        recorded, await shown_for(context.sessions, context.actor.user_id)
+    )
 
 
 TRAINING_TOOLS: tuple[CatalogTool, ...] = (

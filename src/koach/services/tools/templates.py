@@ -23,6 +23,7 @@ from pydantic import BaseModel, Field
 from koach.domain.percent_load import Basis, PercentLoad
 from koach.domain.set_targets import LoadKind, SegmentLabel
 from koach.domain.training import ActivityType, DistanceUnit, SetType
+from koach.domain.training_digest import Shown, target_text
 from koach.models.templates import SetTargetRow
 from koach.services import templates
 from koach.services.tools import (
@@ -34,6 +35,7 @@ from koach.services.tools import (
     UntrustedText,
 )
 from koach.services.tools.training import DistanceArg, LoadArg
+from koach.services.training_digest import shown_for
 
 # --- shared shapes ------------------------------------------------------------
 
@@ -131,12 +133,22 @@ class SetTargetReply(BaseModel):
     label: SegmentLabel | None = None
     # A percentage target's load in kg and its basis; all null when unknown.
     resolved: ResolvedLoadReply | None = None
+    # The target in the person's units, as "5 @ 255 lb" or "1 mi @
+    # 7:45–8:00/mi"; quote this, not the metric fields.
+    shown: str | None = None
 
 
 def set_target_reply(
-    row: SetTargetRow, loads: Mapping[UUID, PercentLoad]
+    row: SetTargetRow,
+    loads: Mapping[UUID, PercentLoad],
+    exercise_id: UUID | None = None,
+    shown: Shown | None = None,
 ) -> SetTargetReply:
     reply = SetTargetReply.model_validate(row, from_attributes=True)
+    if shown is not None and exercise_id is not None:
+        reply.shown = target_text(
+            row, shown.loads.get(exercise_id, "kg"), shown.distance
+        )
     if (found := loads.get(row.id)) is not None:
         reply.resolved = ResolvedLoadReply.model_validate(found, from_attributes=True)
     return reply
@@ -162,7 +174,7 @@ class TemplateReply(BaseModel):
     goal_ids: list[UUID] = Field(default_factory=list)
 
 
-def _template(found: templates.Template) -> TemplateReply:
+def _template(found: templates.Template, shown: Shown | None = None) -> TemplateReply:
     return TemplateReply(
         id=found.template.id,
         name=found.template.name,
@@ -173,7 +185,10 @@ def _template(found: templates.Template) -> TemplateReply:
             TemplateExerciseReply(
                 id=e.row.id,
                 exercise_id=e.row.exercise_id,
-                sets=[set_target_reply(s, found.loads) for s in e.sets],
+                sets=[
+                    set_target_reply(s, found.loads, e.row.exercise_id, shown)
+                    for s in e.sets
+                ],
             )
             for e in found.exercises
         ],
@@ -198,9 +213,10 @@ class TemplatesReply(BaseModel):
 
 
 async def _list_templates(context: ToolCallContext, _: ListTemplatesIn) -> ToolOutcome:
+    shown = await shown_for(context.sessions, context.actor.user_id)
     found = await templates.list_templates(context.sessions, context.actor.user_id)
     return ToolOutcome(
-        reply=TemplatesReply(templates=[_template(t) for t in found]),
+        reply=TemplatesReply(templates=[_template(t, shown) for t in found]),
         result={"read": "templates"},
     )
 
@@ -214,7 +230,9 @@ async def _read_template(context: ToolCallContext, body: ReadTemplateIn) -> Tool
         context.sessions, context.actor.user_id, body.template_id
     )
     return ToolOutcome(
-        reply=_template(found),
+        reply=_template(
+            found, await shown_for(context.sessions, context.actor.user_id)
+        ),
         result={"read": "template", "template_id": str(body.template_id)},
     )
 

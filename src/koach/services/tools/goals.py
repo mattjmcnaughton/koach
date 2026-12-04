@@ -130,9 +130,12 @@ GOAL_TOOLS: tuple[CatalogTool, ...] = (
         "slipped, kept, not kept or not known for a State (kind keep), with its "
         "weeks. `value` decided it: kg for body weight and loads, seconds for a "
         "best time (with pace_s_per_km), the goal's unit for goal values; null "
-        "means no value yet, never 0. An achievement counts only from the day it "
-        "was created (counts_from); all_time_best is the best before that too, "
-        "shown beside it and never reaching it. Read goals' titles with "
+        "means no value yet, never 0. A best time is the fastest over the goal's "
+        "distance from any run at least that long, scaled at that run's average "
+        "pace: often a training run, so say which run it came from and never call"
+        " it a race result or benchmark. An achievement counts only from the day "
+        "it was created (counts_from); all_time_best is the best before that too,"
+        " shown beside it and never reaching it. Read goals' titles with "
         "read_current_season.",
         "GET /api/goal-status",
         ReadGoalStatusIn,

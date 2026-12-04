@@ -28,6 +28,7 @@ from pydantic import BaseModel, Field
 from koach.domain.plan_recording import MissKind, SuggestedOutcome
 from koach.domain.plans import OutcomeKind, PlanKind
 from koach.domain.training import ActivityType, SetType, metres
+from koach.domain.training_digest import Shown
 from koach.dtos.entries import EntryGoalOut, entry_goals_out
 from koach.models.entries import GoalLinks, Source
 from koach.services import plan_recording, plans
@@ -53,6 +54,7 @@ from koach.services.tools.training import (
     SplitReply,
     splits_in,
 )
+from koach.services.training_digest import shown_for
 
 
 class ProgramMarkReply(BaseModel):
@@ -94,7 +96,7 @@ class PlanItemReply(BaseModel):
     outcome: OutcomeReply | None
 
 
-def _plan(found: plans.Plan) -> PlanItemReply:
+def _plan(found: plans.Plan, shown: Shown | None = None) -> PlanItemReply:
     item, workout, outcome = found.item, found.workout, found.outcome
     return PlanItemReply(
         id=item.id,
@@ -120,7 +122,10 @@ def _plan(found: plans.Plan) -> PlanItemReply:
             exercises=[
                 ExerciseTargetsReply(
                     exercise_id=e.row.exercise_id,
-                    sets=[set_target_reply(s, found.loads) for s in e.sets],
+                    sets=[
+                        set_target_reply(s, found.loads, e.row.exercise_id, shown)
+                        for s in e.sets
+                    ],
                 )
                 for e in found.exercises
             ],
@@ -170,8 +175,9 @@ async def _list_plan_items(
     found = await plans.list_plan_items(
         context.sessions, context.actor.user_id, body.start, body.end
     )
+    shown = await shown_for(context.sessions, context.actor.user_id)
     return ToolOutcome(
-        reply=PlanItemsReply(plan_items=[_plan(p) for p in found]),
+        reply=PlanItemsReply(plan_items=[_plan(p, shown) for p in found]),
         result={
             "read": "plan_items",
             "from": body.start.isoformat(),
@@ -189,7 +195,7 @@ async def _read_plan_item(context: ToolCallContext, body: PlanItemIn) -> ToolOut
         context.sessions, context.actor.user_id, body.plan_item_id
     )
     return ToolOutcome(
-        reply=_plan(found),
+        reply=_plan(found, await shown_for(context.sessions, context.actor.user_id)),
         result={"read": "plan_item", "plan_item_id": str(body.plan_item_id)},
     )
 

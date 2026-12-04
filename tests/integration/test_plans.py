@@ -38,11 +38,15 @@ pytestmark = pytest.mark.anyio
 
 def shape(exercises: list[dict]) -> list[dict]:
     """Exercises and their targets without row IDs: a plan copies a template's
-    targets into rows of its own (T73 gave each target its `id`)."""
+    targets into rows of its own (T73 gave each target its `id`). `shown`, the
+    agent's reads' text in the person's units, is left out too."""
     return [
         {
             "exercise_id": e["exercise_id"],
-            "sets": [{k: v for k, v in t.items() if k != "id"} for t in e["sets"]],
+            "sets": [
+                {k: v for k, v in t.items() if k not in ("id", "shown")}
+                for t in e["sets"]
+            ],
         }
         for e in exercises
     ]
