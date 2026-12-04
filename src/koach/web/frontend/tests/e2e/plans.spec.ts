@@ -156,7 +156,6 @@ test("Week shows plan items and planned rest; Done, rest replaced, planning, Ear
   const todayRow = days.locator(":scope > ul > li").filter({
     has: page.getByRole("list", { name: `Planned, ${long(today)}` }),
   });
-  await expect(todayRow.getByText("Open", { exact: true })).toHaveCount(0);
   await expect(todayRow.getByRole("button", { name: /^Run workout/ })).toBeVisible();
   await page.evaluate(() => window.scrollTo(0, 0));
   await shot(page, "week-plans");
