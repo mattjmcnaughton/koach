@@ -328,7 +328,7 @@ function DayRow({
       )}
       {workouts.length > 0 && (
         <div className="-mx-2 pb-1.5">
-          <EntryRows entries={workouts} sessions={sessions} units={units} onOpen={onOpen} />
+          <EntryRows done entries={workouts} sessions={sessions} units={units} onOpen={onOpen} />
         </div>
       )}
       {adding && (

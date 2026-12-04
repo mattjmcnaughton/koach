@@ -85,11 +85,14 @@ export function EntryRows({
   sessions,
   units,
   onOpen,
+  done = false,
 }: {
   entries: Entry[];
   sessions: Sessions;
   units: Units;
   onOpen: (open: Open) => void;
+  /** Recorded workouts nobody planned wear the plan rows' done mark (Week). */
+  done?: boolean;
 }) {
   return (
     <ul>
@@ -104,6 +107,14 @@ export function EntryRows({
               onClick={() => onOpen({ entry, session })}
               className="flex min-h-11 w-full items-center gap-3 rounded-2xl px-2 py-1.5 text-left transition-colors [@media(hover:hover)]:hover:bg-cream"
             >
+              {done && (
+                <span
+                  aria-hidden="true"
+                  className="grid size-6 shrink-0 place-items-center rounded-full bg-pine text-xs font-bold text-on-pine"
+                >
+                  ✓
+                </span>
+              )}
               <span className="min-w-0 flex-1">
                 <span className="flex flex-wrap items-center gap-1.5">
                   <span className="text-sm font-semibold">{title}</span>
