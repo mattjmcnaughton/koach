@@ -286,13 +286,19 @@ test("Week and the Log: the week's days and habits, then the log a week at a tim
   // The seven day rows, not the entry rows nested inside them.
   const dayRows = days.locator(":scope > ul > li");
   await expect(dayRows).toHaveCount(7);
-  // Nothing is planned, so the strip marks only the days with a workout recorded.
   const strip = page.getByRole("list", { name: "The week at a glance" }).getByRole("listitem");
-  await expect(strip).toHaveCount(7);
-  await expect(strip.filter({ hasText: "planned" })).toHaveCount(0);
-  // This Monday's strength workout is the week's one recorded.
-  await expect(strip.filter({ hasText: "a workout recorded" })).toHaveCount(1);
-  await expect(strip.first()).toContainText("a workout recorded");
+  if (test.info().project.name === "desktop") {
+    // On the web the days are seven columns (A7), which the strip would repeat.
+    await expect(days.locator(":scope > ul")).toHaveCSS("display", "grid");
+    await expect(strip).toHaveCount(0);
+  } else {
+    // Nothing is planned, so the strip marks only the days with a workout recorded.
+    await expect(strip).toHaveCount(7);
+    await expect(strip.filter({ hasText: "planned" })).toHaveCount(0);
+    // This Monday's strength workout is the week's one recorded.
+    await expect(strip.filter({ hasText: "a workout recorded" })).toHaveCount(1);
+    await expect(strip.first()).toContainText("a workout recorded");
+  }
   await expect(days.getByText("Today", { exact: true })).toBeVisible();
   await quiet();
   expect([...new Set(reads)].sort()).toEqual(
