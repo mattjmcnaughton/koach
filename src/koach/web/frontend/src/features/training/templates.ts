@@ -1,5 +1,6 @@
+import { segmentsLine } from "@/features/today/planText";
 import type { components } from "@/lib/api.gen";
-import { type Exercise, displayLoad, formatSeconds, readLoad, typed } from "./training";
+import { type Exercise, type Units, displayLoad, formatSeconds, readLoad, typed } from "./training";
 
 export type Template = components["schemas"]["TemplateOut"];
 /** A template's or a planned workout's exercise; only a template's has an `id`. */
@@ -224,13 +225,19 @@ function amountLine(target: SetTargetOut): string {
 /**
  * The line under a template (UI-3): "3 exercises · Back squat 3×5 @ 135 lb".
  * It names the first exercise's working sets, and their load when they share one.
+ * A run's distance segments read as on Today: "4 mi @ 8:20–8:40/mi".
  */
 export function templateSummary(
-  template: { exercises: WorkoutExercise[] },
+  template: { exercises: WorkoutExercise[]; activity_type?: string },
   library: Map<string, Exercise>,
+  units: Units,
 ): string {
   const count = template.exercises.length;
   if (count === 0) return "No exercises yet";
+  const distance = (e: WorkoutExercise) => library.get(e.exercise_id)?.measured_by === "distance";
+  // A run only: a carry keeps its name and load, as a lift does.
+  if (template.activity_type === "run" && template.exercises.every(distance))
+    return template.exercises.map((e) => segmentsLine(e.sets, units)).join(" · ");
   const parts = [`${count} exercise${count === 1 ? "" : "s"}`];
   const first = template.exercises[0];
   const exercise = library.get(first.exercise_id);

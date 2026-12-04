@@ -45,6 +45,8 @@ export function WorkoutsSheet({ onClose }: { onClose: () => void }) {
   const rules = useRules();
   const [editing, setEditing] = useState<Template | "new" | null>(null);
   const byId = new Map((library.data?.exercises ?? []).map((x) => [x.id, x]));
+  const profile = useQuery({ queryKey: ["profile"], queryFn: () => apiFetch("/api/profile") });
+  const units = profile.data?.units ?? "metric";
 
   // A rule failing to load costs only the rule fields, never the workouts.
   if (editing && library.data && (rules.data || rules.isError))
@@ -89,7 +91,7 @@ export function WorkoutsSheet({ onClose }: { onClose: () => void }) {
               >
                 <span className="block text-sm font-semibold">{t.name}</span>
                 <span className="block truncate text-xs text-muted">
-                  {activityLabel(t.activity_type)} · {templateSummary(t, byId)}
+                  {activityLabel(t.activity_type)} · {templateSummary(t, byId, units)}
                 </span>
               </button>
             </li>

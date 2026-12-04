@@ -176,7 +176,7 @@ const strengthA: Template = {
 
 describe("templateSummary", () => {
   it("names the first exercise's working sets and their shared load", () => {
-    expect(templateSummary(strengthA, library)).toBe("2 exercises · Back squat 3×5 @ 135 lb");
+    expect(templateSummary(strengthA, library, "us")).toBe("2 exercises · Back squat 3×5 @ 135 lb");
   });
 
   it("leaves the load out when the working sets differ", () => {
@@ -186,11 +186,54 @@ describe("templateSummary", () => {
         { id: "we-squat", exercise_id: squat.id, sets: [target, { ...target, load_kg: "70" }] },
       ],
     };
-    expect(templateSummary(pyramid, library)).toBe("1 exercise · Back squat 2×5");
+    expect(templateSummary(pyramid, library, "us")).toBe("1 exercise · Back squat 2×5");
+  });
+
+  it("reads a run as on Today, in the person's units with its pace", () => {
+    const run: Exercise = {
+      ...squat,
+      id: "00000000-0000-4000-8000-000000000003",
+      name: "Run",
+      measured_by: "distance",
+    };
+    // 4 mi at 8:20–8:40/mi, stored as metres and seconds per km.
+    const easy: Template = {
+      ...strengthA,
+      activity_type: "run",
+      exercises: [
+        {
+          id: "we-run",
+          exercise_id: run.id,
+          sets: [
+            {
+              ...target,
+              reps_min: null,
+              reps_max: null,
+              load_kind: null,
+              load_kg: null,
+              distance_m: "6437.376",
+              pace_min_s_per_km: String(500 / 1.609344),
+              pace_max_s_per_km: String(520 / 1.609344),
+            },
+          ],
+        },
+      ],
+    };
+    const withRun = new Map([...library, [run.id, run]]);
+    expect(templateSummary(easy, withRun, "us")).toBe("4 mi @ 8:20–8:40/mi");
+    expect(templateSummary(easy, withRun, "metric")).toBe("6.44 km @ 5:11–5:23/km");
+    // A carry in a strength workout keeps its name, as a lift does.
+    const carry = { ...run, name: "Farmer's carry" };
+    const finisher: Template = { ...easy, activity_type: "strength" };
+    expect(templateSummary(finisher, new Map([...library, [run.id, carry]]), "us")).toMatch(
+      /^1 exercise · Farmer's carry 1×/,
+    );
   });
 
   it("says when there are no exercises", () => {
-    expect(templateSummary({ ...strengthA, exercises: [] }, library)).toBe("No exercises yet");
+    expect(templateSummary({ ...strengthA, exercises: [] }, library, "us")).toBe(
+      "No exercises yet",
+    );
   });
 });
 

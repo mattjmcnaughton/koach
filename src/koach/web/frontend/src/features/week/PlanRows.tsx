@@ -94,6 +94,12 @@ export function outcomeChoices(item: PlanItem): [OutcomeKind, string][] {
       ];
 }
 
+/** The profile's units, under Today's and You's key; metric until it reads. */
+function useUnits(): Units {
+  const profile = useQuery({ queryKey: ["profile"], queryFn: () => apiFetch("/api/profile") });
+  return profile.data?.units ?? "metric";
+}
+
 function useLibrary(): Map<string, Exercise> {
   const library = useQuery({ queryKey: ["exercises"], queryFn: () => apiFetch("/api/exercises") });
   return new Map((library.data?.exercises ?? []).map((x) => [x.id, x]));
@@ -105,6 +111,7 @@ function planDetail(
   item: PlanItem,
   sessions: Map<string, Session>,
   library: Map<string, Exercise>,
+  units: Units,
 ): string {
   const outcome = item.outcome;
   const when =
@@ -119,7 +126,7 @@ function planDetail(
   if (!item.workout) return `${when}Recovery is part of the plan`;
   const { workout } = item;
   const summary = workout.exercises.length
-    ? templateSummary(workout, library)
+    ? templateSummary(workout, library, units)
     : activityLabel(workout.activity_type);
   return `${when}${summary}`;
 }
@@ -179,6 +186,7 @@ export function PlanRow({
   onOpen: (item: PlanItem) => void;
 }) {
   const library = useLibrary();
+  const units = useUnits();
   const rest = item.kind === "rest";
   const title = planTitle(item);
   // "Strength block · week 4", on its own line so the summary keeps its two.
@@ -202,7 +210,7 @@ export function PlanRow({
           </span>
           {mark && <span className="block text-xs font-semibold text-pine-strong">{mark}</span>}
           <span className={`line-clamp-2 text-xs ${rest ? "text-sky" : "text-muted"}`}>
-            {planDetail(item, sessions, library)}
+            {planDetail(item, sessions, library, units)}
           </span>
         </span>
         <OutcomePill item={item} today={today} />
@@ -454,7 +462,7 @@ export function PlanItemSheet({
         <p className="text-sm font-semibold">Planned {longDate(item.local_date)}</p>
         {mark && <p className="text-sm font-semibold text-pine-strong">{mark}</p>}
         <p className={`text-sm ${rest ? "" : "text-muted"}`}>
-          {planDetail({ ...item, outcome: null }, new Map(), library)}
+          {planDetail({ ...item, outcome: null }, new Map(), library, units)}
         </p>
       </div>
 
@@ -601,6 +609,7 @@ export function PlanSheet({ date, onClose }: { date: string; onClose: () => void
     queryFn: () => apiFetch("/api/templates"),
   });
   const library = useLibrary();
+  const units = useUnits();
   // Chosen when the sheet opens, so a retry after a lost answer plans once.
   const [id] = useState(() => crypto.randomUUID());
   const plan = useMutation({
@@ -647,7 +656,7 @@ export function PlanSheet({ date, onClose }: { date: string; onClose: () => void
                 >
                   <span className="font-display text-base font-semibold">{t.name}</span>
                   <span className="block w-full truncate text-xs text-muted">
-                    {activityLabel(t.activity_type)} · {templateSummary(t, library)}
+                    {activityLabel(t.activity_type)} · {templateSummary(t, library, units)}
                   </span>
                 </button>
               </li>
