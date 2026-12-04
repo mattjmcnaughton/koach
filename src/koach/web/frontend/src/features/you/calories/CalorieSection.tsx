@@ -27,7 +27,11 @@ export function CalorieSection() {
     queryFn: () => apiFetch("/api/calorie-target"),
   });
   return (
-    <section aria-labelledby="calories-title" className="rounded-3xl bg-card p-4 shadow-soft">
+    <section
+      id="calories"
+      aria-labelledby="calories-title"
+      className="scroll-mt-4 rounded-3xl bg-card p-4 shadow-soft"
+    >
       <h2 id="calories-title" className={sectionTitle}>
         Calories
       </h2>

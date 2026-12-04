@@ -1,9 +1,7 @@
 import { AgentSection } from "@/features/you/AgentSection";
 import { AppearanceSection } from "@/features/you/AppearanceSection";
 import { DeleteDataSection } from "@/features/you/DeleteDataSection";
-import { ProfileSection } from "@/features/you/ProfileSection";
 import { RecordsSection } from "@/features/you/RecordsSection";
-import { CalorieSection } from "@/features/you/calories/CalorieSection";
 import { signOut, signedIn } from "@/lib/session";
 import { screenTitle, sectionTitle } from "@/ui";
 import { createFileRoute } from "@tanstack/react-router";
@@ -14,9 +12,8 @@ export const Route = createFileRoute("/you")({
   component: You,
 });
 
-// You (UI-8, audit 18): the person and their calories, then a ruled list of what
-// they keep, each row opening its own screen, then the agent, the look, and the
-// account. One column at every width (design.md, Layout).
+// You (UI-8, audit 18): a ruled list of the person's settings and what they keep,
+// each row opening its own screen, then the agent, the look, and the account. One column at every width (design.md, Layout).
 function You() {
   const me = Route.useLoaderData();
   const [failed, setFailed] = useState(false);
@@ -26,8 +23,6 @@ function You() {
       <header className="pt-2">
         <h1 className={screenTitle}>You</h1>
       </header>
-      <ProfileSection />
-      <CalorieSection />
       <RecordsSection />
       <AgentSection />
       <AppearanceSection />

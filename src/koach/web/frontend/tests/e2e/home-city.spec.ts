@@ -90,6 +90,7 @@ async function homePlace(page: Page) {
 test("the home city is searched, chosen, shown and removed", async ({ browser }) => {
   const page = await freshUser(browser);
   await page.goto("/you");
+  await page.getByRole("link", { name: /Profile/ }).click();
   const profile = page.getByRole("region", { name: "Profile" });
   const row = profile.getByRole("button", { name: /^Home city/ });
   await expect(row).toContainText("Not set");
@@ -151,12 +152,12 @@ test("the home city is searched, chosen, shown and removed", async ({ browser })
   await shot(page, "home-city-saved", row);
 
   // The processors list names Open-Meteo and what it gets.
-  await page.getByRole("link", { name: /Where your data goes/ }).click();
+  await page.goto("/you/data");
   const processors = page.getByRole("region", { name: "Where your data goes" });
   await expect(processors.getByText("Open-Meteo", { exact: true })).toBeVisible();
   await expect(processors.getByText("Your home city only, for forecasts.")).toBeVisible();
   await shot(page, "home-city-processors", processors);
-  await page.goBack();
+  await page.goto("/you/profile");
 
   // Remove asks once; Keep it changes nothing, then Remove clears. A draft in
   // the profile form outlives the home city's save.

@@ -92,7 +92,13 @@ test("You names what the estimate needs, then shows it and adopts it", async ({ 
   await api(page, "patch", "/api/profile", { time_zone: zone, units: "us" });
   await calorieHabit(page);
   await page.goto("/you");
+  // The Calories row opens Profile and calories, whose one Save keeps the inputs.
+  await expect(page.getByRole("link", { name: /Calories/ })).toContainText("Needs your profile");
+  await expect(page.getByRole("link", { name: /Profile/ })).toContainText("US units");
+  await page.getByRole("link", { name: /Calories/ }).click();
+  await expect(page).toHaveURL(/\/you\/profile#calories$/);
   const calories = page.getByRole("region", { name: "Calories" });
+  await expect(calories).toBeInViewport();
 
   // Profile filled in through the form, height in feet and inches; no weigh-in yet.
   await page.getByLabel("Birth date").fill(birthDate);
@@ -137,9 +143,21 @@ test("You names what the estimate needs, then shows it and adopts it", async ({ 
   await expect(calories.getByRole("button", { name: "Adopt" })).toHaveCount(0);
   await shot(page, "calories-adopted", calories.getByText("Your calorie aim"));
 
-  // Without a calorie aim only maintenance shows.
+  // You's rows read the target, and the 80 kg weigh-in in this US profile's lb.
+  await page.getByRole("link", { name: "You", exact: true }).first().click();
+  await expect(page.getByRole("link", { name: /Calories/ })).toContainText(
+    "Target 2,200 kcal a day",
+  );
+  await expect(page.getByRole("link", { name: /Body weight/ })).toContainText("176.4 lb · Today");
+  await page.getByRole("link", { name: /Calories/ }).click();
+
+  // Without a calorie aim only maintenance shows; a cold load of the link still
+  // lands on the estimate once the form above it has loaded.
   await api(page, "patch", "/api/profile", { calorie_aim: null });
+  await expect(page).toHaveURL(/\/you\/profile#calories$/);
   await page.reload();
+  await expect(calories.getByText("2,700", { exact: true })).toBeVisible();
+  await expect(calories.getByRole("heading", { name: "Calories" })).toBeInViewport();
   await expect(calories.getByText("2,700", { exact: true })).toBeVisible();
   await expect(calories.getByText("Add a calorie aim to your profile for a target.")).toBeVisible();
   await expect(calories.getByRole("button", { name: "Adopt" })).toHaveCount(0);

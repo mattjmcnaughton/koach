@@ -9,13 +9,20 @@ type To =
   | "/you/body-weight"
   | "/you/usual-meals"
   | "/you/progression-rules"
-  | "/you/data";
+  | "/you/data"
+  | "/you/profile";
 
 /** A row in You that opens one of its screens, with a one-line summary of it. */
-export function LinkRow({ to, title, summary }: { to: To; title: string; summary: string }) {
+export function LinkRow({
+  to,
+  hash,
+  title,
+  summary,
+}: { to: To; hash?: string; title: string; summary: string }) {
   return (
     <Link
       to={to}
+      hash={hash}
       className="flex min-h-11 items-center justify-between gap-3 rounded-2xl px-2 py-2.5 transition-colors [@media(hover:hover)]:hover:bg-cream"
     >
       <RowContent title={title} summary={summary} />

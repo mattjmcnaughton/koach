@@ -15,7 +15,7 @@ async function signInFresh(page: Page) {
   await signInAs(page, `erase-${test.info().project.name}`);
   await landsOnToday(page);
   await page.goto("/you");
-  await expect(page.getByLabel("Time zone")).toBeVisible();
+  await expect(page.getByRole("link", { name: /Profile/ })).toBeVisible();
 }
 
 test("You changes the time zone and units, and keeps them", async ({ browser }) => {
@@ -25,6 +25,8 @@ test("You changes the time zone and units, and keeps them", async ({ browser }) 
     locale: "en-US",
   });
   await signInFresh(page);
+  await page.getByRole("link", { name: /Profile/ }).click();
+  await expect(page).toHaveURL(/\/you\/profile$/);
   // A run stopped before its delete leaves this User behind, so start from known values.
   const reset = await page.request.patch("/api/profile", {
     data: { time_zone: "America/New_York", units: "us" },
@@ -62,7 +64,7 @@ test("You changes the time zone and units, and keeps them", async ({ browser }) 
 });
 
 test("a failed save keeps the choices and offers Save again", async ({ page }) => {
-  await page.goto("/you");
+  await page.goto("/you/profile");
   await expect(page.getByLabel("Time zone")).toBeVisible();
   await page.route("**/api/profile", (route) =>
     route.request().method() === "PATCH" ? route.abort() : route.fallback(),
@@ -89,7 +91,7 @@ test("Delete all my data asks first, then deletes and signs out", async ({ brows
   await sheet.getByRole("button", { name: "Cancel" }).click();
   await expect(sheet).toHaveCount(0);
   await page.reload();
-  await expect(page.getByLabel("Time zone")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Delete all my data" })).toBeVisible();
 
   // A refusal from Koach says nothing was deleted; a lost connection can't say that.
   await page.getByRole("button", { name: "Delete all my data" }).click();

@@ -7,14 +7,16 @@ import { card } from "@/ui";
 import { useQuery } from "@tanstack/react-query";
 import { LinkRow, summaryOf } from "./LinkRow";
 import { processors } from "./ProcessorsSection";
+import { calorieTargetKey } from "./calories/CalorieSection";
+import { kcal } from "./calories/calories";
 import { remindersSummary, useReminders } from "./reminders";
 
 const count = (n: number, one: string, many: string) =>
   n === 0 ? "None yet" : `${n} ${n === 1 ? one : many}`;
 
 /**
- * You's ruled list of what the person keeps (audit 18): each row shows where it
- * stands and opens its own screen.
+ * You's ruled list of the person's settings and what they keep (audit 18): each
+ * row shows where it stands, in the profile's units, and opens its own screen.
  */
 export function RecordsSection() {
   const reminders = useReminders();
@@ -24,9 +26,10 @@ export function RecordsSection() {
   return (
     <section aria-labelledby="keeps-title" className={`${card} p-2`}>
       <h2 id="keeps-title" className="sr-only">
-        What you keep
+        Settings
       </h2>
       <div className="divide-y divide-line">
+        <ProfileRows />
         <BodyWeightRow />
         <LinkRow
           to="/you/usual-meals"
@@ -52,6 +55,42 @@ export function RecordsSection() {
         />
       </div>
     </section>
+  );
+}
+
+/** Profile and Calories share one screen, since one Save keeps both. */
+function ProfileRows() {
+  const profile = useQuery({ queryKey: ["profile"], queryFn: () => apiFetch("/api/profile") });
+  const target = useQuery({
+    queryKey: calorieTargetKey,
+    queryFn: () => apiFetch("/api/calorie-target"),
+  });
+  return (
+    <>
+      <LinkRow
+        to="/you/profile"
+        title="Profile"
+        summary={summaryOf(profile, () => {
+          const data = profile.data;
+          if (!data) return "";
+          const units = data.units === "us" ? "US units" : "Metric";
+          return `${data.home_place?.name ?? data.time_zone.replace(/_/g, " ")} · ${units}`;
+        })}
+      />
+      <LinkRow
+        to="/you/profile"
+        hash="calories"
+        title="Calories"
+        summary={summaryOf(target, () => {
+          const found = target.data;
+          if (found?.target_kcal != null) return `Target ${kcal(found.target_kcal)} kcal a day`;
+          if (found?.maintenance_kcal != null) {
+            return `Maintenance ${kcal(found.maintenance_kcal)} kcal a day`;
+          }
+          return "Needs your profile";
+        })}
+      />
+    </>
   );
 }
 
