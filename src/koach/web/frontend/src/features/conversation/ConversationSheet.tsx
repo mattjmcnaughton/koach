@@ -991,9 +991,10 @@ export function ConversationSheet({
               {photoError}
             </p>
           )}
-          {photos.length > 0 && (
+          {photos.length + reading.length > 0 && (
             <AttachedPhotos
               photos={photos}
+              reading={reading}
               carried={carried && open !== null}
               onRemove={removePhoto}
               disabled={pending !== null}
@@ -1065,7 +1066,7 @@ export function ConversationSheet({
                 <button
                   type="submit"
                   aria-label="Send"
-                  disabled={(!draft.trim() && photos.length === 0) || reading}
+                  disabled={(!draft.trim() && photos.length === 0) || reading.length > 0}
                   className="ml-auto grid size-11 shrink-0 place-items-center rounded-2xl bg-pine text-on-pine disabled:opacity-50 [@media(hover:hover)]:hover:brightness-110"
                 >
                   <Icon d={SEND} />

@@ -71,3 +71,12 @@ export async function readMealPhoto(file: File): Promise<MealPhoto> {
 export function dropPhoto(photo: MealPhoto | null) {
   if (photo) URL.revokeObjectURL(photo.previewUrl);
 }
+
+/** The photo as chosen, shown at once while it is read; let go with `dropPreview`. */
+export function previewOf(file: File): string {
+  return URL.createObjectURL(file);
+}
+
+export function dropPreview(url: string) {
+  URL.revokeObjectURL(url);
+}

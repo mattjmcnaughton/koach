@@ -14,6 +14,8 @@ vi.mock("@/lib/mealPhoto", () => {
   return {
     readMealPhoto: vi.fn(async () => ({ base64: "cGhvdG8=", previewUrl: `blob:meal-${++read}` })),
     dropPhoto: (photo: { previewUrl: string }) => dropped.push(photo.previewUrl),
+    previewOf: () => `blob:file-${++read}`,
+    dropPreview: () => {},
   };
 });
 
@@ -399,7 +401,8 @@ describe("photos", () => {
     act(() => {
       attaching = result.current.attach([new File(["x"], "meal.jpg", { type: "image/jpeg" })]);
     });
-    expect(result.current.reading).toBe(true);
+    // Shown at once, before it is read; Send waits.
+    expect(result.current.reading).toHaveLength(1);
     await act(() => result.current.send("lunch"));
     expect(bodies).toHaveLength(0);
 
@@ -407,9 +410,34 @@ describe("photos", () => {
       finish();
       await attaching;
     });
-    expect(result.current.reading).toBe(false);
+    expect(result.current.reading).toHaveLength(0);
     await act(() => result.current.send("lunch"));
     expect(bodies[0]).toMatchObject({ text: "lunch", photos: ["cGhvdG8="] });
+  });
+
+  it("keeps a photo removed while it was being read gone once the read ends", async () => {
+    photoServer([]);
+    let finish = () => {};
+    vi.mocked(readMealPhoto).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = () => resolve({ base64: "cGhvdG8=", previewUrl: "blob:late" });
+        }),
+    );
+    const { result } = setup();
+    let attaching = Promise.resolve();
+    act(() => {
+      attaching = result.current.attach([new File(["x"], "meal.jpg", { type: "image/jpeg" })]);
+    });
+    // Closing Koach removes every photo, the one still being read too.
+    act(() => result.current.removePhoto());
+    expect(result.current.reading).toHaveLength(0);
+    await act(async () => {
+      finish();
+      await attaching;
+    });
+    expect(result.current.photos).toHaveLength(0);
+    expect(dropped).toContain("blob:late");
   });
 
   it("sends a failed photo Turn again with its ID and photo; removing the photo drops it", async () => {

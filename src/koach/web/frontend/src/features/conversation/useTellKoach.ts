@@ -1,6 +1,6 @@
 import { type Starter, StreamDropped, type ToolCallEvent, sendTurn } from "@/lib/agentStream";
 import { ApiError, apiFetch } from "@/lib/api";
-import { type MealPhoto, dropPhoto, readMealPhoto } from "@/lib/mealPhoto";
+import { type MealPhoto, dropPhoto, dropPreview, previewOf, readMealPhoto } from "@/lib/mealPhoto";
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -262,8 +262,12 @@ export function useTellKoach() {
   const [photoError, setPhotoError] = useState<string | null>(null);
   // The photos went with a Turn that asked a question, and go again with the answer.
   const [carried, setCarried] = useState(false);
-  // Photos chosen but still being read: a send waits for them, or they would miss it.
-  const [reading, setReading] = useState(0);
+  // Photos chosen but still being read, shown from the files as chosen: reading
+  // and shrinking one can take seconds on a busy device, and a send waits for
+  // them, or they would miss it.
+  const [reading, setReading] = useState<string[]>([]);
+  // Bumped when every photo is removed, so a read still running is let go.
+  const removals = useRef(0);
   // The interview or skill drafting under way: each answer carries it until a
   // reply offers the draft, or the person ends it (TDD R2 6.6).
   const [starter, setStarter] = useState<Starter | null>(null);
@@ -273,9 +277,16 @@ export function useTellKoach() {
   const attach = useCallback(
     async (files: File[]) => {
       setPhotoError(null);
-      setReading((n) => n + 1);
+      const previews = files.map(previewOf);
+      setReading((now) => [...now, ...previews]);
+      const removed = removals.current;
       try {
         const read = await Promise.all(files.map((file) => readMealPhoto(file)));
+        // Removed while being read, such as by closing Koach: it stays gone.
+        if (removals.current !== removed) {
+          for (const p of read) dropPhoto(p);
+          return;
+        }
         setPhotos((now) => {
           const kept = [...now, ...read].slice(0, MAX_PHOTOS);
           for (const extra of read.filter((p) => !kept.includes(p))) dropPhoto(extra);
@@ -287,7 +298,8 @@ export function useTellKoach() {
       } catch {
         setPhotoError("That photo couldn't be read. Try another photo.");
       } finally {
-        setReading((n) => n - 1);
+        setReading((now) => now.filter((url) => !previews.includes(url)));
+        for (const url of previews) dropPreview(url);
       }
     },
     [photos.length],
@@ -313,7 +325,7 @@ export function useTellKoach() {
     async (typed: string, starting?: Starter) => {
       const text = typed.trim();
       const sentStarter = starting ?? starter;
-      if ((!text && photos.length === 0) || busy.current || reading > 0) return;
+      if ((!text && photos.length === 0) || busy.current || reading.length > 0) return;
       busy.current = true;
       // The same words and photos after a failure are the same Turn (constitution 3.4).
       const resend =
@@ -471,8 +483,8 @@ export function useTellKoach() {
     photos,
     photoError,
     carried: carried && photos.length > 0,
-    /** A chosen photo is still being read, so Send waits. */
-    reading: reading > 0,
+    /** Previews of chosen photos still being read; Send waits for them. */
+    reading,
     attach,
     /** The interview or skill drafting under way, if any. */
     starter,
@@ -491,6 +503,10 @@ export function useTellKoach() {
     /** Drop one photo, or all; a failed send that carried them goes too. */
     removePhoto: useCallback((photo?: MealPhoto) => {
       setPhotoError(null);
+      if (!photo) {
+        removals.current += 1;
+        setReading([]);
+      }
       setPhotos((now) => (photo ? now.filter((p) => p !== photo) : []));
       setCarried(false);
       setFailure((now) => (now?.photos.length ? null : now));
