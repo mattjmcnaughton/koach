@@ -27,8 +27,12 @@ test.describe("signed out", () => {
 
   test("a visitor can request access from the sign-in page", async ({ page }) => {
     await page.goto("/sign-in");
+    // The email field waits behind a quiet link, so Sign in is the one card.
+    await expect(page.getByRole("textbox", { name: "Your email" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Request access" }).click();
     await shot(page, "request-access");
     const email = page.getByRole("textbox", { name: "Your email" });
+    await expect(email).toBeFocused();
     await email.fill("not-an-address");
     await page.getByRole("button", { name: "Request access" }).click();
     // The browser's own check stops it before Koach sees it.

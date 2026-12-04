@@ -76,7 +76,7 @@ test("You groups the agent's settings, and the agent mode saves", async ({ page 
   await expect(agent.getByRole("link", { name: /Model key/ })).toBeVisible();
   await expect(agent.getByRole("link", { name: /External agents/ })).toBeVisible();
   // What the person keeps is a ruled list; each row opens its own screen.
-  const keeps = page.getByRole("region", { name: "What you keep" });
+  const keeps = page.getByRole("region", { name: "Settings" });
   await expect(keeps.getByRole("link", { name: /Body weight/ })).toBeVisible();
   await expect(keeps.getByRole("link", { name: /Usual meals/ })).toBeVisible();
   await expect(keeps.getByRole("link", { name: /Progression rules/ })).toBeVisible();

@@ -1,7 +1,6 @@
 import { todayIn } from "@/features/log/measurements";
 import { ApiError, type ApiResult, apiFetch } from "@/lib/api";
 import type { components } from "@/lib/api.gen";
-import { sectionTitle } from "@/ui";
 import {
   type UseMutationResult,
   useMutation,
@@ -45,15 +44,12 @@ export function ProfileSection() {
     },
   });
   return (
-    <section
-      aria-labelledby="profile-title"
-      className="space-y-4 rounded-3xl bg-card p-4 shadow-soft"
-    >
-      <h2 id="profile-title" className={sectionTitle}>
+    <section aria-labelledby="profile-title" className="rounded-3xl bg-card p-4 shadow-soft">
+      <h2 id="profile-title" className="sr-only">
         Profile
       </h2>
       {profile.data ? (
-        <>
+        <div className="space-y-4">
           {/* Saved on its own from its sheet, so it sits outside the form. */}
           <HomeCityRow place={profile.data.home_place} />
           {/* Keyed on the saved values, so newer ones from the server (a change made on
@@ -64,7 +60,7 @@ export function ProfileSection() {
             saved={profile.data}
             save={save}
           />
-        </>
+        </div>
       ) : profile.isError ? (
         <div
           role="alert"

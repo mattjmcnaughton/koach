@@ -43,6 +43,7 @@ function SignIn() {
     refused && refused !== "not_allowed" ? refused : undefined,
   );
   const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(false);
 
   async function start(switchAccount: boolean) {
     setBusy(true);
@@ -67,7 +68,7 @@ function SignIn() {
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center gap-4 px-4 pt-safe pb-safe">
-      <header className="flex items-center gap-3 px-1">
+      <header className="flex items-center justify-center gap-3 px-1">
         <img src="/icons/favicon.svg" alt="" className="size-10" />
         <h1 className="font-display text-title font-medium md:text-3xl text-pine-strong">Koach</h1>
       </header>
@@ -126,22 +127,35 @@ function SignIn() {
           </button>
         </section>
       )}
-      {refused !== "not_allowed" && (
-        <section
-          aria-labelledby="request-title"
-          className="space-y-3 rounded-3xl bg-pine-soft/70 p-4"
-        >
-          <div>
-            <h2 id="request-title" className={sectionTitle}>
-              New to Koach?
-            </h2>
-            <p className="text-sm text-muted">
-              Koach is invite-only for now. Leave your email to ask for a place.
-            </p>
-          </div>
-          <RequestAccess />
-        </section>
-      )}
+      {refused !== "not_allowed" &&
+        (asking ? (
+          <section
+            aria-labelledby="request-title"
+            className="space-y-3 rounded-3xl bg-pine-soft/70 p-4"
+          >
+            <div>
+              <h2 id="request-title" className={sectionTitle}>
+                New to Koach?
+              </h2>
+              <p className="text-sm text-muted">
+                Koach is invite-only for now. Leave your email to ask for a place.
+              </p>
+            </div>
+            <RequestAccess autoFocus />
+          </section>
+        ) : (
+          // Audit 18: a quiet link under the card, not a second card competing with Sign in.
+          <p className="text-center text-sm text-muted">
+            New to Koach?{" "}
+            <button
+              type="button"
+              onClick={() => setAsking(true)}
+              className="tap-44 font-semibold text-pine-strong underline underline-offset-2"
+            >
+              Request access
+            </button>
+          </p>
+        ))}
     </div>
   );
 }
