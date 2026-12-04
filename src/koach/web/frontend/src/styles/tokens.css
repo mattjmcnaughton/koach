@@ -77,9 +77,10 @@
   --color-cream-deep: #252d29;
   --color-card: #1a211e;
   --color-ink: #e7ece8;
-  --color-muted: #a8b2ac;
-  /* 6.5:1 on the card, so placeholders and hints read clearly on dark sheets. */
-  --color-faint: #97a19b;
+  /* 9.3:1 on the card: secondary text, often 12px, reads beside ink (13.7:1). */
+  --color-muted: #bcc5bf;
+  /* 7.5:1 on the card, so placeholders and hints read clearly on dark sheets. */
+  --color-faint: #a8b2ac;
   --color-line: #2a322e;
   --color-line-strong: #3c4641;
   --color-edge: #6e7872;

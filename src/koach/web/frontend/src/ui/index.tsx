@@ -13,6 +13,8 @@ const press =
 
 export const primaryButton = `tap-44 inline-flex min-h-10 items-center justify-center gap-1.5 rounded-2xl bg-pine px-4 text-sm font-semibold text-on-pine ${press} [@media(hover:hover)]:hover:brightness-110`;
 export const secondaryButton = `tap-44 inline-flex min-h-10 items-center justify-center gap-1.5 rounded-2xl bg-cream-deep px-4 text-sm font-semibold text-ink ${press} [@media(hover:hover)]:hover:bg-line`;
+/** Text on a plum offer block: ghost, in ink rather than pine. */
+export const inkTextButton = `tap-44 inline-flex min-h-10 items-center gap-1 rounded-2xl px-2.5 text-sm font-semibold text-ink ${press} [@media(hover:hover)]:hover:bg-card/60`;
 export const ghostButton = `tap-44 inline-flex min-h-10 items-center gap-1 rounded-2xl px-2.5 text-sm font-semibold text-pine-strong ${press} [@media(hover:hover)]:hover:bg-pine-soft`;
 export const dangerButton = `tap-44 inline-flex min-h-10 items-center justify-center rounded-2xl px-2.5 text-sm font-semibold text-danger ${press} [@media(hover:hover)]:hover:bg-danger-soft`;
 

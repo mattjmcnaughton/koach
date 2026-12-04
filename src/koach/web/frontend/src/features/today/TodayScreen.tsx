@@ -430,7 +430,12 @@ function Plans({ today, units, goals }: { today: string; units: Units; goals: Go
           <article
             key={item.id}
             aria-label={planTitle(item)}
-            className="rounded-3xl bg-card p-2 shadow-soft"
+            // Rest is its own tinted row, not a box inside a white card.
+            className={
+              item.kind === "rest"
+                ? "rounded-3xl [&_li]:rounded-3xl [&_li>button]:rounded-3xl [&_li>button]:px-4 [&_li>button]:py-3"
+                : "rounded-3xl bg-card p-2 shadow-soft"
+            }
           >
             <ul>
               <PlanRow

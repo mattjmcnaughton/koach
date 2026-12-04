@@ -1,7 +1,7 @@
 import { SafeText } from "@/components/SafeText";
 import { AGENT_NAME } from "@/features/conversation/conversation";
 import { ApiError, apiFetch } from "@/lib/api";
-import { ghostButton, primaryButton } from "@/ui";
+import { inkTextButton, primaryButton } from "@/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { MarkdownLine } from "./MarkdownLine";
@@ -179,7 +179,7 @@ export function OfferCard({
               type="button"
               disabled={busy}
               onClick={() => decline.mutate()}
-              className={ghostButton}
+              className={inkTextButton}
             >
               Not now
             </button>
