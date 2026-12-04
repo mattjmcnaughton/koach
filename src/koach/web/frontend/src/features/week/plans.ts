@@ -37,6 +37,31 @@ export function linkedEntries(items: PlanItem[]): Set<string> {
   return new Set(items.flatMap((p) => (p.outcome?.entry_id ? [p.outcome.entry_id] : [])));
 }
 
+/**
+ * A day's mark in Week's strip (mock 3): done once a workout is recorded or a
+ * planned one is done in part or whole; otherwise planned while a workout
+ * waits; otherwise rest when rest is planned. A skipped plan marks nothing.
+ */
+export type DayMark = "done" | "planned" | "rest" | null;
+export function dayMark(plans: DayPlans, recorded: number): DayMark {
+  const did = (p: PlanItem) =>
+    p.outcome?.outcome === "done" || p.outcome?.outcome === "partly_done";
+  if (recorded > 0 || plans.workouts.some(did)) return "done";
+  if (plans.workouts.some((p) => !p.outcome)) return "planned";
+  if (plans.rest) return "rest";
+  return null;
+}
+
+/** "2 sessions recorded, 4 planned to come": the week in one line (mock 3). */
+export function weekSummary(recorded: number, toCome: number): string {
+  const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+  const parts = [
+    ...(recorded ? [`${count(recorded, "session")} recorded`] : []),
+    ...(toCome ? [`${toCome} planned to come`] : []),
+  ];
+  return parts.length ? parts.join(", ") : "Nothing recorded or planned yet";
+}
+
 export const OUTCOME_LABELS: Record<OutcomeKind, string> = {
   done: "Done",
   partly_done: "Partly done",

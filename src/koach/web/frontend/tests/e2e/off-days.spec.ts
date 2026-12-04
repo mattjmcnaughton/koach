@@ -255,7 +255,6 @@ test("Week: the confirmation sheet lists the plans, refreshes on a conflict, and
   await shot(page, "week-clear-off-day");
   await row.getByRole("button", { name: "Cancel day off" }).click();
   await expect(row.getByText("Off day", { exact: true })).toHaveCount(0);
-  await expect(row.getByText("Open", { exact: true })).toBeVisible();
   // Clearing brings back nothing that was removed.
   await expect(row).not.toContainText("Easy run");
   await page.close();

@@ -41,9 +41,44 @@ export function OutcomePill({ item, today }: { item: PlanItem; today: string }) 
       </span>
     );
   }
+  // Still to come, the ring before the title says so; a day that has come
+  // without a record says that in words.
+  if (item.local_date > today) return null;
   return (
     <span className={`${PILL} border border-dashed border-edge py-px font-medium text-muted`}>
-      {item.local_date > today ? "Planned" : "Not recorded"}
+      Not recorded
+    </span>
+  );
+}
+
+/** What a plan item is, before its title: ✓ done in part or whole, ☾ rest, ○ to do. */
+function PlanMark({ item, today }: { item: PlanItem; today: string }) {
+  const kind = item.outcome?.outcome;
+  if (kind === "done" || kind === "partly_done") {
+    return (
+      <span
+        aria-hidden="true"
+        className="grid size-6 shrink-0 place-items-center rounded-full bg-pine text-xs font-bold text-on-pine"
+      >
+        ✓
+      </span>
+    );
+  }
+  // Still to come, it is "Planned" to a screen reader, as the pill was.
+  const todo = !item.outcome && item.local_date > today;
+  return (
+    <span className="grid size-6 shrink-0 place-items-center">
+      {item.kind === "rest" ? (
+        <span aria-hidden="true" className="text-sm text-sky">
+          ☾
+        </span>
+      ) : (
+        <span
+          aria-hidden="true"
+          className="size-4 rounded-full border-[1.5px] border-pine-strong"
+        />
+      )}
+      {todo && <span className="sr-only">Planned</span>}
     </span>
   );
 }
@@ -153,11 +188,12 @@ export function PlanRow({
       <button
         type="button"
         onClick={() => onOpen(item)}
-        aria-label={`${title}, ${longDate(item.local_date)}`}
+        aria-label={`${title}, ${longDate(item.local_date)}${!item.outcome && item.local_date > today ? ", planned" : ""}`}
         className={`flex min-h-11 w-full items-center gap-3 rounded-2xl px-2 py-1.5 text-left transition-colors ${
           rest ? "[@media(hover:hover)]:hover:bg-card/60" : "[@media(hover:hover)]:hover:bg-cream"
         }`}
       >
+        <PlanMark item={item} today={today} />
         <span className="min-w-0 flex-1">
           <span
             className={`block font-display text-base leading-tight font-semibold ${rest ? "text-sky" : ""}`}

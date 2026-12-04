@@ -172,12 +172,12 @@ function SidebarFoot() {
       {season && week !== null && (
         <Link to="/season" className="block">
           <span className="block font-display text-base font-medium">{season.name}</span>
-          <span className="block text-xs text-muted">
+          <span className="block text-sm text-muted">
             Week {week}
             {weeks ? ` of ${weeks}` : ""}
           </span>
           {weeks ? (
-            <span className="mt-2 block h-1 overflow-hidden rounded-full bg-cream-deep">
+            <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-line-strong">
               <span
                 className="block h-full rounded-full bg-pine"
                 style={{ width: `${Math.min(100, (week / weeks) * 100)}%` }}
@@ -187,7 +187,7 @@ function SidebarFoot() {
         </Link>
       )}
       {me.data && (
-        <p className="truncate border-t border-line pt-3 text-xs text-faint">{me.data.email}</p>
+        <p className="truncate border-t border-line pt-3 text-xs text-muted">{me.data.email}</p>
       )}
     </div>
   );

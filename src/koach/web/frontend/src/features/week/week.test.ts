@@ -2,7 +2,7 @@ import type { Entry } from "@/features/log/measurements";
 import { describe, expect, it } from "vitest";
 import { addDays, weekLabel, weekStart } from "./dates";
 import { shownDays } from "./log";
-import { type PlanItem, planOffers, plansByDate } from "./plans";
+import { type PlanItem, dayMark, planOffers, plansByDate, weekSummary } from "./plans";
 
 describe("weekStart", () => {
   it("is the Monday of the week, Sunday included in the week before it", () => {
@@ -156,5 +156,40 @@ describe("planOffers", () => {
     );
     // A session of another type matches no planned workout, so rest is offered.
     expect(planOffers(plans, [run])).toEqual(new Map([[rest.id, "r1"]]));
+  });
+});
+
+describe("dayMark", () => {
+  const day = "2026-11-24";
+  const marked = (items: PlanItem[], recorded = 0) => dayMark(plansByDate(items)(day), recorded);
+  const outcome = (kind: "done" | "partly_done" | "skipped" | "replaced") =>
+    ({ ...done("x", day), outcome: kind }) as NonNullable<PlanItem["outcome"]>;
+
+  it("is done once a workout is recorded, planned or not, even beside planned rest", () => {
+    expect(marked([], 1)).toBe("done");
+    expect(marked([plan("rest", day)], 1)).toBe("done");
+    expect(marked([{ ...plan("workout", day), outcome: outcome("partly_done") }])).toBe("done");
+  });
+
+  it("is planned while a workout waits, and a skipped one doesn't count as done", () => {
+    expect(marked([plan("workout", day), plan("rest", day)])).toBe("planned");
+    expect(marked([{ ...plan("workout", day), outcome: outcome("skipped") }])).toBe(null);
+    expect(
+      marked([{ ...plan("workout", day), outcome: outcome("skipped") }, plan("rest", day)]),
+    ).toBe("rest");
+  });
+
+  it("is rest for planned rest alone, and nothing for an empty day", () => {
+    expect(marked([plan("rest", day)])).toBe("rest");
+    expect(marked([])).toBe(null);
+  });
+});
+
+describe("weekSummary", () => {
+  it("counts sessions with their plural and what is planned to come", () => {
+    expect(weekSummary(2, 4)).toBe("2 sessions recorded, 4 planned to come");
+    expect(weekSummary(1, 0)).toBe("1 session recorded");
+    expect(weekSummary(0, 1)).toBe("1 planned to come");
+    expect(weekSummary(0, 0)).toBe("Nothing recorded or planned yet");
   });
 });

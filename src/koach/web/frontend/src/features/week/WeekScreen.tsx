@@ -17,7 +17,7 @@ import { WorkoutsSheet } from "@/features/training/WorkoutsSheet";
 import { Credit, DayForecast, useForecast } from "@/features/weather/Weather";
 import type { Day } from "@/features/weather/forecast";
 import { apiFetch } from "@/lib/api";
-import { screenTitle, sectionTitle } from "@/ui";
+import { card, screenTitle, secondaryButton, sectionTitle } from "@/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
@@ -25,7 +25,15 @@ import { Earlier } from "./Earlier";
 import { PlanList } from "./PlanRows";
 import { addDays, longDate, weekDays, weekLabel, weekStart, weekdayShort } from "./dates";
 import { byDate, readWeek } from "./log";
-import { type DayPlans, isOpen, linkedEntries, planOffers, plansByDate } from "./plans";
+import {
+  type DayMark,
+  type DayPlans,
+  dayMark,
+  linkedEntries,
+  planOffers,
+  plansByDate,
+  weekSummary,
+} from "./plans";
 
 // Week (UI-5): the week's habits, then one card of seven day rows with a
 // single "+" each, then Earlier (UI-6). The screen makes a fixed set of reads
@@ -58,24 +66,20 @@ export function WeekScreen() {
   const thisWeek = weekStart(today);
   const step = (days: number) => setShown(addDays(start, days));
   const stepClass =
-    "inline-flex size-11 items-center justify-center rounded-2xl bg-cream-deep text-ink transition-colors [@media(hover:hover)]:hover:bg-line";
+    "grid size-11 place-items-center rounded-full text-ink transition-colors [@media(hover:hover)]:hover:bg-cream-deep";
 
   return (
     <div className="space-y-4">
       <header className="flex items-end justify-between gap-2 pt-2">
         <div>
-          <h1 className={screenTitle}>Week</h1>
-          <p className="text-sm text-muted">
+          <p className="text-xs font-medium text-muted">
             {start === thisWeek ? `This week · ${weekLabel(start)}` : weekLabel(start)}
           </p>
+          <h1 className={screenTitle}>Week</h1>
         </div>
-        <div className="flex gap-2">
+        <div className="flex items-center gap-1">
           {start !== thisWeek && (
-            <button
-              type="button"
-              onClick={() => setShown(thisWeek)}
-              className="inline-flex min-h-11 items-center rounded-2xl bg-cream-deep px-4 text-sm font-semibold transition-colors [@media(hover:hover)]:hover:bg-line"
-            >
+            <button type="button" onClick={() => setShown(thisWeek)} className={secondaryButton}>
               This week
             </button>
           )}
@@ -116,10 +120,42 @@ function WeekBody({ start, today, units }: { start: string; today: string; units
   // Each day the forecast holds shows its icon, high and low (T78).
   const forecast = useForecast();
   const weatherOn = (date: string) => (forecast.kind === "ready" ? forecast.day(date) : undefined);
+  // Sessions recorded, and workouts marked done without one, so the line
+  // agrees with the strip's dots.
+  const recordedOn = (date: string) =>
+    (days.get(date) ?? []).filter((e) => e.kind === "training_session").length +
+    plans(date).workouts.filter(
+      (p) =>
+        !p.outcome?.entry_id &&
+        (p.outcome?.outcome === "done" || p.outcome?.outcome === "partly_done"),
+    ).length;
+  const recorded = weekDays(start).reduce((n, date) => n + recordedOn(date), 0);
+  const toCome = items.filter(
+    (p) => p.kind !== "rest" && !p.outcome && p.local_date >= today,
+  ).length;
 
   return (
     <>
-      <WeekHabits start={start} current={start === weekStart(today)} />
+      {log.data && (
+        <>
+          <WeekStrip
+            start={start}
+            today={today}
+            markOf={(date) => dayMark(plans(date), recordedOn(date))}
+          />
+          <section aria-label="The week so far" className={`${card} flex items-center gap-3 py-3`}>
+            <p className="min-w-0 flex-1 text-sm font-semibold">{weekSummary(recorded, toCome)}</p>
+            <Link
+              to="/week/review"
+              search={{ week: start }}
+              aria-label="Review this week"
+              className={secondaryButton}
+            >
+              Review
+            </Link>
+          </section>
+        </>
+      )}
       <section
         aria-label={`Days, ${weekLabel(start)}`}
         className="overflow-hidden rounded-3xl bg-card shadow-soft"
@@ -162,14 +198,7 @@ function WeekBody({ start, today, units }: { start: string; today: string; units
         weekDays(start).some((date) => date >= today && weatherOn(date)) && (
           <Credit forecast={forecast.forecast} className="-mt-2 px-4" />
         )}
-      <Link
-        to="/week/review"
-        search={{ week: start }}
-        className="flex min-h-12 items-center gap-3 rounded-3xl bg-card px-4 text-sm font-semibold shadow-soft transition-colors [@media(hover:hover)]:hover:bg-cream"
-      >
-        <span className="flex-1">Review this week</span>
-        <Chevron />
-      </Link>
+      <WeekHabits start={start} current={start === weekStart(today)} />
       <TrainingSetup />
       <Earlier before={start} today={today} units={units} onOpen={setOpen} />
       <EntrySheet open={open} units={units} onClose={() => setOpen(null)} />
@@ -261,7 +290,6 @@ function DayRow({
               Off day
             </span>
           )}
-          {isOpen(plans) && off === false && <span className="text-xs text-faint">Open</span>}
         </div>
         <DayForecast day={weather} />
         {count > 0 && (
@@ -401,6 +429,59 @@ function DayRow({
       )}
       {offDay.sheet}
     </li>
+  );
+}
+
+const MARKS: Record<NonNullable<DayMark>, { dot: string; label: string }> = {
+  done: { dot: "bg-pine", label: "a workout recorded" },
+  planned: { dot: "border-[1.5px] border-pine-strong", label: "a workout planned" },
+  rest: { dot: "bg-sky", label: "rest planned" },
+};
+
+// The week at a glance (mock 3, A11): seven days with a dot each, filled for
+// a workout done, hollow for one planned, sky for rest; today is tinted.
+function WeekStrip({
+  start,
+  today,
+  markOf,
+}: {
+  start: string;
+  today: string;
+  markOf: (date: string) => DayMark;
+}) {
+  return (
+    <ol aria-label="The week at a glance" className="grid grid-cols-7 gap-1">
+      {weekDays(start).map((date) => {
+        const mark = markOf(date);
+        const isToday = date === today;
+        return (
+          <li
+            key={date}
+            aria-current={isToday ? "date" : undefined}
+            className={`flex flex-col items-center gap-1 rounded-2xl py-2 ${isToday ? "bg-pine-soft" : ""}`}
+          >
+            <span className="sr-only">
+              {longDate(date)}
+              {isToday ? ", today" : ""}
+              {mark ? `, ${MARKS[mark].label}` : ""}
+            </span>
+            <span
+              className={`text-2xs font-semibold ${isToday ? "text-pine-strong" : "text-muted"}`}
+              aria-hidden="true"
+            >
+              {weekdayShort(date)}
+            </span>
+            <span aria-hidden="true" className="text-base font-semibold tabular-nums">
+              {Number(date.slice(8))}
+            </span>
+            <span
+              aria-hidden="true"
+              className={`size-2 rounded-full ${mark ? MARKS[mark].dot : ""}`}
+            />
+          </li>
+        );
+      })}
+    </ol>
   );
 }
 
