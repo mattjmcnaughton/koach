@@ -1,0 +1,117 @@
+name: Nightly
+# The whole Playwright suite, at phone and desktop sizes, every night. The app
+# runs on the stub model and the fake Open-Meteo, as in ci.yml, so a run costs CI
+# minutes and no model or weather calls.
+on:
+  schedule:
+    - cron: "17 7 * * *" # 02:17 New York (03:17 in summer)
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write # to open or comment on the nightly-failure issue
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      # The specs that film their phone run (splits, outside agents) do so.
+      E2E_VIDEO: "1"
+      MODEL_BUILT_IN_AGENT: stub
+      PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ github.workspace }}/results.json
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start Keycloak
+        run: |
+          docker run -d --name keycloak -p 8180:8080 \
+            -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD=admin \
+            -v "$PWD/tests/keycloak:/opt/keycloak/data/import:ro" \
+            quay.io/keycloak/keycloak:26.8.2 start-dev --import-realm
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.12.3"
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: pnpm/action-setup@v4
+        with:
+          version: "11.21.0"
+      - run: uv sync --dev --frozen
+      - run: pnpm --dir src/koach/web/frontend install --frozen-lockfile
+      # The same cached Chromium as ci.yml's e2e job.
+      - id: playwright
+        run: echo "version=$(pnpm --dir src/koach/web/frontend exec playwright --version)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      - run: pnpm --dir src/koach/web/frontend exec playwright install chromium
+      - name: Wait for Keycloak
+        run: |
+          timeout 180 sh -c 'until curl -fs http://localhost:8180/realms/koach/.well-known/openid-configuration > /dev/null; do sleep 2; done' \
+            || (docker logs keycloak; exit 1)
+      - name: Prepare the e2e database
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 \
+            -c "CREATE ROLE koach_app NOSUPERUSER NOCREATEDB NOCREATEROLE" \
+            -c "CREATE DATABASE koach"
+          uv run alembic upgrade head
+      - name: Run Playwright at phone and desktop sizes
+        working-directory: src/koach/web/frontend
+        run: pnpm exec playwright test --reporter=list,json
+
+      # On failure: clips from the failing tests' traces, uploaded with the
+      # traces and error context, without the saved sign-in cookie.
+      - if: failure()
+        run: scripts/trace-clips.sh src/koach/web/frontend/node_modules/.cache/playwright
+      - if: failure()
+        id: upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-failures
+          path: |
+            src/koach/web/frontend/node_modules/.cache/playwright/
+            !src/koach/web/frontend/node_modules/.cache/playwright/signed-in.json
+          retention-days: 14
+      # One open issue collects the failures: the first failing night opens it,
+      # later ones comment on it, and closing it starts a new one next time.
+      - if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          CLIPS_URL: ${{ steps.upload.outputs.artifact-url }}
+        run: |
+          results=$PLAYWRIGHT_JSON_OUTPUT_NAME
+          if [ -f "$results" ]; then
+            failing=$(jq -r '[.. | objects | select(has("specs")) | .specs[] | select(.ok | not) | . as $s
+              | .tests[] | select(.status == "unexpected")
+              | "- `\($s.file):\($s.line)` \($s.title) [\(.projectName)]"] | unique | .[]' "$results")
+          fi
+          body=$(printf '%s\n\n%s\n\n%s\n%s\n' \
+            "Nightly e2e failed on $(date -u +%F) at ${GITHUB_SHA::7}." \
+            "${failing:-No failing specs were reported; the run broke before or outside the tests.}" \
+            "Run: $RUN_URL" \
+            "Clips, traces and error context: ${CLIPS_URL:-none uploaded}")
+          issue=$(gh issue list --label nightly-failure --state open --limit 1 --json number --jq '.[0].number')
+          if [ -n "$issue" ]; then
+            gh issue comment "$issue" --body "$body"
+          else
+            gh issue create --title "Nightly e2e failing" --label nightly-failure --label bug --label infra --body "$body"
+          fi
