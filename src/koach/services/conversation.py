@@ -717,7 +717,9 @@ async def _converse(
 
     from koach.agents.instructions import KoachDeps
     from koach.agents.koach import koach
+    from koach.domain.dates import local_date
     from koach.services.tools import clarify
+    from koach.services.training_digest import training_digest
 
     profile = await get_profile(sessions, actor.user_id)
     person_instructions = await get_instructions(sessions, actor.user_id)
@@ -731,13 +733,17 @@ async def _converse(
             time_zone=profile.time_zone,
             photos=photos,
         )
+    now = datetime.now(UTC)
     deps = KoachDeps(
         agent_mode=profile.agent_mode,
-        now=datetime.now(UTC),
+        now=now,
         time_zone=profile.time_zone,
         instructions=person_instructions.text,
         skills=tuple(skills),
         starter=starter,
+        training=await training_digest(
+            sessions, actor.user_id, local_date(now, profile.time_zone)
+        ),
     )
     positions = itertools.count()
     tools = toolset(reply, sessions, actor, positions)
@@ -786,6 +792,13 @@ async def _converse(
     return str(output)
 
 
+# The plan writes a suggestion offers. In a suggestion Turn every write is
+# drafted, never run (services/tools), so these only show the agent their
+# arguments: without them it guessed the names offer_changes needs, and every
+# offer was refused (tailoring spike).
+SUGGESTION_DRAFTS = ("revise_planned_workout", "edit_later_weeks", "edit_template")
+
+
 def toolset(
     reply: _Reply,
     sessions: async_sessionmaker[AsyncSession],
@@ -796,8 +809,9 @@ def toolset(
 ):
     """The catalog as pydantic-ai tools for one reply, numbered as they are called.
 
-    `offer_only` leaves the read tools and `offer_changes`: a suggestion's
-    (TDD R2 7).
+    `offer_only` leaves a suggestion's tools (TDD R2 7): the reads,
+    `offer_changes` and `SUGGESTION_DRAFTS`, which the write wrapper drafts
+    into its offer.
     """
     from pydantic_ai.tools import Tool
     from pydantic_ai.toolsets import FunctionToolset
@@ -835,7 +849,9 @@ def toolset(
         [
             wrap(tool)
             for tool in CATALOG.values()
-            if not offer_only or not tool.writes or tool.name == OFFER_CHANGES
+            if not offer_only
+            or not tool.writes
+            or tool.name in (OFFER_CHANGES, *SUGGESTION_DRAFTS)
         ]
     )
 

@@ -342,12 +342,10 @@ async def test_a_qualifying_session_starts_one_suggestion_that_offers_the_next_w
         }
     assert loads == {MONDAY: {Decimal("61.2")}, NEXT_MONDAY: {Decimal("63.5")}}
 
-    # The suggestion agent's only write tool is offer_changes, on every request.
-    assert tools and all(
-        "offer_changes" in seen
-        and not seen & set(conversation.CATALOG) - _reads() - {"offer_changes"}
-        for seen in tools
-    )
+    # The suggestion agent's writes are offer_changes and the plan writes it
+    # drafts, on every request.
+    drafts = {"offer_changes", *conversation.SUGGESTION_DRAFTS}
+    assert tools and all(seen - _reads() == drafts for seen in tools)
 
 
 def _reads() -> set[str]:

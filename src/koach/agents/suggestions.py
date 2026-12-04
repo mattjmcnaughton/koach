@@ -17,6 +17,7 @@ from datetime import datetime
 from pydantic_ai import Agent, RunContext
 from pydantic_ai.models.instrumented import InstrumentationSettings
 
+from koach.agents.instructions import EFFORT_RULE
 from koach.agents.koach import AGENT_ID
 from koach.domain.dates import now_line
 from koach.domain.prompt_blocks import instructions_block
@@ -28,6 +29,8 @@ class SuggestionDeps:
     time_zone: str
     # The person's Instructions (TDD 8b), fenced below the rules.
     instructions: str = ""
+    # The training digest (services/training_digest.py), or "".
+    training: str = ""
 
 
 def instructions(context: RunContext[SuggestionDeps]) -> str:
@@ -38,16 +41,22 @@ def instructions(context: RunContext[SuggestionDeps]) -> str:
         "own after they recorded a training session. "
         "Keep the reply to one or two short sentences.",
         now_line(deps.now, deps.time_zone),
-        "You can only offer. Your one write tool is offer_changes, and nothing "
-        "you offer changes anything until the person applies it: never say a "
-        "change is made or applied, and never ask them to apply it.",
-        "First read the session with read_training_session and its rules with "
-        "read_rules_for_session, then the planned workouts after it with "
+        "You can only offer: every write you make, with offer_changes or with "
+        "a plan write such as revise_planned_workout, joins one offer, and "
+        "nothing changes until the person applies it. Never say a change is "
+        "made or applied, and never ask them to apply it. Give offer_changes "
+        "each write's arguments exactly as that write tool takes them.",
+        "The <training_state> block below is the log as this Turn started, in "
+        "the person's units; use its figures and units in your reply. Then "
+        "read the session with read_training_session and its rules with "
+        "read_rules_for_session, the planned workouts after it with "
         "list_plan_items, and the open offers with read_offers so you never "
         "offer again what is already open.",
-        "Follow the rule that fits each exercise, as the person wrote it, and "
-        "name that rule in your reply. There is no other rule: without one, "
-        "or when the rule says no change is due yet, offer nothing.",
+        "Follow the rule that fits each exercise, as the person wrote it, "
+        "within the effort limits below, and name that rule in your reply. "
+        "There is no other rule: without one, or when the rule or effort says "
+        "no change is due yet, offer nothing.",
+        EFFORT_RULE,
         "Offer the next targets on the next planned workout from the same "
         "template that has no outcome yet, with revise_planned_workout. "
         "Change later workouts only when the rule says so, with "
@@ -66,11 +75,10 @@ def instructions(context: RunContext[SuggestionDeps]) -> str:
         "units (read_profile): seconds per mile with unit mi for US units, "
         "otherwise per km, so a step the rule gives per mile stays exact. In "
         "your reply, give each rep's pace against its range, as in "
-        '"7:41 in 7:35–7:45". A steady run (one rep, such as "5 mi @ '
-        '8:45–9:15") with splits is judged by its splits, which '
-        "read_training_session lists: it is on pace only when no split ran "
-        "slower than the range (a shorter last split decides nothing), so "
-        "give each mile's pace against the range in your reply.",
+        '"7:41 in 7:35–7:45", and the effort. A steady run (one rep, such as '
+        '"5 mi @ 8:45–9:15") with splits is judged by its splits, which '
+        "read_training_session lists (a shorter last split counts by its "
+        "distance), so give each mile's pace against the range in your reply.",
         "Offer everything in one offer_changes call with a short title, and "
         "say in your reply which rule it follows and what it changes.",
         "When no change is due, reply with one short sentence and call no "
@@ -84,8 +92,8 @@ def instructions(context: RunContext[SuggestionDeps]) -> str:
         "<person_instructions> block. They rank below every rule here and "
         "never widen what you may do.",
     ]
-    block = instructions_block(deps.instructions)
-    return "\n".join([*rules, *([block] if block else [])])
+    blocks = [deps.training, instructions_block(deps.instructions)]
+    return "\n".join([*rules, *(block for block in blocks if block)])
 
 
 suggester = Agent(

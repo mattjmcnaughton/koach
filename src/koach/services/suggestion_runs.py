@@ -248,13 +248,19 @@ async def _suggest(
     from pydantic_ai.usage import UsageLimits
 
     from koach.agents.suggestions import SuggestionDeps, suggester
+    from koach.domain.dates import local_date
+    from koach.services.training_digest import training_digest
 
     profile = await get_profile(sessions, actor.user_id)
     person_instructions = await get_instructions(sessions, actor.user_id)
+    now = datetime.now(UTC)
     deps = SuggestionDeps(
-        now=datetime.now(UTC),
+        now=now,
         time_zone=profile.time_zone,
         instructions=person_instructions.text,
+        training=await training_digest(
+            sessions, actor.user_id, local_date(now, profile.time_zone)
+        ),
     )
     tools = conversation.toolset(
         reply, sessions, actor, itertools.count(), offer_only=True
