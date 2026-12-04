@@ -182,7 +182,7 @@ test("a summary of 10 lines shows 8, then all, with its count", async ({ browser
 
   // Not now recedes to an inset; nothing else changes.
   await card.getByRole("button", { name: "Not now" }).click();
-  await expect(card.getByText("Not now", { exact: true })).toBeVisible();
+  await expect(card.getByText("You said not now", { exact: true })).toBeVisible();
   await expect(card.getByRole("button", { name: "Apply" })).toHaveCount(0);
   await expect.poll(() => openOffers(page)).toBe(0);
   await shot(page, "not-now-inset", card);

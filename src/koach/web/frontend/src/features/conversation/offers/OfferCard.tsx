@@ -195,8 +195,9 @@ export function OfferCard({
         </p>
       )}
       {current.status === "declined" && (
-        <p className="mt-1.5 text-xs font-semibold text-muted">
-          {current.disconnected ? `Closed: ${agentName} was disconnected` : "Not now"}
+        // History, not a control: plain muted words, as mock 6 reads it.
+        <p className="mt-1.5 text-xs text-muted">
+          {current.disconnected ? `Closed: ${agentName} was disconnected` : "You said not now"}
         </p>
       )}
       {current.status === "refused" && (

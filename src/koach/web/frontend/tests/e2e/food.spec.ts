@@ -145,6 +145,7 @@ test("Today records meals with portions or totals, drinks and usual meals", asyn
 
   // You lists the usual meal; editing it leaves meals already recorded alone.
   await page.goto("/you");
+  await page.getByRole("link", { name: /Usual meals/ }).click();
   const usual = page.getByRole("region", { name: "Usual meals" });
   await expect(usual.getByText("Rolled oats, Mixed berries")).toBeVisible();
   await shot(page, "food-usual-meals");

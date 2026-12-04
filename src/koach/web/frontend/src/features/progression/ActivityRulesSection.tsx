@@ -1,6 +1,6 @@
 import { ACTIVITIES, type ActivityType, activityLabel } from "@/features/training/training";
 import { ApiError } from "@/lib/api";
-import { FailureNote, Field, Sheet, dangerButton, inputClass, sectionTitle } from "@/ui";
+import { FailureNote, Field, Sheet, dangerButton, inputClass } from "@/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { MAX_RULE, type Rule, ruleFor, rulesKey, useRules, writeRule } from "./rules";
@@ -16,14 +16,14 @@ export function ActivityRulesSection() {
   return (
     <section aria-labelledby="rules-title" className="rounded-3xl bg-card p-4 shadow-soft">
       <div className="flex items-center justify-between gap-2">
-        <h2 id="rules-title" className={sectionTitle}>
+        <h2 id="rules-title" className="sr-only">
           Progression rules
         </h2>
         {rules.data && free.length > 0 && (
           <button
             type="button"
             onClick={() => setOpen("new")}
-            className="-mr-2 inline-flex min-h-11 items-center gap-1 rounded-2xl px-3 text-sm font-semibold text-pine-strong [@media(hover:hover)]:hover:bg-pine-soft"
+            className="-mr-2 ml-auto inline-flex min-h-11 items-center gap-1 rounded-2xl px-3 text-sm font-semibold text-pine-strong [@media(hover:hover)]:hover:bg-pine-soft"
           >
             <span aria-hidden="true">+</span> Add rule
           </button>

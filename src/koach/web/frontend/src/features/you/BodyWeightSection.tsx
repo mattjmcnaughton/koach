@@ -8,7 +8,6 @@ import {
 } from "@/features/log/measurements";
 import { shortDate } from "@/features/season/format";
 import { apiFetch } from "@/lib/api";
-import { sectionTitle } from "@/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
@@ -23,7 +22,7 @@ export function BodyWeightSection() {
         <Weights today={todayIn(profile.data.time_zone)} units={profile.data.units} />
       ) : (
         <>
-          <h2 id="weight-title" className={sectionTitle}>
+          <h2 id="weight-title" className="sr-only">
             Body weight
           </h2>
           <p className="mt-1 text-sm text-muted">
@@ -43,13 +42,13 @@ function Weights({ today, units }: { today: string; units: Units }) {
   return (
     <>
       <div className="flex items-center justify-between gap-2">
-        <h2 id="weight-title" className={sectionTitle}>
+        <h2 id="weight-title" className="sr-only">
           Body weight
         </h2>
         <button
           type="button"
           onClick={() => setSheet({})}
-          className="-mr-2 inline-flex min-h-11 items-center gap-1 rounded-2xl px-3 text-sm font-semibold text-pine-strong transition-colors [@media(hover:hover)]:hover:bg-pine-soft"
+          className="-mr-2 ml-auto inline-flex min-h-11 items-center gap-1 rounded-2xl px-3 text-sm font-semibold text-pine-strong transition-colors [@media(hover:hover)]:hover:bg-pine-soft"
         >
           <svg viewBox="0 0 24 24" aria-hidden="true" className="size-4" fill="none">
             <path

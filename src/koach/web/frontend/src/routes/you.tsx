@@ -1,12 +1,8 @@
-import { UsualMealsSection } from "@/features/food/UsualMealsSection";
-import { ActivityRulesSection } from "@/features/progression/ActivityRulesSection";
 import { AgentSection } from "@/features/you/AgentSection";
 import { AppearanceSection } from "@/features/you/AppearanceSection";
-import { BodyWeightSection } from "@/features/you/BodyWeightSection";
 import { DeleteDataSection } from "@/features/you/DeleteDataSection";
-import { ProcessorsSection } from "@/features/you/ProcessorsSection";
 import { ProfileSection } from "@/features/you/ProfileSection";
-import { RemindersSection } from "@/features/you/RemindersSection";
+import { RecordsSection } from "@/features/you/RecordsSection";
 import { CalorieSection } from "@/features/you/calories/CalorieSection";
 import { signOut, signedIn } from "@/lib/session";
 import { screenTitle, sectionTitle } from "@/ui";
@@ -18,8 +14,9 @@ export const Route = createFileRoute("/you")({
   component: You,
 });
 
-// You (UI-8): the person, then what they record with, then the agent, then
-// where data goes and the account. One column at every width (design.md, Layout).
+// You (UI-8, audit 18): the person and their calories, then a ruled list of what
+// they keep, each row opening its own screen, then the agent, the look, and the
+// account. One column at every width (design.md, Layout).
 function You() {
   const me = Route.useLoaderData();
   const [failed, setFailed] = useState(false);
@@ -30,14 +27,10 @@ function You() {
         <h1 className={screenTitle}>You</h1>
       </header>
       <ProfileSection />
-      <AppearanceSection />
-      <RemindersSection />
-      <BodyWeightSection />
       <CalorieSection />
-      <ActivityRulesSection />
-      <UsualMealsSection />
+      <RecordsSection />
       <AgentSection />
-      <ProcessorsSection />
+      <AppearanceSection />
       <section
         aria-labelledby="sign-in-title"
         className="space-y-3 rounded-3xl bg-card p-4 shadow-soft"

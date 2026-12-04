@@ -149,6 +149,8 @@ test("a system's rule reads under its title on Season, and clearing it removes i
 test("You lists rules by activity type, adds, edits and removes one", async ({ browser }) => {
   const page = await freshUser(browser);
   await page.goto("/you");
+  await expect(page.getByRole("link", { name: /Progression rules/ })).toContainText("None yet");
+  await page.getByRole("link", { name: /Progression rules/ }).click();
   const section = page.getByRole("region", { name: "Progression rules" });
   await expect(section.getByText(/None yet/)).toBeVisible();
 
@@ -180,6 +182,9 @@ test("You lists rules by activity type, adds, edits and removes one", async ({ b
   const set = await rules(page);
   expect(set.map((r) => r.scope.activity_type).sort()).toEqual(["run", "strength"]);
   await shot(page, "rules-you", section);
+  await page.goBack();
+  await expect(page.getByRole("link", { name: /Progression rules/ })).toContainText("2 rules");
+  await page.getByRole("link", { name: /Progression rules/ }).click();
 
   // Edit keeps the rule's ID; Remove takes it out.
   await list.getByRole("button", { name: /Strength/ }).click();

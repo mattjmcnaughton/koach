@@ -1,6 +1,5 @@
-import { sectionTitle } from "@/ui";
 // Where personal data goes (PRIV-3): the named processors, and nowhere else.
-const processors: { name: string; what: string }[] = [
+export const processors: { name: string; what: string }[] = [
   { name: "Amp", what: "Hosts Koach on its Box." },
   { name: "Neon", what: "Holds the database." },
   {
@@ -19,7 +18,7 @@ const processors: { name: string; what: string }[] = [
 export function ProcessorsSection() {
   return (
     <section aria-labelledby="processors-title" className="rounded-3xl bg-card p-4 shadow-soft">
-      <h2 id="processors-title" className={sectionTitle}>
+      <h2 id="processors-title" className="sr-only">
         Where your data goes
       </h2>
       <p className="mt-1 text-sm text-muted">Only to these services:</p>

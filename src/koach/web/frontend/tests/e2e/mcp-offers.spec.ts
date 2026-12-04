@@ -242,7 +242,7 @@ test("Claude's summary sits under its plain-text message, and Revoke closes it",
     .locator("li[data-turn=agent]", { hasText: "Claude · external agent" })
     .getByRole("article", { name: /^Offer: Rest day on / });
   await declined.getByRole("button", { name: "Not now" }).click();
-  await expect(declined.getByText("Not now", { exact: true })).toBeVisible();
+  await expect(declined.getByText("You said not now", { exact: true })).toBeVisible();
 
   // Revoking Claude's key in You closes its open offer (Q10).
   await sheet.getByRole("button", { name: "Close" }).click();
@@ -264,7 +264,7 @@ test("Claude's summary sits under its plain-text message, and Revoke closes it",
   await expect(closed.getByRole("button", { name: /Apply|Not now/ })).toHaveCount(0);
   // The person's own Not now still reads as theirs.
   const turnedDown = claudes.getByRole("article", { name: /^Offer: Rest day on / });
-  await expect(turnedDown.getByText("Not now", { exact: true })).toBeVisible();
+  await expect(turnedDown.getByText("You said not now", { exact: true })).toBeVisible();
   await expect(turnedDown.getByText(/disconnected/)).toHaveCount(0);
   await closed.evaluate((el) => el.scrollIntoView({ block: "center" }));
   await shot(page, "closed-disconnected");

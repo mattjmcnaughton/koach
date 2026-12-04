@@ -1,22 +1,19 @@
 import { ApiError, apiFetch } from "@/lib/api";
-import { FailureNote, Field, Sheet, dangerButton, inputClass, sectionTitle } from "@/ui";
+import { FailureNote, Field, Sheet, dangerButton, inputClass } from "@/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { PortionsEditor } from "./PortionsEditor";
-import { type UsualMeal, nutrientText } from "./food";
+import { type UsualMeal, nutrientText, usualMealsQuery } from "./food";
 import { type PortionDraft, filled, portionDraft, portionEdit } from "./portions";
 
 // Usual meals in You (FOOD-3): each with its portions and the words that identify
 // it, to edit or remove. Editing one never changes meals already recorded from it.
 export function UsualMealsSection() {
-  const usual = useQuery({
-    queryKey: ["usual-meals"],
-    queryFn: () => apiFetch("/api/usual-meals"),
-  });
+  const usual = useQuery(usualMealsQuery);
   const [editing, setEditing] = useState<UsualMeal | null>(null);
   return (
     <section aria-labelledby="usual-title" className="rounded-3xl bg-card p-4 shadow-soft">
-      <h2 id="usual-title" className={sectionTitle}>
+      <h2 id="usual-title" className="sr-only">
         Usual meals
       </h2>
       {usual.isError ? (

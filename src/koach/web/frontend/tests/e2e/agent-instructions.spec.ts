@@ -75,12 +75,18 @@ test("You groups the agent's settings, and the agent mode saves", async ({ page 
   await expect(agent.getByRole("link", { name: /Skills/ })).toContainText("None yet");
   await expect(agent.getByRole("link", { name: /Model key/ })).toBeVisible();
   await expect(agent.getByRole("link", { name: /External agents/ })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Body weight" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Usual meals" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Where your data goes" })).toContainText("Neon");
+  // What the person keeps is a ruled list; each row opens its own screen.
+  const keeps = page.getByRole("region", { name: "What you keep" });
+  await expect(keeps.getByRole("link", { name: /Body weight/ })).toBeVisible();
+  await expect(keeps.getByRole("link", { name: /Usual meals/ })).toBeVisible();
+  await expect(keeps.getByRole("link", { name: /Progression rules/ })).toBeVisible();
   await shot(page, "you");
   await shot(page, "you-agent", agent);
+  await keeps.getByRole("link", { name: /Where your data goes/ }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Where your data goes");
+  await expect(page.getByRole("region", { name: "Where your data goes" })).toContainText("Neon");
   await shot(page, "you-processors", page.getByRole("region", { name: "Where your data goes" }));
+  await page.goBack();
 
   await agent.getByRole("radio", { name: /Read only/ }).check();
   await expect
@@ -102,6 +108,7 @@ test("You groups the agent's settings, and the agent mode saves", async ({ page 
 
 test("Weigh in from You records a body weight, newest first", async ({ page }) => {
   await page.goto("/you");
+  await page.getByRole("link", { name: /Body weight/ }).click();
   const weight = page.getByRole("region", { name: "Body weight" });
   await weight.getByRole("button", { name: "Weigh in" }).click();
   const sheet = page.getByRole("dialog", { name: "Weigh in" });
@@ -115,6 +122,9 @@ test("Weigh in from You records a body weight, newest first", async ({ page }) =
     "81.5",
   );
   await shot(page, "you-body-weight", weight);
+  // You's row shows the newest weight and its day.
+  await page.goBack();
+  await expect(page.getByRole("link", { name: /Body weight/ })).toContainText("81.5 lb · Today");
 });
 
 test("Instructions: empty, a preview through SafeText, and a stale save kept", async ({ page }) => {

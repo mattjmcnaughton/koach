@@ -15,6 +15,7 @@ import {
   changePlace,
   chartsOf,
   joinWords,
+  placeName,
   toolStep,
   viewCalls,
 } from "./conversation";
@@ -146,7 +147,7 @@ export function ToolCalls({
                   className="tap-44 text-xs font-semibold text-pine-strong [@media(hover:hover)]:hover:underline"
                 >
                   See it
-                  <span className="sr-only"> in {place === "/season" ? "Season" : "You"}</span>
+                  <span className="sr-only"> in {placeName[place]}</span>
                 </Link>
               )}
             </div>

@@ -151,10 +151,12 @@ test("the home city is searched, chosen, shown and removed", async ({ browser })
   await shot(page, "home-city-saved", row);
 
   // The processors list names Open-Meteo and what it gets.
+  await page.getByRole("link", { name: /Where your data goes/ }).click();
   const processors = page.getByRole("region", { name: "Where your data goes" });
   await expect(processors.getByText("Open-Meteo", { exact: true })).toBeVisible();
   await expect(processors.getByText("Your home city only, for forecasts.")).toBeVisible();
   await shot(page, "home-city-processors", processors);
+  await page.goBack();
 
   // Remove asks once; Keep it changes nothing, then Remove clears. A draft in
   // the profile form outlives the home city's save.

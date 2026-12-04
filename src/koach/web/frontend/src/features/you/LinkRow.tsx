@@ -1,6 +1,15 @@
 import { Link } from "@tanstack/react-router";
 
-type To = "/you/agents" | "/you/model-key" | "/you/instructions" | "/you/skills" | "/you/reminders";
+type To =
+  | "/you/agents"
+  | "/you/model-key"
+  | "/you/instructions"
+  | "/you/skills"
+  | "/you/reminders"
+  | "/you/body-weight"
+  | "/you/usual-meals"
+  | "/you/progression-rules"
+  | "/you/data";
 
 /** A row in You that opens one of its screens, with a one-line summary of it. */
 export function LinkRow({ to, title, summary }: { to: To; title: string; summary: string }) {

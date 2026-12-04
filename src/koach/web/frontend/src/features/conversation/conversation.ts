@@ -95,11 +95,15 @@ export function entryVerb(tool: string): EntryVerb {
 }
 
 /** Where to see what a change touched. */
-export function changePlace(tool: string): "/season" | "/you" | null {
+export function changePlace(tool: string): "/season" | "/you" | "/you/usual-meals" | null {
   if (/season|goal|system|habit|check_in/.test(tool)) return "/season";
-  if (/profile|usual_meal/.test(tool)) return "/you";
+  if (/usual_meal/.test(tool)) return "/you/usual-meals";
+  if (/profile/.test(tool)) return "/you";
   return null;
 }
+
+/** The screen's name, for "See it in …". */
+export const placeName = { "/season": "Season", "/you": "You", "/you/usual-meals": "Usual meals" };
 
 /** "set_habit_target" reads "Set habit target" when no sentence is written for it. */
 function humanize(tool: string): string {
