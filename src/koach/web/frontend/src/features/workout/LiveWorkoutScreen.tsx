@@ -331,7 +331,11 @@ function Live({
       exercise,
       units,
     );
-    if ("body" in found) put.mutate({ id: row.id, body: found.body });
+    if (!("body" in found)) return;
+    // A load left alone keeps its stored kg exactly, not the figure read back.
+    if (draft.load === undefined && row.set.load_kg != null)
+      found.body.load = { value: row.set.load_kg, unit: "kg" };
+    put.mutate({ id: row.id, body: found.body });
   };
 
   const setDraft = (id: string, change: Partial<Draft>) =>
@@ -415,7 +419,7 @@ function Live({
         <ul aria-label="Done" className="divide-y divide-line border-y border-line">
           {done.map(({ row, before }) => {
             const exercise = library.get(row.exerciseId);
-            const values = recorded(row.set as RecordedSet, exercise, units);
+            const values = recorded(row.set as RecordedSet, exercise, units, row.target);
             const plan = shown(row, before, exercise, units);
             const off =
               differs(values.load, plan.load, false) ||
