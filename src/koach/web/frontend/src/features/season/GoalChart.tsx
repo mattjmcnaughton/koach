@@ -1,74 +1,52 @@
 import { Chart } from "@/features/charts/Chart";
-import type { Series } from "@/features/charts/series";
 import { useSeries } from "@/features/charts/useSeries";
-import { Sheet } from "@/ui";
-import { type Goal, type Units, shortDate } from "./format";
+import type { GoalView } from "./GoalCard";
+import type { Units } from "./format";
 
 /**
- * A goal's progress on its card (T87): the reading since the day it counts
- * from, with its threshold. Tapping it opens the full chart. Season reads
- * every goal's series in one request, so the card never waits for it.
+ * A goal's progress (T87): the reading since the day it counts from, with its
+ * threshold or band, its time axis running on to the season's end. Season
+ * reads every goal's series in one request, so a card never waits for it.
  */
-export function GoalChartPreview({
-  goal,
-  series,
-  units,
-  onOpen,
-}: {
-  goal: Goal;
-  /** Undefined until Season's goal series are read. */
-  series: Series | undefined;
-  units: Units;
-  onOpen: () => void;
-}) {
-  if (!series) return <div className="mt-2 h-16" aria-hidden="true" />;
+export function GoalChart({ view, compact = false }: { view: GoalView; compact?: boolean }) {
+  if (!view.series) {
+    return <div className={compact ? "h-16" : "h-44"} aria-hidden="true" />;
+  }
   return (
-    <button
-      type="button"
-      onClick={onOpen}
-      aria-label={`Chart for ${goal.title}`}
-      className="mt-2 block w-full rounded-2xl px-1 py-1 text-left transition-colors [@media(hover:hover)]:hover:bg-cream"
-    >
-      <Chart series={series} units={units} compact />
-    </button>
+    <Chart
+      series={view.series}
+      units={view.units}
+      compact={compact}
+      until={view.until}
+      step={view.goal.reads === "personal_record"}
+    />
   );
 }
 
-/** The goal's full chart, in a sheet that only closes (T87). */
-export function GoalChartSheet({
-  goal,
-  series,
-  units,
-  onClose,
-}: {
-  goal: Goal;
-  series: Series;
-  units: Units;
-  onClose: () => void;
-}) {
-  return (
-    <Sheet
-      title={goal.title}
-      busy={false}
-      error={null}
-      submitLabel="Close"
-      onSubmit={onClose}
-      onClose={onClose}
-      closeOnly
-    >
-      <p className="-mt-2 text-xs text-muted">Counts from {shortDate(goal.started_on)}</p>
-      <Chart series={series} units={units} />
-    </Sheet>
-  );
-}
-
-/** A habit's weekly hits against its target, with its streak (T87). */
+/**
+ * A habit's weekly hits against its target (T87), led by its streak as the
+ * sheet's number. The streak skips off days; a break is just the new count.
+ */
 export function HabitChart({ habitId, units }: { habitId: string; units: Units }) {
   const series = useSeries({ kind: "habit", habit_id: habitId });
-  if (!series.data) return null;
+  if (!series.data) return <div className="h-60" aria-hidden="true" />;
+  const { streak, habit_period } = series.data;
+  const unit = habit_period === "week" ? "week" : "day";
   return (
-    <div className="rounded-2xl bg-cream p-3">
-      <Chart series={series.data} units={units} />
+    <div className="space-y-3">
+      {streak != null && (
+        <p className="flex items-baseline gap-2 tabular-nums">
+          <span
+            className={`text-3xl font-semibold tracking-tight ${streak > 0 ? "text-pine-strong" : "text-faint"}`}
+          >
+            {streak} {unit}
+            {streak === 1 ? "" : "s"}
+          </span>
+          <span className="text-sm text-muted">streak</span>
+        </p>
+      )}
+      {/* The streak leads above, so the chart doesn't say it again. */}
+      <Chart series={{ ...series.data, streak: null }} units={units} />
     </div>
   );
 }

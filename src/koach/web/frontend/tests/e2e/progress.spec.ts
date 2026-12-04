@@ -1,5 +1,6 @@
 import { type Browser, type Page, expect, test } from "@playwright/test";
 import { signInAs } from "./keycloak";
+import { openSystems } from "./season";
 
 // Habit progress and the recent record on Season (T17, UI-4, SEA-11), from
 // entries recorded through the API with synthetic data only.
@@ -160,8 +161,10 @@ test("Season: each habit's progress and recent record from the log", async ({ br
     if (url.pathname.startsWith("/api/")) reads.push(`${r.method()} ${url.pathname}`);
   });
   await page.getByRole("link", { name: "Season" }).first().click();
+  await openSystems(page);
   const row = (title: string) =>
     page
+      .getByRole("list", { name: /^Habits of / })
       .getByRole("listitem")
       .filter({ has: page.getByRole("button", { name: new RegExp(`^${title}`) }) });
   await expect(row("Steps")).toContainText("4,100 / 8,000");
@@ -182,7 +185,7 @@ test("Season: each habit's progress and recent record from the log", async ({ br
     "aria-label",
     /recorded, not reached, \w+ not recorded$/,
   );
-  await expect(page.getByRole("list", { name: "Key to the marks" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Key to the marks" }).first()).toBeVisible();
   await page.waitForLoadState("networkidle");
   expect(reads.sort()).toEqual(
     [

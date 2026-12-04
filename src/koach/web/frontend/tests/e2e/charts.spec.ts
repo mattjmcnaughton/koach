@@ -1,5 +1,6 @@
 import { type Browser, type Page, expect, test } from "@playwright/test";
 import { signInAs } from "./keycloak";
+import { closeGoal, openGoal, openSystems } from "./season";
 
 // Goal progress charts and habit streaks on Season (T87), on six weeks of
 // synthetic data recorded through the API: a squat goal that counts from its
@@ -206,23 +207,24 @@ test("Season charts each goal from its start, and habits show streaks", async ({
   expect(series.points.every((p: { on: string }) => p.on >= isoIn(START))).toBe(true);
 
   await page.goto("/season");
+  // The card's small chart, then the full one in the goal's detail.
   const card = page.getByRole("article", { name: "Squat 275 × 5" });
-  await expect(card.getByRole("button", { name: "Chart for Squat 275 × 5" })).toBeVisible();
-  await card.getByRole("button", { name: "Chart for Squat 275 × 5" }).click();
-  const sheet = page.getByRole("dialog", { name: "Squat 275 × 5" });
-  await expect(sheet.getByText(/best 240 lb on .*Goal 275 lb\./)).toBeVisible();
-  await expect(sheet.locator("[data-testid=point]")).toHaveCount(10);
-  await expect(sheet.locator("[data-testid=threshold]")).toHaveCount(1);
-  await sheet.getByRole("button", { name: "Close" }).click();
+  await expect(card.locator("figure [data-testid=step]")).toHaveCount(1);
+  const detail = await openGoal(page, "Squat 275 × 5");
+  await expect(detail.getByText(/best 240 lb on .*Goal 275 lb\./)).toBeVisible();
+  await expect(detail.locator("[data-testid=point]")).toHaveCount(10);
+  await expect(detail.locator("[data-testid=threshold]")).toHaveCount(1);
+  // A personal record holds until it is beaten: a step line, not a join.
+  await expect(detail.locator("[data-testid=step]")).toHaveCount(1);
+  await closeGoal(page, "Squat 275 × 5");
 
   // The 10K reads as pace per mile, and body weight against its band.
   await expect(
-    page
-      .getByRole("article", { name: "10K under 50:00" })
-      .getByRole("button", { name: "Chart for 10K under 50:00" }),
+    page.getByRole("article", { name: "10K under 50:00" }).locator("figure"),
   ).toBeVisible();
 
   // Creatine's streak skips the off day: six days.
+  await openSystems(page);
   await expect(page.getByText("Streak · 6 days")).toBeVisible();
   await page.getByRole("button", { name: /^Lift ≥ 3\/week/ }).click();
   const habitSheet = page.getByRole("dialog", { name: "Edit habit" });

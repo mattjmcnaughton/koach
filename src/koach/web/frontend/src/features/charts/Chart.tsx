@@ -41,11 +41,23 @@ export function Chart({
   series,
   units,
   compact = false,
+  until,
+  step = false,
 }: {
   series: Series;
   units: Units;
   /** The small chart on a card: no axes, no summary line. */
   compact?: boolean;
+  /**
+   * Run the time axis on to this day, such as the season's last, with a rule
+   * at today, so a line shows how much of the time is gone (mock 4).
+   */
+  until?: string;
+  /**
+   * A best so far, such as a personal record: it holds from one reading to the
+   * next and on to today, so the line steps instead of joining (A6).
+   */
+  step?: boolean;
 }) {
   const titleId = useId();
   const text = summary(series, units);
@@ -65,7 +77,7 @@ export function Chart({
       ) : series.period === "week" ? (
         <Bars series={series} units={units} compact={compact} />
       ) : (
-        <Line series={series} units={units} compact={compact} />
+        <Line series={series} units={units} compact={compact} until={until} step={step} />
       )}
       <figcaption id={titleId} className={compact ? "sr-only" : "mt-2 text-xs text-muted"}>
         {text}
@@ -97,9 +109,26 @@ export function Chart({
   );
 }
 
-function Line({ series, units, compact }: { series: Series; units: Units; compact: boolean }) {
+/**
+ * The latest reading draws full size. On a card, or among many readings in a
+ * full chart, the rest draw small so the line still reads.
+ */
+function pointRadius(compact: boolean, last: boolean, n: number): number {
+  if (last) return 3.5;
+  if (compact) return 2.5;
+  return n > 20 ? 2.25 : 3.5;
+}
+
+function Line({
+  series,
+  units,
+  compact,
+  until,
+  step,
+}: { series: Series; units: Units; compact: boolean; until?: string; step: boolean }) {
   const b = box(compact);
-  const span = Math.max(1, daysBetween(series.start, series.end));
+  const end = until && until > series.end ? until : series.end;
+  const span = Math.max(1, daysBetween(series.start, end));
   const values = series.points.map((p) => shown(series, p.value, units));
   const lines = [series.threshold, series.threshold_high]
     .filter((v): v is string => v != null)
@@ -110,7 +139,9 @@ function Line({ series, units, compact }: { series: Series; units: Units; compac
   lo -= pad;
   hi += pad;
   const flip = lowerIsBetter(series);
-  const segments = runs(series.points);
+  // A card's small line joins every reading into one trend; the full chart
+  // keeps each unrecorded day a dotted gap (1.1).
+  const segments = step ? [] : compact ? [series.points] : runs(series.points);
   const x = (on: string) =>
     b.left + ((W - b.left - b.right) * daysBetween(series.start, on)) / span;
   const y = (v: number) => {
@@ -166,8 +197,37 @@ function Line({ series, units, compact }: { series: Series; units: Units; compac
             strokeWidth={1.25}
           />
         ))}
+      {end !== series.end && series.today < end && (
+        <line
+          data-testid="today"
+          x1={x(series.today)}
+          x2={x(series.today)}
+          y1={b.top - 4}
+          y2={b.height - b.bottom}
+          stroke="var(--color-line-strong)"
+        />
+      )}
       {/* Days with no reading between two readings: a faint dotted join, so
           the gap reads as a gap and never as a value (1.1). */}
+      {step && (
+        <path
+          data-testid="step"
+          fill="none"
+          stroke="var(--color-chart)"
+          strokeWidth={2}
+          strokeLinejoin="round"
+          strokeLinecap="round"
+          d={series.points
+            .map((p, i) => {
+              const px = x(p.on).toFixed(1);
+              const py = y(shown(series, p.value, units)).toFixed(1);
+              return i === 0 ? `M${px} ${py}` : `H${px}V${py}`;
+            })
+            // On to the series' last day: today, or the day before a removed goal ended.
+            .concat(`H${x(series.end).toFixed(1)}`)
+            .join("")}
+        />
+      )}
       {segments.map((run, i, all) => {
         const next = all[i + 1]?.[0];
         if (!next) return null;
@@ -201,19 +261,29 @@ function Line({ series, units, compact }: { series: Series; units: Units; compac
           />
         ) : null,
       )}
-      {series.points.map((p) => (
-        <circle
-          key={p.on}
-          data-testid="point"
-          cx={x(p.on)}
-          cy={y(shown(series, p.value, units))}
-          r={compact ? 2.5 : 3.5}
-          // An estimate is a hollow point (design.md: ≈ is never a colour).
-          fill={p.estimated ? "var(--color-card)" : "var(--color-chart)"}
-          stroke="var(--color-chart)"
-          strokeWidth={1.5}
-        />
-      ))}
+      {series.points.map((p, i, all) => {
+        const v = shown(series, p.value, units);
+        const last = i === all.length - 1;
+        // A small chart with a dense line marks only its latest reading; a few
+        // readings, or a keep band, show every one (mock 4).
+        if (compact && !last && !band && all.length > 12) return null;
+        // On a card, a reading outside its band is honey, never red (design.md).
+        const outside = compact && band && (v < Math.min(...band) || v > Math.max(...band));
+        const colour = outside ? "var(--color-honey)" : "var(--color-chart)";
+        return (
+          <circle
+            key={p.on}
+            data-testid="point"
+            cx={x(p.on)}
+            cy={y(v)}
+            r={pointRadius(compact, last, all.length)}
+            // An estimate is a hollow point (design.md: ≈ is never a colour).
+            fill={p.estimated ? "var(--color-card)" : colour}
+            stroke={compact && !p.estimated ? "var(--color-card)" : colour}
+            strokeWidth={1.5}
+          />
+        );
+      })}
       {!compact && (
         <>
           <text x={b.left} y={b.height - 4} className="fill-muted text-[10px]">
@@ -225,7 +295,7 @@ function Line({ series, units, compact }: { series: Series; units: Units; compac
             textAnchor="end"
             className="fill-muted text-[10px]"
           >
-            {shortDate(series.end)}
+            {shortDate(end)}
           </text>
         </>
       )}

@@ -1,18 +1,7 @@
 import { SeasonScreen } from "@/features/season/SeasonScreen";
-import { screenTitle } from "@/ui";
 import { createFileRoute } from "@tanstack/react-router";
 
+// Season leads with the season's own name (mock 4), so its title is set there.
 export const Route = createFileRoute("/season")({
-  component: Season,
+  component: SeasonScreen,
 });
-
-function Season() {
-  return (
-    <div className="space-y-4">
-      <header className="pt-2">
-        <h1 className={screenTitle}>Season</h1>
-      </header>
-      <SeasonScreen />
-    </div>
-  );
-}

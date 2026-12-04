@@ -10,6 +10,7 @@ import {
   goalValueText,
   habitLine,
   parseClock,
+  seasonProgress,
   seasonSpan,
   seasonWeek,
   weekStart,
@@ -180,6 +181,21 @@ describe("season lines", () => {
     expect(seasonWeek(season("2026-12-31"), "2026-11-01")).toBeNull();
     expect(seasonWeek(season("2026-12-31"), "2026-12-31")).toBe("Week 9");
     expect(seasonWeek(season("2026-12-31"), "2027-01-01")).toBeNull();
+  });
+  it("places today in a season with an end: its week of all weeks and how far along", () => {
+    // Nov 2 to Jan 31 is 90 days on: 13 weeks, the last a part week.
+    const winter = season("2027-01-31");
+    expect(seasonProgress(winter, "2026-11-02")).toEqual({ week: 1, weeks: 13, fraction: 0 });
+    expect(seasonProgress(winter, "2026-11-08")?.week).toBe(1);
+    expect(seasonProgress(winter, "2026-11-09")?.week).toBe(2);
+    // Across the clocks going back, 45 of 90 days gone.
+    expect(seasonProgress(winter, "2026-12-17")).toEqual({ week: 7, weeks: 13, fraction: 0.5 });
+    expect(seasonProgress(winter, "2027-01-31")).toEqual({ week: 13, weeks: 13, fraction: 1 });
+  });
+  it("has no progress without an end date or outside the season", () => {
+    expect(seasonProgress(season(null), "2026-12-01")).toBeNull();
+    expect(seasonProgress(season("2027-01-31"), "2026-11-01")).toBeNull();
+    expect(seasonProgress(season("2027-01-31"), "2027-02-01")).toBeNull();
   });
   it("gives the span with years, or says there is no end date", () => {
     expect(seasonSpan(season("2027-03-31"))).toBe("Nov 2, 2026 – Mar 31, 2027");

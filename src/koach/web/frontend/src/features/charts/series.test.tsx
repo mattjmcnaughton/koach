@@ -106,6 +106,71 @@ describe("chart series", () => {
   });
 });
 
+describe("goal line", () => {
+  const days = (n: number, from = 1) =>
+    Array.from({ length: n }, (_, i) =>
+      point(`2026-11-${String(from + i).padStart(2, "0")}`, `${100 + i}`),
+    );
+  const points = (c: HTMLElement) => [...c.querySelectorAll("[data-testid=point]")];
+
+  it("runs to the season's end with a today rule, only when given one", () => {
+    const s = series({ start: "2026-11-01", points: days(3) });
+    const plain = render(<Chart series={s} units="metric" compact />).container;
+    expect(plain.querySelectorAll("[data-testid=today]")).toHaveLength(0);
+    const long = render(<Chart series={s} units="metric" compact until="2027-01-20" />).container;
+    const rule = long.querySelector("[data-testid=today]");
+    // Today sits well left of the right edge once the axis runs on to Jan 20.
+    expect(Number(rule?.getAttribute("x1"))).toBeLessThan(200);
+  });
+
+  it("marks only the latest of a dense card line, but every reading of a few", () => {
+    const dense = render(
+      <Chart series={series({ start: "2026-11-01", points: days(13) })} units="metric" compact />,
+    ).container;
+    expect(points(dense)).toHaveLength(1);
+    const few = render(
+      <Chart series={series({ start: "2026-11-01", points: days(12) })} units="metric" compact />,
+    ).container;
+    expect(points(few)).toHaveLength(12);
+  });
+
+  it("keeps every reading of a band on a card, outside ones in honey", () => {
+    const band = series({
+      start: "2026-11-01",
+      threshold: "105",
+      threshold_high: "110",
+      direction: "between",
+      points: days(13),
+    });
+    const { container } = render(<Chart series={band} units="metric" compact />);
+    const fills = points(container).map((p) => p.getAttribute("fill"));
+    expect(fills).toHaveLength(13);
+    // 100 to 104 sit under the band, 111 and 112 over it.
+    expect(fills.filter((f) => f === "var(--color-honey)")).toHaveLength(7);
+  });
+
+  it("draws many readings of a full chart small, the latest full size", () => {
+    const { container } = render(
+      <Chart series={series({ start: "2026-11-01", points: days(21) })} units="metric" />,
+    );
+    const r = points(container).map((p) => p.getAttribute("r"));
+    expect(r.slice(0, -1).every((v) => v === "2.25")).toBe(true);
+    expect(r[r.length - 1]).toBe("3.5");
+  });
+
+  it("ends a record's step line on the series' last day, not past it", () => {
+    // A removed goal: its series ends Nov 20 while today is Dec 5.
+    const ended = series({ start: "2026-11-01", end: "2026-11-20", points: days(3) });
+    const { container } = render(<Chart series={ended} units="metric" compact step />);
+    const d = container.querySelector("[data-testid=step]")?.getAttribute("d") ?? "";
+    const lastH = Number(d.slice(d.lastIndexOf("H") + 1));
+    const xs = points(container).map((p) => Number(p.getAttribute("cx")));
+    expect(lastH).toBeGreaterThan(Math.max(...xs));
+    // Nov 20 is the right edge of the plot (320 wide, 4 inset); nothing runs beyond it.
+    expect(lastH).toBeCloseTo(316, 0);
+  });
+});
+
 describe("habit bars", () => {
   it("draw a week over an at-most limit as short, whatever its height", () => {
     const limit = {

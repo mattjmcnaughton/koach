@@ -1,4 +1,5 @@
 import { displayNumber } from "@/features/log/measurements";
+import { seasonWeek as weekOf } from "@/features/today/today";
 import type { ApiResult } from "@/lib/api";
 import type { components } from "@/lib/api.gen";
 
@@ -89,6 +90,46 @@ export function seasonWeek(season: Season, today: string): string | null {
   const days =
     (Date.parse(`${today}T12:00:00Z`) - Date.parse(`${season.starts_on}T12:00:00Z`)) / 86_400_000;
   return `Week ${Math.floor(Math.round(days) / 7) + 1}`;
+}
+
+/**
+ * How far through a season with an end date today is: week 7 of 13, and the
+ * share of its days gone, 0 on its first day and 1 on its last. Null without
+ * an end date, or when today is outside it.
+ */
+export function seasonProgress(
+  season: Season,
+  today: string,
+): { week: number; weeks: number; fraction: number } | null {
+  if (!season.ends_on || today < season.starts_on || today > season.ends_on) return null;
+  // The same weeks the tab bar counts (today.ts seasonWeek).
+  const days = (a: string, b: string) =>
+    Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
+  const span = days(season.starts_on, season.ends_on);
+  const gone = days(season.starts_on, today);
+  return {
+    week: weekOf(season.starts_on, today),
+    weeks: weekOf(season.starts_on, season.ends_on),
+    fraction: span === 0 ? 1 : gone / span,
+  };
+}
+
+/** A goal's time frame on its card: "By Jan 19", "Until Mar 31", "Since Oct 21". */
+export function goalWhen(goal: Goal): string {
+  if (goal.end_date) return `${goal.kind === "keep" ? "Until" : "By"} ${shortDate(goal.end_date)}`;
+  return `Since ${shortDate(goal.counts_from)}`;
+}
+
+/**
+ * A goal's time frame in its detail: "Counts from Oct 21 · by Jan 19" for an
+ * achievement, which counts only what was logged from then (T71); "Keep until
+ * Mar 31" or "Keep" for a state.
+ */
+export function goalCounts(goal: Goal): string {
+  if (goal.kind === "keep")
+    return goal.end_date ? `Keep until ${shortDate(goal.end_date)}` : "Keep";
+  const by = goal.end_date ? ` · by ${shortDate(goal.end_date)}` : "";
+  return `Counts from ${shortDate(goal.counts_from)}${by}`;
 }
 
 /** A personal record in words: "Deadlift: 3 reps or more at 140 kg or more". */

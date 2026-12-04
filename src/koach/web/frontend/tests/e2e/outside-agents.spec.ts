@@ -1,6 +1,7 @@
 import { type APIRequestContext, type Browser, type Page, expect, test } from "@playwright/test";
 import { signInAs } from "./keycloak";
 import { koachOpener } from "./koach";
+import { openSystems } from "./season";
 
 // Outside agents' own mode (T80, ADR 0020): set in You › External agents, apart
 // from Koach's own agent's. In Apply directly, Claude over /mcp sets up a
@@ -143,6 +144,7 @@ test("Claude applies directly in its own mode, offers in Ask first, and is refus
   });
 
   await page.goto("/season");
+  await openSystems(page);
   await expect(page.getByText("Waist at most 86 cm").first()).toBeVisible();
   await expect(page.getByText("Weigh at most 80 kg").first()).toBeVisible();
   await expect(page.getByText("Walk after dinner").first()).toBeVisible();

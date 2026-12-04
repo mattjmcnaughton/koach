@@ -1,5 +1,6 @@
 import { type Browser, type Page, expect, test } from "@playwright/test";
 import { signInAs } from "./keycloak";
+import { closeGoal, openGoal } from "./season";
 
 // Goal status, weekly marks and goal values on Season (T18, SEA-2c to SEA-2g,
 // UI-4), from values and weigh-ins recorded through the API, synthetic only.
@@ -129,30 +130,47 @@ test("Season: each goal's status, a keep goal's weeks, and Add value", async ({ 
   }
 
   await page.getByRole("link", { name: "Season" }).first().click();
-  const card = (title: string) => page.getByRole("article", { name: title });
-  await expect(card("5 km in 25 minutes")).toContainText("Not yet · best 25.4 min");
+  const card = (title: string) => page.getByRole("article", { name: title, exact: true });
+  // Each card leads with its number and the gap left (mock 4).
+  await expect(card("5 km in 25 minutes")).toContainText("25.4 min best · 0.4 min to go");
   await expect(card("Body weight 75 to 78 kg")).toContainText(
-    `Holding · 77.4 kg on ${short(isoIn(0))}`,
+    `77.4 kg holding · ${short(isoIn(0))}`,
   );
-  await expect(card("Waist at most 86 cm")).toContainText("Not known");
+  await expect(card("Waist at most 86 cm")).toContainText("— no values");
   // Colour carries the state: pine for holding, faint for not known.
-  await expect(card("Body weight 75 to 78 kg").getByText(/^Holding/)).toHaveClass(
-    /text-pine-strong/,
+  await expect(
+    card("Body weight 75 to 78 kg").getByText("77.4 kg", { exact: true }).first(),
+  ).toHaveClass(/text-pine-strong/);
+  await expect(card("Waist at most 86 cm").getByText("—", { exact: true })).toHaveClass(
+    /text-faint/,
   );
-  await expect(card("Waist at most 86 cm").getByText("Not known")).toHaveClass(/text-faint/);
   // A goal that reads body weight has no Add value: the log supplies it.
   await expect(
-    card("Body weight 75 to 78 kg").getByRole("button", { name: "Add value" }),
+    card("Body weight 75 to 78 kg").getByRole("button", { name: /Add value/ }),
   ).toHaveCount(0);
-  // The weeks in words, oldest first, ending with this one.
-  await expect(card("Body weight 75 to 78 kg").getByRole("img")).toHaveAttribute(
+  await shot(page, "goals");
+  // The goal's detail says the state in words, and its weeks oldest first.
+  const steady = await openGoal(page, "Body weight 75 to 78 kg");
+  await expect(steady.getByText(`Holding · 77.4 kg on ${short(isoIn(0))}`)).toHaveClass(
+    /text-pine-strong/,
+  );
+  await expect(steady.getByRole("img")).toHaveAttribute(
     "aria-label",
     /^Last \d weeks: week of .+ held$/,
   );
-  await shot(page, "goals");
+  await closeGoal(page, "Body weight 75 to 78 kg");
+  await expect((await openGoal(page, "Waist at most 86 cm")).getByText("Not known")).toHaveClass(
+    /text-faint/,
+  );
+  await closeGoal(page, "Waist at most 86 cm");
 
-  // Add value: the sheet says a date with a value is replaced.
-  await card("5 km in 25 minutes").getByRole("button", { name: "Add value" }).click();
+  // Add value: the sheet says a date with a value is replaced. It sits in the
+  // goal's detail, and on its card on a phone.
+  const addValue = async () =>
+    (await openGoal(page, "5 km in 25 minutes"))
+      .getByRole("button", { name: "Add value for 5 km in 25 minutes" })
+      .click();
+  await addValue();
   const sheet = page.getByRole("dialog", { name: "Add value" });
   await expect(sheet.getByRole("button", { name: new RegExp(short(isoIn(-6))) })).toBeVisible();
   await sheet.getByLabel("Date").fill(isoIn(-6));
@@ -162,11 +180,11 @@ test("Season: each goal's status, a keep goal's weeks, and Add value", async ({ 
   await shot(page, "goals-add-value");
   await sheet.getByRole("button", { name: "Save" }).click();
   await expect(sheet).toHaveCount(0);
-  await expect(card("5 km in 25 minutes")).toContainText(`Reached ${short(isoIn(0))}`);
+  await expect(card("5 km in 25 minutes")).toContainText(`reached ${short(isoIn(0))}`);
   await shot(page, "goals-reached");
 
   // Deleting the value that reached it returns it to not yet.
-  await card("5 km in 25 minutes").getByRole("button", { name: "Add value" }).click();
+  await addValue();
   await page
     .getByRole("dialog", { name: "Add value" })
     .getByRole("button", { name: new RegExp(short(isoIn(0))) })
@@ -174,5 +192,5 @@ test("Season: each goal's status, a keep goal's weeks, and Add value", async ({ 
   const edit = page.getByRole("dialog", { name: "Edit value" });
   await edit.getByRole("button", { name: "Delete" }).click();
   await expect(edit).toHaveCount(0);
-  await expect(card("5 km in 25 minutes")).toContainText("Not yet · best 25.4 min");
+  await expect(card("5 km in 25 minutes")).toContainText("25.4 min best · 0.4 min to go");
 });

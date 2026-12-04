@@ -1,6 +1,7 @@
 import { type Browser, type Page, expect, test } from "@playwright/test";
 import { signInAs } from "./keycloak";
 import { routeOnce } from "./routes";
+import { openSystems } from "./season";
 
 // Off days and the confirmation sheet on screen (T43, PLAN-8 to PLAN-10, UI-2,
 // UI-4, UI-5, UI-10, SEA-11), from data recorded through the API, with
@@ -264,13 +265,16 @@ test("Season: a habit's recent record marks the off day", async ({ browser }) =>
   const page = await freshUser(browser);
   await seed(page);
   await page.goto("/season");
+  await openSystems(page);
   const record = page.getByRole("img", { name: /^Last 7 days: / }).first();
   const yesterday = new Date(`${plus(today, -1)}T12:00:00Z`).toLocaleDateString("en-US", {
     timeZone: "UTC",
     weekday: "short",
   });
   await expect(record).toHaveAccessibleName(new RegExp(`${yesterday} off`));
-  await expect(page.getByRole("list", { name: "Key to the marks" })).toContainText("Off day");
+  await expect(page.getByRole("list", { name: "Key to the marks" }).first()).toContainText(
+    "Off day",
+  );
   await record.scrollIntoViewIfNeeded();
   await shot(page, "season-off-mark");
   await page.close();

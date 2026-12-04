@@ -1,5 +1,6 @@
 import { type Browser, type Locator, type Page, expect, test } from "@playwright/test";
 import { landsOnToday, signInAs } from "./keycloak";
+import { openSystem } from "./season";
 
 // Progression rules on screen (T56, TRN-9, SEA-9, UI-7, UI-8), with synthetic
 // data only (constitution 5.6): a system's rule under its title on Season, rules
@@ -104,8 +105,8 @@ test("a system's rule reads under its title on Season, and clearing it removes i
   });
 
   await page.goto("/season");
-  const system = page.getByRole("article", { name: "Lift twice a week" });
-  await expect(system.getByText("Mon and Thu at 7, before work")).toBeVisible();
+  const system = await openSystem(page, "Lift twice a week");
+  await expect(system.getByText(/^Mon and Thu at 7, before work/)).toBeVisible();
   await expect(system.getByText(/^Progression:/)).toHaveCount(0);
 
   await system.getByRole("button", { name: /^Edit system: Lift twice a week/ }).click();
@@ -131,7 +132,7 @@ test("a system's rule reads under its title on Season, and clearing it removes i
   await sheet.getByLabel("System").fill("Lift twice a week, heavy");
   await sheet.getByRole("button", { name: "Save" }).click();
   await expect(sheet).toBeHidden();
-  const renamed = page.getByRole("article", { name: "Lift twice a week, heavy" });
+  const renamed = page.getByRole("listitem", { name: "Lift twice a week, heavy" });
   await expect(renamed.getByText(/^Progression: Add 5 lb a week/)).toBeVisible();
   expect((await rules(page))[0].id).toBe(set[0].id);
 

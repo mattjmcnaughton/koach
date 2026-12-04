@@ -1,5 +1,6 @@
 import { type Browser, type Page, expect, test } from "@playwright/test";
 import { signInAs } from "./keycloak";
+import { closeGoal, openGoal, openSystem } from "./season";
 
 async function shot(page: Page, name: string) {
   await page.evaluate(() => document.fonts.ready);
@@ -54,6 +55,7 @@ async function addHabit(
     target?: string;
   },
 ) {
+  await openSystem(page, system);
   await page.getByRole("button", { name: `Add habit to ${system}` }).click();
   const sheet = page.getByRole("dialog", { name: "Add habit" });
   await expect(sheet.getByText(`In ${system}`)).toBeVisible();
@@ -96,8 +98,10 @@ test("Season: goals with systems and habits, check-ins and other seasons", async
   await goal.getByRole("button", { name: "Add goal" }).click();
   await expect(goal).toBeHidden();
   const steady = page.getByRole("article", { name: "Body weight 165 to 172 lb" });
-  await expect(steady.getByText("Body weight between 165 and 172 lb")).toBeVisible();
-  await expect(steady.getByText("State", { exact: true })).toBeVisible();
+  const steadyGoal = await openGoal(page, "Body weight 165 to 172 lb");
+  await expect(steadyGoal.getByText("Body weight between 165 and 172 lb")).toBeVisible();
+  await expect(steadyGoal.getByText("Keep", { exact: true })).toBeVisible();
+  await closeGoal(page, "Body weight 165 to 172 lb");
 
   // A reach goal on values the person records, in minutes.
   await page.getByRole("button", { name: "Add goal" }).click();
@@ -110,7 +114,9 @@ test("Season: goals with systems and habits, check-ins and other seasons", async
   await goal.getByRole("button", { name: "Add goal" }).click();
   await expect(goal).toBeHidden();
   const run = page.getByRole("article", { name: "5 km in under 25 minutes" });
-  await expect(run.getByText(/^Achievement · counts from .+ · by Jan 31$/)).toBeVisible();
+  const runGoal = await openGoal(page, "5 km in under 25 minutes");
+  await expect(runGoal.getByText(/^Counts from .+ · by Jan 31$/)).toBeVisible();
+  await closeGoal(page, "5 km in under 25 minutes");
 
   await addHabit(page, "Weekday eating", {
     title: "8,000 steps",
@@ -131,9 +137,10 @@ test("Season: goals with systems and habits, check-ins and other seasons", async
   await expect(page.getByText("At least 8,000 steps a day")).toBeVisible();
   await expect(page.getByText("At least 3 runs a week")).toBeVisible();
 
-  // A second system from the goal's Served by, already serving it (T75).
-  await steady.getByRole("button", { name: /^Change served by/ }).click();
-  await steady.getByRole("button", { name: "New system" }).click();
+  // A second system from the goal's Through, already serving it (T75).
+  await openGoal(page, "Body weight 165 to 172 lb");
+  await steadyGoal.getByRole("button", { name: /^Change through/ }).click();
+  await steadyGoal.getByRole("button", { name: "New system" }).click();
   const added = page.getByRole("dialog", { name: "Add system" });
   await expect(added.getByRole("button", { name: "Body weight 165 to 172 lb" })).toHaveAttribute(
     "aria-pressed",
@@ -142,10 +149,8 @@ test("Season: goals with systems and habits, check-ins and other seasons", async
   await added.getByLabel("System", { exact: true }).fill("Weekend walks");
   await added.getByRole("button", { name: "Add system" }).click();
   await expect(added).toBeHidden();
-  await expect(steady.getByRole("button", { name: "Weekend walks", exact: true })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  await expect(await openGoal(page, "Body weight 165 to 172 lb")).toContainText("Weekend walks");
+  await closeGoal(page, "Body weight 165 to 172 lb");
   await addHabit(page, "Weekend walks", {
     title: "Long walk",
     each: "Week",
@@ -153,7 +158,7 @@ test("Season: goals with systems and habits, check-ins and other seasons", async
     activity: "Walk",
     target: "1",
   });
-  const system = (title: string) => page.getByRole("article", { name: title });
+  const system = (title: string) => page.getByRole("listitem", { name: title, exact: true });
   await expect(system("Weekend walks").getByText("Long walk")).toBeVisible();
   await expect(system("Weekday eating").getByText("Long walk")).toHaveCount(0);
 
@@ -162,6 +167,7 @@ test("Season: goals with systems and habits, check-ins and other seasons", async
   await answer.getByRole("button", { name: "Yes" }).click();
   await expect(answer.getByRole("button", { name: "Yes" })).toHaveAttribute("aria-pressed", "true");
   await page.reload();
+  await openSystem(page, "Weekday eating");
   await expect(answer.getByRole("button", { name: "Yes" })).toHaveAttribute("aria-pressed", "true");
   await shot(page, "season-goals");
   await answer.getByRole("button", { name: "Yes" }).click();
@@ -179,6 +185,7 @@ test("Season: goals with systems and habits, check-ins and other seasons", async
   await expect(page.getByText("At least 9,000 steps a day")).toBeVisible();
 
   // A goal's last system can't be removed on its own; Koach says why.
+  await openSystem(page, "Run three times a week");
   await page.getByRole("button", { name: "Edit system: Run three times a week" }).click();
   const editSystem = page.getByRole("dialog", { name: "Edit system" });
   await editSystem.getByRole("button", { name: "Remove system" }).click();
@@ -190,7 +197,9 @@ test("Season: goals with systems and habits, check-ins and other seasons", async
   await editSystem.getByRole("button", { name: "Close" }).click();
 
   // The goal's fixed fields are read-only when editing it.
-  await run.getByRole("button", { name: "Edit goal 5 km in under 25 minutes" }).click();
+  await (await openGoal(page, "5 km in under 25 minutes"))
+    .getByRole("button", { name: "Edit goal 5 km in under 25 minutes" })
+    .click();
   const edit = page.getByRole("dialog", { name: "Edit goal" });
   await expect(edit.getByText("To change these, remove the goal and add another.")).toBeVisible();
   await shot(page, "season-edit-goal");
@@ -209,6 +218,7 @@ test("Season: goals with systems and habits, check-ins and other seasons", async
   await expect(page.getByRole("heading", { name: "Spring running" })).toBeVisible();
   await expect(steady).toHaveCount(0);
   const others = page.getByRole("region", { name: "Other seasons" });
+  await others.getByRole("button", { name: /^Other seasons/ }).click();
   await expect(others.getByText("Winter strength")).toBeVisible();
   await others.scrollIntoViewIfNeeded();
   await shot(page, "season-other-seasons");
@@ -380,8 +390,8 @@ test("Season: every goal state, each reading, weekly marks and the recent record
   };
 
   await page.getByRole("link", { name: "Season" }).first().click();
-  const card = (title: string) => page.getByRole("article", { name: title });
-  await expect(card("5 km in 25 minutes")).toContainText("Not yet · best 25.4 min");
+  const card = (title: string) => page.getByRole("article", { name: title, exact: true });
+  await expect(card("5 km in 25 minutes")).toContainText("25.4 min best · 0.4 min to go");
   await quiet();
   const seasonReads = [
     // Every goal's chart in one read (T87).
@@ -421,8 +431,11 @@ test("Season: every goal state, each reading, weekly marks and the recent record
   await sheet.getByRole("button", { name: "Add goal" }).click();
   await expect(sheet).toBeHidden();
   const lift = card("Deadlift 140 kg for 3");
-  await expect(lift).toContainText("Deadlift: 3 reps or more at 140 kg or more");
-  await expect(lift).toContainText("Not yet · no sets");
+  await expect(lift).toContainText("no sets since");
+  await expect(await openGoal(page, "Deadlift 140 kg for 3")).toContainText(
+    "Deadlift: 3 reps or more at 140 kg or more",
+  );
+  await closeGoal(page, "Deadlift 140 kg for 3");
 
   const exercises = await (await page.request.get("/api/exercises")).json();
   const deadlift = exercises.exercises.find((e: { name: string }) => e.name === "Deadlift").id;
@@ -442,7 +455,7 @@ test("Season: every goal state, each reading, weekly marks and the recent record
   // With a personal-record goal on the screen, the library is read once more.
   reads.length = 0;
   await page.reload();
-  await expect(lift).toContainText(`Reached ${short(isoIn(0))}`);
+  await expect(lift).toContainText(`140 kg × 3 reached ${short(isoIn(0))}`);
   await quiet();
   // A reload also runs the shell's sign-in check, which is not Season's.
   fixedReads(
@@ -468,9 +481,10 @@ test("Season: every goal state, each reading, weekly marks and the recent record
     ["Sleep score at most 10", /^Not known$/, "text-faint"],
   ];
   for (const [title, line, tone] of states) {
-    const status = card(title).getByText(line);
+    const status = (await openGoal(page, title)).getByText(line);
     await expect(status).toBeVisible();
     await expect(status).toHaveClass(new RegExp(tone));
+    await closeGoal(page, title);
     await card(title).screenshot({
       path: test
         .info()
@@ -480,29 +494,38 @@ test("Season: every goal state, each reading, weekly marks and the recent record
   // Nothing a person did is red.
   await expect(page.locator("article .text-danger")).toHaveCount(0);
 
-  // A keep goal's weekly marks: while its window runs, and once it is over.
+  // A keep goal's weekly marks: while its window runs, and once it is over,
+  // each with the key beside them.
   await expect(
-    card("Body weight 75 to 78 kg").getByRole("img", { name: /^Last \d weeks: / }),
-  ).toHaveAttribute("aria-label", /^Last \d weeks: .*week of .+ slipped.*held$/);
-  await expect(card("Waist at most 86 cm").getByRole("img")).toHaveAttribute(
+    (await openGoal(page, "Waist at most 86 cm")).getByRole("img", { name: /weeks: / }),
+  ).toHaveAttribute("aria-label", /^Its last \d weeks: /);
+  await closeGoal(page, "Waist at most 86 cm");
+  const steady = await openGoal(page, "Body weight 75 to 78 kg");
+  await expect(steady.getByRole("img", { name: /^Last \d weeks: / })).toHaveAttribute(
     "aria-label",
-    /^Its last \d weeks: /,
+    /^Last \d weeks: .*week of .+ slipped.*held$/,
   );
-  await expect(page.getByRole("list", { name: "Key to the marks" })).toContainText(
+  await expect(steady.getByRole("list", { name: "Key to the marks" })).toContainText(
     "Reached, or a week held",
   );
+  await steady.screenshot({
+    path: test.info().outputPath(`${test.info().project.name}-season-weekly-marks.png`),
+  });
+  await closeGoal(page, "Body weight 75 to 78 kg");
   // A habit's recent record: one mark per day, in words for screen readers.
   // The habit lives in its system, a peer of the goal (T75).
+  // Each goal here has a system called Steady weeks; the steps live in one.
   const home = page
-    .getByRole("article", { name: "Steady weeks" })
+    .getByRole("listitem", { name: "Steady weeks", exact: true })
     .filter({ hasText: "Daily steps" });
+  const toggle = home.locator("button[aria-controls]").first();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
   const steps = home.getByRole("img", { name: /^Last 7 days: / });
   await expect(steps).toHaveAttribute("aria-label", /reached/);
   await expect(steps).toHaveAttribute("aria-label", /recorded, not reached/);
   await expect(steps).toHaveAttribute("aria-label", /not recorded/);
-  await card("Body weight 75 to 78 kg").screenshot({
-    path: test.info().outputPath(`${test.info().project.name}-season-weekly-marks.png`),
-  });
   await home.screenshot({
     path: test.info().outputPath(`${test.info().project.name}-season-recent-record.png`),
   });
@@ -511,7 +534,7 @@ test("Season: every goal state, each reading, weekly marks and the recent record
 
   // Add value sits only on goals that read values.
   await expect(lift.getByRole("button", { name: /Add value/ })).toHaveCount(0);
-  await card("5 km in 25 minutes")
+  await (await openGoal(page, "5 km in 25 minutes"))
     .getByRole("button", { name: "Add value for 5 km in 25 minutes" })
     .click();
   const add = page.getByRole("dialog", { name: "Add value" });
@@ -519,7 +542,7 @@ test("Season: every goal state, each reading, weekly marks and the recent record
   await shot(page, "season-add-value");
   await add.getByRole("button", { name: "Save" }).click();
   await expect(add).toHaveCount(0);
-  await expect(card("5 km in 25 minutes")).toContainText(`Reached ${short(isoIn(0))}`);
+  await expect(card("5 km in 25 minutes")).toContainText(`reached ${short(isoIn(0))}`);
   await page.close();
 });
 
@@ -599,8 +622,9 @@ test("Season: other seasons with their goals and status", async ({ browser }) =>
   await goal(winter.id, -20, { ...fiveK, title: "5 km in 24 minutes", threshold: "24" });
 
   await page.getByRole("link", { name: "Season" }).first().click();
-  await expect(page.getByRole("heading", { name: "Winter strength", level: 2 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Winter strength", level: 1 })).toBeVisible();
   const others = page.getByRole("region", { name: "Other seasons" });
+  await others.getByRole("button", { name: /^Other seasons/ }).click();
   const listed = (name: string) => others.getByRole("article", { name });
   await expect(others.getByRole("article")).toHaveCount(2);
   const ended = listed("Summer base");
@@ -617,7 +641,7 @@ test("Season: other seasons with their goals and status", async ({ browser }) =>
 
   // Making Summer current: Winter joins the list, with its goal as of today.
   await others.getByRole("button", { name: "Make Summer base current" }).click();
-  await expect(page.getByRole("heading", { name: "Summer base", level: 2 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Summer base", level: 1 })).toBeVisible();
   await expect(others.getByRole("article")).toHaveCount(2);
   await expect(listed("Winter strength")).toContainText("5 km in 24 minutes");
   await expect(listed("Autumn 10 km")).toContainText(`Reached ${short(isoIn(-3))}`);
@@ -685,8 +709,7 @@ test("Season: goals and systems as peers, linked in place, set up in few taps", 
   await tap(sheet.getByRole("button", { name: "Add goal" }));
   await expect(sheet).toBeHidden();
 
-  const goal = (title: string) => page.getByRole("article", { name: title });
-  const system = (title: string) => page.getByRole("article", { name: title });
+  const system = (title: string) => page.getByRole("listitem", { name: title, exact: true });
   // A new system's first habit, in one tap.
   await tap(system("Get stronger").getByRole("button", { name: "Lift 3× a week" }));
   await expect(
@@ -697,15 +720,17 @@ test("Season: goals and systems as peers, linked in place, set up in few taps", 
   expect(taps).toBeLessThanOrEqual(24);
 
   // Peers: one system serving two goals shows once, with both.
-  await expect(page.getByRole("article", { name: "Get stronger" })).toHaveCount(1);
-  await expect(system("Get stronger")).toContainText("Serves");
+  await expect(system("Get stronger")).toHaveCount(1);
+  await expect(system("Get stronger")).toContainText("Toward");
   await expect(system("Get stronger")).toContainText("Bench press 225 lb × 1");
   await expect(system("Get stronger")).toContainText("Back squat 275 lb × 5");
-  const tenK = goal("10K under 50:00");
-  await expect(tenK).toContainText("Achievement · counts from");
+  const tenK = await openGoal(page, "10K under 50:00");
+  await expect(tenK).toContainText("Counts from");
   await expect(tenK).toContainText("Not yet · no runs since");
-  await expect(tenK).toContainText("This weekNo sessions yet");
+  // An empty week is no news (A6).
+  await expect(tenK.getByRole("list", { name: "Sessions this week" })).toHaveCount(0);
   await shot(page, "season-peers");
+  await closeGoal(page, "10K under 50:00");
 
   // A 10 km run today reaches it and is listed as having served it.
   await api(page, "post", "/api/training-sessions", {
@@ -716,38 +741,46 @@ test("Season: goals and systems as peers, linked in place, set up in few taps", 
     distance: { value: "10", unit: "km" },
   });
   await page.reload();
+  await openGoal(page, "10K under 50:00");
   await expect(tenK).toContainText(`Reached ${short(isoIn(0))} · 48:30`);
   await expect(tenK.getByRole("list", { name: "Sessions this week" })).toContainText("Run 6.2 mi");
+  await closeGoal(page, "10K under 50:00");
 
   // Linked in place: two quick taps on Run faster link Bench and Squat both;
   // the second never overwrites the first.
-  const runFaster = system("Run faster");
-  await runFaster.getByRole("button", { name: "Change serves for Run faster" }).click();
+  const runFaster = await openSystem(page, "Run faster");
+  await runFaster.getByRole("button", { name: "Change toward for Run faster" }).click();
   const benchChip = runFaster.getByRole("button", { name: "Bench press 225 lb × 1" });
   const squatChip = runFaster.getByRole("button", { name: "Back squat 275 lb × 5" });
   await benchChip.click();
   await squatChip.click();
   await expect(benchChip).toHaveAttribute("aria-pressed", "true");
   await expect(squatChip).toHaveAttribute("aria-pressed", "true");
-  const bench = goal("Bench press 225 lb × 1");
-  await expect(bench.getByText("Run faster", { exact: true })).toBeVisible();
+  const through = async (title: string) => {
+    const detail = await openGoal(page, title);
+    await expect(detail.getByText("Get stronger", { exact: true })).toBeVisible();
+    await expect(detail.getByText("Run faster", { exact: true })).toBeVisible();
+    await closeGoal(page, title);
+  };
+  await through("Bench press 225 lb × 1");
   await page.reload();
-  await expect(bench.getByText("Run faster", { exact: true })).toBeVisible();
-  await expect(
-    goal("Back squat 275 lb × 5").getByText("Run faster", { exact: true }),
-  ).toBeVisible();
+  await through("Bench press 225 lb × 1");
+  await through("Back squat 275 lb × 5");
   await shot(page, "season-linked-in-place");
 
   // From the goal's side: unlinking Get stronger from Bench leaves Run faster,
   // but the 10K's only system can't go, and Koach says why before asking.
-  await bench.getByRole("button", { name: /^Change served by/ }).click();
+  const bench = await openGoal(page, "Bench press 225 lb × 1");
+  await bench.getByRole("button", { name: /^Change through/ }).click();
   await bench.getByRole("button", { name: "Get stronger" }).click();
   await expect(bench.getByRole("button", { name: "Get stronger" })).toHaveAttribute(
     "aria-pressed",
     "false",
   );
   await expect(system("Get stronger")).not.toContainText("Bench press 225 lb × 1");
-  await tenK.getByRole("button", { name: /^Change served by/ }).click();
+  await closeGoal(page, "Bench press 225 lb × 1");
+  await openGoal(page, "10K under 50:00");
+  await tenK.getByRole("button", { name: /^Change through/ }).click();
   await tenK.getByRole("button", { name: "Run faster" }).click();
   await expect(tenK.getByRole("alert")).toHaveText(/Every goal needs at least one system/);
   await expect(tenK.getByRole("alert").getByRole("button", { name: "Try again" })).toHaveCount(0);

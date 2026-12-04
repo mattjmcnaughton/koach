@@ -1,5 +1,5 @@
 import type { ApiResult } from "@/lib/api";
-import { type Goal, type Units, goalValueText, shortDate } from "./format";
+import { type Goal, type Units, clock, goalGap, goalValueText, shortDate } from "./format";
 import type { RecordMark } from "./progress";
 
 export type GoalStatus = ApiResult<"/api/goal-status">["goals"][number];
@@ -62,6 +62,69 @@ export function goalStatusLine(goal: Goal, status: GoalStatus, units: Units): st
       const last = goal.reads === "body_weight" ? "last weigh-in" : "last value";
       return `Not known · ${last} ${on}`;
     }
+  }
+}
+
+/**
+ * A goal's lead number and the few words after it (mock 4): "81 kg" then
+ * "best · 1 kg to go", "132.5 kg × 3" then "best · 7.5 kg to go", "56 bpm"
+ * then "holding · Nov 28". With nothing recorded the number is null and the
+ * words say what is missing, never a zero (constitution 1.1).
+ */
+export function goalStat(
+  goal: Goal,
+  status: GoalStatus,
+  units: Units,
+): { value: string | null; note: string } {
+  const v = status.value;
+  let value: string | null = null;
+  if (v) {
+    const approx = status.estimated ? "≈ " : "";
+    // The pace and the reps follow a time and a load in the full status line;
+    // the lead number keeps to what the goal names.
+    if (goal.reads === "best_time") value = `${approx}${clock(Number(v.value))}`;
+    else if (goal.reads === "personal_record")
+      value = `${approx}${goalValueText(goal, v.value, units)} × ${goal.reps}`;
+    else value = `${approx}${goalValueText(goal, v.value, units)}`;
+  }
+  const on = v ? shortDate(v.on_date) : "";
+  const gap = goalGap(goal, status.state, v, units);
+  const weeks = `${status.weeks_recorded ?? 0} of ${status.weeks_total ?? 0} weeks recorded`;
+  switch (status.state) {
+    case "reached":
+      return { value, note: `reached ${on}` };
+    case "not_yet":
+      return { value, note: v ? (gap ? `best · ${gap} to go` : "best") : nothingYet(goal) };
+    case "not_reached_by":
+      return {
+        value,
+        note: `${v ? "best · " : `${nothingYet(goal)} · `}not reached by ${shortDate(goal.end_date ?? status.as_of)}`,
+      };
+    case "holding":
+      return { value, note: `holding · ${on}` };
+    case "slipped": {
+      const over =
+        goal.direction === "at_most" ||
+        (goal.direction === "between" &&
+          v != null &&
+          goal.threshold_high != null &&
+          Number(v.value) > Number(goal.threshold_high));
+      return { value, note: gap ? `slipped · ${gap} ${over ? "over" : "under"}` : "slipped" };
+    }
+    case "kept":
+      return { value: value ?? "Kept", note: value ? `kept · ${weeks}` : weeks };
+    case "not_kept":
+      return { value: value ?? "Not kept", note: value ? `not kept · ${weeks}` : weeks };
+    default:
+      // Once a keep window is over, how much of it was recorded is the news.
+      if (windowOver(goal, status) && status.weeks_total != null)
+        return { value, note: `not known · ${weeks}` };
+      return {
+        value,
+        note: v
+          ? `not known · ${goal.reads === "body_weight" ? "last weigh-in" : "last value"} ${on}`
+          : nothingYet(goal),
+      };
   }
 }
 

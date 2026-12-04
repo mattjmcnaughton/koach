@@ -7,7 +7,7 @@ import { useState } from "react";
 import { Answer } from "./Answer";
 import { PRESETS, presetHabit } from "./HabitSheets";
 import { LinkChips, useServe } from "./Links";
-import { RecordMarks } from "./RecordMarks";
+import { RecordKey, RecordMarks } from "./RecordMarks";
 import type { Habit, HabitNode, SystemNode, Target } from "./format";
 import { habitLine } from "./format";
 import {
@@ -23,12 +23,12 @@ export type ProgressOf = (habitId: string) => HabitProgress | undefined;
 type Goal = { id: string; title: string };
 
 /**
- * A system on Season (T75), a peer of the goals: its title and when-and-where
- * line, its progression rule for this season if it has one (SEA-9), the goals
- * it serves, edited in place, then its habits, whose home it is. Tap the
- * heading to edit it.
+ * A system on Season (mock 4), a peer of the goals: a ruled row with its title,
+ * its when-and-where line and how many habits it holds. It opens in place to
+ * its progression rule (SEA-9), the goals it is toward, edited in place, its
+ * habits, whose home it is, and the key to their marks.
  */
-export function SystemCard({
+export function SystemRow({
   node,
   goals,
   today,
@@ -47,72 +47,104 @@ export function SystemCard({
   onEditHabit: (habit: Habit, target: Target | null) => void;
 }) {
   const { system } = node;
+  // A system with no habits yet starts open, at its one-tap first habits.
+  const [open, setOpen] = useState(() => node.habits.length === 0);
   const rule = ruleFor(useRules().data?.rules, { system_id: system.id });
   const serve = useServe();
   // Ended goals it served stay linked; only live ones are shown and changed.
   const live = new Set(goals.map((g) => g.id));
   const linked = new Set(system.goal_ids.filter((id) => live.has(id)));
+  const count = `${node.habits.length} habit${node.habits.length === 1 ? "" : "s"}`;
+  const panel = `system-${system.id}`;
   return (
-    <article aria-label={system.title} className="overflow-hidden rounded-3xl bg-card shadow-soft">
-      <div className="px-4 pt-3 pb-1">
-        <button
-          type="button"
-          onClick={onEdit}
-          className="-mx-2 flex min-h-11 w-[calc(100%+1rem)] items-start gap-2 rounded-2xl px-2 py-1 text-left transition-colors [@media(hover:hover)]:hover:bg-cream"
-        >
-          <span className="min-w-0 flex-1">
-            <span className="sr-only">Edit system: </span>
-            <span className="block font-display text-lg font-semibold">{system.title}</span>
-            {system.when_where && (
-              <span className="block text-xs text-muted">{system.when_where}</span>
-            )}
-            {rule && (
-              <span className="mt-1 block text-xs break-words whitespace-pre-line text-muted">
-                Progression: {rule.text}
-              </span>
-            )}
-          </span>
-          <Icon name="edit" className="mt-1 size-4 text-faint" />
-        </button>
-        <LinkChips
-          label="Serves"
-          name={system.title}
-          items={goals}
-          linked={linked}
-          guard={(_, on, shown) =>
-            !on && shown.size === 1
-              ? "A system serves at least one goal. Remove the system instead."
-              : null
-          }
-          save={(goalId, on) => serve(system.id, goalId, on)}
-        />
-      </div>
-      {node.habits.length > 0 && (
-        <ul
-          aria-label={`Habits of ${system.title}`}
-          className="mt-2 divide-y divide-line border-t border-line"
-        >
-          {node.habits.map((habit) => (
-            <HabitRow
-              key={habit.habit.id}
-              node={habit}
-              today={today}
-              progress={progressOf(habit.habit.id)}
-              onEdit={() => onEditHabit(habit.habit, habit.target)}
-            />
-          ))}
-        </ul>
-      )}
-      {node.habits.length === 0 && <QuickHabits systemId={system.id} />}
+    <li aria-label={system.title}>
       <button
         type="button"
-        onClick={onAddHabit}
-        aria-label={`Add habit to ${system.title}`}
-        className="flex min-h-11 w-full items-center gap-1.5 border-t border-line px-4 text-left text-sm font-semibold text-pine-strong transition-colors [@media(hover:hover)]:hover:bg-pine-soft"
+        aria-expanded={open}
+        aria-controls={panel}
+        onClick={() => setOpen(!open)}
+        className="flex min-h-14 w-full items-center gap-3 py-2.5 text-left transition-colors [@media(hover:hover)]:hover:text-pine-strong"
       >
-        <Icon name="plus" /> {node.habits.length > 0 ? "Add habit" : "Add its first habit"}
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-semibold">{system.title}</span>
+          <span className="block text-xs text-muted">
+            {system.when_where ? `${system.when_where} · ${count}` : count}
+          </span>
+        </span>
+        <Icon
+          name="right"
+          className={`size-4 text-faint transition-transform duration-200 ease-out ${open ? "rotate-90" : ""}`}
+        />
       </button>
-    </article>
+      <div
+        id={panel}
+        className={`grid transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none ${
+          open ? "grid-rows-[1fr]" : "grid-rows-[0fr]"
+        }`}
+      >
+        <div className="min-h-0 overflow-hidden" inert={!open}>
+          <div className="pb-3">
+            {rule && (
+              <p className="text-xs break-words whitespace-pre-line text-muted">
+                Progression: {rule.text}
+              </p>
+            )}
+            <LinkChips
+              label="Toward"
+              name={system.title}
+              items={goals}
+              linked={linked}
+              guard={(_, on, shown) =>
+                !on && shown.size === 1
+                  ? "A system serves at least one goal. Remove the system instead."
+                  : null
+              }
+              save={(goalId, on) => serve(system.id, goalId, on)}
+            />
+            <div className="mt-2 overflow-hidden rounded-3xl bg-card shadow-soft">
+              {node.habits.length > 0 && (
+                <ul aria-label={`Habits of ${system.title}`} className="divide-y divide-line">
+                  {node.habits.map((habit) => (
+                    <HabitRow
+                      key={habit.habit.id}
+                      node={habit}
+                      today={today}
+                      progress={progressOf(habit.habit.id)}
+                      onEdit={() => onEditHabit(habit.habit, habit.target)}
+                    />
+                  ))}
+                </ul>
+              )}
+              {node.habits.length === 0 && <QuickHabits systemId={system.id} />}
+              <div className="flex border-t border-line">
+                <button
+                  type="button"
+                  onClick={onAddHabit}
+                  aria-label={`Add habit to ${system.title}`}
+                  className="flex min-h-11 flex-1 items-center gap-1.5 px-4 text-left text-sm font-semibold text-pine-strong transition-colors [@media(hover:hover)]:hover:bg-pine-soft"
+                >
+                  <Icon name="plus" />{" "}
+                  {node.habits.length > 0 ? "Add habit" : "Add its first habit"}
+                </button>
+                <button
+                  type="button"
+                  onClick={onEdit}
+                  aria-label={`Edit system: ${system.title}`}
+                  className="flex min-h-11 items-center gap-1.5 px-4 text-sm font-semibold text-muted transition-colors [@media(hover:hover)]:hover:bg-cream-deep [@media(hover:hover)]:hover:text-ink"
+                >
+                  <Icon name="edit" /> Edit system
+                </button>
+              </div>
+            </div>
+            {node.habits.some((h) => progressOf(h.habit.id)) && (
+              <div className="mt-2">
+                <RecordKey weeks={false} />
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </li>
   );
 }
 
@@ -131,7 +163,7 @@ function QuickHabits({ systemId }: { systemId: string }) {
     },
   });
   return (
-    <div className="border-t border-line px-4 py-2">
+    <div className="px-4 py-2">
       <p className="text-xs text-muted">Add in one tap</p>
       <div className="mt-1 flex flex-wrap gap-1.5">
         {PRESETS.map((preset, index) => {
