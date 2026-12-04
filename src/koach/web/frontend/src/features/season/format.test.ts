@@ -74,9 +74,19 @@ describe("goal lines", () => {
       threshold_high: null,
       end_date: "2027-01-31",
     });
-    expect(goalThreshold(run, "us")).toBe("Values you record at most 25 min");
-    expect(goalKindLine(run)).toBe("Achievement · counts from Nov 2 · by Jan 31");
-    expect(goalKindLine(goal({ end_date: "2027-03-31" }))).toBe("State · until Mar 31");
+    expect(goalThreshold(run, "us")).toBe("25 min or less");
+    expect(goalKindLine(run)).toBe("By Jan 31");
+    expect(goalKindLine(goal({ end_date: "2027-03-31" }))).toBe("Until Mar 31");
+    expect(goalKindLine(goal({ end_date: null }))).toBe("No end date");
+    expect(goalKindLine({ ...run, end_date: null })).toBe("Since Nov 2");
+    expect(goalThreshold({ ...run, direction: "between", threshold_high: "30" }, "us")).toBe(
+      "Between 25 and 30 min",
+    );
+    // No unit: no stray space where it would be.
+    expect(goalThreshold({ ...run, unit: "" }, "us")).toBe("25 or less");
+    expect(goalThreshold(goal({ direction: "at_least", threshold_high: null }), "us")).toBe(
+      "Body weight 165 lb or more",
+    );
   });
 
   it("shows a best time with its pace in the person's units (T71)", () => {

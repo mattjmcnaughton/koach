@@ -710,8 +710,11 @@ export function ConversationSheet({
           </h2>
           {mode && (
             // The mode is a line under the name, not a pill (mock 6); Ask first
-            // keeps plum, the colour of the offers it makes.
-            <span className={`block text-xs ${mode === "ask_first" ? "text-plum" : "text-muted"}`}>
+            // keeps plum, the colour of the offers it makes, in semibold so 13 px
+            // plum still reads on the dark ground.
+            <span
+              className={`block text-xs ${mode === "ask_first" ? "font-semibold text-plum" : "text-muted"}`}
+            >
               <span className="sr-only">Agent mode: </span>
               {agentModeLabels[mode]}
             </span>

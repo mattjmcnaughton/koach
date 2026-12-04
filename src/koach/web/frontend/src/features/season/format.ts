@@ -60,15 +60,15 @@ export function shortDate(iso: string): string {
 }
 
 /**
- * "Achievement · counts from Nov 29 · by Jan 31", "State · until Mar 31": an
- * achievement counts only what was logged from the day it was created (T71).
+ * When a goal runs, in plain words (audit 13): "By Jan 31", "Until Mar 31". A
+ * reach goal counts only what was logged from the day it was created (T71), so
+ * without an end it reads "Since Nov 29".
  */
 export function goalKindLine(goal: Goal): string {
   if (goal.kind === "keep") {
-    return goal.end_date ? `State · until ${shortDate(goal.end_date)}` : "State";
+    return goal.end_date ? `Until ${shortDate(goal.end_date)}` : "No end date";
   }
-  const from = `Achievement · counts from ${shortDate(goal.counts_from)}`;
-  return goal.end_date ? `${from} · by ${shortDate(goal.end_date)}` : from;
+  return goal.end_date ? `By ${shortDate(goal.end_date)}` : `Since ${shortDate(goal.counts_from)}`;
 }
 
 /** "Nov 2, 2026 – Mar 31, 2027", or "Since Nov 2, 2026, no end date". */
@@ -148,7 +148,7 @@ function recordThreshold(goal: Goal, units: Units, exercise: Exercise | undefine
 
 /**
  * What the goal reads and its threshold: "Body weight between 165 and 172 lb",
- * "Values you record at most 25 min", "Deadlift: 3 reps or more at 140 kg or more".
+ * "25 min or less", "Deadlift: 3 reps or more at 140 kg or more".
  */
 export function goalThreshold(goal: Goal, units: Units, exercises: Exercise[] = []): string {
   if (goal.reads === "best_time") {
@@ -165,12 +165,14 @@ export function goalThreshold(goal: Goal, units: Units, exercises: Exercise[] = 
   const kg = goal.reads === "body_weight";
   const show = (v: string) => number(kg ? inUnits(v, units) : Number(v));
   const unit = kg ? (units === "us" ? "lb" : "kg") : goal.unit;
-  const what = kg ? "Body weight" : "Values you record";
+  // A goal value has no name of its own; its number and unit say enough (audit 13).
+  const words = (...parts: (string | null)[]) => parts.filter(Boolean).join(" ");
   if (goal.direction === "between" && goal.threshold_high) {
-    return `${what} between ${show(goal.threshold)} and ${show(goal.threshold_high)} ${unit}`;
+    const range = words("between", show(goal.threshold), "and", show(goal.threshold_high), unit);
+    return kg ? `Body weight ${range}` : `B${range.slice(1)}`;
   }
-  const side = goal.direction === "at_least" ? "at least" : "at most";
-  return `${what} ${side} ${show(goal.threshold)} ${unit}`;
+  const side = goal.direction === "at_least" ? "or more" : "or less";
+  return words(kg ? "Body weight" : null, show(goal.threshold), unit, side);
 }
 
 const NUTRIENT_UNIT: Record<string, string> = {

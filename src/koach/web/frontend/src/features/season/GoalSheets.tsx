@@ -205,7 +205,7 @@ export function AddGoalSheet({
         />
       )}
       {reads === "goal_values" && (
-        <Field label="Unit" hint="Such as min, cm or km. Values you record stay in it.">
+        <Field label="Unit" hint="Such as min, cm or km. What you record stays in it.">
           {(fid) => (
             <input
               id={fid}
@@ -283,7 +283,7 @@ export function AddGoalSheet({
       </Field>
       <div className="space-y-3 rounded-2xl bg-cream p-3">
         {systems.length > 0 && (
-          <Chips legend="Served by" items={systems} chosen={serves} onChange={setServes} />
+          <Chips legend="Through" items={systems} chosen={serves} onChange={setServes} />
         )}
         <Field
           label={

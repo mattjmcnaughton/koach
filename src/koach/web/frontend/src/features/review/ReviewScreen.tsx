@@ -221,7 +221,7 @@ function ReviewBody({ review, units }: { review: Review; units: Units }) {
           </ul>
           {review.unserved_goal_ids.length > 0 && (
             <div className="mt-3 rounded-2xl bg-cream p-3">
-              <h3 className="text-sm font-semibold">Nothing served these</h3>
+              <h3 className="text-sm font-semibold">No sessions toward these yet</h3>
               <ul className="mt-1 space-y-0.5 text-sm text-muted">
                 {review.unserved_goal_ids.map((id) => (
                   <li key={id}>{titles.get(id)}</li>
@@ -251,7 +251,7 @@ function ReviewBody({ review, units }: { review: Review; units: Units }) {
       {toSettle.length > 0 && (
         <section aria-labelledby="settle" className={card}>
           <h2 id="settle" className={sectionTitle}>
-            What did these count toward?
+            Which goal was each one for?
           </h2>
           <ul className="mt-1 space-y-3">
             {toSettle.map((s) => (

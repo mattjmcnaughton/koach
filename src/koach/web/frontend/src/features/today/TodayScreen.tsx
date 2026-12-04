@@ -527,7 +527,8 @@ function NumberItem({
         >
           {reading ? ringValue(reading) : "—"}
         </p>
-        <p className="truncate text-xs text-muted">
+        {/* Wraps rather than truncates: "of about 2,200 kcal" is wider than a third. */}
+        <p className="text-xs text-muted">
           {reading?.state === "off" ? "Off day" : (of ?? "\u00a0")}
         </p>
         <div
@@ -611,9 +612,7 @@ function HabitLine({
           <span
             className={`shrink-0 text-sm font-semibold tabular-nums ${progressTone(progress.progress)}`}
           >
-            <span aria-hidden="true">
-              {compactProgress(habit, progress.progress, target).replace(" / ", " of ")}
-            </span>
+            <span aria-hidden="true">{compactProgress(habit, progress.progress, target)}</span>
             <span className="sr-only">{progressSentence(habit, progress.progress, target)}</span>
           </span>
         )

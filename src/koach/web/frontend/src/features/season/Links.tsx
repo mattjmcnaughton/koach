@@ -84,7 +84,7 @@ export function LinkChips({
   guard,
   extra,
 }: {
-  /** "Served by", "Serves". */
+  /** "Through", "Toward". */
   label: string;
   /** Whose links these are, for the controls' spoken names. */
   name: string;

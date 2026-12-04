@@ -50,16 +50,16 @@ const processed = habit({
 
 describe("compactProgress (UI-4, TDD 7.1)", () => {
   it.each([
-    ["4,100 / 8,000", steps, reading({ value: "4100" }), target("8000", "at_least")],
+    ["4,100 of 8,000", steps, reading({ value: "4100" }), target("8000", "at_least")],
     ["—", steps, reading({ state: "not_recorded" }), target("8000", "at_least")],
     [
-      "≈1,450 / ~2,200 kcal",
+      "≈1,450 of about 2,200 kcal",
       calories,
       reading({ value: "1450", estimated: true }),
       target("2200", "about", "150"),
     ],
     [
-      "1+ / ≤1 portion",
+      "1+ of at most 1 portion",
       processed,
       reading({ value: "1", incomplete: true, gaps: { meal: 1 } }),
       target("1", "at_most"),

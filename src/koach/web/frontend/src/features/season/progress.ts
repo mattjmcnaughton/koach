@@ -29,8 +29,9 @@ function withUnit(text: string, unit: string): string {
 }
 
 /**
- * The compact number (UI-4): "4,100 / 8,000", "≈1,450 / ~2,200 kcal",
- * "1+ / ≤1 portion", "2+ portions", "Yes", and "—" when nothing is known.
+ * The compact number (UI-4): "4,100 of 8,000", "≈1,450 of about 2,200 kcal",
+ * "1+ of at most 1 portion", "2+ portions", "Yes", and "—" when nothing is known.
+ * Words, not ~ and ≤ (audit 13).
  */
 export function compactProgress(habit: Habit, reading: Reading, target: Target | null): string {
   if (reading.state === "off") return "Off";
@@ -45,13 +46,14 @@ export function compactProgress(habit: Habit, reading: Reading, target: Target |
   if (goal === null) {
     return withUnit(known, shortUnit(habit, Number(reading.value), reading.incomplete));
   }
-  return `${known} / ${goal}`;
+  return `${known} of ${goal}`;
 }
 
-/** The target alone, for Today's numbers: "2,250 kcal", "≤1 portion", "8,000"; null without one. */
+/** The target alone, for Today's numbers: "2,250 kcal", "at most 1 portion", "8,000"; null without one. */
 export function targetText(habit: Habit, target: Target | null): string | null {
   if (!target || target.value == null) return null;
-  const mark = target.direction === "at_most" ? "≤" : target.direction === "about" ? "~" : "";
+  const mark =
+    target.direction === "at_most" ? "at most " : target.direction === "about" ? "about " : "";
   const goal = Number(target.value);
   return withUnit(`${mark}${amount(habit, target.value)}`, shortUnit(habit, goal, false));
 }

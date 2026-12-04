@@ -143,12 +143,12 @@ test("last week's review reads plan vs done, misses, goals, habits, and settles 
   );
   const goals = page.getByRole("region", { name: "Sessions per goal" });
   await expect(goals).toContainText("Bench 185 × 51 session · ◎ 1");
-  await expect(goals).toContainText("Nothing served these");
+  await expect(goals).toContainText("No sessions toward these yet");
   await expect(goals).toContainText("Squat 275 × 5");
   // Mon, Wed, Fri reached; Tue, Sat, Sun not recorded; Thu off and skipped.
   await expect(page.getByRole("region", { name: "Habits" })).toContainText("3 of 6 days · 1 off");
 
-  const settle = page.getByRole("region", { name: "What did these count toward?" });
+  const settle = page.getByRole("region", { name: "Which goal was each one for?" });
   await expect(settle).toContainText("Ruck");
   await settle.getByRole("button", { name: "No goal" }).click();
   // Settled as No goal: it stays listed as such, with goals one tap away.

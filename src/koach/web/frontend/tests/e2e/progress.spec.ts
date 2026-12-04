@@ -167,10 +167,10 @@ test("Season: each habit's progress and recent record from the log", async ({ br
       .getByRole("list", { name: /^Habits of / })
       .getByRole("listitem")
       .filter({ has: page.getByRole("button", { name: new RegExp(`^${title}`) }) });
-  await expect(row("Steps")).toContainText("4,100 / 8,000");
-  await expect(row("Calories")).toContainText("1,300+ / ~2,200 kcal");
+  await expect(row("Steps")).toContainText("4,100 of 8,000");
+  await expect(row("Calories")).toContainText("1,300+ of about 2,200 kcal");
   await expect(row("Vegetables")).toContainText("2+ portions");
-  await expect(row("Ultra-processed")).toContainText("2+ / ≤1 portion");
+  await expect(row("Ultra-processed")).toContainText("2+ of at most 1 portion");
   // Colour carries the state: honey for over, ink in progress, never red.
   await expect(row("Ultra-processed").locator(".text-honey")).toHaveCount(1);
   await expect(row("Calories").locator(".text-ink")).toHaveCount(1);

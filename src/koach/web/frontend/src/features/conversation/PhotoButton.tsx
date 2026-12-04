@@ -96,9 +96,16 @@ export function AttachedPhotos({
               onClick={() => onRemove(photo)}
               disabled={disabled}
               aria-label={`Remove photo ${i + 1}`}
-              className="tap-44 absolute top-0.5 right-0.5 grid size-5 place-items-center rounded-full bg-ink/70 text-xs text-card disabled:opacity-50"
+              // A 44 px target centred on the corner; tap-44 would make it
+              // relative and drop it below the thumbnail, onto the line under it.
+              className="absolute -top-3 -right-3 grid size-11 place-items-center disabled:opacity-50"
             >
-              ×
+              <span
+                aria-hidden="true"
+                className="grid size-5 place-items-center rounded-full bg-ink/70 text-xs text-card"
+              >
+                ×
+              </span>
             </button>
           </li>
         ))}

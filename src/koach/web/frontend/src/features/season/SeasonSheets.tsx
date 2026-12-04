@@ -164,7 +164,7 @@ export function SystemSheet({
               />
             )}
           </Field>
-          {!system && <Chips legend="Serves" items={goals} chosen={serves} onChange={setServes} />}
+          {!system && <Chips legend="Toward" items={goals} chosen={serves} onChange={setServes} />}
           {rules.isError ? (
             <p className="text-sm text-muted">
               Koach couldn't load this system's progression rule. Close and open this again to
