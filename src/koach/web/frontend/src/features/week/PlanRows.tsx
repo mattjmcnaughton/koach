@@ -42,9 +42,9 @@ export function OutcomePill({ item, today }: { item: PlanItem; today: string }) 
       </span>
     );
   }
-  // Still to come, the ring before the title says so; a day that has come
-  // without a record says that in words.
-  if (item.local_date > today) return null;
+  // Still to come or still today, the ring before the title says so; a day
+  // that has passed without a record says that in words.
+  if (item.local_date >= today) return null;
   return <span className="shrink-0 text-xs whitespace-nowrap text-muted">Not recorded</span>;
 }
 
@@ -61,8 +61,8 @@ function PlanMark({ item, today }: { item: PlanItem; today: string }) {
       </span>
     );
   }
-  // Still to come, it is "Planned" to a screen reader, as the pill was.
-  const todo = !item.outcome && item.local_date > today;
+  // Still to come or today, it is "Planned" to a screen reader, as the pill was.
+  const todo = !item.outcome && item.local_date >= today;
   return (
     <span className="grid size-6 shrink-0 place-items-center">
       {item.kind === "rest" ? (
@@ -102,7 +102,7 @@ function useLibrary(): Map<string, Exercise> {
   return new Map((library.data?.exercises ?? []).map((x) => [x.id, x]));
 }
 
-// "Done Wed, Nov 25 · 1 exercise · Back squat 3×5 @ 135 lb", "Sore knee",
+// "Done Wed, Nov 25 · 1 exercise · Back squat 3 × 5 at 135 lb", "Sore knee",
 // "Instead: Run workout", or "Recovery is part of the plan".
 function planDetail(
   item: PlanItem,
@@ -193,7 +193,7 @@ export function PlanRow({
       <button
         type="button"
         onClick={() => onOpen(item)}
-        aria-label={`${title}, ${longDate(item.local_date)}${!item.outcome && item.local_date > today ? ", planned" : ""}`}
+        aria-label={`${title}, ${longDate(item.local_date)}${!item.outcome && item.local_date >= today ? ", planned" : ""}`}
         className={`flex min-h-11 w-full items-center gap-3 rounded-2xl px-2 py-1.5 text-left transition-colors ${
           rest ? "[@media(hover:hover)]:hover:bg-card/60" : "[@media(hover:hover)]:hover:bg-cream"
         }`}

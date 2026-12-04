@@ -148,9 +148,11 @@ test("Week shows plan items and planned rest; Done, rest replaced, planning, the
   if (onThisWeek(plus(today, -1))) {
     await expect(row("Rest day", plus(today, -1))).toContainText("Recovery is part of the plan");
   }
-  await expect(row("Strength A", today)).toContainText("Not recorded");
-  await expect(row("Strength A", today)).toContainText("2 exercises · Back squat 3×5 @ 185 lb");
-  await expect(row("Rest day", today)).toContainText("Not recorded");
+  // Today is still open, so an unrecorded item says nothing yet (A11).
+  await expect(row("Strength A", today)).not.toContainText("Not recorded");
+  await expect(row("Strength A", today)).toContainText("Planned");
+  await expect(row("Strength A", today)).toContainText("2 exercises · Back squat 3 × 5 at 185 lb");
+  await expect(row("Rest day", today)).not.toContainText("Not recorded");
   await expect(planned(today).getByText("Planned rest: mark as replaced?")).toBeVisible();
   // A day with plans is not open; the run shows beside them, unlinked.
   const todayRow = days.locator(":scope > ul > li").filter({
@@ -211,7 +213,7 @@ test("Week shows plan items and planned rest; Done, rest replaced, planning, the
   await futureDay.getByRole("button", { name: "Plan a workout" }).click();
   const planning = page.getByRole("dialog", { name: `Plan for ${long(future)}` });
   await expect(planning.getByRole("button", { name: /^Strength A/ })).toContainText(
-    "Strength · 2 exercises · Back squat 3×5 @ 185 lb",
+    "Strength · 2 exercises · Back squat 3 × 5 at 185 lb",
   );
   await shot(page, "plan-something");
   await planning.getByRole("button", { name: /^Strength A/ }).click();
@@ -274,7 +276,7 @@ test("A session two planned workouts match is offered to each, and one tap marks
     "Done",
   );
   await expect(planned.getByRole("button", { name: "Mark done" })).toHaveCount(0);
-  await expect(days.getByRole("button", { name: `Tempo run, ${long(today)}` })).toContainText(
+  await expect(days.getByRole("button", { name: `Tempo run, ${long(today)}` })).not.toContainText(
     "Not recorded",
   );
   await page.close();
@@ -296,7 +298,7 @@ test("Today shows its planned workout and planned rest; Done as planned records 
   const section = page.getByRole("region", { name: "Today's plan" });
   await expect(section.getByText("An open day")).toHaveCount(0);
   const run = section.getByRole("article", { name: "Easy run" });
-  await expect(run).toContainText("Not recorded");
+  await expect(run).not.toContainText("Not recorded");
   await expect(section.getByRole("button", { name: `Rest day, ${long(today)}` })).toBeVisible();
   // The run shows Record run and Done as planned; the rest and the run open
   // their sheets for the rest, which holds Skipped and Tell Koach (T73, Matt 4 Dec).

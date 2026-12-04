@@ -78,7 +78,7 @@ test("Workouts creates a template with set targets, refuses a bad set, and edits
 
   const workouts = page.getByRole("dialog", { name: "Your workouts" });
   const strengthA = workouts.getByRole("button", { name: /Strength A/ });
-  await expect(strengthA).toContainText("Strength · 2 exercises · Back squat 3×5 @ 135 lb");
+  await expect(strengthA).toContainText("Strength · 2 exercises · Back squat 3 × 5 at 135 lb");
   await shot(page, "templates-list");
 
   // It reads back as typed; changing the load replaces the whole list.
@@ -96,7 +96,7 @@ test("Workouts creates a template with set targets, refuses a bad set, and edits
   await edit.getByRole("button", { name: "Save" }).click();
   await expect(edit).toBeHidden();
   await expect(workouts.getByRole("button", { name: /Strength A/ })).toContainText(
-    "Back squat 3×8–12 @ 115 lb",
+    "Back squat 3 × 8–12 at 115 lb",
   );
 
   // Removing it empties the list.

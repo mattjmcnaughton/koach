@@ -84,13 +84,13 @@ export function targetsLine(sets: SetTargetOut[], exercise: Exercise | undefined
 }
 
 /**
- * A run's segments: "1 mi warm-up · 2 × 1 mi @ 7:35–7:45/mi · 2:00 jog ·
- * 1 mi cool-down", or "3 mi @ 9:15–9:45/mi" for one.
+ * A run's segments in words (A12): "1 mi warm-up · 2 × 1 mi at 7:35–7:45/mi ·
+ * 2:00 jog · 1 mi cool-down", or "3 mi at 9:15–9:45/mi" for one.
  */
 export function segmentsLine(sets: SetTargetOut[], units: Units): string {
   const one = (s: SetTargetOut) => {
     const pace = paceRange(s, units);
-    return pace ? `${targetAmount(s, units)} @ ${pace}` : targetAmount(s, units);
+    return pace ? `${targetAmount(s, units)} at ${pace}` : targetAmount(s, units);
   };
   if (sets.length === 1) return one(sets[0]);
   const parts: string[] = [];
@@ -201,7 +201,8 @@ function todaysTarget(
     const reps = chosen.sets.filter((s) => s.label === "rep");
     return segmentsLine(reps.length ? reps : chosen.sets, units);
   }
-  return targetsLine(chosen.sets, exercise, units);
+  // A sentence, so "at" (A12); targetsLine keeps "@" for the set table.
+  return targetsLine(chosen.sets, exercise, units).replace(" @ ", " at ");
 }
 
 /** Whether a recorded value differs from what its target planned (honey). */

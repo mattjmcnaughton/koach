@@ -223,9 +223,9 @@ function amountLine(target: SetTargetOut): string {
 }
 
 /**
- * The line under a template (UI-3): "3 exercises · Back squat 3×5 @ 135 lb".
+ * The line under a template (UI-3): "3 exercises · Back squat 3 × 5 at 135 lb".
  * It names the first exercise's working sets, and their load when they share one.
- * A run's distance segments read as on Today: "4 mi @ 8:20–8:40/mi".
+ * A run's distance segments read as on Today: "4 mi at 8:20–8:40/mi".
  */
 export function templateSummary(
   template: { exercises: WorkoutExercise[]; activity_type?: string },
@@ -246,16 +246,16 @@ export function templateSummary(
     const amounts = new Set(working.map(amountLine));
     const loads = new Set(working.map((s) => s.load_kg));
     const percents = new Set(working.map((s) => s.load_percent));
-    let line = `${exercise.name} ${working.length}×${amounts.size === 1 ? [...amounts][0] : "…"}`;
+    let line = `${exercise.name} ${working.length} × ${amounts.size === 1 ? [...amounts][0] : "…"}`;
     const [load] = loads;
     const [percent] = percents;
     if (percents.size === 1 && percent != null) {
-      line += ` @ ${percentLine(working[0], exercise.unit)}`;
+      line += ` at ${percentLine(working[0], exercise.unit)}`;
     } else if (loads.size === 1 && load != null) {
       line +=
         exercise.load_convention === "bodyweight_plus" && !Number(load)
-          ? " @ bodyweight"
-          : ` @ ${readLoad(load, exercise.unit)} ${exercise.unit}`;
+          ? " at bodyweight"
+          : ` at ${readLoad(load, exercise.unit)} ${exercise.unit}`;
     }
     parts.push(line);
   }

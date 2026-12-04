@@ -176,7 +176,9 @@ const strengthA: Template = {
 
 describe("templateSummary", () => {
   it("names the first exercise's working sets and their shared load", () => {
-    expect(templateSummary(strengthA, library, "us")).toBe("2 exercises · Back squat 3×5 @ 135 lb");
+    expect(templateSummary(strengthA, library, "us")).toBe(
+      "2 exercises · Back squat 3 × 5 at 135 lb",
+    );
   });
 
   it("leaves the load out when the working sets differ", () => {
@@ -186,7 +188,7 @@ describe("templateSummary", () => {
         { id: "we-squat", exercise_id: squat.id, sets: [target, { ...target, load_kg: "70" }] },
       ],
     };
-    expect(templateSummary(pyramid, library, "us")).toBe("1 exercise · Back squat 2×5");
+    expect(templateSummary(pyramid, library, "us")).toBe("1 exercise · Back squat 2 × 5");
   });
 
   it("reads a run as on Today, in the person's units with its pace", () => {
@@ -220,13 +222,13 @@ describe("templateSummary", () => {
       ],
     };
     const withRun = new Map([...library, [run.id, run]]);
-    expect(templateSummary(easy, withRun, "us")).toBe("4 mi @ 8:20–8:40/mi");
-    expect(templateSummary(easy, withRun, "metric")).toBe("6.44 km @ 5:11–5:23/km");
+    expect(templateSummary(easy, withRun, "us")).toBe("4 mi at 8:20–8:40/mi");
+    expect(templateSummary(easy, withRun, "metric")).toBe("6.44 km at 5:11–5:23/km");
     // A carry in a strength workout keeps its name, as a lift does.
     const carry = { ...run, name: "Farmer's carry" };
     const finisher: Template = { ...easy, activity_type: "strength" };
     expect(templateSummary(finisher, new Map([...library, [run.id, carry]]), "us")).toMatch(
-      /^1 exercise · Farmer's carry 1×/,
+      /^1 exercise · Farmer's carry 1 × /,
     );
   });
 
