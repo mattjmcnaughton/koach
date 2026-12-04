@@ -59,11 +59,19 @@ async function addHabit(
   await page.getByRole("button", { name: `Add habit to ${system}` }).click();
   const sheet = page.getByRole("dialog", { name: "Add habit" });
   await expect(sheet.getByText(`In ${system}`)).toBeVisible();
-  await sheet.getByLabel("Habit", { exact: true }).fill(fill.title);
+  // The sheet focuses its first preset once mounted; typing before that could
+  // land in a sheet about to be replaced (the gate lost the name once, desktop, 4 Dec).
+  await expect(
+    sheet.getByRole("group", { name: "Start from" }).getByRole("button").first(),
+  ).toBeFocused();
+  const name = sheet.getByLabel("Habit", { exact: true });
+  await name.fill(fill.title);
+  await expect(name).toHaveValue(fill.title);
   if (fill.each) await sheet.getByRole("radio", { name: fill.each }).check();
   await sheet.getByLabel("What it tracks").selectOption({ label: fill.tracks });
   if (fill.activity) await sheet.getByLabel("Activity").selectOption({ label: fill.activity });
   if (fill.target) await sheet.getByLabel("Target number").fill(fill.target);
+  await expect(name).toHaveValue(fill.title);
   await sheet.getByRole("button", { name: "Add habit" }).click();
   await expect(sheet).toBeHidden();
 }
