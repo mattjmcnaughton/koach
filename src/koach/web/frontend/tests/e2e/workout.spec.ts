@@ -8,11 +8,17 @@ import { signInAs } from "./keycloak";
 const zone = "America/New_York";
 const today = new Intl.DateTimeFormat("en-CA", { timeZone: zone }).format(new Date());
 
-async function newPage(browser: Browser) {
+// E2E_VIDEO records the phone run, for the ticket's video.
+async function newPage(browser: Browser, video = false) {
+  const size = { width: 390, height: 844 };
+  const record = video && process.env.E2E_VIDEO && test.info().project.name === "phone";
   return browser.newPage({
     storageState: { cookies: [], origins: [] },
     timezoneId: zone,
     locale: "en-US",
+    ...(record
+      ? { viewport: size, recordVideo: { dir: test.info().outputPath("video"), size } }
+      : {}),
   });
 }
 
@@ -26,7 +32,7 @@ async function freshUser(browser: Browser): Promise<Page> {
   });
   expect(erased.ok()).toBe(true);
   await first.close();
-  const page = await newPage(browser);
+  const page = await newPage(browser, true);
   await signInAs(page, user);
   await expect(page).toHaveURL(/\/today$/);
   return page;
@@ -127,8 +133,24 @@ test("Live workout: start, tick, resume after a reload, finish", async ({ browse
   const finish = page.getByRole("dialog", { name: "Finish Upper A" });
   await expect(finish).toContainText("5, 4 @ 175");
   await expect(finish).toContainText("bench press set 2 came in under its 5");
+  // Effort runs 1–10, so an easy session can be rated too.
+  const efforts = finish.getByRole("button", { name: /^Effort \d+$/ });
+  await expect(efforts).toHaveCount(10);
+  await expect(efforts.first()).toHaveAccessibleName("Effort 1");
+  await finish.getByRole("button", { name: "Effort 4" }).click();
+  await expect(finish.getByRole("button", { name: "Effort 4" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await finish.screenshot({
+    path: test.info().outputPath(`${test.info().project.name}-finish.png`),
+  });
+  const finished = page.waitForResponse((r) => r.url().includes("/finish"));
   await finish.getByRole("button", { name: "Save workout" }).click();
+  expect((await finished).request().postDataJSON().effort).toBe(4);
   await expect(page).toHaveURL(/\/today$/);
   await expect(page.getByText("Upper A saved · plan marked Partly done")).toBeVisible();
   await expect(card).toContainText("Partly done");
+  // Closing the page finishes its video.
+  await page.close();
 });

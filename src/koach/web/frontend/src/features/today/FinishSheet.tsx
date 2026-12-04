@@ -249,8 +249,9 @@ export function FinishSheet({
 
       <fieldset className="space-y-2">
         <legend className="text-sm font-semibold">Effort</legend>
-        <div className="flex gap-2">
-          {[6, 7, 8, 9, 10].map((n) => (
+        {/* 1–10, so an easy run can be rated too: effort decides progression. */}
+        <div className="grid grid-cols-5 gap-2">
+          {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
             <button
               key={n}
               type="button"
