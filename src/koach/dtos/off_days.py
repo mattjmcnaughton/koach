@@ -6,6 +6,7 @@ what the person was shown; a different list is `409 changed_since_listed`.
 """
 
 from datetime import date, datetime
+from typing import Annotated
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -20,8 +21,12 @@ class OffDayIn(BaseModel):
 
 
 class OffDayOut(BaseModel):
+    """`weekly` when the weekly off days make it off; `set_at` is then when
+    that rule was set."""
+
     on_date: date
     set_at: datetime
+    weekly: bool = False
 
 
 class OffDaysOut(BaseModel):
@@ -38,6 +43,36 @@ class OffDayPreviewOut(BaseModel):
 
     on_date: date
     off_day: OffDayOut | None
+    lines: list[str]
+    count: int
+    basis: list[UUID]
+
+
+Weekday = Annotated[int, Field(ge=1, le=7)]
+
+
+class WeeklyOffDaysIn(BaseModel):
+    """The weekdays (1 = Monday) that are off days from today on; none clears
+    them. Name the plan items its preview listed, or none."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    weekdays: list[Weekday] = Field(max_length=7)
+    remove_plan_item_ids: list[UUID] = Field(default_factory=list, max_length=200)
+
+
+class WeeklyOffDaysOut(BaseModel):
+    """The weekly off days from today on; `set_at` is null when never set."""
+
+    weekdays: list[int]
+    set_at: datetime | None
+
+
+class WeeklyOffDaysPreviewOut(BaseModel):
+    """What making `weekdays` off from today would remove: each coming
+    unrecorded plan item on one, dated, and their IDs as `basis`."""
+
+    weekdays: list[int]
     lines: list[str]
     count: int
     basis: list[UUID]

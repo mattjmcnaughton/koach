@@ -45,8 +45,8 @@ export interface ApiOptions<P extends Path, M extends MethodOf<P>> {
   method?: M;
   /** Values for the path's `{name}` placeholders. */
   params?: Record<string, string>;
-  /** Query-string values, such as `{ from: "2026-11-29" }`. */
-  query?: Record<string, string>;
+  /** Query-string values, such as `{ from: "2026-11-29" }`; a list repeats its key. */
+  query?: Record<string, string | string[]>;
   body?: Body<Operation<P, M>>;
   headers?: Record<string, string>;
   signal?: AbortSignal;
@@ -72,7 +72,13 @@ export async function apiFetch<P extends Path, M extends MethodOf<P> = "get" & M
     if (value === undefined) throw new Error(`Missing path parameter: ${name}`);
     return encodeURIComponent(value);
   });
-  const search = options.query ? `?${new URLSearchParams(options.query)}` : "";
+  const search = options.query
+    ? `?${new URLSearchParams(
+        Object.entries(options.query).flatMap(([key, value]) =>
+          (Array.isArray(value) ? value : [value]).map((one) => [key, one]),
+        ),
+      )}`
+    : "";
   const headers: Record<string, string> = { Accept: "application/json", ...options.headers };
   if (options.body !== undefined) headers["Content-Type"] = "application/json";
 

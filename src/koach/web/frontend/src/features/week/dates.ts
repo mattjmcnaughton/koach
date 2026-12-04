@@ -32,6 +32,9 @@ const day = (iso: string, options: Intl.DateTimeFormatOptions) =>
 /** "Mon", "Tue", … */
 export const weekdayShort = (iso: string) => day(iso, { weekday: "short" });
 
+/** "Monday", "Tuesday", … */
+export const weekdayLong = (iso: string) => day(iso, { weekday: "long" });
+
 /** "Nov 23" */
 export const shortDate = (iso: string) => day(iso, { month: "short", day: "numeric" });
 

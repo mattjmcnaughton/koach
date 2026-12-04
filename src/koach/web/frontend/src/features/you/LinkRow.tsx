@@ -6,6 +6,7 @@ type To =
   | "/you/instructions"
   | "/you/skills"
   | "/you/reminders"
+  | "/you/off-days"
   | "/you/body-weight"
   | "/you/usual-meals"
   | "/you/progression-rules"

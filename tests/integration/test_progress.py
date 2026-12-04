@@ -269,12 +269,12 @@ async def test_reading_progress_takes_the_same_queries_for_any_number_of_habits(
     many = await count()
     assert many == few, (few, many)
     # The read itself: profile, season tree with its system-goal links (T71),
-    # targets, check-ins, the log and its off days (T42).
+    # targets, check-ins, the log, its off days and the weekly off days (T42).
     await suggestions_settled()
     with _statements(app_engine) as seen:
         view = await progress.read_progress(sessions, ada_id)
     assert len(view.habits) == 15
-    assert len(seen) <= 16, seen
+    assert len(seen) <= 17, seen
 
 
 async def test_an_agent_reads_progress_in_every_agent_mode(browsers, sessions):

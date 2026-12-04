@@ -4868,6 +4868,7 @@
         "type": "object"
       },
       "OffDayOut": {
+        "description": "`weekly` when the weekly off days make it off; `set_at` is then when\nthat rule was set.",
         "properties": {
           "on_date": {
             "format": "date",
@@ -4878,6 +4879,11 @@
             "format": "date-time",
             "title": "Set At",
             "type": "string"
+          },
+          "weekly": {
+            "default": false,
+            "title": "Weekly",
+            "type": "boolean"
           }
         },
         "required": [
@@ -12218,6 +12224,105 @@
         "title": "WeekOut",
         "type": "object"
       },
+      "WeeklyOffDaysIn": {
+        "additionalProperties": false,
+        "description": "The weekdays (1 = Monday) that are off days from today on; none clears\nthem. Name the plan items its preview listed, or none.",
+        "properties": {
+          "remove_plan_item_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 200,
+            "title": "Remove Plan Item Ids",
+            "type": "array"
+          },
+          "weekdays": {
+            "items": {
+              "maximum": 7.0,
+              "minimum": 1.0,
+              "type": "integer"
+            },
+            "maxItems": 7,
+            "title": "Weekdays",
+            "type": "array"
+          }
+        },
+        "required": [
+          "weekdays"
+        ],
+        "title": "WeeklyOffDaysIn",
+        "type": "object"
+      },
+      "WeeklyOffDaysOut": {
+        "description": "The weekly off days from today on; `set_at` is null when never set.",
+        "properties": {
+          "set_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Set At"
+          },
+          "weekdays": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Weekdays",
+            "type": "array"
+          }
+        },
+        "required": [
+          "weekdays",
+          "set_at"
+        ],
+        "title": "WeeklyOffDaysOut",
+        "type": "object"
+      },
+      "WeeklyOffDaysPreviewOut": {
+        "description": "What making `weekdays` off from today would remove: each coming\nunrecorded plan item on one, dated, and their IDs as `basis`.",
+        "properties": {
+          "basis": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Basis",
+            "type": "array"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "lines": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "weekdays": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Weekdays",
+            "type": "array"
+          }
+        },
+        "required": [
+          "weekdays",
+          "lines",
+          "count",
+          "basis"
+        ],
+        "title": "WeeklyOffDaysPreviewOut",
+        "type": "object"
+      },
       "WeeklyReviewOut": {
         "description": "The week from `start` (Monday) to `end` (Sunday), as of `today`.\n\n`season_id` is null, with no goals or habits, when no season is current.\n`unserved_goal_ids` are the goals no session of the week served;\n`undecided` and `no_goal` list the sessions whose goals are still to\nsettle, and those marked No goal.",
         "properties": {
@@ -15934,6 +16039,154 @@
           }
         },
         "summary": "Read Off Days",
+        "tags": [
+          "off days"
+        ]
+      }
+    },
+    "/api/off-days/weekly": {
+      "get": {
+        "description": "The weekdays that are off days from today on.",
+        "operationId": "read_weekly_off_days_api_off_days_weekly_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WeeklyOffDaysOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Read Weekly Off Days",
+        "tags": [
+          "off days"
+        ]
+      },
+      "put": {
+        "description": "Make these weekdays off days from today on, removing what the preview listed.",
+        "operationId": "set_weekly_off_days_api_off_days_weekly_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WeeklyOffDaysIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WeeklyOffDaysOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Set Weekly Off Days",
+        "tags": [
+          "off days"
+        ]
+      }
+    },
+    "/api/off-days/weekly/preview": {
+      "get": {
+        "description": "What making these weekdays off from today would remove.",
+        "operationId": "preview_weekly_off_days_api_off_days_weekly_preview_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "weekdays",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "maximum": 7,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "maxItems": 7,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Weekdays"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WeeklyOffDaysPreviewOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Preview Weekly Off Days",
         "tags": [
           "off days"
         ]

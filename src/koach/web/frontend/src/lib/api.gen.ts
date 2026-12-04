@@ -1095,6 +1095,50 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/off-days/weekly": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read Weekly Off Days
+     * @description The weekdays that are off days from today on.
+     */
+    get: operations["read_weekly_off_days_api_off_days_weekly_get"];
+    /**
+     * Set Weekly Off Days
+     * @description Make these weekdays off days from today on, removing what the preview listed.
+     */
+    put: operations["set_weekly_off_days_api_off_days_weekly_put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/off-days/weekly/preview": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Preview Weekly Off Days
+     * @description What making these weekdays off from today would remove.
+     */
+    get: operations["preview_weekly_off_days_api_off_days_weekly_preview_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/off-days/{on_date}": {
     parameters: {
       query?: never;
@@ -3991,7 +4035,11 @@ export interface components {
       /** Remove Plan Item Ids */
       remove_plan_item_ids?: string[];
     };
-    /** OffDayOut */
+    /**
+     * OffDayOut
+     * @description `weekly` when the weekly off days make it off; `set_at` is then when
+     *     that rule was set.
+     */
     OffDayOut: {
       /**
        * On Date
@@ -4003,6 +4051,11 @@ export interface components {
        * Format: date-time
        */
       set_at: string;
+      /**
+       * Weekly
+       * @default false
+       */
+      weekly: boolean;
     };
     /**
      * OffDayPreviewOut
@@ -6305,6 +6358,42 @@ export interface components {
        */
       state: "held" | "slipped" | "not_recorded";
       value: components["schemas"]["DayValueOut"] | null;
+    };
+    /**
+     * WeeklyOffDaysIn
+     * @description The weekdays (1 = Monday) that are off days from today on; none clears
+     *     them. Name the plan items its preview listed, or none.
+     */
+    WeeklyOffDaysIn: {
+      /** Remove Plan Item Ids */
+      remove_plan_item_ids?: string[];
+      /** Weekdays */
+      weekdays: number[];
+    };
+    /**
+     * WeeklyOffDaysOut
+     * @description The weekly off days from today on; `set_at` is null when never set.
+     */
+    WeeklyOffDaysOut: {
+      /** Set At */
+      set_at: string | null;
+      /** Weekdays */
+      weekdays: number[];
+    };
+    /**
+     * WeeklyOffDaysPreviewOut
+     * @description What making `weekdays` off from today would remove: each coming
+     *     unrecorded plan item on one, dated, and their IDs as `basis`.
+     */
+    WeeklyOffDaysPreviewOut: {
+      /** Basis */
+      basis: string[];
+      /** Count */
+      count: number;
+      /** Lines */
+      lines: string[];
+      /** Weekdays */
+      weekdays: number[];
     };
     /**
      * WeeklyReviewOut
@@ -8967,6 +9056,117 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["OffDaysOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  read_weekly_off_days_api_off_days_weekly_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["WeeklyOffDaysOut"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  set_weekly_off_days_api_off_days_weekly_put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["WeeklyOffDaysIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["WeeklyOffDaysOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  preview_weekly_off_days_api_off_days_weekly_preview_get: {
+    parameters: {
+      query?: {
+        weekdays?: number[] | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["WeeklyOffDaysPreviewOut"];
         };
       };
       /** @description Validation Error */

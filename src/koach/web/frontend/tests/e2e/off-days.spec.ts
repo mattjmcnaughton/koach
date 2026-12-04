@@ -273,3 +273,72 @@ test("Season: a habit's recent record marks the off day", async ({ browser }) =>
   await shot(page, "season-off-mark");
   await page.close();
 });
+
+test("Weekly off days: You sets them through the sheet, and Today trains on one anyway", async ({
+  browser,
+}) => {
+  const page = await freshUser(browser);
+  await seed(page);
+  const tomorrow = plus(today, 1);
+  const named = (iso: string) =>
+    new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", weekday: "long" });
+  const dated = (iso: string) => {
+    const d = new Date(`${iso}T12:00:00Z`);
+    const part = (o: Intl.DateTimeFormatOptions) =>
+      d.toLocaleDateString("en-GB", { timeZone: "UTC", ...o });
+    return `${part({ weekday: "short" })} ${d.getUTCDate()} ${part({ month: "short" })}`;
+  };
+  await plan(page, tomorrow, { name: "Easy run", activity_type: "run" });
+  await page.clock.setFixedTime(at(8));
+
+  await page.goto("/you");
+  const row = page.getByRole("link", { name: /^Off days/ });
+  await expect(row).toContainText("None");
+  await row.click();
+  await expect(page.getByRole("heading", { name: "Off days", level: 1 })).toBeVisible();
+
+  // Today has nothing planned, so its weekday is set at once.
+  await page.getByRole("button", { name: named(today) }).click();
+  await expect(page.getByRole("button", { name: named(today) })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(page.getByText(`Every ${named(today)}`, { exact: true })).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  // Tomorrow's run is listed, dated, before its weekday is set.
+  await page.getByRole("button", { name: named(tomorrow) }).click();
+  const sheet = page.getByRole("dialog");
+  await expect(sheet).toContainText(`Easy run · ${dated(tomorrow)}`);
+  await expect(sheet).toContainText("1 plan item to remove");
+  await shot(page, "weekly-off-days-sheet");
+  await sheet.getByRole("button", { name: "Confirm" }).click();
+  await expect(sheet).toHaveCount(0);
+  const both = [today, tomorrow]
+    .map((d) => [(new Date(`${d}T12:00:00Z`).getUTCDay() + 6) % 7, named(d)] as const)
+    .sort((a, b) => a[0] - b[0])
+    .map(([, n]) => n);
+  await expect(page.getByText(`Every ${both[0]} and ${both[1]}`, { exact: true })).toBeVisible();
+  await shot(page, "weekly-off-days");
+
+  // Today reads as a weekly off day; training anyway makes just today open.
+  await page.goto("/today");
+  const today_ = page.getByRole("region", { name: "Today's plan" });
+  const card = today_.getByRole("article", { name: "Off day" });
+  await expect(card).toContainText(`Every ${named(today)} is set aside from the season.`);
+  await shot(page, "today-weekly-off-day");
+  await card.getByRole("button", { name: "Train today anyway" }).click();
+  await expect(today_).toContainText("An open day");
+
+  // Week: tomorrow is off and its run is gone, when it falls in this week.
+  if (weekday(today) < 6) {
+    await page.goto("/week");
+    const days = page.getByRole("region", { name: /^Days, / });
+    const next = days.locator(":scope > ul > li").nth(weekday(tomorrow));
+    await expect(next.getByText("Off day", { exact: true })).toBeVisible();
+    await expect(next).not.toContainText("Easy run");
+    await next.getByRole("button", { name: `Add to ${long(tomorrow)}` }).click();
+    await expect(next.getByRole("button", { name: "Train this day anyway" })).toBeVisible();
+  }
+  await page.close();
+});

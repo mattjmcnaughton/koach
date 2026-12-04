@@ -12,9 +12,17 @@ from fastapi import APIRouter, Query, Response
 from fastapi.exceptions import RequestValidationError
 
 from koach.dependencies import CurrentUserDep, Sessions
-from koach.dtos.off_days import OffDayIn, OffDayOut, OffDayPreviewOut, OffDaysOut
+from koach.dtos.off_days import (
+    OffDayIn,
+    OffDayOut,
+    OffDayPreviewOut,
+    OffDaysOut,
+    Weekday,
+    WeeklyOffDaysIn,
+    WeeklyOffDaysOut,
+    WeeklyOffDaysPreviewOut,
+)
 from koach.middleware import request_id
-from koach.models.off_days import OffDay
 from koach.services import off_days
 from koach.services.auth import CurrentUser
 from koach.services.unit_of_work import Actor
@@ -34,8 +42,12 @@ def _person(user: CurrentUser) -> Actor:
     )
 
 
-def off_day_out(row: OffDay) -> OffDayOut:
-    return OffDayOut(on_date=row.on_date, set_at=row.created_at)
+def off_day_out(found: off_days.SetOff) -> OffDayOut:
+    return OffDayOut(on_date=found.on_date, set_at=found.set_at, weekly=found.weekly)
+
+
+def weekly_out(found: off_days.Weekly) -> WeeklyOffDaysOut:
+    return WeeklyOffDaysOut(weekdays=found.weekdays, set_at=found.set_at)
 
 
 @router.get("/off-days")
@@ -54,6 +66,50 @@ async def read_off_days(
     response.headers["Cache-Control"] = "no-store"
     found = await off_days.read_off_days(sessions, user.user_id, start, end)
     return OffDaysOut(off_days=[off_day_out(o) for o in found])
+
+
+# Declared before the dated routes, so "weekly" is never read as a date.
+@router.get("/off-days/weekly")
+async def read_weekly_off_days(
+    user: CurrentUserDep, sessions: Sessions, response: Response
+) -> WeeklyOffDaysOut:
+    """The weekdays that are off days from today on."""
+    response.headers["Cache-Control"] = "no-store"
+    return weekly_out(await off_days.read_weekly_off_days(sessions, user.user_id))
+
+
+@router.get("/off-days/weekly/preview")
+async def preview_weekly_off_days(
+    user: CurrentUserDep,
+    sessions: Sessions,
+    response: Response,
+    weekdays: Annotated[list[Weekday] | None, Query(max_length=7)] = None,
+) -> WeeklyOffDaysPreviewOut:
+    """What making these weekdays off from today would remove."""
+    response.headers["Cache-Control"] = "no-store"
+    found = await off_days.preview_weekly_off_days(
+        sessions, user.user_id, weekdays or []
+    )
+    return WeeklyOffDaysPreviewOut(
+        weekdays=found.weekdays,
+        lines=list(found.removes.lines),
+        count=found.removes.count,
+        basis=list(found.removes.basis),
+    )
+
+
+@router.put("/off-days/weekly")
+async def set_weekly_off_days(
+    body: WeeklyOffDaysIn, user: CurrentUserDep, sessions: Sessions
+) -> WeeklyOffDaysOut:
+    """Make these weekdays off days from today on, removing what the preview listed."""
+    found, _ = await off_days.set_weekly_off_days(
+        sessions,
+        _person(user),
+        body.weekdays,
+        remove_plan_item_ids=body.remove_plan_item_ids,
+    )
+    return weekly_out(found)
 
 
 @router.get("/off-days/{on_date}/preview")

@@ -152,7 +152,7 @@ async def _skip_reason(
         # It stopped qualifying: no known working set, or a run's paces or
         # rule are gone (T85).
         return "no_sets"
-    if await OffDayRepository(session, user_id).on(entry.local_date) is not None:
+    if await OffDayRepository(session, user_id).is_off(entry.local_date):
         return "off_day"
     if await mode_for_write(session, user_id) == "read_only":
         return "read_only"

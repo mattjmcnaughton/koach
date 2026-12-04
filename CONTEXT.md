@@ -157,7 +157,7 @@ The kind of plan item that is an explicit intention to recover on a date. It is 
 _Avoid_: Day off, empty day
 
 **Off day**:
-A date the person sets aside from the season. Day habits are not judged, nothing is planned, and Koach neither asks for nor suggests anything about it. Week habits still count what is recorded, against an unchanged habit target.
+A date the person sets aside from the season. Day habits are not judged, nothing is planned, and Koach neither asks for nor suggests anything about it. Week habits still count what is recorded, against an unchanged habit target. Weekly off days make chosen weekdays off days from the day they are set; one such date can be made ordinary again, to train on it anyway.
 _Avoid_: Day off, skip day
 
 **Pause**:

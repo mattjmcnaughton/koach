@@ -140,7 +140,7 @@ async def not_off_day(session: AsyncSession, user_id: UUID, day: date) -> None:
     """Take the User's lock on `day`, then refuse it if it is an off day."""
     off_days = OffDayRepository(session, user_id)
     await off_days.lock_date(day)
-    if await off_days.on(day) is not None:
+    if await off_days.is_off(day):
         raise OffDayError()
 
 
