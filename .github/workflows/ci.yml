@@ -126,7 +126,15 @@ jobs:
       - uses: extractions/setup-just@v3
       - run: uv sync --dev --frozen
       - run: pnpm --dir src/koach/web/frontend install --frozen-lockfile
-      - run: pnpm --dir src/koach/web/frontend exec playwright install --with-deps chromium
+      # The runner image already has Chromium's libraries; --with-deps only added
+      # fonts, from an apt mirror that sometimes took 10 minutes.
+      - id: playwright
+        run: echo "version=$(pnpm --dir src/koach/web/frontend exec playwright --version)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      - run: pnpm --dir src/koach/web/frontend exec playwright install chromium
       - name: Wait for Keycloak
         run: |
           timeout 180 sh -c 'until curl -fs http://localhost:8180/realms/koach/.well-known/openid-configuration > /dev/null; do sleep 2; done' \
