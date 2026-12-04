@@ -91,6 +91,9 @@ test("Season: goals with systems and habits, check-ins and other seasons", async
   await goal.getByRole("radio", { name: "Between" }).check();
   await goal.getByLabel("From (lb)").fill("165");
   await goal.getByLabel("To (lb)").fill("172");
+  // Optional fields wait behind More options, so the sheet opens on what it needs.
+  await expect(goal.getByLabel("Who you're becoming (optional)")).toHaveCount(0);
+  await goal.getByRole("button", { name: "More options" }).click();
   await goal.getByLabel("Who you're becoming (optional)").fill("someone steady");
   await goal.getByLabel("First system: how you'll pursue it").fill("Weekday eating");
   await goal.getByLabel("When and where (optional)").fill("Mon to Fri, packed lunch");
@@ -109,6 +112,7 @@ test("Season: goals with systems and habits, check-ins and other seasons", async
   await goal.getByLabel("Unit", { exact: true }).fill("min");
   await goal.getByRole("radio", { name: "At most" }).check();
   await goal.getByLabel("Number (min)").fill("25");
+  await goal.getByRole("button", { name: "More options" }).click();
   await goal.getByLabel("Reach it by (optional)").fill("2027-01-31");
   await goal.getByLabel("New system (optional if you chose one)").fill("Run three times a week");
   await goal.getByRole("button", { name: "Add goal" }).click();

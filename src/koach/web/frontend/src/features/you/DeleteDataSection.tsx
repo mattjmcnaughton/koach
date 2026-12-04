@@ -1,7 +1,6 @@
 import { ApiError, apiFetch } from "@/lib/api";
-import { sectionTitle, sheetClass } from "@/ui";
-import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { Sheet, dangerFilledButton, sectionTitle } from "@/ui";
+import { useState } from "react";
 
 // Delete all my data (ACC-7): a destructive action behind a confirmation sheet,
 // a bottom sheet on a phone and a centred dialog from md up (design.md, Sheet).
@@ -33,12 +32,8 @@ export function DeleteDataSection() {
 }
 
 function ConfirmDelete({ onCancel }: { onCancel: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  useEffect(() => {
-    dialog.current?.showModal();
-  }, []);
 
   async function confirm() {
     setBusy(true);
@@ -63,57 +58,38 @@ function ConfirmDelete({ onCancel }: { onCancel: () => void }) {
     }
   }
 
-  // In document.body, so no parent's spacing moves the sheet off its edge.
-  return createPortal(
-    <dialog
-      ref={dialog}
-      aria-labelledby="confirm-delete-title"
-      onCancel={(event) => {
-        event.preventDefault();
-        if (!busy) onCancel();
-      }}
-      className={`${sheetClass} overflow-y-auto`}
+  // The shared sheet (audit 15): its × is Cancel too; the one action is the delete.
+  return (
+    <Sheet
+      title="Delete all your data?"
+      busy={busy}
+      onClose={onCancel}
+      onSubmit={() => {}}
+      submitLabel=""
+      closeOnly
+      cancelLabel="Cancel"
+      danger={
+        <button type="button" disabled={busy} onClick={confirm} className={dangerFilledButton}>
+          {busy ? "Deleting…" : failure ? "Delete again" : "Delete everything"}
+        </button>
+      }
     >
-      <div className="space-y-4 p-5 pb-[max(var(--safe-bottom),1.25rem)] md:pb-5">
-        <h2 id="confirm-delete-title" className="font-display text-xl font-semibold">
-          Delete all your data?
-        </h2>
-        <div className="space-y-2 text-sm text-muted">
-          <p>
-            This permanently removes your account and everything in it: your profile, everything
-            you've recorded, and the conversation. It also signs you out on every phone and browser.
-            It can't be undone.
-          </p>
-          <p>
-            Copies in Neon's restore history (our database provider) and in Logfire's model traces
-            expire on those services' own schedules, with no earlier guarantee.
-          </p>
-        </div>
-        {failure && (
-          <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">
-            {failure}
-          </p>
-        )}
-        <div className="flex items-center justify-between gap-2">
-          <button
-            type="button"
-            disabled={busy}
-            onClick={confirm}
-            className="inline-flex min-h-11 items-center justify-center rounded-2xl bg-danger px-4 text-sm font-semibold text-card transition-[background-color,transform] active:scale-[0.98] disabled:opacity-50"
-          >
-            {busy ? "Deleting…" : failure ? "Delete again" : "Delete everything"}
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={onCancel}
-            className="inline-flex min-h-11 items-center justify-center rounded-2xl bg-cream-deep px-4 text-sm font-semibold text-ink transition-[background-color,transform] hover:bg-line active:scale-[0.98] disabled:opacity-50"
-          >
-            Cancel
-          </button>
-        </div>
+      <div className="space-y-2 text-sm text-muted">
+        <p>
+          This permanently removes your account and everything in it: your profile, everything
+          you've recorded, and the conversation. It also signs you out on every phone and browser.
+          It can't be undone.
+        </p>
+        <p>
+          Copies in Neon's restore history (our database provider) and in Logfire's model traces
+          expire on those services' own schedules, with no earlier guarantee.
+        </p>
       </div>
-    </dialog>,
-    document.body,
+      {failure && (
+        <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">
+          {failure}
+        </p>
+      )}
+    </Sheet>
   );
 }

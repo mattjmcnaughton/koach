@@ -1,6 +1,6 @@
 import { apiFetch } from "@/lib/api";
 import type { components } from "@/lib/api.gen";
-import { Chips, Field, Segmented, Sheet, inputClass, saveLabel } from "@/ui";
+import { Chips, Field, MoreOptions, Segmented, Sheet, inputClass, saveLabel } from "@/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import {
@@ -259,28 +259,30 @@ export function AddGoalSheet({
           </div>
         </>
       )}
-      <Field label={kind === "reach" ? "Reach it by (optional)" : "Keep it until (optional)"}>
-        {(fid) => (
-          <input
-            id={fid}
-            type="date"
-            value={endDate}
-            onChange={(e) => setEndDate(e.target.value)}
-            className={inputClass}
-          />
-        )}
-      </Field>
-      <Field label="Who you're becoming (optional)">
-        {(fid) => (
-          <input
-            id={fid}
-            value={identity}
-            onChange={(e) => setIdentity(e.target.value)}
-            className={inputClass}
-            placeholder="someone who trains"
-          />
-        )}
-      </Field>
+      <MoreOptions filled={endDate !== "" || identity.trim() !== ""}>
+        <Field label={kind === "reach" ? "Reach it by (optional)" : "Keep it until (optional)"}>
+          {(fid) => (
+            <input
+              id={fid}
+              type="date"
+              value={endDate}
+              onChange={(e) => setEndDate(e.target.value)}
+              className={inputClass}
+            />
+          )}
+        </Field>
+        <Field label="Who you're becoming (optional)">
+          {(fid) => (
+            <input
+              id={fid}
+              value={identity}
+              onChange={(e) => setIdentity(e.target.value)}
+              className={inputClass}
+              placeholder="someone who trains"
+            />
+          )}
+        </Field>
+      </MoreOptions>
       <div className="space-y-3 rounded-2xl bg-cream p-3">
         {systems.length > 0 && (
           <Chips legend="Through" items={systems} chosen={serves} onChange={setServes} />

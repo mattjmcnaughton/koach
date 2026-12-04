@@ -1,6 +1,6 @@
 import { apiFetch } from "@/lib/api";
 import type { components } from "@/lib/api.gen";
-import { Field, Segmented, Sheet, inputClass, saveLabel } from "@/ui";
+import { Field, MoreOptions, Segmented, Sheet, inputClass, saveLabel } from "@/ui";
 import { useState } from "react";
 import { HabitChart } from "./GoalChart";
 import type { Habit, Target, Units } from "./format";
@@ -253,17 +253,6 @@ export function AddHabitSheet({
           />
         )}
       </Field>
-      <Field label="Cue (optional)" hint="When, where or after what it happens.">
-        {(fid) => (
-          <input
-            id={fid}
-            value={cue}
-            onChange={(e) => setCue(e.target.value)}
-            className={inputClass}
-            placeholder="after my morning coffee"
-          />
-        )}
-      </Field>
       <Segmented
         legend="Each"
         value={period}
@@ -342,6 +331,19 @@ export function AddHabitSheet({
           setTolerance={setTolerance}
         />
       )}
+      <MoreOptions filled={cue.trim() !== ""}>
+        <Field label="Cue (optional)" hint="When, where or after what it happens.">
+          {(fid) => (
+            <input
+              id={fid}
+              value={cue}
+              onChange={(e) => setCue(e.target.value)}
+              className={inputClass}
+              placeholder="after my morning coffee"
+            />
+          )}
+        </Field>
+      </MoreOptions>
     </Sheet>
   );
 }

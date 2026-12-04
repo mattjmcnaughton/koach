@@ -1,6 +1,5 @@
-import { sectionTitle, sheetClass } from "@/ui";
-import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { Sheet, dangerFilledButton, sectionTitle } from "@/ui";
+import { useState } from "react";
 import { type Agent, agentLine, ending, useAgents, useRevokeApiKey } from "./apiKeys";
 import { failureMessage } from "./modelKey";
 
@@ -126,44 +125,31 @@ function AgentRow({ agent, onEnd }: { agent: Agent; onEnd: () => void }) {
 // A bottom sheet on a phone and a centred dialog from md up (design.md, Sheet):
 // one line of what it does, the destructive action at the bottom left.
 function ConfirmEnd({ agent, onClose }: { agent: Agent; onClose: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const revoke = useRevokeApiKey();
   const words = ending[agent.kind];
-  useEffect(() => {
-    dialog.current?.showModal();
-  }, []);
   const confirm = () => revoke.mutate(agent.id, { onSuccess: onClose });
-  return createPortal(
-    <dialog
-      ref={dialog}
-      aria-labelledby="confirm-end-title"
-      onCancel={(event) => {
-        event.preventDefault();
-        if (!revoke.isPending) onClose();
-      }}
-      className={`${sheetClass} overflow-y-auto`}
+  return (
+    <Sheet
+      title={words.title(agent.name)}
+      busy={revoke.isPending}
+      onClose={onClose}
+      onSubmit={() => {}}
+      submitLabel=""
+      closeOnly
+      cancelLabel="Cancel"
+      danger={
+        <button
+          type="button"
+          disabled={revoke.isPending}
+          onClick={confirm}
+          className={dangerFilledButton}
+        >
+          {revoke.isPending ? words.busy : words.verb}
+        </button>
+      }
     >
-      <div className="space-y-4 p-5 pb-[max(var(--safe-bottom),1.25rem)] md:pb-5">
-        <h2 id="confirm-end-title" className="break-words font-display text-xl font-semibold">
-          {words.title(agent.name)}
-        </h2>
-        <p className="text-sm text-muted">{words.line(agent.name)}</p>
-        {revoke.isError && <Failure>{failureMessage(revoke.error)}</Failure>}
-        <div className="flex items-center justify-between gap-2">
-          <button
-            type="button"
-            disabled={revoke.isPending}
-            onClick={confirm}
-            className="inline-flex min-h-11 items-center justify-center rounded-2xl bg-danger px-4 text-sm font-semibold text-card transition-[background-color,transform] active:scale-[0.98] disabled:opacity-50"
-          >
-            {revoke.isPending ? words.busy : words.verb}
-          </button>
-          <button type="button" disabled={revoke.isPending} onClick={onClose} className={secondary}>
-            Cancel
-          </button>
-        </div>
-      </div>
-    </dialog>,
-    document.body,
+      <p className="text-sm text-muted">{words.line(agent.name)}</p>
+      {revoke.isError && <Failure>{failureMessage(revoke.error)}</Failure>}
+    </Sheet>
   );
 }

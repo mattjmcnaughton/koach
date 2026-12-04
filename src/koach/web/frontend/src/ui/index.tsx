@@ -1,5 +1,5 @@
 import { ApiError } from "@/lib/api";
-import { type ReactNode, useEffect, useId, useRef, useSyncExternalStore } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 
 // Koach's shared pieces (design.md, Components): one of each, on the tokens in
@@ -16,6 +16,8 @@ export const secondaryButton = `tap-44 inline-flex min-h-10 items-center justify
 /** Text on a plum offer block: ghost, in ink rather than pine. */
 export const inkTextButton = `tap-44 inline-flex min-h-10 items-center gap-1 rounded-2xl px-2.5 text-sm font-semibold text-ink ${press} [@media(hover:hover)]:hover:bg-card/60`;
 export const ghostButton = `tap-44 inline-flex min-h-10 items-center gap-1 rounded-2xl px-2.5 text-sm font-semibold text-pine-strong ${press} [@media(hover:hover)]:hover:bg-pine-soft`;
+/** The one filled destructive action, in a sheet that only asks to confirm it. */
+export const dangerFilledButton = `tap-44 inline-flex min-h-10 items-center justify-center rounded-2xl bg-danger px-4 text-sm font-semibold text-card ${press} disabled:opacity-50`;
 export const dangerButton = `tap-44 inline-flex min-h-10 items-center justify-center rounded-2xl px-2.5 text-sm font-semibold text-danger ${press} [@media(hover:hover)]:hover:bg-danger-soft`;
 
 /** Anything typed into: the one place the 3:1 edge is drawn. */
@@ -352,6 +354,54 @@ export function Sheet({
       </form>
     </dialog>,
     document.body,
+  );
+}
+
+/**
+ * Optional fields behind one quiet disclosure (audit 15), so a sheet opens on what
+ * it needs. `filled`, true while any of them holds a value, keeps it open, so
+ * nothing typed is ever hidden.
+ */
+export function MoreOptions({ filled, children }: { filled?: boolean; children: ReactNode }) {
+  const [toggled, setOpen] = useState(false);
+  const open = toggled || !!filled;
+  const id = useId();
+  const shown = useRef<HTMLDivElement>(null);
+  // Opened at a sheet's foot, the fields would land below the fold: bring them up.
+  const opened = useRef(false);
+  useEffect(() => {
+    if (open && opened.current) shown.current?.scrollIntoView({ block: "nearest" });
+    opened.current = true;
+  }, [open]);
+  return (
+    <div className="space-y-4">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={open ? id : undefined}
+        onClick={() => setOpen(!open)}
+        className="-ml-2 inline-flex min-h-11 items-center gap-1 rounded-2xl px-2 text-sm font-semibold text-pine-strong [@media(hover:hover)]:hover:bg-cream"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={1.8}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+          className={`size-4 transition-transform ${open ? "rotate-90" : ""}`}
+        >
+          <path d="m9 6 6 6-6 6" />
+        </svg>
+        More options
+      </button>
+      {open && (
+        <div id={id} ref={shown} className="space-y-4">
+          {children}
+        </div>
+      )}
+    </div>
   );
 }
 
