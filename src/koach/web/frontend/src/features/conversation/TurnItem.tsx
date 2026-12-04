@@ -158,30 +158,16 @@ export function ToolCalls({
   );
 }
 
-/** The agent's mark: plum for Koach, ink with an initial for an external agent. */
-function Mark({ name, external }: { name: string; external: boolean }) {
-  return (
-    <span
-      aria-hidden="true"
-      className={`mt-0.5 grid size-7 shrink-0 place-items-center rounded-full text-xs font-semibold ${
-        external ? "bg-ink text-cream" : "bg-plum text-card"
-      }`}
-    >
-      {name.charAt(0).toUpperCase()}
-    </span>
-  );
-}
-
 export function PersonBubble({ text, photos = 0 }: { text: string | null; photos?: number }) {
   return (
     <div className="flex flex-col items-end gap-1">
       {photos > 0 && (
-        <span className="rounded-2xl rounded-br-md bg-pine-soft px-3 py-2 text-sm font-semibold text-pine-strong">
+        <span className="rounded-[14px] rounded-br-[4px] bg-cream-deep px-[13px] py-[9px] text-sm font-semibold text-muted">
           {photos === 1 ? "Photo" : `${photos} photos`}
         </span>
       )}
       {text && (
-        <p className="max-w-[85%] whitespace-pre-line break-words rounded-2xl rounded-br-md bg-pine px-3.5 py-2 text-sm text-on-pine">
+        <p className="max-w-[80%] whitespace-pre-line break-words rounded-[14px] rounded-br-[4px] bg-cream-deep px-[13px] py-[9px] text-sm text-ink">
           {text}
         </p>
       )}
@@ -227,53 +213,51 @@ export function AgentTurn({
 }) {
   const live = status === "streaming" || status === "running";
   return (
-    <div className="flex gap-2">
-      <Mark name={name} external={external} />
-      <div className="min-w-0 flex-1 space-y-2">
-        <p className="text-xs text-faint">
-          {name}
-          {external && " · external agent"} · {time}
+    // No avatar: Koach's words sit on the page under a small name line (mock 6).
+    <div className="min-w-0 space-y-2">
+      <p className="text-xs text-faint">
+        {name}
+        {external && " · external agent"} · {time}
+      </p>
+      <ToolCalls calls={calls} units={units} answer={answer} onAnswer={onAnswer} />
+      {step && (
+        <p className="flex items-center gap-1.5 text-xs text-muted" aria-live="polite">
+          <span
+            className="size-2.5 animate-spin rounded-full border-2 border-line-strong border-t-plum"
+            aria-hidden="true"
+          />
+          {toolStep(step)}
         </p>
-        <ToolCalls calls={calls} units={units} answer={answer} onAnswer={onAnswer} />
-        {step && (
-          <p className="flex items-center gap-1.5 text-xs text-muted" aria-live="polite">
-            <span
-              className="size-2.5 animate-spin rounded-full border-2 border-line-strong border-t-plum"
-              aria-hidden="true"
-            />
-            {toolStep(step)}
+      )}
+      {text ? (
+        external ? (
+          // An external agent's words are plain text: it is not the person's Koach (Q3).
+          <SafeText text={text} plain className="text-sm leading-relaxed" />
+        ) : (
+          <Markdown text={text} streaming={live} className="text-sm leading-relaxed" />
+        )
+      ) : live && !step && !asksQuestion(calls) ? (
+        <p className="text-sm text-faint" aria-live="polite">
+          {AGENT_NAME} is answering…
+        </p>
+      ) : null}
+      {chartsOf(calls).map(({ position, chart }) => (
+        <ChartCard key={position} series={chart} units={units} />
+      ))}
+      {status === "failed" &&
+        (kind === "suggestion" ? (
+          // Quiet: nobody asked for it, and nothing retries it (constitution 1.9).
+          <p className="text-xs text-muted">
+            {name}'s suggestion after your session didn't finish. Nothing was changed.
           </p>
-        )}
-        {text ? (
-          external ? (
-            // An external agent's words are plain text: it is not the person's Koach (Q3).
-            <SafeText text={text} plain className="text-sm leading-relaxed" />
-          ) : (
-            <Markdown text={text} streaming={live} className="text-sm leading-relaxed" />
-          )
-        ) : live && !step && !asksQuestion(calls) ? (
-          <p className="text-sm text-faint" aria-live="polite">
-            {AGENT_NAME} is answering…
-          </p>
-        ) : null}
-        {chartsOf(calls).map(({ position, chart }) => (
-          <ChartCard key={position} series={chart} units={units} />
+        ) : (
+          <p className="text-xs text-danger">This reply didn't finish. Nothing else was saved.</p>
         ))}
-        {status === "failed" &&
-          (kind === "suggestion" ? (
-            // Quiet: nobody asked for it, and nothing retries it (constitution 1.9).
-            <p className="text-xs text-muted">
-              {name}'s suggestion after your session didn't finish. Nothing was changed.
-            </p>
-          ) : (
-            <p className="text-xs text-danger">This reply didn't finish. Nothing else was saved.</p>
-          ))}
-        {offer?.status === "drafting" ? (
-          <DraftingCard offer={offer} />
-        ) : offer && offer.status !== "dropped" ? (
-          <OfferCard offer={offer} agentName={name} timeZone={timeZone} />
-        ) : null}
-      </div>
+      {offer?.status === "drafting" ? (
+        <DraftingCard offer={offer} />
+      ) : offer && offer.status !== "dropped" ? (
+        <OfferCard offer={offer} agentName={name} timeZone={timeZone} />
+      ) : null}
     </div>
   );
 }

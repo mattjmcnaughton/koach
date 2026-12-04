@@ -3,6 +3,7 @@ import type { Units } from "@/features/log/measurements";
 import { todayIn } from "@/features/log/measurements";
 import { apiFetch } from "@/lib/api";
 import { useMedia } from "@/lib/useMedia";
+import { ghostButton } from "@/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -414,7 +415,7 @@ export function ConversationSheet({
   tell: TellKoach;
   /** Which chat opens is decided: until then the log waits. */
   ready: boolean;
-  /** The chat was resumed by the 2-hour rule, so a strip says so, with New chat. */
+  /** The chat was resumed by the 2-hour rule, so a separator says so. */
   resumed: boolean;
   units: Units;
   timeZone: string;
@@ -677,16 +678,19 @@ export function ConversationSheet({
     <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
       <header className="flex min-h-14 items-center gap-1 border-b border-line py-1.5 pr-1.5 pl-1.5">
         {layout !== "full" && (
+          // A labelled way back to the list, where the clock icon was (mock 6).
           <button
             type="button"
-            aria-label="Past conversations"
             onClick={() => {
               setRecentsOpen(false);
               setView("list");
             }}
-            className={iconButton}
+            className={`${ghostButton} shrink-0`}
           >
-            <HistoryIcon />
+            <span aria-hidden="true" className="text-lg leading-none">
+              ‹
+            </span>
+            Chats
           </button>
         )}
         <button
@@ -847,7 +851,7 @@ export function ConversationSheet({
                   </li>
                 )}
                 {at.date !== previous && (
-                  <li className="pt-2 text-center text-xs font-semibold text-muted">
+                  <li className="pt-2 text-center text-xs text-faint">
                     {dayLabel(at.date, today)}
                   </li>
                 )}
@@ -858,9 +862,7 @@ export function ConversationSheet({
                     turn.id === focusTurnId ? `${turn.agent_name ?? AGENT_NAME}'s offer` : undefined
                   }
                   className={
-                    turn.id === focusTurnId
-                      ? "rounded-2xl bg-plum-soft/50 p-2 ring-2 ring-plum/30"
-                      : undefined
+                    turn.id === focusTurnId ? "rounded-2xl p-2 ring-2 ring-plum/30" : undefined
                   }
                 >
                   {turn.author === "person" ? (
@@ -909,7 +911,7 @@ export function ConversationSheet({
                   }
                 />
                 {pending.phase === "recovering" && (
-                  <output className="mt-1 block pl-9 text-xs text-muted">
+                  <output className="mt-1 block text-xs text-muted">
                     The connection dropped. {AGENT_NAME} is still answering; checking for the reply…
                   </output>
                 )}
@@ -942,19 +944,10 @@ export function ConversationSheet({
           }}
         >
           {resumed && !chat.fresh && lastAt && !pending && (
-            <div className="flex items-center gap-2 rounded-xl bg-stone-soft py-0.5 pr-0.5 pl-3 text-sm text-muted">
-              <output className="min-w-0 flex-1 truncate">
-                Resumed · last message {ago(lastAt, new Date())}
-              </output>
-              <button
-                type="button"
-                onClick={() => openChat(null)}
-                className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-xl bg-card px-3 text-sm font-semibold text-ink ring-1 ring-edge"
-              >
-                <Icon d={PLUS} className="size-3.5" />
-                New chat
-              </button>
-            </div>
+            // A thin separator; New chat is in the header (mock 6).
+            <output className="block truncate pb-1 text-center text-xs text-faint">
+              Resumed · last message {ago(lastAt, new Date())}
+            </output>
           )}
           {starter && (
             <div className="flex items-center gap-2 rounded-2xl bg-plum-soft py-1 pr-1 pl-3 text-sm text-plum">

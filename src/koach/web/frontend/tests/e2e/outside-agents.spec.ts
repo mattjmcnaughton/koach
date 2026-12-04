@@ -162,7 +162,7 @@ test("Claude applies directly in its own mode, offers in Ask first, and is refus
   await page.goto("/today");
   await koachOpener(page).click();
   const sheet = page.getByRole("dialog", { name: "Koach" });
-  await sheet.getByRole("button", { name: "Past conversations" }).click();
+  await sheet.getByRole("button", { name: "Chats", exact: true }).click();
   await sheet
     .getByRole("button", { name: /^Claude/ })
     .first()

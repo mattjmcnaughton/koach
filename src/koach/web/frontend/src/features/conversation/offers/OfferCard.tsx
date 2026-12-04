@@ -1,11 +1,14 @@
 import { SafeText } from "@/components/SafeText";
 import { AGENT_NAME } from "@/features/conversation/conversation";
 import { ApiError, apiFetch } from "@/lib/api";
-import { primaryButton, secondaryButton } from "@/ui";
+import { ghostButton, primaryButton } from "@/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { MarkdownLine } from "./MarkdownLine";
 import { type Offer, appliedOn, countLine, offerTitle, refusedWhy, shownLines } from "./offers";
+
+const openOffer =
+  "rounded-[4px_12px_12px_4px] border-l-[3px] border-l-plum bg-plum-soft px-3.5 py-3";
 
 const isClosed = (error: unknown) => error instanceof ApiError && error.code === "offer_closed";
 
@@ -113,9 +116,8 @@ export function OfferCard({
     <article
       aria-label={`Offer: ${label}`}
       data-offer={current.status}
-      className={`rounded-2xl border p-3 ${
-        open ? "border-plum/30 border-l-4 border-l-plum bg-card" : "border-line bg-cream/60"
-      }`}
+      // Open, one plum-edged block; settled, it reads as history with no box (mock 6).
+      className={open ? openOffer : undefined}
     >
       {single ? (
         <>
@@ -177,7 +179,7 @@ export function OfferCard({
               type="button"
               disabled={busy}
               onClick={() => decline.mutate()}
-              className={secondaryButton}
+              className={ghostButton}
             >
               Not now
             </button>
@@ -211,11 +213,7 @@ export function OfferCard({
 /** What a Turn has drafted so far: its lines, until the offer opens. */
 export function DraftingCard({ offer }: { offer: Offer }) {
   return (
-    <article
-      aria-label="Offer being drafted"
-      aria-busy="true"
-      className="rounded-2xl border border-plum/30 border-l-4 border-l-plum bg-card p-3"
-    >
+    <article aria-label="Offer being drafted" aria-busy="true" className={openOffer}>
       <OfferLines lines={offer.lines} />
       <p className="mt-1.5 text-xs text-muted">Nothing changes until you apply.</p>
     </article>
