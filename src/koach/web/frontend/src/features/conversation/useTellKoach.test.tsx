@@ -1,3 +1,4 @@
+import { readMealPhoto } from "@/lib/mealPhoto";
 import { QueryClient, QueryClientProvider, onlineManager } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
@@ -11,7 +12,7 @@ const { dropped } = vi.hoisted(() => ({ dropped: [] as string[] }));
 vi.mock("@/lib/mealPhoto", () => {
   let read = 0;
   return {
-    readMealPhoto: async () => ({ base64: "cGhvdG8=", previewUrl: `blob:meal-${++read}` }),
+    readMealPhoto: vi.fn(async () => ({ base64: "cGhvdG8=", previewUrl: `blob:meal-${++read}` })),
     dropPhoto: (photo: { previewUrl: string }) => dropped.push(photo.previewUrl),
   };
 });
@@ -380,6 +381,35 @@ describe("photos", () => {
     expect(bodies[1].id).not.toBe(bodies[0].id);
     // Recorded: nothing keeps the photo any more.
     expect(result.current.photos).toHaveLength(0);
+  });
+
+  it("sends nothing while a chosen photo is still being read, so it never leaves without it", async () => {
+    const bodies = photoServer([
+      (id) => started(id, "a1") + frame({ type: "done", turn_id: "a1", text: "Recorded." }),
+    ]);
+    let finish = () => {};
+    vi.mocked(readMealPhoto).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = () => resolve({ base64: "cGhvdG8=", previewUrl: "blob:slow" });
+        }),
+    );
+    const { result } = setup();
+    let attaching = Promise.resolve();
+    act(() => {
+      attaching = result.current.attach([new File(["x"], "meal.jpg", { type: "image/jpeg" })]);
+    });
+    expect(result.current.reading).toBe(true);
+    await act(() => result.current.send("lunch"));
+    expect(bodies).toHaveLength(0);
+
+    await act(async () => {
+      finish();
+      await attaching;
+    });
+    expect(result.current.reading).toBe(false);
+    await act(() => result.current.send("lunch"));
+    expect(bodies[0]).toMatchObject({ text: "lunch", photos: ["cGhvdG8="] });
   });
 
   it("sends a failed photo Turn again with its ID and photo; removing the photo drops it", async () => {
