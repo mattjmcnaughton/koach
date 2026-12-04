@@ -9,6 +9,7 @@ import {
   differs,
   groups,
   prescription,
+  recorded,
   setText,
   setToSend,
   shown,
@@ -48,6 +49,34 @@ function live(targets: SetTargetOut[], sets: LiveWorkout["session"]["sets"] = []
     last_time: [],
   } as unknown as LiveWorkout;
 }
+
+describe("planned loads read to what can be loaded (redesign 22)", () => {
+  // 100 kg is 220.46 lb.
+  const t = target("a", { load_kg: "100" });
+  const [row] = blocks(live([t]), [], (id) => id)[0].rows as [Row];
+  const set = (load_kg: string) =>
+    ({ load_kg, reps: 5, duration_seconds: null, distance_m: null }) as Parameters<
+      typeof recorded
+    >[0];
+
+  it("shows a barbell's lb plan to 5 lb, and a kept set as planned, not changed", () => {
+    const plan = shown(row, undefined, bench, "us");
+    expect(plan.load).toBe("220");
+    const kept = recorded(set("100"), bench, "us", t);
+    expect(kept.load).toBe("220");
+    expect(differs(kept.load, plan.load, false)).toBe(false);
+    // Without its target, as a resave reads it, the stored load stays exact.
+    expect(recorded(set("100"), bench, "us").load).toBe("220.46");
+  });
+
+  it("leaves a kg plan's load as stored, to the hundredth", () => {
+    const kg = { ...bench, unit: "kg" } as Exercise;
+    const [kgRow] = blocks(live([target("k", { load_kg: "73.1417" })]), [], (id) => id)[0].rows as [
+      Row,
+    ];
+    expect(shown(kgRow, undefined, kg, "metric").load).toBe("73.14");
+  });
+});
 
 describe("live workout rows", () => {
   it("numbers working sets after a warm-up, and ticks a planned set under a stable ID", () => {

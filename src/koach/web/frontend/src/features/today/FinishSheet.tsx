@@ -18,11 +18,11 @@ import {
   changedReps,
   distanceText,
   isSegments,
-  loadText,
   missLine,
   offPace,
   paceClock,
   paceUnit,
+  recordedLoad,
   segmentPace,
   segmentsLine,
   targetsLine,
@@ -377,7 +377,12 @@ function ExerciseRows({
         const all = byExercise.get(exerciseId) ?? [];
         const working = all.filter((s) => s.set_type !== "warm_up");
         const sets = working.length ? working : all;
-        const loads = [...new Set(sets.map((s) => s.load_kg))];
+        // Each set's load as read: a kept plan load reads as planned, rounded (redesign 22).
+        const loads = [
+          ...new Set(
+            sets.map((s) => recordedLoad(s, targets.get(s.set_target_id ?? ""), exercise)),
+          ),
+        ];
         const [load] = loads;
         return (
           <div key={exerciseId} className="contents">
@@ -397,9 +402,13 @@ function ExerciseRows({
                       </span>
                     );
                   })}
-              {loads.length === 1 && load != null && loadText(load, exercise) !== "BW" && (
-                <Honey on={sets.some((s) => changedLoad(s, targets.get(s.set_target_id ?? "")))}>
-                  {` @ ${loadText(load, exercise)} ${exercise?.unit ?? "kg"}`}
+              {loads.length === 1 && load != null && load !== "BW" && (
+                <Honey
+                  on={sets.some((s) =>
+                    changedLoad(s, targets.get(s.set_target_id ?? ""), exercise),
+                  )}
+                >
+                  {` @ ${load} ${exercise?.unit ?? "kg"}`}
                 </Honey>
               )}
             </span>

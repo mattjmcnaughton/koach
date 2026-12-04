@@ -52,6 +52,18 @@ export function readLoad(kg: string, unit: LoadUnit): string {
   return String(Math.round(Number(displayLoad(kg, unit)) * 10) / 10);
 }
 
+/**
+ * A planned load as read, to what can be loaded (redesign 22): in lb, the
+ * nearest 5 for a total load such as a barbell's and 2.5 for a load per hand
+ * or added to bodyweight, as no exercise sets its own increment. Display only:
+ * the stored load is unchanged. In kg the plan reads as readLoad.
+ */
+export function planLoad(kg: string, exercise: Pick<Exercise, "unit" | "load_convention">): string {
+  if (exercise.unit !== "lb") return readLoad(kg, exercise.unit);
+  const step = exercise.load_convention === "total" ? 5 : 2.5;
+  return String(Math.round(Number(displayLoad(kg, "lb")) / step) * step);
+}
+
 /** The unit a session's distance is typed and read in, from the profile's units. */
 export function distanceUnit(units: Units): "mi" | "km" {
   return units === "us" ? "mi" : "km";

@@ -3,7 +3,7 @@ import type { GoalStatus } from "@/features/season/goalStatus";
 import { repsText } from "@/features/training/templates";
 import type { SetTargetOut } from "@/features/training/templates";
 import type { Exercise, RecordedSet, Units } from "@/features/training/training";
-import { readLoad } from "@/features/training/training";
+import { planLoad, readLoad } from "@/features/training/training";
 import type { PlanItem } from "@/features/week/plans";
 import type { components } from "@/lib/api.gen";
 import { SPLIT } from "./splits";
@@ -61,7 +61,25 @@ export function targetAmount(target: SetTargetOut, units: Units): string {
 
 function targetLoad(target: SetTargetOut, exercise: Exercise | undefined): string | null {
   const kg = target.load_kg ?? target.resolved?.load_kg ?? null;
-  return kg == null ? null : loadText(kg, exercise);
+  if (kg == null) return null;
+  const text = loadText(kg, exercise);
+  return text === "BW" || !exercise ? text : planLoad(kg, exercise);
+}
+
+/**
+ * A recorded set's load as read: the plan's figure, rounded as planned, when
+ * the set kept the plan's load; what was recorded when it differs.
+ */
+export function recordedLoad(
+  set: RecordedSet,
+  target: SetTargetOut | undefined,
+  exercise: Exercise | undefined,
+): string | null {
+  if (set.load_kg == null) return null;
+  const planned = target && (target.load_kg ?? target.resolved?.load_kg ?? null);
+  if (target && planned != null && Number(set.load_kg) === Number(planned))
+    return targetLoad(target, exercise);
+  return loadText(set.load_kg, exercise);
 }
 
 /**
@@ -213,9 +231,18 @@ export function changedReps(set: RecordedSet, target: SetTargetOut | undefined):
   return set.reps < target.reps_min || set.reps > (target.reps_max ?? target.reps_min);
 }
 
-export function changedLoad(set: RecordedSet, target: SetTargetOut | undefined): boolean {
-  const planned = target?.load_kg ?? target?.resolved?.load_kg ?? null;
-  return planned != null && set.load_kg != null && Number(set.load_kg) !== Number(planned);
+/** Whether a recorded load reads other than the plan's: typing the rounded figure shown is no change. */
+export function changedLoad(
+  set: RecordedSet,
+  target: SetTargetOut | undefined,
+  exercise: Exercise | undefined,
+): boolean {
+  if (exercise?.unit !== "lb") {
+    const kg = target?.load_kg ?? target?.resolved?.load_kg ?? null;
+    return kg != null && set.load_kg != null && Number(set.load_kg) !== Number(kg);
+  }
+  const planned = target && targetLoad(target, exercise);
+  return planned != null && set.load_kg != null && recordedLoad(set, target, exercise) !== planned;
 }
 
 /** A segment's pace from its time and distance, seconds per km; null unknown. */

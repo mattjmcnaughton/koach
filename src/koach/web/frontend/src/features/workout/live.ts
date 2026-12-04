@@ -5,6 +5,7 @@ import {
   type RecordedSet,
   type Units,
   displayLoad,
+  planLoad,
 } from "@/features/training/training";
 import type { components } from "@/lib/api.gen";
 
@@ -139,7 +140,7 @@ export function shown(
 ): Shown {
   const t = row.target;
   if (t) {
-    const load = loadShown(t.load_kg ?? t.resolved?.load_kg ?? null, exercise);
+    const load = planShown(t.load_kg ?? t.resolved?.load_kg ?? null, exercise);
     let amount = "";
     let range = false;
     if (exercise?.measured_by === "time" && t.duration_seconds != null) {
@@ -167,9 +168,28 @@ export function shown(
   return { load: "", amount: "", range: false };
 }
 
-/** A ticked set's values as the inputs show them. */
-export function recorded(set: RecordedSet, exercise: Exercise | undefined, units: Units) {
-  return { load: loadShown(set.load_kg, exercise), amount: amountOf(set, units, exercise) };
+/** A plan's load as the inputs show it greyed: rounded to what can be loaded (redesign 22). */
+function planShown(kg: string | null, exercise: Exercise | undefined): string {
+  const load = loadShown(kg, exercise);
+  return kg == null || exercise?.unit !== "lb" || load === "BW" ? load : planLoad(kg, exercise);
+}
+
+/**
+ * A ticked set's values as the inputs show them. With its target, a set that
+ * kept the plan's load reads as the plan does, rounded; one typed reads as typed.
+ */
+export function recorded(
+  set: RecordedSet,
+  exercise: Exercise | undefined,
+  units: Units,
+  target?: Row["target"],
+) {
+  const planned = target?.load_kg ?? target?.resolved?.load_kg ?? null;
+  const kept = planned != null && set.load_kg != null && Number(set.load_kg) === Number(planned);
+  return {
+    load: kept ? planShown(set.load_kg, exercise) : loadShown(set.load_kg, exercise),
+    amount: amountOf(set, units, exercise),
+  };
 }
 
 /** Whether a value typed (or ticked) differs from the plan's: honey. */
