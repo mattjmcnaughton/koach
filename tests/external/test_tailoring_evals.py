@@ -57,7 +57,6 @@ KEY = os.environ.get("KOACH_EVAL_OPENROUTER_KEY", "")
 MODEL = os.environ.get("KOACH_EVAL_MODEL", "openai/gpt-6-luna")
 OUT = os.environ.get("KOACH_EVAL_OUT", "/tmp/koach-tailoring-evals.jsonl")
 ONLY = {s for s in os.environ.get("KOACH_EVAL_ONLY", "").split(",") if s}
-VARIANT = os.environ.get("KOACH_EVAL_VARIANT", "")
 ZONE = "America/New_York"
 ORIGIN = test_auth.ORIGIN
 MI = {"value": "1", "unit": "mi"}
@@ -659,25 +658,6 @@ def model_available(monkeypatch, meter):
         return real
 
     monkeypatch.setattr(conversation, "_resolve", resolve)
-    if VARIANT == "suggest_writes":
-        # Experiment, harness only: the suggestion agent also sees the plan
-        # writes it drafts, so it knows their arguments. A write in a
-        # suggestion Turn is drafted into its offer whatever it calls.
-        from pydantic_ai.toolsets import FunctionToolset
-
-        original = conversation.toolset
-
-        def toolset(reply, sessions, actor, positions, *, offer_only=False):
-            whole = original(reply, sessions, actor, positions)
-            if not offer_only:
-                return whole
-            kept = original(reply, sessions, actor, positions, offer_only=True)
-            extra = ("revise_planned_workout", "edit_later_weeks", "edit_template")
-            return FunctionToolset(
-                [*kept.tools.values(), *(whole.tools[n] for n in extra)]
-            )
-
-        monkeypatch.setattr(conversation, "toolset", toolset)
     return state
 
 
@@ -713,7 +693,14 @@ async def _tool_calls(sessions, turn_id: UUID) -> list[dict]:
             .order_by(ToolCall.position)
         )
         return [
-            {"tool": r.tool, "arguments": r.arguments, "status": r.status} for r in rows
+            {
+                "tool": r.tool,
+                "arguments": r.arguments,
+                "status": r.status,
+                # A failed call's error, as the model saw it.
+                **({"error": r.result} if r.status == "failed" else {}),
+            }
+            for r in rows
         ]
 
 
@@ -783,7 +770,6 @@ async def test_tailoring(
         result: dict[str, Any] = {
             "scenario": scenario["id"],
             "model": MODEL,
-            "variant": VARIANT,
             "kind": scenario["kind"],
             "expect": scenario["expect"],
         }

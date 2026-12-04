@@ -24,7 +24,6 @@ def main() -> int:
     parser.add_argument("models", nargs="+")
     parser.add_argument("--only", default="")
     parser.add_argument("--out", default="/tmp/koach-tailoring-evals.jsonl")
-    parser.add_argument("--variant", default="")
     parser.add_argument("--limit", type=float, default=2.0)
     args = parser.parse_args()
     management = os.environ["OPENROUTER_MANAGEMENT_KEY"]
@@ -47,7 +46,6 @@ def main() -> int:
                 "KOACH_EVAL_MODEL": model,
                 "KOACH_EVAL_OUT": args.out,
                 "KOACH_EVAL_ONLY": args.only,
-                "KOACH_EVAL_VARIANT": args.variant,
             }
             status |= subprocess.call(
                 [
