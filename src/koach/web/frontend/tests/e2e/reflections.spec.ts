@@ -125,7 +125,7 @@ test('"How was the day?" records a reflection with ratings and a long note, at n
   await page.close();
 });
 
-test("Earlier filtered to Reflections shows only reflections", async ({ browser }) => {
+test("The Log filtered to Reflections shows only reflections", async ({ browser }) => {
   const page = await freshUser(browser);
   // The week before this one: two reflections, a meal and steps.
   await reflect(page, plus(monday, -2), {
@@ -150,13 +150,13 @@ test("Earlier filtered to Reflections shows only reflections", async ({ browser 
     value: { value: "9200", unit: "count" },
   });
 
-  await page.goto("/week");
-  const earlier = page.getByRole("region", { name: "Earlier" });
-  const week = earlier.locator(`[data-earlier-week="${plus(monday, -7)}"]`);
+  await page.goto("/week/log");
+  const earlier = page.getByRole("region", { name: "Log" });
+  const week = earlier.locator(`[data-log-week="${plus(monday, -7)}"]`);
   await expect(week).toContainText("Lentil bowl");
   await expect(week).toContainText("Steps");
 
-  const filters = earlier.getByRole("group", { name: "Filter Earlier" });
+  const filters = earlier.getByRole("group", { name: "Filter the log" });
   await expect(filters.getByRole("button")).toHaveText([
     "Everything",
     "Training",

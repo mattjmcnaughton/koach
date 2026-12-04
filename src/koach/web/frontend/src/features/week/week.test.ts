@@ -1,7 +1,7 @@
 import type { Entry } from "@/features/log/measurements";
 import { describe, expect, it } from "vitest";
 import { addDays, weekLabel, weekStart } from "./dates";
-import { shownDays } from "./log";
+import { daySummary, shownDays } from "./log";
 import { type PlanItem, dayMark, planOffers, plansByDate, weekSummary } from "./plans";
 
 describe("weekStart", () => {
@@ -191,5 +191,36 @@ describe("weekSummary", () => {
     expect(weekSummary(1, 0)).toBe("1 session recorded");
     expect(weekSummary(0, 1)).toBe("1 planned to come");
     expect(weekSummary(0, 0)).toBe("Nothing recorded or planned yet");
+  });
+});
+
+describe("daySummary", () => {
+  const e = (fields: Partial<Entry>) => ({ local_date: "2026-11-24", ...fields }) as Entry;
+  const steps = e({
+    kind: "measurement",
+    measurement: { kind: "steps", value: "6200", estimated: [] },
+  });
+  const weight = e({
+    kind: "measurement",
+    measurement: { kind: "body_weight", value: "80", estimated: [] },
+  });
+
+  it("counts kinds with their plurals, steps by value, other measurements apart", () => {
+    const meals = [e({ kind: "meal" }), e({ kind: "meal" })];
+    expect(daySummary([e({ kind: "training_session" }), ...meals, steps, weight], [])).toBe(
+      "1 workout · 2 meals · 6,200 steps · 1 measurement",
+    );
+  });
+
+  it("counts plan items as planned, and says nothing for an empty day", () => {
+    expect(daySummary([e({ kind: "drink" })], [plan("rest", "2026-11-24")])).toBe(
+      "1 drink · 1 planned",
+    );
+    expect(daySummary([], [])).toBe("");
+  });
+
+  it("counts a planned workout done, whose session shows through it, as a workout", () => {
+    const linked = plan("workout", "2026-11-24", done("s1", "2026-11-24"));
+    expect(daySummary([], [linked, plan("workout", "2026-11-24")])).toBe("1 workout · 1 planned");
   });
 });

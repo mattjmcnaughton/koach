@@ -1,6 +1,6 @@
 import type { components } from "@/lib/api.gen";
 
-// Plan items and planned rest (T15, PLAN-1 to PLAN-7). Week and each Earlier
+// Plan items and planned rest (T15, PLAN-1 to PLAN-7). Week and each Log
 // page read a week's plan items in one range read, beside its entries and
 // sessions (readLog in features/log/EntryRows.tsx), never one per day, and
 // Today reads today's the same way. Each day then shows

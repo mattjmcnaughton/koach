@@ -79,7 +79,7 @@ export function Chart({
       ) : (
         <Line series={series} units={units} compact={compact} until={until} step={step} />
       )}
-      <figcaption id={titleId} className={compact ? "sr-only" : "mt-2 text-xs text-muted"}>
+      <figcaption id={titleId} className={compact ? "sr-only" : "mt-2 text-sm text-muted"}>
         {text}
       </figcaption>
       <table className="sr-only">
@@ -168,7 +168,7 @@ function Line({
               y={y(t)}
               textAnchor="end"
               dominantBaseline="middle"
-              className="fill-muted text-[10px] tabular-nums"
+              className="fill-muted text-[11px] font-medium tabular-nums"
             >
               {valueText(series, t, units)}
             </text>
@@ -286,14 +286,14 @@ function Line({
       })}
       {!compact && (
         <>
-          <text x={b.left} y={b.height - 4} className="fill-muted text-[10px]">
+          <text x={b.left} y={b.height - 4} className="fill-muted text-[11px] font-medium">
             {shortDate(series.start)}
           </text>
           <text
             x={W - b.right}
             y={b.height - 4}
             textAnchor="end"
-            className="fill-muted text-[10px]"
+            className="fill-muted text-[11px] font-medium"
           >
             {shortDate(end)}
           </text>
@@ -359,7 +359,7 @@ function Bars({ series, units, compact }: { series: Series; units: Units; compac
                 x={cx}
                 y={y(v) - 4}
                 textAnchor="middle"
-                className="fill-ink text-[10px] font-semibold tabular-nums"
+                className="fill-ink text-[11px] font-semibold tabular-nums"
               >
                 {Number(p.value).toLocaleString("en-US", { maximumFractionDigits: 1 })}
               </text>
@@ -378,7 +378,7 @@ function Bars({ series, units, compact }: { series: Series; units: Units; compac
               x={b.left + slot * i + slot / 2}
               y={b.height - 6}
               textAnchor="middle"
-              className="fill-muted text-[10px]"
+              className="fill-muted text-[11px] font-medium"
             >
               {shortDate(on)}
             </text>
