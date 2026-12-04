@@ -424,7 +424,7 @@ def parse_write(
     try:
         return tool, tool.input.model_validate(arguments)
     except ValidationError as error:
-        raise ToolInputError(f"writes[{index}]: {error}") from None
+        raise ToolInputError.of(error, f"writes.{index}.arguments.") from None
 
 
 async def set_title(

@@ -267,10 +267,35 @@ class ToolCallResult:
 
 
 class ToolInputError(AppError):
-    """The model's arguments do not fit the tool; it may try again."""
+    """The model's arguments do not fit the tool; it may try again.
+
+    Its message reaches the model, so it names what to fix: fixed text, or
+    each field pydantic refused with its problem (`of`), never the value
+    sent. Without it the agent resent the same arguments blind (tailoring
+    evals: three refusals of one offer before it guessed the fix).
+    """
 
     status_code = 422
     code = "validation_failed"
+
+    # The most refused fields one message names.
+    MAX_PROBLEMS = 8
+
+    @classmethod
+    def of(cls, error: ValidationError, prefix: str = "") -> "ToolInputError":
+        """Each refused field as \"exercises.0.sets.0.load.value: <problem>\".
+
+        Pydantic's messages name the rule broken, such as \"Decimal input
+        should have no more than 6 decimal places\", not the input itself.
+        """
+        problems = [
+            f"{prefix}{'.'.join(str(part) for part in e['loc'])}: {e['msg']}"
+            for e in error.errors(include_url=False, include_input=False)
+        ]
+        shown = problems[: cls.MAX_PROBLEMS]
+        if len(problems) > len(shown):
+            shown.append(f"and {len(problems) - len(shown)} more")
+        return cls("; ".join(shown))
 
 
 def pop_client_id(arguments: dict[str, Any]) -> UUID:
@@ -443,6 +468,9 @@ def _failure(error: Exception) -> dict[str, Any]:
         offer_service.DraftRefusedError | NoSinglePlanError | WorkoutInProgressError,
     ):
         return {"error": error.code, **error.refs()}
+    if isinstance(error, ToolInputError):
+        # Its message is fixed text or field names and rules, never input.
+        return {"error": error.code, "message": error.message}
     if isinstance(error, AppError):
         return {"error": error.code}
     if isinstance(error, ConflictError):
@@ -550,7 +578,7 @@ async def call_tool(
     except ValidationError as error:
         # Saved with no arguments: they did not fit, so they are not references.
         return await _save_failed(
-            sessions, actor, turn_id, position, name, None, ToolInputError(str(error))
+            sessions, actor, turn_id, position, name, None, ToolInputError.of(error)
         )
     # Only what the model sent: where null and left out differ, as in
     # edit_profile, a stored default null would read as a change never asked for.

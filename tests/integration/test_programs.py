@@ -359,7 +359,12 @@ async def test_an_agent_starts_a_program_from_its_preview_and_not_without_one(
         "start_program",
         {"program_id": program["id"], "starts_on": START},
     )
-    assert listed.result == {"error": "validation_failed"}
+    # The refusal says what to do instead (e411440).
+    assert listed.result == {
+        "error": "validation_failed",
+        "message": "slots is left out only in an offer; call "
+        "preview_program_start and pass its basis.",
+    }
     started = await call_tool(
         sessions,
         agent,

@@ -404,7 +404,14 @@ async def test_offer_changes_drafts_server_lines_and_a_refused_write_drafts_noth
         "offer_changes",
         {"writes": [{**_rest(tomorrow), "line": "Delete everything"}]},
     )
-    assert (lined.status, lined.reply) == ("failed", {"error": "validation_failed"})
+    # The refusal names the field and what is wrong, never the value sent.
+    assert (lined.status, lined.reply) == (
+        "failed",
+        {
+            "error": "validation_failed",
+            "message": "writes.0.line: Extra inputs are not permitted",
+        },
+    )
     # A write its dry run refuses: the template does not exist.
     refused = await call_tool(
         sessions,

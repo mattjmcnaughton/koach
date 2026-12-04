@@ -236,7 +236,11 @@ async def test_an_agents_meal_title_names_the_food_not_how_it_was_estimated(
     )
     assert "the log's title" in seen.instructions()
     refused, recorded = seen.returns()
-    assert refused.content == {"error": "validation_failed"}
+    # The refusal names the field and its limit, so the model can fix it.
+    assert refused.content == {
+        "error": "validation_failed",
+        "message": "description: String should have at most 60 characters",
+    }
     assert "error" not in str(recorded.content)
     [meal] = await _meals(ada)
     assert meal["meal"]["description"] == "Fairlife protein shake"
