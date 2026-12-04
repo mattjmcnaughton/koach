@@ -69,7 +69,7 @@ export function WeekScreen() {
     "grid size-11 place-items-center rounded-full text-ink transition-colors [@media(hover:hover)]:hover:bg-cream-deep";
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 [container-type:inline-size]">
       <header className="flex items-end justify-between gap-2 pt-2">
         <div>
           <p className="text-xs font-medium text-muted">
@@ -138,11 +138,14 @@ function WeekBody({ start, today, units }: { start: string; today: string; units
     <>
       {log.data && (
         <>
-          <WeekStrip
-            start={start}
-            today={today}
-            markOf={(date) => dayMark(plans(date), recordedOn(date))}
-          />
+          {/* From 56rem of Week's own width the days are seven columns (A7), so the strip would repeat them. */}
+          <div className="[@container(min-width:56rem)]:hidden">
+            <WeekStrip
+              start={start}
+              today={today}
+              markOf={(date) => dayMark(plans(date), recordedOn(date))}
+            />
+          </div>
           <section aria-label="The week so far" className={`${card} flex items-center gap-3 py-3`}>
             <p className="min-w-0 flex-1 text-sm font-semibold">{weekSummary(recorded, toCome)}</p>
             <Link
@@ -175,7 +178,7 @@ function WeekBody({ start, today, units }: { start: string; today: string; units
             </button>
           </div>
         ) : (
-          <ul className="divide-y divide-line">
+          <ul className="divide-y divide-line [@container(min-width:56rem)]:grid [@container(min-width:56rem)]:grid-cols-7 [@container(min-width:56rem)]:divide-x [@container(min-width:56rem)]:divide-y-0">
             {weekDays(start).map((date) => (
               <DayRow
                 key={date}
@@ -267,15 +270,18 @@ function DayRow({
     },
   });
   return (
-    <li className={`px-4 py-1.5 ${isToday ? "bg-pine-soft/45" : ""}`}>
-      <div className="flex min-h-11 items-center gap-2">
+    <li
+      className={`min-w-0 px-4 py-1.5 [@container(min-width:56rem)]:min-h-64 [@container(min-width:56rem)]:px-2 [@container(min-width:56rem)]:py-2 ${isToday ? "bg-pine-soft/45" : ""}`}
+    >
+      <div className="flex min-h-11 items-center gap-2 [@container(min-width:56rem)]:flex-wrap [@container(min-width:56rem)]:gap-x-1 [@container(min-width:56rem)]:gap-y-0.5">
         <h3 className="flex w-16 shrink-0 items-baseline gap-1.5" aria-label={longDate(date)}>
           <span className={`text-xs font-semibold ${isToday ? "text-pine-strong" : "text-muted"}`}>
             {weekdayShort(date)}
           </span>
           <span className={sectionTitle}>{Number(date.slice(8))}</span>
         </h3>
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+        {/* In a column (56rem wide and up) the pills take their own line under the date. */}
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 [@container(min-width:56rem)]:order-last [@container(min-width:56rem)]:basis-full [@container(min-width:56rem)]:empty:hidden">
           {isToday && (
             <span className="rounded-full bg-pine px-2.5 py-0.5 text-2xs font-semibold text-on-pine">
               Today
@@ -287,14 +293,16 @@ function DayRow({
             </span>
           )}
         </div>
-        <DayForecast day={weather} />
+        <div className="contents [@container(min-width:56rem)]:order-last [@container(min-width:56rem)]:block [@container(min-width:56rem)]:basis-full [@container(min-width:56rem)]:empty:hidden">
+          <DayForecast day={weather} />
+        </div>
         <button
           type="button"
           aria-label={`Add to ${longDate(date)}`}
           aria-expanded={adding}
           disabled={off === undefined}
           onClick={() => setAdding(!adding)}
-          className={`-mr-2 inline-flex size-11 items-center justify-center rounded-full transition-colors disabled:opacity-40 ${
+          className={`-mr-2 inline-flex size-11 [@container(min-width:56rem)]:ml-auto items-center justify-center rounded-full transition-colors disabled:opacity-40 ${
             adding
               ? "bg-pine text-on-pine"
               : "text-pine-strong [@media(hover:hover)]:hover:bg-pine-soft"
@@ -332,7 +340,7 @@ function DayRow({
         </div>
       )}
       {adding && (
-        <div className="mb-2 flex flex-wrap gap-2 border-t border-line pt-2">
+        <div className="mb-2 flex flex-wrap gap-2 border-t border-line pt-2 [@container(min-width:56rem)]:flex-col">
           {/* Nothing is planned on an off day (PLAN-1): clear it first. */}
           {!off && (
             <button

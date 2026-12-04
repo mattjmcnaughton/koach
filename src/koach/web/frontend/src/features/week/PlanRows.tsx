@@ -206,8 +206,9 @@ export function PlanRow({
             {title}
           </span>
           {mark && <span className="block text-xs font-semibold text-pine-strong">{mark}</span>}
-          {/* Muted, not sky: thin sky on sky-soft read faint in dark (queue, 4 Dec). */}
-          <span className="line-clamp-2 text-xs text-muted">
+          {/* Muted, not sky: thin sky on sky-soft read faint in dark (queue, 4 Dec).
+              In Week's narrow day columns the whole detail shows, sets and load included. */}
+          <span className="line-clamp-2 text-xs text-muted [@container(min-width:56rem)]:line-clamp-none">
             {planDetail(item, sessions, library, units)}
           </span>
         </span>

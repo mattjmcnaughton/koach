@@ -114,12 +114,14 @@ test("the consent page asks who connects, and Deny tells the app no", async ({ p
   ).toBeVisible();
   await expect(page.getByRole("button", { name: "Approve" })).toBeEnabled();
 
+  // Koach's origin, read before Deny sends the page on to the app's callback.
+  const koach = new URL(page.url()).origin;
   await page.getByRole("button", { name: "Deny" }).click();
   const back = await returned;
   expect(back.origin + back.pathname).toBe(CALLBACK);
   expect(back.searchParams.get("error")).toBe("access_denied");
   expect(back.searchParams.get("state")).toBe("synthetic-state-1");
-  expect(back.searchParams.get("iss")).toBe(new URL(page.url()).origin);
+  expect(back.searchParams.get("iss")).toBe(koach);
   expect(back.searchParams.get("code")).toBeNull();
 });
 

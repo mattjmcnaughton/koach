@@ -138,8 +138,16 @@ export function EntryRows({
                     {detail}
                   </span>
                 )}
+                {/* In Week's narrow day columns (container 56rem and up), the time goes under the detail. */}
+                {done && entry.local_time && (
+                  <span className="hidden text-xs text-faint tabular-nums [@container(min-width:56rem)]:block">
+                    {spoken(entry.local_time.slice(0, 5))}
+                  </span>
+                )}
               </span>
-              <span className="shrink-0 text-xs text-faint tabular-nums">
+              <span
+                className={`shrink-0 text-xs text-faint tabular-nums ${done ? "[@container(min-width:56rem)]:hidden" : ""}`}
+              >
                 {entry.local_time ? spoken(entry.local_time.slice(0, 5)) : ""}
               </span>
             </button>
