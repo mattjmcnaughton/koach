@@ -110,14 +110,13 @@ test("R1: a usual meal, a planned workout's Done and today's steps, each in thre
   await page.clock.setFixedTime(at(8));
 
   const taps: number[] = [];
-  const chips = page.getByRole("group", { name: "Quick add" });
   const log = page.getByRole("region", { name: "Today's log" });
 
   // A usual meal from its chip: one tap.
   await openApp(page, taps);
   await tap(
     taps,
-    chips.getByRole("button", { name: "Record your usual breakfast, Oats and berries" }),
+    page.getByRole("button", { name: "Record your usual breakfast, Oats and berries" }),
     () => expect(log.getByRole("button", { name: /^Oats and berries/ })).toBeVisible(),
   );
 
@@ -132,11 +131,16 @@ test("R1: a usual meal, a planned workout's Done and today's steps, each in thre
     () => expect(page.getByRole("dialog", { name: "Finish Easy run" })).toBeVisible(),
   );
 
-  // Today's steps: the log's Steps, then Save, with the number typed between.
+  // Today's steps: + Add, Steps, then Save, with the number typed between.
   await openApp(page, taps);
   const sheet = page.getByRole("dialog", { name: "Steps" });
-  await tap(taps, log.getByRole("button", { name: "Steps", exact: true }), () =>
-    expect(sheet).toBeVisible(),
+  await tap(taps, log.getByRole("button", { name: "Add", exact: true }), () =>
+    expect(page.getByRole("dialog", { name: "Add to today" })).toBeVisible(),
+  );
+  await tap(
+    taps,
+    page.getByRole("dialog", { name: "Add to today" }).getByRole("button", { name: "Steps" }),
+    () => expect(sheet).toBeVisible(),
   );
   await sheet.getByLabel("Steps").fill("8,400");
   await tap(taps, sheet.getByRole("button", { name: "Save" }), async () => {
@@ -144,7 +148,7 @@ test("R1: a usual meal, a planned workout's Done and today's steps, each in thre
     await expect(log).toContainText("8,400 steps");
   });
 
-  expect(taps).toEqual([1, 1, 2]);
+  expect(taps).toEqual([1, 1, 3]);
   for (const count of taps) expect(count).toBeLessThanOrEqual(3);
 
   // Each was recorded once, by the person.

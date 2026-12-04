@@ -22,8 +22,6 @@ type Props = {
   kind?: MeasurementKind;
   /** The kinds to choose from, when not every kind; one records only it. */
   kinds?: MeasurementKind[];
-  /** A grey guide in the empty value, such as the last weight; never saved. */
-  guide?: string;
   onClose: () => void;
 };
 
@@ -31,7 +29,7 @@ type Props = {
 // centred dialog from md up (design.md, Sheet). Only the kind and date are needed
 // (constitution 1.8). The entry's ID is chosen when the sheet opens, so saving
 // again after a lost answer returns the same entry (constitution 3.4).
-export function MeasurementSheet({ date, units, entry, kind: one, kinds, guide, onClose }: Props) {
+export function MeasurementSheet({ date, units, entry, kind: one, kinds, onClose }: Props) {
   const choices = kinds ?? (Object.keys(kindLabels) as MeasurementKind[]);
   const only = one ?? (choices.length === 1 ? choices[0] : undefined);
   const queryClient = useQueryClient();
@@ -159,7 +157,6 @@ export function MeasurementSheet({ date, units, entry, kind: one, kinds, guide, 
               inputMode="decimal"
               autoComplete="off"
               value={value}
-              placeholder={guide}
               onChange={(event) => setValue(event.target.value)}
               className={`${inputClass} tabular-nums`}
             />

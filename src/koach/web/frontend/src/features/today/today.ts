@@ -49,11 +49,9 @@ export function ringFill(reading: Reading, target: Target | null): number | null
   return Math.min(1, Number(reading.value) / Number(target.value));
 }
 
-// ---- Quick-add chips (UI-10) ----
+// ---- The morning suggestion (UI-10) ----
 
-export type Chip = { id: "breakfast"; meal: UsualMeal } | { id: "weigh" };
-
-// The morning, for the chips; meals timed before its end are breakfast, as the
+// The morning, for the suggestion; meals timed before its end are breakfast, as the
 // server's usual breakfast counts them (BREAKFAST_BEFORE).
 const MORNING = { from: 5, until: 11 };
 const BREAKFAST_BEFORE = `${MORNING.until}:00`;
@@ -79,37 +77,27 @@ export function timeIn(timeZone: string, now = new Date()): string {
 }
 
 /**
- * The morning's chips: the usual breakfast until a breakfast is recorded, and
- * Weigh in until a body weight is. A breakfast is a meal today timed before
- * 11:00, or untimed. Steps and "How was the day?" are in Today's add row, so
- * they are not chips (redesign 5). On an off day Weigh in, which asks for
- * something, doesn't appear (PLAN-9, UI-10); the usual breakfast records what
- * the person did, which an off day still takes.
+ * The morning's one suggestion: the usual breakfast until a breakfast is
+ * recorded. A breakfast is a meal today timed before 11:00, or untimed. It
+ * records what the person did, so an off day still shows it (PLAN-9).
  */
-export function quickChips({
+export function breakfastSuggestion({
   hour,
   today,
   usualMeals,
   usualBreakfastId,
-  offDay = false,
 }: {
   hour: number;
   today: Entry[];
   usualMeals: UsualMeal[];
   usualBreakfastId: string | null | undefined;
-  offDay?: boolean;
-}): Chip[] {
-  const chips: Chip[] = [];
-  if (hour < MORNING.from || hour >= MORNING.until) return chips;
-  const breakfast = usualMeals.find((m) => m.id === usualBreakfastId);
+}): UsualMeal | null {
+  if (hour < MORNING.from || hour >= MORNING.until) return null;
   const hadBreakfast = today.some(
     (e) => e.kind === "meal" && (e.local_time == null || e.local_time < BREAKFAST_BEFORE),
   );
-  if (breakfast && !hadBreakfast) chips.push({ id: "breakfast", meal: breakfast });
-  if (!offDay && !today.some((e) => e.measurement?.kind === "body_weight")) {
-    chips.push({ id: "weigh" });
-  }
-  return chips;
+  if (hadBreakfast) return null;
+  return usualMeals.find((m) => m.id === usualBreakfastId) ?? null;
 }
 
 /** "Sunday, November 29" from a YYYY-MM-DD date, never the device's zone. */

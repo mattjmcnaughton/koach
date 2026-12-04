@@ -221,7 +221,7 @@ One of each, in `src/koach/web/frontend/src/ui/`:
 - **Tabs.** Today, Week, Koach, Season and You on every phone screen. The current
   tab has a pine tint behind its icon; Koach is plum, with a dot while it answers.
   On wide screens the screens move to the sidebar and Koach to the Tell Koach
-  field (see Layout). Today's quick-add chips sit under its header.
+  field (see Layout). Today adds from one + Add in its log, with at most one suggestion under its header.
 - **Composer.** A box two lines tall that grows with what is typed, with photos,
   dictation and Send in a row beneath it.
 - **Failure note.** See States.

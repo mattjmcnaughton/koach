@@ -4,7 +4,7 @@ import { ApiError, apiFetch } from "@/lib/api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
-// Off days on screen (T43, PLAN-8 to PLAN-10, UI-2, UI-5, UI-10). Today and
+// Off days on screen (T43, PLAN-8 to PLAN-10, UI-2, UI-5). Today and
 // Week read the dates shown in one range read, beside their log, under
 // "entries" so setting or clearing one refreshes both.
 

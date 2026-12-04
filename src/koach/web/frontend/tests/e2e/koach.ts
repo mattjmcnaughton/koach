@@ -6,3 +6,15 @@ export function koachOpener(page: Page) {
     'nav[aria-label="Main"] button[aria-haspopup=dialog]:visible, .tell-koach-dock button[aria-haspopup=dialog]:visible',
   );
 }
+
+/** Today's one way to add: + Add, then a choice from its sheet, in Week's words. */
+export async function addToToday(page: Page, choice: string) {
+  await page
+    .getByRole("region", { name: "Today's log" })
+    .getByRole("button", { name: "Add", exact: true })
+    .click();
+  await page
+    .getByRole("dialog", { name: "Add to today" })
+    .getByRole("button", { name: choice, exact: true })
+    .click();
+}

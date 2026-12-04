@@ -1,5 +1,6 @@
 import { type Browser, type Page, expect, request, test } from "@playwright/test";
 import { signInAs } from "./keycloak";
+import { addToToday } from "./koach";
 
 // Today (T22, UI-2 to UI-4, UI-10, UI-12, NFR-1 to NFR-3) from a log recorded
 // through the API and through /mcp, with synthetic data only. The browser's
@@ -249,7 +250,7 @@ async function seed(page: Page) {
   await mcp.dispose();
 }
 
-test("Today: numbers, check-ins, the log and the chips through the morning and afternoon", async ({
+test("Today: numbers, check-ins, the log and the breakfast suggestion through the morning and afternoon", async ({
   browser,
 }) => {
   const page = await freshUser(browser);
@@ -285,9 +286,11 @@ test("Today: numbers, check-ins, the log and the chips through the morning and a
   reads.length = 0;
   await page.goto("/today");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Today");
-  const chips = page.getByRole("group", { name: "Quick add" });
-  // Steps are in the log's add row, so the morning's chips are the breakfast and Weigh in.
-  await expect(chips.getByRole("button")).toHaveText(["Oats and berries", "Weigh in"]);
+  const breakfast = page.getByRole("button", {
+    name: "Record your usual breakfast, Oats and berries",
+  });
+  // One suggestion at most: the usual breakfast in the morning. Everything else is in the add row.
+  await expect(breakfast).toHaveText("Oats and berries");
   const log = page.getByRole("region", { name: "Today's log" });
   await expect(log.getByRole("button", { name: /^Coffee with milk/ })).toBeVisible();
   await quiet();
@@ -333,9 +336,8 @@ test("Today: numbers, check-ins, the log and the chips through the morning and a
       .filter({ hasText: "Alcohol-free week" })
       .getByRole("button", { name: "Yes", exact: true }),
   ).toBeVisible();
-  await expect(
-    page.getByRole("link", { name: /^This week Strength twice a week/ }),
-  ).toHaveAttribute("href", "/week");
+  // The week's counts are on Week, not repeated here.
+  await expect(page.getByRole("link", { name: /^This week/ })).toHaveCount(0);
   await expect(habits.getByRole("listitem").filter({ hasText: "Seven hours" })).toContainText(
     "7.4 of 7 h",
   );
@@ -355,20 +357,9 @@ test("Today: numbers, check-ins, the log and the chips through the morning and a
     "true",
   );
 
-  // Weigh in shows the last weight as a guide, never recording it.
-  await chips.getByRole("button", { name: "Weigh in" }).click();
-  const weigh = page.getByRole("dialog", { name: "Weigh in" });
-  await expect(weigh.getByLabel("Weight in lb")).toHaveAttribute("placeholder", "Last: 174.2");
-  await expect(weigh.getByLabel("Weight in lb")).toHaveValue("");
-  await shot(page, "today-weigh-in");
-  await weigh.getByRole("button", { name: "Close" }).click();
-
   // The usual breakfast in one tap. A tap that doesn't reach Koach says so, and
   // tapping again records the meal once (NFR-3, constitution 3.4); the log,
   // the rings and the chips follow.
-  const breakfast = chips.getByRole("button", {
-    name: "Record your usual breakfast, Oats and berries",
-  });
   // The first tap reaches Koach and only its answer is lost, so a retry with a
   // new ID would record the breakfast twice.
   let lose = true;
@@ -383,7 +374,7 @@ test("Today: numbers, check-ins, the log and the chips through the morning and a
   lose = false;
   await breakfast.click();
   await expect(log.getByRole("button", { name: /^Oats and berries/ })).toBeVisible();
-  await expect(chips.getByRole("button")).toHaveText(["Weigh in"]);
+  await expect(breakfast).toHaveCount(0);
   await expect(rings.nth(1)).toContainText("470");
   await expect(rings.nth(2)).toContainText("27");
   await expect(rings.nth(3)).toContainText("1");
@@ -398,7 +389,7 @@ test("Today: numbers, check-ins, the log and the chips through the morning and a
   await page.route("**/api/measurements**", (route) =>
     fail ? route.abort("internetdisconnected") : route.fallback(),
   );
-  await log.getByRole("button", { name: "Steps", exact: true }).click();
+  await addToToday(page, "Steps");
   const steps = page.getByRole("dialog", { name: "Steps" });
   await steps.getByLabel("Steps").fill("9,250");
   await steps.getByRole("button", { name: "Save" }).click();
@@ -416,12 +407,11 @@ test("Today: numbers, check-ins, the log and the chips through the morning and a
   await expect(rings.nth(0)).toContainText("9,250");
   await expect(rings.nth(0).locator(".text-pine-strong")).toHaveCount(1);
 
-  // At 14:00 the morning's chips are gone.
+  // At 14:00.
   await page.clock.setFixedTime(at(14));
   await page.reload();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Today");
   await expect(rings.nth(0)).toContainText("9,250");
-  await expect(chips).toHaveCount(0);
   await page.evaluate(() => window.scrollTo(0, 0));
   await shot(page, "today-1400");
   if (!phone) await shot(page, "today-1400-full", true);

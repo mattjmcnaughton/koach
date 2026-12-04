@@ -148,7 +148,7 @@ async function plan(page: Page, date: string, body: object) {
   });
 }
 
-test("Today on an off day: a stone card, Off in the numbers, and no Weigh in", async ({
+test("Today on an off day: a stone card, Off in the numbers, nothing to answer", async ({
   browser,
 }) => {
   const page = await freshUser(browser);
@@ -156,9 +156,7 @@ test("Today on an off day: a stone card, Off in the numbers, and no Weigh in", a
   await page.clock.setFixedTime(at(8));
   await page.goto("/today");
   const plan = page.getByRole("region", { name: "Today's plan" });
-  const chips = page.getByRole("group", { name: "Quick add" });
   await expect(plan).toContainText("An open day");
-  await expect(chips.getByRole("button")).toHaveText(["Weigh in"]);
 
   // Nothing is planned, so it is an off day at once, with no sheet.
   await plan.getByRole("button", { name: "Take the day off" }).click();
@@ -168,18 +166,15 @@ test("Today on an off day: a stone card, Off in the numbers, and no Weigh in", a
   const rings = page.getByRole("list", { name: "Today at a glance" }).getByRole("listitem");
   await expect(rings.first()).toContainText("Off");
   await expect(rings.first()).toContainText("8,000 steps: Off day, not judged");
-  // Weigh in asks for something, so it goes.
-  await expect(chips).toHaveCount(0);
   // A check-in reads Off too, with no Yes and No to answer.
   const habits = page.getByRole("region", { name: "Check-ins" });
   await expect(habits.getByRole("listitem")).toContainText("Off day, not judged");
   await expect(habits.getByRole("button", { name: /Yes|No/ })).toHaveCount(0);
   await shot(page, "today-off-day");
 
-  // Clearing is direct: the open day and Weigh in come back.
+  // Clearing is direct: the open day comes back.
   await card.getByRole("button", { name: "Clear off day" }).click();
   await expect(plan).toContainText("An open day");
-  await expect(chips.getByRole("button")).toHaveText(["Weigh in"]);
   await page.close();
 });
 

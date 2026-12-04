@@ -1,6 +1,6 @@
 import { EntryRows, EntrySheet, type Open } from "@/features/log/EntryRows";
 import { type Entry, type Units, newestFirst } from "@/features/log/measurements";
-import { Icon, card, sectionTitle } from "@/ui";
+import { Icon, Sheet, card, sectionTitle } from "@/ui";
 import { useState } from "react";
 import { useDayLog } from "./dayLog";
 
@@ -10,8 +10,9 @@ const chip =
   "tap-44 inline-flex min-h-9 shrink-0 items-center gap-1 rounded-full px-3 text-xs font-semibold transition-[background-color,transform] active:scale-[0.98]";
 
 // Today's log (UI-2 item 6, mock 1): newest five with "Show all", in the entry
-// rows Week and Earlier use, then a row of what can be added, meal first, in
-// Week's words. Steps open today's steps to change, once recorded, as on Week.
+// rows Week and Earlier use, then one way to add: + Add opens a sheet of what
+// can be added, in Week's words, beside Log a meal, the most added by hand
+// (Matt, 4 Dec). Steps open today's steps to change, once recorded, as on Week.
 /** What can be added to a day, in Week's words; Steps opens the day's steps once recorded. */
 export function logChoices(date: string, steps: Entry | undefined): [string, Open][] {
   return [
@@ -28,6 +29,7 @@ export function TodayLog({ date, units }: { date: string; units: Units }) {
   const log = useDayLog(date);
   const [open, setOpen] = useState<Open>(null);
   const [showAll, setShowAll] = useState(false);
+  const [adding, setAdding] = useState(false);
   const entries = log.data ? newestFirst(log.data.entries) : [];
   const shown = showAll ? entries : entries.slice(0, NEWEST);
   const steps = entries.find((e) => e.measurement?.kind === "steps");
@@ -77,26 +79,51 @@ export function TodayLog({ date, units }: { date: string; units: Units }) {
           )}
         </>
       )}
-      <fieldset
-        aria-label="Add to today's log"
-        className="-mx-4 mt-3 flex min-w-0 gap-2 overflow-x-auto px-4 pb-0.5 [scrollbar-width:none] lg:flex-wrap lg:overflow-visible"
-      >
-        {logChoices(date, steps).map(([label, add], i) => (
-          <button
-            key={label}
-            type="button"
-            onClick={() => setOpen(add)}
-            className={`${chip} ${
-              i === 0
-                ? "bg-pine text-on-pine [@media(hover:hover)]:hover:brightness-110"
-                : "bg-cream-deep text-ink [@media(hover:hover)]:hover:bg-line"
-            }`}
-          >
-            {i === 0 && <Icon name="plus" />}
-            {label}
-          </button>
-        ))}
-      </fieldset>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          onClick={() => setAdding(true)}
+          className={`${chip} bg-pine text-on-pine [@media(hover:hover)]:hover:brightness-110`}
+        >
+          <Icon name="plus" />
+          Add
+        </button>
+        <button
+          type="button"
+          onClick={() => setOpen({ kind: "meal", date })}
+          className={`${chip} bg-cream-deep text-ink [@media(hover:hover)]:hover:bg-line`}
+        >
+          Log a meal
+        </button>
+      </div>
+      {adding && (
+        <Sheet
+          title="Add to today"
+          busy={false}
+          onClose={() => setAdding(false)}
+          onSubmit={() => setAdding(false)}
+          submitLabel=""
+          closeOnly
+        >
+          <ul className="divide-y divide-line">
+            {logChoices(date, steps).map(([label, add]) => (
+              <li key={label}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAdding(false);
+                    setOpen(add);
+                  }}
+                  className="flex min-h-12 w-full items-center text-left text-base font-semibold"
+                >
+                  {label}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </Sheet>
+      )}
       <EntrySheet open={open} units={units} onClose={() => setOpen(null)} />
     </section>
   );

@@ -1,5 +1,6 @@
 import { type Browser, type Locator, type Page, expect, test } from "@playwright/test";
 import { signInAs } from "./keycloak";
+import { addToToday } from "./koach";
 
 // Reflections and the four extra nutrients on screen (T46, LOG-6, FOOD-2,
 // UI-6, UI-10) against the real backend with the stub model. A prompt with
@@ -92,7 +93,7 @@ test('"How was the day?" records a reflection with ratings and a long note, at n
   const log = page.getByRole("region", { name: "Today's log" });
   await page.clock.setFixedTime(at(18));
   await page.goto("/today");
-  await log.getByRole("button", { name: "How was the day?" }).click();
+  await addToToday(page, "How was the day?");
   const sheet = page.getByRole("dialog", { name: "How was the day?" });
   await expect(sheet.getByRole("textbox", { name: "Time" })).toHaveValue("18:00");
   for (const name of ["Energy 4", "Mood 3", "Soreness 2", "Stress 4", "Sleep quality 2"]) {

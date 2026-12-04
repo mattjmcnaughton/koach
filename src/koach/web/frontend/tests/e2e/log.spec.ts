@@ -1,5 +1,6 @@
 import { type Page, expect, test } from "@playwright/test";
 import { landsOnToday, signInAs } from "./keycloak";
+import { addToToday } from "./koach";
 import { routeOnce } from "./routes";
 
 async function shot(page: Page, name: string) {
@@ -38,10 +39,9 @@ async function todaysEntries(page: Page): Promise<{ id: string }[]> {
   return (await response.json()).entries;
 }
 
-// Today's add row, in Week's words: Steps alone, then Sleep or weight.
+// Today's + Add, in Week's words: Steps alone, then Sleep or weight.
 async function add(page: Page, kind: string, value: string, time?: string) {
-  const row = page.getByRole("group", { name: "Add to today's log" });
-  await row.getByRole("button", { name: kind === "Steps" ? "Steps" : "Sleep or weight" }).click();
+  await addToToday(page, kind === "Steps" ? "Steps" : "Sleep or weight");
   const sheet = page.getByRole("dialog");
   if (kind !== "Steps") await sheet.getByRole("radio", { name: kind }).check();
   await sheet.locator("#measurement-value").fill(value);
@@ -59,7 +59,7 @@ test("Today's log records, replaces, edits and deletes measurements", async ({ b
   await signInFresh(page);
   await shot(page, "today-log-empty");
 
-  await page.getByRole("button", { name: "Sleep or weight" }).click();
+  await addToToday(page, "Sleep or weight");
   await expect(page.getByRole("dialog", { name: "Add a measurement" })).toBeVisible();
   await page.getByRole("radio", { name: "Body weight" }).check();
   await expect(page.getByLabel("Weight in lb")).toBeVisible();
@@ -83,7 +83,7 @@ test("Today's log records, replaces, edits and deletes measurements", async ({ b
   await add(page, "Body weight", "186", "19:45");
   await expect(log.getByRole("listitem")).toHaveCount(4);
   // The minimal entry: no value is "—", never 0 (constitution 1.1, 1.8).
-  await page.getByRole("button", { name: "Sleep or weight" }).click();
+  await addToToday(page, "Sleep or weight");
   await page.getByRole("radio", { name: "Body weight" }).check();
   await page.getByRole("button", { name: "Save" }).click();
   await expect(log.getByText("—")).toBeVisible();
@@ -105,7 +105,7 @@ test("Today's log records, replaces, edits and deletes measurements", async ({ b
   await expect(log.getByRole("listitem")).toHaveCount(4);
 
   // A value Koach refuses keeps what was typed and says what to enter.
-  await page.getByRole("button", { name: "Sleep or weight" }).click();
+  await addToToday(page, "Sleep or weight");
   const sheet = page.getByRole("dialog", { name: "Add a measurement" });
   await sheet.getByRole("radio", { name: "Sleep" }).check();
   await sheet.locator("#measurement-value").fill("30");
@@ -121,7 +121,7 @@ test("Today's log records, replaces, edits and deletes measurements", async ({ b
     await route.fetch();
     await route.abort("connectionreset");
   });
-  await page.getByRole("button", { name: "Sleep or weight" }).click();
+  await addToToday(page, "Sleep or weight");
   const lost = page.getByRole("dialog", { name: "Add a measurement" });
   await lost.getByRole("radio", { name: "Sleep" }).check();
   await lost.locator("#measurement-value").fill("6");

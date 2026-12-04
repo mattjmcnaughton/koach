@@ -1,5 +1,6 @@
 import { type Page, expect, test } from "@playwright/test";
 import { landsOnToday, signInAs } from "./keycloak";
+import { addToToday } from "./koach";
 
 // Synthetic data only (constitution 5.6). Each project records into its own
 // synthetic User, so the phone and desktop runs never race.
@@ -97,7 +98,7 @@ test("Today records meals with portions or totals, drinks and usual meals", asyn
   await expect(log.getByText("800 kcal · totals only")).toBeVisible();
 
   // A drink with no calories: shown without them, never as 0.
-  await log.getByRole("button", { name: "Log a drink" }).click();
+  await addToToday(page, "Log a drink");
   const drink = page.getByRole("dialog", { name: "Add a drink" });
   await drink.getByLabel("What").fill("Iced oat latte");
   await drink.getByLabel("Time").fill("14:15");
@@ -118,7 +119,7 @@ test("Today records meals with portions or totals, drinks and usual meals", asyn
   await shot(page, "food-today");
 
   // An invalid number keeps what was typed.
-  await log.getByRole("button", { name: "Log a drink" }).click();
+  await addToToday(page, "Log a drink");
   const bad = page.getByRole("dialog", { name: "Add a drink" });
   await bad.getByLabel("What").fill("Water");
   await bad.getByLabel("Calories (kcal)").fill("-5");

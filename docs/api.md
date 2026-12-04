@@ -590,7 +590,7 @@ awaiting Matt).
 Today adds no operation. It reads the profile, `/api/seasons/current` and
 `/api/progress` for today, and today's `/api/entries` and
 `/api/training-sessions`, each once, plus `/api/usual-meals` for the Food card and
-the quick-add chips. `GET /api/usual-meals` (and `read_usual_meals`) also returns
+the morning breakfast suggestion. `GET /api/usual-meals` (and `read_usual_meals`) also returns
 `usual_breakfast_id`: the live usual meal recorded most often in meals timed before
 11:00, the one recorded latest on a tie, or `null` with none (UI-10). Untimed
 meals don't count. It is one grouped query, however long the log.

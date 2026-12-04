@@ -166,7 +166,7 @@ them (PLAT-10).
 | External agents | Through the MCP server with an API key from R1, with the built-in agent's tools, which cover everything the API does except the person-only settings (AGT-21); they ask clarifying questions in their own app; their tool calls appear in the conversation. OAuth for hosted apps and season setup through one offer come in R3 |
 | Instructions and skills | From R1, as in accanto: the person's Instructions, which the built-in agent follows every Turn, and named skills an agent loads when a request matches, written in You and read by every agent (AGT-23, AGT-24) |
 | Agent quality | No quality bar yet, and quality is not measured; NFR-1 and NFR-2 figures are targets, not gates; evals deferred |
-| Weigh-in | A morning quick-add chip; an opt-in reminder comes with Notifications |
+| Weigh-in | From Today's + Add or You; an opt-in reminder comes with Notifications |
 | Notifications | The first slice outside the MVP, built after R4 and before R5: all three kinds together, through Web Push |
 | Training on planned rest | Koach offers to mark the rest replaced; nothing is assumed |
 | Off days | Day habits not judged, nothing planned, Koach leaves the day alone; week habits judged as usual. In R2, whole |
@@ -667,16 +667,17 @@ period by period, and systems give habits a shape.
   the foot of the screen's column on wider screens, which opens it as a panel beside
   the screen that can fill the window. Its composer's camera attaches a meal photo.
   (Changed 2026-12-03 from a bar above the tabs, at Matt's request.)
-- **UI-10 (R1).** Quick-add chips sit under Today's header and follow the time of day:
-  - today's steps, at any time, opening today's entry once there is one;
-  - the usual breakfast, in the morning until a breakfast is recorded; the usual
-    breakfast is the usual meal recorded most often before 11:00, and with none
-    recorded before 11:00 the chip doesn't appear;
-  - "Weigh in", in the morning until a body weight is recorded, showing the last
-    weight as a guide but never recording it unless typed;
-  - from R2, "How was today?", from 18:00 in the profile's time zone until a
-    reflection is recorded (default (recommendation), awaiting Matt; TDD R2 Q13).
-  Chips that ask for something don't appear on an off day.
+- **UI-10 (R1).** Today's log has one way to add: "+ Add" opens a sheet of what can
+  be added, in Week's words (a meal, a drink, a workout, steps, sleep or weight, and
+  how the day was), with Log a meal, the most added by hand, beside it. At most one
+  suggestion sits under Today's header: the usual breakfast, from 05:00 until 11:00
+  in the profile's time zone, until a breakfast is recorded. The usual breakfast is
+  the usual meal recorded most often before 11:00; with none, nothing is suggested.
+  A planned workout shows Start workout (or Record run) and Done as planned; its
+  other outcomes, Change the plan and Tell Koach are in the sheet tapping it opens.
+  Planned rest is its row, recorded from its sheet. The week's counts are on Week,
+  not repeated on Today. (Changed 2026-12-04 from a row of chips and add pills, at
+  Matt's request.)
 - **UI-11 (R1).** Explanatory text is kept out. One short line appears only where
   the person commits to something. There are no info buttons.
 - **UI-12 (R1).** Missing outcomes and values never appear as failures; skipping and

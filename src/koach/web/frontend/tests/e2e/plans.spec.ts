@@ -298,15 +298,15 @@ test("Today shows its planned workout and planned rest; Done as planned records 
   const run = section.getByRole("article", { name: "Easy run" });
   await expect(run).toContainText("Not recorded");
   await expect(section.getByRole("button", { name: `Rest day, ${long(today)}` })).toBeVisible();
-  // Rest offers Done and Something else; the run Record run, Done as planned
-  // and Other options, which holds Skipped (T73, mock 1).
-  await expect(section.getByRole("button", { name: "Done", exact: true })).toHaveCount(1);
+  // The run shows Record run and Done as planned; the rest and the run open
+  // their sheets for the rest, which holds Skipped and Tell Koach (T73, Matt 4 Dec).
   await expect(run.getByRole("button", { name: "Record run" })).toBeVisible();
-  await expect(section.getByRole("button", { name: "Something else" })).toHaveCount(1);
-  await run.getByRole("button", { name: "Other options" }).click();
+  await expect(section.getByRole("button", { name: "Something else" })).toHaveCount(0);
+  await expect(run.getByRole("button", { name: "Other options" })).toHaveCount(0);
+  await run.getByRole("button", { name: /^Run · planned/ }).click();
   const options = page.getByRole("dialog", { name: "Easy run" });
   await expect(options.getByRole("button", { name: "Skipped" })).toBeVisible();
-  await expect(options.getByRole("button", { name: "Did something else" })).toHaveCount(0);
+  await expect(options.getByRole("button", { name: "Tell Koach how it went" })).toBeVisible();
   await options.getByRole("button", { name: "Close" }).click();
   await section.evaluate((el) => el.scrollIntoView({ block: "start" }));
   await shot(page, "today-plans");
@@ -319,8 +319,7 @@ test("Today shows its planned workout and planned rest; Done as planned records 
   await sheet.getByRole("button", { name: "Save workout" }).click();
   await expect(sheet).toBeHidden();
   await expect(run).toContainText("Done");
-  // Recorded, so its buttons go; the rest keeps its own.
+  // Recorded, so its buttons go.
   await expect(run.getByRole("button", { name: "Done as planned" })).toHaveCount(0);
-  await expect(section.getByRole("button", { name: "Done", exact: true })).toHaveCount(1);
   await page.close();
 });
