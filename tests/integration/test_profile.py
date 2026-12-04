@@ -416,6 +416,16 @@ async def test_delete_all_my_data_removes_everything_of_that_user_only(
             "/api/off-days/2026-11-28", json={"remove_plan_item_ids": []}
         )
         assert off.status_code == 200, off.text
+        # And weekly off days, every Sunday, removing what the preview lists.
+        weekly = await browser.koach.get(
+            "/api/off-days/weekly/preview", params={"weekdays": [7]}
+        )
+        assert weekly.status_code == 200, weekly.text
+        set_weekly = await browser.koach.put(
+            "/api/off-days/weekly",
+            json={"weekdays": [7], "remove_plan_item_ids": weekly.json()["basis"]},
+        )
+        assert set_weekly.status_code == 200, set_weekly.text
         reflected = await browser.koach.post(
             "/api/reflections",
             json={"id": str(uuid4()), "local_date": "2026-11-28", "mood": 4},
@@ -477,6 +487,7 @@ async def test_delete_all_my_data_removes_everything_of_that_user_only(
         "turns",
         "usual_meal_portions",
         "usual_meals",
+        "weekly_off_days",
         "workout_exercises",
         "workout_templates",
     } <= set(tables)

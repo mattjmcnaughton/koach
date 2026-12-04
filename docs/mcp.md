@@ -138,7 +138,7 @@ with the ID it chose so later ones refer to it (T80, ADR 0020), and to use
   `set_entry_goals` replaces them when the person says which goals a session
   was for, or records No goal with `none: true`.
 - **Leaving out the basis** (D39). Inside an offer, `start_program`,
-  `set_off_day` and `edit_later_weeks` may leave out `slots`,
+  `set_off_day`, `set_weekly_off_days` and `edit_later_weeks` may leave out `slots`,
   `remove_plan_item_ids` and `planned_workout_ids`: there is no preview yet
   for a program the same offer creates. Drafting fills in what the preview
   lists on top of the offer's earlier writes, and the line says what it covers
@@ -261,6 +261,9 @@ one through the conversation and through `/mcp`.
 | `preview_off_day` | `GET /api/off-days/{on_date}/preview` | read |
 | `set_off_day` | `PUT /api/off-days/{on_date}` | write, destructive |
 | `clear_off_day` | `DELETE /api/off-days/{on_date}` | write, destructive |
+| `read_weekly_off_days` | `GET /api/off-days/weekly` | read |
+| `preview_weekly_off_days` | `GET /api/off-days/weekly/preview` | read |
+| `set_weekly_off_days` | `PUT /api/off-days/weekly` | write, destructive |
 | `read_programs` | `GET /api/programs` | read |
 | `read_program` | `GET /api/programs/{program_id}` | read |
 | `create_program` | `POST /api/programs` | write |

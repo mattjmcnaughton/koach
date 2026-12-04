@@ -1,5 +1,6 @@
 import { usualMealsQuery } from "@/features/food/food";
 import { type Units, bodyWeightsQuery, formatValue, todayIn } from "@/features/log/measurements";
+import { useWeeklyOffDays, weeklySummary } from "@/features/off-days/offDays";
 import { useRules } from "@/features/progression/rules";
 import { shortDate } from "@/features/season/format";
 import { apiFetch } from "@/lib/api";
@@ -20,6 +21,7 @@ const count = (n: number, one: string, many: string) =>
  */
 export function RecordsSection() {
   const reminders = useReminders();
+  const weekly = useWeeklyOffDays();
   const usual = useQuery(usualMealsQuery);
   const rules = useRules();
   const byActivity = (rules.data?.rules ?? []).filter((r) => r.scope.kind === "activity_type");
@@ -42,6 +44,11 @@ export function RecordsSection() {
           to="/you/progression-rules"
           title="Progression rules"
           summary={summaryOf(rules, () => count(byActivity.length, "rule", "rules"))}
+        />
+        <LinkRow
+          to="/you/off-days"
+          title="Off days"
+          summary={summaryOf(weekly, () => weeklySummary(weekly.data?.weekdays ?? []))}
         />
         <LinkRow
           to="/you/reminders"

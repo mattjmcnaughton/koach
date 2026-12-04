@@ -1337,6 +1337,30 @@ async def _clear_off_day(context: LineContext, body: Any) -> OfferedLine:
     )
 
 
+_WEEKDAYS = (
+    "Mondays",
+    "Tuesdays",
+    "Wednesdays",
+    "Thursdays",
+    "Fridays",
+    "Saturdays",
+    "Sundays",
+)
+
+
+async def _set_weekly_off_days(context: LineContext, body: Any) -> OfferedLine:
+    removes = tuple(body.remove_plan_item_ids or ())
+    days = sorted(set(body.weekdays))
+    line = (
+        "Off days every week: " + ", ".join(_WEEKDAYS[d - 1] for d in days)
+        if days
+        else "No weekly off days"
+    )
+    if removes:
+        line += f", removing {_plural(len(removes), 'plan item')}"
+    return OfferedLine(line, "off day", removes)
+
+
 # --- programs -----------------------------------------------------------------
 
 
@@ -1601,6 +1625,7 @@ LINES: dict[str, LineFunction] = {
     "clear_training_max": _clear_training_max,
     "set_off_day": _set_off_day,
     "clear_off_day": _clear_off_day,
+    "set_weekly_off_days": _set_weekly_off_days,
     "create_program": _create_program,
     "edit_program": _edit_program,
     "remove_program": _remove_program,

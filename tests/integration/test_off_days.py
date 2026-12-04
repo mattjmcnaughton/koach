@@ -356,3 +356,160 @@ async def test_progress_reads_a_day_habit_off_and_counts_its_steps_in_the_week(
     # The 4,100 steps stay in the log and count toward the week: 13,100.
     assert found[week["id"]]["progress"]["value"] == "13100"
     assert found[week["id"]]["progress"]["state"] == "reached"
+
+
+# Weekly off days. Today is Wed 2 Dec 2026; the Sundays around it are
+# 29 Nov (before the rule), 6 Dec and 13 Dec.
+SUN_PAST, SAT, SUN, SUN_NEXT = "2026-11-29", "2026-12-05", "2026-12-06", "2026-12-13"
+
+
+async def _weekly_preview(browser, weekdays: list[int]) -> dict:
+    return await _ok(
+        await browser.koach.get(
+            "/api/off-days/weekly/preview", params={"weekdays": weekdays}
+        )
+    )
+
+
+async def _set_weekly(browser, weekdays: list[int], ids: list[str]):
+    return await browser.koach.put(
+        "/api/off-days/weekly",
+        json={"weekdays": weekdays, "remove_plan_item_ids": ids},
+    )
+
+
+async def _off_between(browser, start: str, end: str) -> dict[str, bool]:
+    found = await _ok(
+        await browser.koach.get("/api/off-days", params={"from": start, "to": end})
+    )
+    return {o["on_date"]: o["weekly"] for o in found["off_days"]}
+
+
+async def test_weekly_off_days_apply_from_today_and_one_sunday_can_be_trained_on(
+    browsers, owner_engine, monkeypatch
+):
+    monkeypatch.setattr(seasons, "now", test_seasons._on(date(2026, 12, 2)))
+    ada, _ = await _signed_in(browsers)
+    assert await _ok(await ada.koach.get("/api/off-days/weekly")) == {
+        "weekdays": [],
+        "set_at": None,
+    }
+    past = await _ok(
+        await _plan(ada, local_date=SUN_PAST, name="Old run", activity_type="run")
+    )
+    saturday = await _ok(
+        await _plan(ada, local_date=SAT, name="Saturday ride", activity_type="ride")
+    )
+    sunday = await _ok(
+        await _plan(
+            ada, local_date=SUN, local_time="09:00", name="Sunday run",
+            activity_type="run",
+        )
+    )  # fmt: skip
+    kept = await _ok(
+        await _plan(ada, local_date=SUN_NEXT, name="Long walk", activity_type="walk")
+    )
+    await _ok(await _outcome(ada, kept["id"], outcome="skipped"))
+
+    # Only coming Sundays' unrecorded plans are listed, dated.
+    preview = await _weekly_preview(ada, [7])
+    assert preview["lines"] == ["Sunday run · 09:00 · Sun 6 Dec"]
+    assert preview["basis"] == [sunday["id"]]
+    refused = await _set_weekly(ada, [7], [])
+    assert refused.status_code == 409
+    assert refused.json()["error"]["code"] == "changed_since_listed"
+
+    set_ = await _ok(await _set_weekly(ada, [7], preview["basis"]))
+    assert set_["weekdays"] == [7]
+    for gone, alive in ((sunday, False), (past, True), (saturday, True), (kept, True)):
+        found = await ada.koach.get(f"/api/plan-items/{gone['id']}")
+        assert (found.status_code == 200) is alive, gone["id"]
+    # The Sunday before the rule stays an ordinary date.
+    assert await _off_between(ada, SUN_PAST, SUN_NEXT) == {SUN: True, SUN_NEXT: True}
+    for day in (SUN, SUN_NEXT):
+        planned = await _rest(ada, day)
+        assert planned.json()["error"]["code"] == "off_day", day
+    # Setting the same weekdays again writes nothing.
+    before = await _scalar(owner_engine, WRITTEN)
+    await _ok(await _set_weekly(ada, [7], []))
+    assert await _scalar(owner_engine, WRITTEN) == before
+
+    # Clearing one Sunday makes it ordinary: it takes plans, the next stays off.
+    assert (await _clear(ada, SUN)).status_code == 204
+    assert await _off_between(ada, SUN, SUN_NEXT) == {SUN_NEXT: True}
+    rest = await _ok(await _rest(ada, SUN))
+    # Setting it off again lists that rest, and the rule applies there again.
+    again = await _preview(ada, SUN)
+    assert (again["off_day"], again["basis"]) == (None, [rest["id"]])
+    off = await _ok(await _set(ada, again["basis"], SUN))
+    assert off["weekly"] is True
+    assert await _off_between(ada, SUN, SUN) == {SUN: True}
+    assert await _scalar(owner_engine, LIVE_OFF, d=date(2026, 12, 6)) == 0
+
+    # A one-off off day on a Saturday reads as its own, beside the rule.
+    await _ok(await _set(ada, (await _preview(ada, SAT))["basis"], SAT))
+    assert await _off_between(ada, SAT, SUN) == {SAT: False, SUN: True}
+
+    # A week later the rule is cleared: Sundays from then on are ordinary,
+    # and the Sunday already past keeps the rule that applied then.
+    monkeypatch.setattr(seasons, "now", test_seasons._on(date(2026, 12, 9)))
+    await _ok(await _set_weekly(ada, [], (await _weekly_preview(ada, []))["basis"]))
+    assert await _off_between(ada, SUN, SUN_NEXT) == {SUN: True}
+    assert (await _ok(await ada.koach.get("/api/off-days/weekly")))["weekdays"] == []
+
+
+async def test_agents_set_weekly_off_days_through_the_catalog(
+    browsers, sessions, monkeypatch
+):
+    monkeypatch.setattr(seasons, "now", test_seasons._on(date(2026, 12, 2)))
+    ada, ada_id = await _signed_in(browsers)
+    sunday = await _ok(
+        await _plan(ada, local_date=SUN, name="Synthetic ruck", activity_type="ruck")
+    )
+    agent = _agent(ada_id)
+    turn = await _turn(sessions, ada_id)
+
+    previewed = await call_tool(
+        sessions, agent, turn, 0, "preview_weekly_off_days", {"weekdays": [7]}
+    )
+    assert previewed.reply["lines"] == [
+        {"untrusted_text": "Synthetic ruck · Sun 6 Dec"}
+    ]
+    done = await call_tool(
+        sessions, agent, turn, 1, "set_weekly_off_days",
+        {"weekdays": [7], "remove_plan_item_ids": previewed.reply["basis"]},
+    )  # fmt: skip
+    assert done.status == "done", done.reply
+    assert done.result["removed"] == [sunday["id"]]
+    read = await call_tool(sessions, agent, turn, 2, "read_weekly_off_days", {})
+    assert read.reply["weekdays"] == [7]
+    listed = await call_tool(
+        sessions, agent, turn, 3, "read_off_days", {"start": SAT, "end": SUN}
+    )
+    assert listed.reply["off_days"][0]["weekly"] is True
+
+
+async def test_progress_skips_a_weekly_off_day_in_a_day_habits_record(
+    browsers, monkeypatch
+):
+    """Set on Fri 20 Nov; read on test_progress's Wed 25 Nov 2026."""
+    monkeypatch.setattr(seasons, "now", test_seasons._on(date(2026, 11, 20)))
+    ada, _ = await _signed_in(browsers)
+    await _ok(await _set_weekly(ada, [7], []))
+    monkeypatch.setattr(seasons, "now", test_seasons._on(test_seasons.WEDNESDAY))
+    system = await test_progress._system(ada)
+    steps = await test_seasons._habit(
+        ada, system, target=test_progress._target("8000", "at_least")
+    )
+    for back in (1, 2, 4):  # Tue, Mon and Sat reached; Sun 22 Nov unrecorded.
+        await test_progress._steps(
+            ada, test_seasons.WEDNESDAY - timedelta(days=back), 9000
+        )
+
+    found = (await test_progress._progress(ada))[steps["id"]]
+    assert [m["mark"] for m in found["record"]][-5:-1] == [
+        "reached",
+        "off",
+        "reached",
+        "reached",
+    ]

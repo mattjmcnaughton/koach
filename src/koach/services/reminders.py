@@ -205,7 +205,7 @@ async def message_for(
     Nothing is missing on an off day, for either kind.
     """
     async with sessions() as session:
-        if await OffDayRepository(session, user_id).on(day) is not None:
+        if await OffDayRepository(session, user_id).is_off(day):
             return None
         if kind == "workout":
             return workout_message(

@@ -764,12 +764,26 @@ set is `409 changed_since_listed`, with the current IDs as `details` (field
 `basis`), and nothing changes. Setting an off day and planning on its date at
 once never both succeed (an advisory lock per User and date, D26).
 
+**Weekly off days** are weekdays (1 = Monday, 7 = Sunday) that are off days
+every week, from the day they are set until they are changed; earlier dates
+keep the weekdays that applied then. They behave as an off day everywhere, and
+`/api/off-days` lists each with `weekly: true`. Setting them is the same
+confirmation, over every coming date they make off: the preview lists those
+dates' unrecorded plan items, each line dated. A date's own setting beats the
+weekdays: clearing a weekly off day makes that one date ordinary (to train on
+a Sunday anyway), and setting it off again lets the weekdays apply there
+again. Changing the weekdays waits for planning on any date, and planning for
+it, so no plan lands on a date they are making off.
+
 | Operation | Method and path | Who | Repeat-safety |
 |---|---|---|---|
-| Read off days | GET `/api/off-days?from&to` → `{off_days}` | person; agents (`read_off_days`) | A read, by date, at most a year |
+| Read weekly off days | GET `/api/off-days/weekly` → `{weekdays, set_at}` | person; agents (`read_weekly_off_days`) | A read; none set is `weekdays: []`, `set_at: null` |
+| Preview weekly off days | GET `/api/off-days/weekly/preview?weekdays` → `{weekdays, lines, count, basis}` | person; agents (`preview_weekly_off_days`) | A read |
+| Set weekly off days | PUT `/api/off-days/weekly` `{weekdays, remove_plan_item_ids}` → as read | person; agents (`set_weekly_off_days`; in an offer, `remove_plan_item_ids` may be left out, D39) | They replace the weekdays set before; `[]` clears them. The same weekdays again write nothing |
+| Read off days | GET `/api/off-days?from&to` → `{off_days: [{on_date, set_at, weekly}]}` | person; agents (`read_off_days`) | A read, by date, at most a year |
 | Preview an off day | GET `/api/off-days/{date}/preview` → `{on_date, off_day, lines, count, basis}` | person; agents (`preview_off_day`) | A read; `off_day` is set when the date already is one |
 | Set an off day | PUT `/api/off-days/{date}` `{remove_plan_item_ids}` | person; agents (`set_off_day`; in an offer, `remove_plan_item_ids` may be left out: drafting fills in what the preview lists, D39) | A date already off returns that off day and removes nothing; two at once leave one |
-| Clear an off day | DELETE `/api/off-days/{date}` → `204` | person; agents (`clear_off_day`) | Again changes nothing; nothing removed comes back |
+| Clear an off day | DELETE `/api/off-days/{date}` → `204` | person; agents (`clear_off_day`) | Again changes nothing; nothing removed comes back. On a weekly off day it stores the date as ordinary |
 
 ## Programs and "this and later weeks" (T48)
 

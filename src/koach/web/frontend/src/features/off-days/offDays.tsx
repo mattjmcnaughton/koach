@@ -8,13 +8,16 @@ import { useState } from "react";
 // Week read the dates shown in one range read, beside their log, under
 // "entries" so setting or clearing one refreshes both.
 
-/** The off days dated `from` to `to`, as a set of dates. */
+/**
+ * The off days dated `from` to `to`: each date, and whether the weekly off
+ * days make it off (true) or it was set on its own (false).
+ */
 export function useOffDays(from: string, to: string) {
   return useQuery({
     queryKey: ["entries", "off-days", from, to],
     queryFn: async () => {
       const found = await apiFetch("/api/off-days", { query: { from, to } });
-      return new Set(found.off_days.map((o) => o.on_date));
+      return new Map(found.off_days.map((o) => [o.on_date, o.weekly ?? false]));
     },
     staleTime: 30_000,
   });
@@ -91,4 +94,28 @@ export function useOffDay(date: string) {
     />
   );
   return { set, clear, sheet };
+}
+
+// Weekly off days (T42): weekdays, 1 = Monday to 7 = Sunday.
+export const weeklyKey = ["entries", "weekly-off-days"] as const;
+export const weekdayNames = [
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+  "Sunday",
+];
+
+export function useWeeklyOffDays() {
+  return useQuery({ queryKey: weeklyKey, queryFn: () => apiFetch("/api/off-days/weekly") });
+}
+
+/** "Every Sunday", "Every Saturday and Sunday", or "None". */
+export function weeklySummary(weekdays: number[]): string {
+  const names = [...weekdays].sort().map((d) => weekdayNames[d - 1]);
+  if (names.length === 0) return "None";
+  if (names.length === 1) return `Every ${names[0]}`;
+  return `Every ${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }

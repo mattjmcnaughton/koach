@@ -16,6 +16,7 @@ import {
 import { activityLabel } from "@/features/training/training";
 import { TodayForecast } from "@/features/weather/Weather";
 import { PlanItemSheet, PlanRow } from "@/features/week/PlanRows";
+import { weekdayLong } from "@/features/week/dates";
 import {
   type OutcomeKind,
   type PlanItem,
@@ -295,6 +296,8 @@ function Plans({ today, units, goals }: { today: string; units: Units; goals: Go
   if (!log.data || !offDays.data) return null;
   const plans = plansByDate(log.data.plans)(today);
   const off = offDays.data.has(today);
+  // Off by the weekly off days: clearing makes just today ordinary.
+  const weekly = offDays.data.get(today) === true;
   const failed = (offDay.set.isError || offDay.clear.isError) && (
     <FailureNote>
       {off ? "Koach couldn't clear the off day." : "Koach couldn't make today an off day."} Try
@@ -404,14 +407,18 @@ function Plans({ today, units, goals }: { today: string; units: Units; goals: Go
       {off && (
         <article aria-label="Off day" className="rounded-3xl bg-stone-soft p-4">
           <p className="font-display text-2xl font-medium">Off day</p>
-          <p className="text-sm text-muted">Set aside from the season.</p>
+          <p className="text-sm text-muted">
+            {weekly
+              ? `Every ${weekdayLong(today)} is set aside from the season.`
+              : "Set aside from the season."}
+          </p>
           <button
             type="button"
             disabled={offDay.clear.isPending}
             onClick={() => offDay.clear.mutate()}
             className={`${ghostButton} mt-1 -mb-2 -ml-3`}
           >
-            Clear off day
+            {weekly ? "Train today anyway" : "Clear off day"}
           </button>
           {failed}
         </article>

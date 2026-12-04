@@ -186,6 +186,7 @@ function WeekBody({ start, today, units }: { start: string; today: string; units
                 today={today}
                 plans={plans(date)}
                 off={offDays.data?.has(date)}
+                weekly={offDays.data?.get(date) === true}
                 linked={linked}
                 entries={log.data ? (days.get(date) ?? []) : null}
                 sessions={sessions}
@@ -217,6 +218,7 @@ function DayRow({
   today,
   plans,
   off,
+  weekly,
   linked,
   entries,
   sessions,
@@ -229,6 +231,8 @@ function DayRow({
   plans: DayPlans;
   /** Undefined until the week's off days read, so nothing is offered that might be refused. */
   off: boolean | undefined;
+  /** Off by the weekly off days, so clearing it trains on this one date only. */
+  weekly: boolean;
   linked: Set<string>;
   entries: Entry[] | null;
   sessions: Sessions;
@@ -375,7 +379,7 @@ function DayRow({
             }
             className={addClass}
           >
-            {off ? "Cancel day off" : "Take the day off"}
+            {off ? (weekly ? "Train this day anyway" : "Cancel day off") : "Take the day off"}
           </button>
           {(date <= today
             ? ([

@@ -180,6 +180,8 @@ def _stages() -> list[Callable[[Ids], list[Step]]]:
     def season(ids: Ids) -> list[Step]:
         squat = ids["exercise"]
         return [
+            # Every Thursday off (T42); nothing is planned on one.
+            ("set_weekly_off_days", {"weekdays": [4], "remove_plan_item_ids": []}),
             # The meal setup recorded, found by its words (T82).
             ("list_meals", {"q": "oats", "limit": 5}),
             ("make_season_current", {"season_id": ids["season"]}),
@@ -466,12 +468,15 @@ def _stages() -> list[Callable[[Ids], list[Step]]]:
             ("delete_entry", {"entry_id": ids["meal"]}),
             ("delete_usual_meal", {"usual_meal_id": ids["usual"]}),
             ("clear_off_day", {"on_date": OFF_DAY}),
+            ("set_weekly_off_days", {"weekdays": [], "remove_plan_item_ids": []}),
         ]
 
     def later_weeks(ids: Ids) -> list[Step]:
         return [
             # The week the tour planned and recorded in, read back (T77).
             ("read_weekly_review", {"week": WEDNESDAY}),
+            ("read_weekly_off_days", {}),
+            ("preview_weekly_off_days", {"weekdays": [4]}),
             ("read_series", {"kind": "sessions"}),
             # The same read, shown as a chart card (T86).
             ("show_chart", {"kind": "sessions"}),

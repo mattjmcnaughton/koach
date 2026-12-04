@@ -16,11 +16,11 @@ the person wrote, so they reach the model as `UntrustedText` (constitution
 """
 
 from datetime import date, datetime
+from typing import Annotated
 from uuid import UUID
 
 from pydantic import BaseModel, Field
 
-from koach.models.off_days import OffDay
 from koach.services import off_days
 from koach.services.confirmations import Preview, basis_for
 from koach.services.tools import (
@@ -37,10 +37,11 @@ from koach.services.tools.entries import MAX_SPAN
 class OffDayReply(BaseModel):
     on_date: date
     set_at: datetime
+    weekly: bool
 
 
-def _off_day(row: OffDay) -> OffDayReply:
-    return OffDayReply(on_date=row.on_date, set_at=row.created_at)
+def _off_day(found: off_days.SetOff) -> OffDayReply:
+    return OffDayReply(on_date=found.on_date, set_at=found.set_at, weekly=found.weekly)
 
 
 class ReadOffDaysIn(ToolInput):
@@ -147,6 +148,90 @@ async def _clear_off_day(context: ToolCallContext, body: OffDayDateIn) -> ToolOu
     )
 
 
+class WeeklyReply(BaseModel):
+    weekdays: list[int]
+    set_at: datetime | None
+
+
+def _weekly(found: off_days.Weekly) -> WeeklyReply:
+    return WeeklyReply(weekdays=found.weekdays, set_at=found.set_at)
+
+
+class NoInput(ToolInput):
+    pass
+
+
+async def _read_weekly(context: ToolCallContext, body: NoInput) -> ToolOutcome:
+    found = await off_days.read_weekly_off_days(context.sessions, context.actor.user_id)
+    return ToolOutcome(reply=_weekly(found), result={"read": "weekly_off_days"})
+
+
+Weekday = Annotated[int, Field(ge=1, le=7)]
+
+
+class WeekdaysIn(ToolInput):
+    """Weekdays, 1 = Monday to 7 = Sunday."""
+
+    weekdays: list[Weekday] = Field(max_length=7)
+
+
+class WeeklyPreviewReply(BaseModel):
+    weekdays: list[int]
+    lines: list[UntrustedText]
+    count: int
+    basis: list[UUID]
+
+
+async def _preview_weekly(context: ToolCallContext, body: WeekdaysIn) -> ToolOutcome:
+    found = await off_days.preview_weekly_off_days(
+        context.sessions, context.actor.user_id, body.weekdays
+    )
+    return ToolOutcome(
+        reply=WeeklyPreviewReply(
+            weekdays=found.weekdays,
+            lines=list(found.removes.lines),
+            count=found.removes.count,
+            basis=list(found.removes.basis),
+        ),
+        result={"read": "weekly_off_days_preview", "weekdays": found.weekdays},
+    )
+
+
+class SetWeeklyIn(WeekdaysIn):
+    """`remove_plan_item_ids` is the `basis` preview_weekly_off_days returned."""
+
+    remove_plan_item_ids: list[UUID] | None = Field(default=None, max_length=200)
+
+
+async def _set_weekly(context: ToolCallContext, body: SetWeeklyIn) -> ToolOutcome:
+    async def preview() -> Preview:
+        found = await off_days.preview_weekly_off_days(
+            context.sessions, context.actor.user_id, body.weekdays
+        )
+        return found.removes
+
+    listed = await basis_for(
+        body.remove_plan_item_ids, preview, drafting=context.drafting
+    )
+    if listed is None:
+        listed = []
+    found, removed = await off_days.set_weekly_off_days(
+        context.sessions, context.actor, body.weekdays, remove_plan_item_ids=listed
+    )
+    return ToolOutcome(
+        reply=_weekly(found),
+        result={
+            "weekly_off_days": found.weekdays,
+            "removed": [str(i) for i in removed],
+        },
+        resolved=(
+            None
+            if body.remove_plan_item_ids is not None
+            else {"remove_plan_item_ids": list(listed)}
+        ),
+    )
+
+
 OFF_DAY_TOOLS: tuple[CatalogTool, ...] = (
     CatalogTool(
         name="read_off_days",
@@ -199,6 +284,46 @@ OFF_DAY_TOOLS: tuple[CatalogTool, ...] = (
         operation="DELETE /api/off-days/{on_date}",
         input=OffDayDateIn,
         run=_clear_off_day,
+        writes=True,
+        deletes=True,
+    ),
+    CatalogTool(
+        name="read_weekly_off_days",
+        description=(
+            "The weekdays (1 = Monday, 7 = Sunday) that are off days every week "
+            "from today on; none when the person hasn't set any."
+        ),
+        operation="GET /api/off-days/weekly",
+        input=NoInput,
+        run=_read_weekly,
+        writes=False,
+    ),
+    CatalogTool(
+        name="preview_weekly_off_days",
+        description=(
+            "What making these weekdays off days every week from today would "
+            "remove: the coming plan items on them without an outcome, one "
+            "dated line each, and their IDs as `basis`. Call it before "
+            "set_weekly_off_days and tell the person what it lists."
+        ),
+        operation="GET /api/off-days/weekly/preview",
+        input=WeekdaysIn,
+        run=_preview_weekly,
+        writes=False,
+    ),
+    CatalogTool(
+        name="set_weekly_off_days",
+        description=(
+            "Make these weekdays (1 = Monday, 7 = Sunday) off days every week "
+            "from today on when the person asks; they replace the weekdays set "
+            "before, and an empty list clears them. Pass the `basis` "
+            "preview_weekly_off_days returned as remove_plan_item_ids; those "
+            "plan items are removed. In an offer, leave it out. One date can "
+            "still be cleared with clear_off_day, to train on it anyway."
+        ),
+        operation="PUT /api/off-days/weekly",
+        input=SetWeeklyIn,
+        run=_set_weekly,
         writes=True,
         deletes=True,
     ),
