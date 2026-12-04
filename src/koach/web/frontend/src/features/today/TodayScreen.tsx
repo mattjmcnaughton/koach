@@ -1,4 +1,5 @@
 import { useConversationOpener } from "@/components/TellKoach";
+import { EntrySheet, type Open } from "@/features/log/EntryRows";
 import { type Units, todayIn } from "@/features/log/measurements";
 import { useOffDay, useOffDays } from "@/features/off-days/offDays";
 import { Answer } from "@/features/season/Answer";
@@ -140,7 +141,12 @@ export function TodayScreen() {
             </div>
             <aside aria-label="Today's numbers" className="contents lg:flex lg:flex-col lg:gap-4">
               <div className="order-2 empty:hidden">
-                <Numbers rings={rings} progressOf={progressOf} />
+                <Numbers
+                  rings={rings}
+                  progressOf={progressOf}
+                  date={today}
+                  units={profile.data.units}
+                />
               </div>
               <div className="order-3 empty:hidden">
                 <OfferLine />
@@ -474,30 +480,40 @@ type ProgressOf = (habitId: string) => HabitProgress | undefined;
 
 // Today's numbers (mock 1): each ring habit's label, its value large, "of"
 // its target, and a thin bar; "—" before anything is recorded, honey when over.
+// Steps not yet recorded offer Add beside the "—" (A3).
 const COLUMNS = ["", "grid-cols-1", "grid-cols-2", "grid-cols-3", "grid-cols-2 sm:grid-cols-4"];
 
 function Numbers({
   rings,
   progressOf,
+  date,
+  units,
 }: {
   rings: (HabitNode & { label: string })[];
   progressOf: ProgressOf;
+  date: string;
+  units: Units;
 }) {
+  const [open, setOpen] = useState<Open>(null);
   if (rings.length === 0) return null;
   return (
-    <ul
-      aria-label="Today at a glance"
-      className={`grid gap-x-5 gap-y-4 ${card} ${COLUMNS[rings.length]}`}
-    >
-      {rings.map((ring) => (
-        <NumberItem
-          key={ring.habit.id}
-          node={ring}
-          label={ring.label}
-          progress={progressOf(ring.habit.id)}
-        />
-      ))}
-    </ul>
+    <>
+      <ul
+        aria-label="Today at a glance"
+        className={`grid gap-x-5 gap-y-4 ${card} ${COLUMNS[rings.length]}`}
+      >
+        {rings.map((ring) => (
+          <NumberItem
+            key={ring.habit.id}
+            node={ring}
+            label={ring.label}
+            progress={progressOf(ring.habit.id)}
+            onAdd={() => setOpen({ kind: "measurement", date, kinds: ["steps"] })}
+          />
+        ))}
+      </ul>
+      <EntrySheet open={open} units={units} onClose={() => setOpen(null)} />
+    </>
   );
 }
 
@@ -505,10 +521,12 @@ function NumberItem({
   node,
   label,
   progress,
+  onAdd,
 }: {
   node: HabitNode;
   label: string;
   progress: HabitProgress | undefined;
+  onAdd: () => void;
 }) {
   const target: Target | null = progress ? progress.target : node.target;
   const reading = progress?.progress;
@@ -518,20 +536,40 @@ function NumberItem({
     goal === null ? null : /\D$/.test(goal) ? `of ${goal}` : `of ${goal} ${label.toLowerCase()}`;
   return (
     <li className="min-w-0">
-      <div aria-hidden="true">
-        <p className="text-2xs font-semibold text-muted">{label}</p>
-        <p
-          className={`mt-0.5 text-stat font-semibold tabular-nums ${
-            reading ? progressTone(reading) : "text-faint"
-          }`}
-        >
-          {reading ? ringValue(reading) : "—"}
+      <span className="sr-only">
+        {node.habit.title}: {reading ? progressSentence(node.habit, reading, target) : "Loading"}
+      </span>
+      <div>
+        <p aria-hidden="true" className="text-2xs font-semibold text-muted">
+          {label}
         </p>
+        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+          <p
+            aria-hidden="true"
+            className={`text-stat font-semibold tabular-nums ${
+              reading ? progressTone(reading) : "text-faint"
+            }`}
+          >
+            {reading ? ringValue(reading) : "—"}
+          </p>
+          {node.habit.measurement_kind === "steps" && reading?.state === "not_recorded" && (
+            <button
+              type="button"
+              onClick={onAdd}
+              aria-label="Add steps"
+              className="tap-44 inline-flex min-h-8 items-center gap-1 rounded-full bg-pine-soft px-2.5 text-xs font-semibold text-pine-strong active:scale-95 [@media(hover:hover)]:hover:bg-pine-soft/70"
+            >
+              <Icon name="plus" className="size-3.5" />
+              Add
+            </button>
+          )}
+        </div>
         {/* Wraps rather than truncates: "of about 2,200 kcal" is wider than a third. */}
-        <p className="text-xs text-muted">
+        <p aria-hidden="true" className="text-xs text-muted">
           {reading?.state === "off" ? "Off day" : (of ?? "\u00a0")}
         </p>
         <div
+          aria-hidden="true"
           className="mt-2 h-1 overflow-hidden rounded-full bg-cream-deep"
           data-bar={fill === null ? "empty" : "filled"}
         >
@@ -543,9 +581,6 @@ function NumberItem({
           )}
         </div>
       </div>
-      <span className="sr-only">
-        {node.habit.title}: {reading ? progressSentence(node.habit, reading, target) : "Loading"}
-      </span>
     </li>
   );
 }

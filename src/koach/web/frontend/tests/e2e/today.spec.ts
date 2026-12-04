@@ -318,6 +318,8 @@ test("Today: numbers, check-ins, the log and the breakfast suggestion through th
   await expect(rings).toHaveCount(4);
   await expect(rings.nth(0)).toContainText("4,100");
   await expect(rings.nth(0)).toContainText("Steps");
+  // Recorded steps offer no Add; that is for a day with none yet (A3).
+  await expect(rings.nth(0).getByRole("button", { name: "Add steps" })).toHaveCount(0);
   await expect(rings.nth(1)).toContainText("Calories");
   await expect(rings.nth(2)).toContainText("Protein");
   await expect(rings.nth(3)).toContainText("Vegetables");
@@ -415,4 +417,53 @@ test("Today: numbers, check-ins, the log and the breakfast suggestion through th
   await page.evaluate(() => window.scrollTo(0, 0));
   await shot(page, "today-1400");
   if (!phone) await shot(page, "today-1400-full", true);
+});
+
+test("Steps not yet recorded on Today offer Add, which opens the day's steps (A3)", async ({
+  browser,
+}) => {
+  const page = await freshUser(browser);
+  await api(page, "patch", "/api/profile", { time_zone: zone, units: "us" });
+  const started = plus(today, -7);
+  const season = await api(page, "post", "/api/seasons", {
+    id: crypto.randomUUID(),
+    name: "Steps season",
+    starts_on: started,
+    current: true,
+  });
+  const goal = await api(page, "post", "/api/goals", {
+    id: crypto.randomUUID(),
+    season_id: season.id,
+    title: "Body weight 170 to 176 lb",
+    started_on: started,
+    kind: "keep",
+    reads: "body_weight",
+    direction: "between",
+    threshold: "170",
+    threshold_high: "176",
+    load_unit: "lb",
+    first_system: { id: crypto.randomUUID(), title: "Move" },
+  });
+  await api(page, "post", "/api/habits", {
+    id: crypto.randomUUID(),
+    system_id: goal.system.id,
+    started_on: started,
+    title: "8,000 steps",
+    period: "day",
+    measure: "amount",
+    matcher: "measurement",
+    measurement_kind: "steps",
+    target: { value: "8000", direction: "at_least" },
+  });
+  await page.goto("/today");
+  const ring = page.getByRole("list", { name: "Today at a glance" }).getByRole("listitem").first();
+  await expect(ring).toContainText("—");
+  await ring.getByRole("button", { name: "Add steps" }).click();
+  const sheet = page.getByRole("dialog", { name: "Add steps" });
+  await sheet.getByLabel("Steps").fill("5,000");
+  await sheet.getByRole("button", { name: "Save" }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(ring).toContainText("5,000");
+  await expect(ring.getByRole("button", { name: "Add steps" })).toHaveCount(0);
+  await page.close();
 });
