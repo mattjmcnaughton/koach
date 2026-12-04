@@ -114,7 +114,7 @@ test("a recorded strength session is followed by Koach's suggestion, which appli
     animations: "disabled",
   });
 
-  await card.getByRole("button", { name: "Yes" }).click();
+  await card.getByRole("button", { name: "Change workout" }).click();
   await expect(card.getByText(/^Applied /)).toBeVisible();
   const revised = await (await page.request.get(`/api/plan-items/${next.id}`)).json();
   // 140 lb is 63.5 kg.

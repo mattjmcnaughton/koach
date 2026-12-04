@@ -111,7 +111,7 @@ async function openConversation(page: Page) {
 const openOffers = async (page: Page) =>
   (await (await page.request.get("/api/offers?status=open")).json()).offers.length;
 
-test("a one-line offer drafted in Ask first applies with Yes, and Today's line opens it", async ({
+test("a one-line offer drafted in Ask first applies with Add rest day, and Today's line opens it", async ({
   browser,
 }) => {
   const page = await freshUser(browser);
@@ -125,7 +125,7 @@ test("a one-line offer drafted in Ask first applies with Yes, and Today's line o
   await sheet.getByRole("button", { name: "Send" }).click();
   const card = sheet.getByRole("article", { name: "Offer: Rest day tomorrow" });
   await expect(card).toBeVisible();
-  await expect(card.getByRole("button", { name: "Yes" })).toBeVisible();
+  await expect(card.getByRole("button", { name: "Add rest day" })).toBeVisible();
   await expect(card.getByRole("button", { name: "Not now" })).toBeVisible();
   // Nothing is planned until the person says yes (constitution 2.1).
   const planned = async () =>
@@ -153,9 +153,9 @@ test("a one-line offer drafted in Ask first applies with Yes, and Today's line o
   await expect(opened.locator("li[data-turn=agent]").last()).not.toBeInViewport();
   await shot(page, "one-line-card");
 
-  await ringed.getByRole("button", { name: "Yes" }).click();
+  await ringed.getByRole("button", { name: "Add rest day" }).click();
   await expect(ringed.getByText(/^Applied [A-Z][a-z]{2} \d{1,2}$/)).toBeVisible();
-  await expect(ringed.getByRole("button", { name: "Yes" })).toHaveCount(0);
+  await expect(ringed.getByRole("button", { name: "Add rest day" })).toHaveCount(0);
   await expect.poll(planned).toBe(1);
   await shot(page, "applied-inset");
 
@@ -207,7 +207,7 @@ test("an Apply that fails on the network keeps the card open, and a refused one 
   const card = sheet.getByRole("article", { name: /^Offer: / }).last();
 
   await routeOnce(page, "**/api/offers/*/apply", (route) => route.abort("internetdisconnected"));
-  await card.getByRole("button", { name: "Yes" }).click();
+  await card.getByRole("button", { name: "Remove plan item" }).click();
   await expect(card.getByRole("alert")).toHaveText("That didn't reach Koach. Nothing changed yet.");
   await expect(card.getByRole("button", { name: "Apply again" })).toBeVisible();
   await expect(card.getByRole("button", { name: "Not now" })).toBeVisible();
@@ -220,7 +220,7 @@ test("an Apply that fails on the network keeps the card open, and a refused one 
     "Nothing was applied. “Remove planned rest today” was refused. It has an outcome now, and" +
       " recorded plans are never changed. Ask again for a fresh offer.",
   );
-  await expect(card.getByRole("button", { name: /Apply|Yes/ })).toHaveCount(0);
+  await expect(card.getByRole("button", { name: /Apply|Remove/ })).toHaveCount(0);
   await shot(page, "refused-inset", card);
   await close(page);
 });
@@ -286,7 +286,9 @@ test("clearing an off day and a training max shows as two lines to apply", async
   await close(page);
 });
 
-test("You lists three agent modes, and Ask first shows as a plum pill", async ({ browser }) => {
+test("You lists three agent modes, and Ask first shows in plum under the name", async ({
+  browser,
+}) => {
   const page = await freshUser(browser);
   await api(page, "put", "/api/agent-mode", { agent_mode: "apply_directly" });
   await page.goto("/you");

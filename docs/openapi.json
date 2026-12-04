@@ -5073,12 +5073,17 @@
           "position": {
             "title": "Position",
             "type": "integer"
+          },
+          "tool": {
+            "title": "Tool",
+            "type": "string"
           }
         },
         "required": [
           "position",
           "line",
-          "noun"
+          "noun",
+          "tool"
         ],
         "title": "OfferLineOut",
         "type": "object"

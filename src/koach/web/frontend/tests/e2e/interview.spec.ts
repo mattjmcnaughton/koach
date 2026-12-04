@@ -135,7 +135,7 @@ test("the interview starts from Instructions and ends in an offer of the whole d
   // Nothing is saved before Apply.
   expect((await (await page.request.get("/api/agent/instructions")).json()).revision).toBe(0);
 
-  await card.getByRole("button", { name: "Yes" }).click();
+  await card.getByRole("button", { name: "Save Instructions" }).click();
   await expect(card.getByText(/^Applied/)).toBeVisible();
   const saved = await (await page.request.get("/api/agent/instructions")).json();
   expect([saved.text, saved.revision]).toEqual([DRAFT, 1]);
@@ -172,7 +172,7 @@ test("Draft with Koach in a new skill's form offers the skill with its name and 
   await shot(page, "skill-card", card);
 
   // Applied, it is the person's skill like any other.
-  await card.getByRole("button", { name: "Yes" }).click();
+  await card.getByRole("button", { name: "Create skill" }).click();
   await expect(card.getByText(/^Applied/)).toBeVisible();
   const { skills } = await (await page.request.get("/api/agent/skills")).json();
   expect(skills.map((s: { name: string }) => s.name)).toEqual(["Travel week"]);

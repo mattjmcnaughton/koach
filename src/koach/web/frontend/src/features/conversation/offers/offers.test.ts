@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   addDrafted,
   appliedOn,
+  applyLabel,
   countLine,
   counted,
   draftedPreview,
@@ -15,6 +16,7 @@ const lines = (n: number) =>
     position: i + 1,
     line: `Line ${i + 1}`,
     noun: "workout",
+    tool: "plan_workout",
   }));
 
 describe("countLine", () => {
@@ -115,5 +117,26 @@ describe("draftedPreview", () => {
 
   it("counts no lines in empty text", () => {
     expect(draftedPreview("", false)).toEqual({ text: "", total: 0 });
+  });
+});
+
+describe("applyLabel", () => {
+  const line = (tool: string, noun: string) => ({ position: 1, line: "x", tool, noun });
+  it("names a one-change offer's change by its tool's verb and noun", () => {
+    expect(applyLabel({ lines: [line("plan_rest", "rest day")] })).toBe("Add rest day");
+    expect(applyLabel({ lines: [line("remove_plan_item", "plan item")] })).toBe("Remove plan item");
+    expect(applyLabel({ lines: [line("edit_instructions", "Instructions change")] })).toBe(
+      "Save Instructions",
+    );
+    // The write ends a goal rather than removing it, and the noun "deletion" reads badly.
+    expect(applyLabel({ lines: [line("remove_goal", "goal")] })).toBe("End goal");
+    expect(applyLabel({ lines: [line("delete_entry", "deletion")] })).toBe("Delete entry");
+  });
+  it("reads Apply for a summary, an unknown verb or a drafting line", () => {
+    expect(
+      applyLabel({ lines: [line("plan_rest", "rest day"), line("plan_rest", "rest day")] }),
+    ).toBe("Apply");
+    expect(applyLabel({ lines: [line("answer_check_in", "check-in")] })).toBe("Apply");
+    expect(applyLabel({ lines: [line("", "")] })).toBe("Apply");
   });
 });

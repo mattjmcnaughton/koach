@@ -124,7 +124,7 @@ async function koachOffers(page: Page, words: string, calls: object[]) {
   expect(await response.text()).toContain('"type":"done"');
 }
 
-test("Claude's one write in Ask first is a card it names, and Yes records it as Claude's", async ({
+test("Claude's one write in Ask first is a card it names, and Record drink records it as Claude's", async ({
   browser,
   request,
 }) => {
@@ -152,7 +152,7 @@ test("Claude's one write in Ask first is a card it names, and Yes records it as 
   await expect(turn).toBeInViewport();
   await expect(turn).toContainText("Claude · external agent");
   const card = turn.getByRole("article", { name: /^Offer: / });
-  await expect(card.getByRole("button", { name: "Yes" })).toBeVisible();
+  await expect(card.getByRole("button", { name: "Record drink" })).toBeVisible();
   await expect(card.getByRole("button", { name: "Not now" })).toBeVisible();
   await shot(page, "one-write-card");
 
@@ -167,12 +167,12 @@ test("Claude's one write in Ask first is a card it names, and Yes records it as 
   await expect(page.getByRole("button", { name: /has an offer$/ })).toHaveCount(0);
   await shot(page, "today-koach");
 
-  // Yes on Claude's card records the drink with Claude's name (LOG-2).
+  // Record drink on Claude's card records the drink with Claude's name (LOG-2).
   const opened = await openClaudes(page);
   const claudeCard = opened
     .locator("li[data-turn=agent]", { hasText: "Claude · external agent" })
     .getByRole("article", { name: /^Offer: / });
-  await claudeCard.getByRole("button", { name: "Yes" }).click();
+  await claudeCard.getByRole("button", { name: "Record drink" }).click();
   await expect(claudeCard.getByText(/^Applied [A-Z][a-z]{2} \d{1,2}$/)).toBeVisible();
   await expect
     .poll(async () => {

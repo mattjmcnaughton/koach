@@ -5,7 +5,15 @@ import { inkTextButton, primaryButton } from "@/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { MarkdownLine } from "./MarkdownLine";
-import { type Offer, appliedOn, countLine, offerTitle, refusedWhy, shownLines } from "./offers";
+import {
+  type Offer,
+  appliedOn,
+  applyLabel,
+  countLine,
+  offerTitle,
+  refusedWhy,
+  shownLines,
+} from "./offers";
 
 const openOffer =
   "rounded-[4px_12px_12px_4px] border-l-[3px] border-l-plum bg-plum-soft px-3.5 py-3";
@@ -54,7 +62,7 @@ function Check() {
 
 /**
  * An offer at its Turn (TDD R2 9, PROP-3, PROP-6). One write is a card with its
- * line, Yes and Not now; several are a summary card with the title, up to 8
+ * line, a button that names the change, and Not now; several are a summary card with the title, up to 8
  * lines then "Show all", the count in plum and Apply and Not now. Settled, it
  * recedes to an inset that reads back its state. A failed Apply or Not now keeps
  * the card open with a red note and the same action again (NFR-3).
@@ -173,7 +181,7 @@ export function OfferCard({
               onClick={() => apply.mutate()}
               className={`${primaryButton} min-w-20`}
             >
-              {apply.isError ? "Apply again" : single ? "Yes" : "Apply"}
+              {apply.isError ? "Apply again" : applyLabel(current)}
             </button>
             <button
               type="button"

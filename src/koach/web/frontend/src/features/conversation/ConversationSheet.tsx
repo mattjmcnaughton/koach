@@ -709,11 +709,9 @@ export function ConversationSheet({
             <Icon d={DOWN} className="size-4 shrink-0 text-faint" />
           </h2>
           {mode && (
-            <span
-              className={`mt-0.5 inline-block rounded-full px-2 py-px text-2xs font-semibold ${
-                mode === "apply_directly" ? "bg-stone-soft text-muted" : "bg-plum-soft text-plum"
-              }`}
-            >
+            // The mode is a line under the name, not a pill (mock 6); Ask first
+            // keeps plum, the colour of the offers it makes.
+            <span className={`block text-xs ${mode === "ask_first" ? "text-plum" : "text-muted"}`}>
               <span className="sr-only">Agent mode: </span>
               {agentModeLabels[mode]}
             </span>

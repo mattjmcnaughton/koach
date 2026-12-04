@@ -204,7 +204,7 @@ describe("dates", () => {
     // 03:30 UTC on the 30th is still the 29th in New York.
     expect(localParts("2026-11-30T03:30:00Z", "America/New_York")).toEqual({
       date: "2026-11-29",
-      time: "22:30",
+      time: "10:30 pm",
     });
   });
 

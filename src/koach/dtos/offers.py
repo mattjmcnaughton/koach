@@ -34,6 +34,8 @@ class OfferLineOut(BaseModel):
     position: int
     line: str
     noun: str
+    # The write tool, so the card's button can name the change: "Add rest day".
+    tool: str
     # Set only for edit_instructions, create_skill and edit_skill.
     drafted: DraftedTextOut | None = None
 
@@ -98,6 +100,7 @@ class OfferOut(BaseModel):
                     position=w.position,
                     line=w.line,
                     noun=w.noun,
+                    tool=w.tool,
                     drafted=_drafted(w.tool, w.input),
                 )
                 for w in view.writes

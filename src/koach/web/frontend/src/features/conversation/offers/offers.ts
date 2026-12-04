@@ -33,7 +33,7 @@ export function draftingOffer(drafted: DraftedLines, turnId: string, agentId: st
     agent_name: AGENT_NAME,
     title: null,
     status: "drafting",
-    lines: drafted.lines.map((l) => ({ ...l, noun: "" })),
+    lines: drafted.lines.map((l) => ({ ...l, noun: "", tool: "" })),
     counts: [],
     refused_position: null,
     refused_code: null,
@@ -89,6 +89,51 @@ export function shownLines(
   if (expanded) return { lines: offer.lines, more: !open || offer.lines.length > LINES_SHOWN };
   if (!open) return { lines: [], more: true };
   return { lines: offer.lines.slice(0, LINES_SHOWN), more: offer.lines.length > LINES_SHOWN };
+}
+
+// The verb a write tool's name starts with, as the button says it (mock 6).
+const verbs: Record<string, string> = {
+  record: "Record",
+  add: "Add",
+  create: "Create",
+  plan: "Add",
+  save: "Save",
+  edit: "Change",
+  revise: "Change",
+  set: "Set",
+  remove: "Remove",
+  delete: "Delete",
+  clear: "Clear",
+  start: "Start",
+  finish: "Finish",
+  adopt: "Adopt",
+};
+
+// Tools whose noun reads badly after the verb, or whose verb misdescribes the write.
+const labels: Record<string, string> = {
+  delete_entry: "Delete entry",
+  start_program: "Start program",
+  remove_goal: "End goal",
+  remove_system: "End system",
+  remove_habit: "End habit",
+  adopt_calorie_target: "Adopt calorie target",
+  edit_later_weeks: "Change later weeks",
+  edit_instructions: "Save Instructions",
+};
+
+/**
+ * A one-change offer's button names the change: "Add rest day", "Change
+ * habit target". A tool with no plain verb, or a summary, reads "Apply".
+ */
+export function applyLabel(offer: Pick<Offer, "lines">): string {
+  const [only, ...rest] = offer.lines;
+  if (!only || rest.length > 0) return "Apply";
+  if (only.tool === "edit_instructions" && only.line.startsWith("Clear")) {
+    return "Clear Instructions";
+  }
+  if (labels[only.tool]) return labels[only.tool];
+  const verb = verbs[only.tool.split("_")[0]];
+  return verb && only.noun ? `${verb} ${only.noun}` : "Apply";
 }
 
 /** A summary card without a title from the agent reads "Changes from <agent>". */

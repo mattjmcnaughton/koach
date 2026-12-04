@@ -4085,6 +4085,8 @@ export interface components {
       noun: string;
       /** Position */
       position: number;
+      /** Tool */
+      tool: string;
     };
     /** OfferOut */
     OfferOut: {

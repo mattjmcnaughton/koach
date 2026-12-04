@@ -210,11 +210,10 @@ export function localParts(iso: string, timeZone: string): { date: string; time:
     month: "2-digit",
     day: "2-digit",
   }).format(at);
-  const time = new Intl.DateTimeFormat("en-GB", {
-    timeZone,
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(at);
+  // One clock everywhere: "7:03 am", as Today's log reads (audit 12).
+  const time = new Intl.DateTimeFormat("en-US", { timeZone, hour: "numeric", minute: "2-digit" })
+    .format(at)
+    .replace(/\s?([AP])M$/, (_, p: string) => ` ${p.toLowerCase()}m`);
   return { date, time };
 }
 

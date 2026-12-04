@@ -223,7 +223,7 @@ test("a program Koach offered runs, and the progression suggestion after its fir
   await shot(page, "suggestion-offer", suggestion);
   // Still 135 lb until the person says yes. 135 lb is 61.2 kg, 140 lb 63.5 kg.
   expect(await loadsKg(page, plus(today, 7))).toEqual(["61.2", "61.2", "61.2"]);
-  await suggestion.getByRole("button", { name: "Yes" }).click();
+  await suggestion.getByRole("button", { name: "Change workout" }).click();
   await expect(suggestion.getByText(/^Applied /)).toBeVisible();
   await shot(page, "suggestion-applied", suggestion);
 
