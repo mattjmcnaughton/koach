@@ -1,5 +1,6 @@
 import { type Page, expect, test } from "@playwright/test";
 import { landsOnToday, signInAs } from "./keycloak";
+import { addToToday } from "./koach";
 
 // Synthetic data only (constitution 5.6). Each project records into its own
 // synthetic User, so the phone and desktop runs never race.
@@ -48,7 +49,7 @@ test("Today logs a strength workout with sets, a run, and the exercise library's
 
   // A strength session: a warm-up and two working sets of bench, and pull-ups at
   // bodyweight. A third bench set is left blank, so it is left out.
-  await log.getByRole("button", { name: "Log a workout" }).click();
+  await addToToday(page, "Log a workout");
   const sheet = page.getByRole("dialog", { name: "Log a workout" });
   await sheet.getByLabel("Time").fill("06:30");
   await sheet.getByLabel("Minutes").fill("50");
@@ -78,7 +79,7 @@ test("Today logs a strength workout with sets, a run, and the exercise library's
   await expect(strength).toContainText("2 exercises · 3 working sets · 50 min");
 
   // A run with only its distance; what was left blank stays unknown.
-  await log.getByRole("button", { name: "Log a workout" }).click();
+  await addToToday(page, "Log a workout");
   const run = page.getByRole("dialog", { name: "Log a workout" });
   await run.getByLabel("Activity").selectOption("run");
   await run.getByLabel("Time").fill("18:10");

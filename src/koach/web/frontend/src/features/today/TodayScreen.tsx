@@ -1,6 +1,6 @@
+import { useConversationOpener } from "@/components/TellKoach";
 import { type Units, todayIn } from "@/features/log/measurements";
 import { useOffDay, useOffDays } from "@/features/off-days/offDays";
-import { PlannedWorkoutSheet } from "@/features/programs/PlannedWorkoutSheet";
 import { Answer } from "@/features/season/Answer";
 import type { HabitNode, Target } from "@/features/season/format";
 import { treeHabits } from "@/features/season/format";
@@ -12,10 +12,9 @@ import {
   progressTone,
   targetText,
 } from "@/features/season/progress";
-import { TrainingSheet } from "@/features/training/TrainingSheet";
 import { activityLabel } from "@/features/training/training";
 import { TodayForecast } from "@/features/weather/Weather";
-import { PlanItemSheet, PlanRow, outcomeChoices } from "@/features/week/PlanRows";
+import { PlanItemSheet, PlanRow } from "@/features/week/PlanRows";
 import {
   type OutcomeKind,
   type PlanItem,
@@ -32,7 +31,6 @@ import {
   ghostButton,
   primaryButton,
   screenTitle,
-  secondaryButton,
   sectionTitle,
   toast,
 } from "@/ui";
@@ -42,8 +40,8 @@ import { useRef, useState } from "react";
 import { FinishSheet } from "./FinishSheet";
 import { OfferLine } from "./OfferLine";
 import { type CardAction, PlanCard } from "./PlanCard";
-import { QuickChips } from "./QuickChips";
 import { RecordRunSheet } from "./RecordRunSheet";
+import { Suggestion } from "./Suggestion";
 import { TodayLog } from "./TodayLog";
 import { useDayLog } from "./dayLog";
 import type { PlanRecording } from "./planText";
@@ -98,7 +96,7 @@ export function TodayScreen() {
       </header>
       {profile.data && today ? (
         <>
-          <QuickChips today={today} zone={profile.data.time_zone} units={profile.data.units} />
+          <Suggestion today={today} zone={profile.data.time_zone} />
           {tree.isError && (
             <section role="alert" className="rounded-3xl bg-danger-soft p-4 text-sm text-danger">
               <p>Koach couldn't load your habits.</p>
@@ -187,8 +185,8 @@ function NoSeason() {
 
 // Today's plan items (UI-2 item 3, UI-3, PLAN-4, PLAN-7), from today's log
 // read, so they add no read of their own. Each item is its row, as on Week,
-// with its pill; unrecorded, a full-width Done and Partly, Skipped and
-// Something else beneath (planned rest: Done and Something else). Each opens
+// with its pill; unrecorded, planned rest has Done and Something else in one
+// light row beneath it, and a workout its card's actions. Each opens
 // the plan item's sheet: Done records as it opens and offers Add details
 // (D13), the others open with their form. With nothing planned, an open day,
 // which can be made an off day; an off day is a stone card that clears it (T43).
@@ -214,10 +212,9 @@ function Plans({ today, units, goals }: { today: string; units: Units; goals: Go
     enabled: workouts,
   });
   const [open, setOpen] = useState<{ item: PlanItem; start?: OutcomeKind } | null>(null);
-  const [changing, setChanging] = useState<PlanItem | null>(null);
+  const { openNew } = useConversationOpener();
   const [running, setRunning] = useState<PlanItem | null>(null);
   const [finishing, setFinishing] = useState<PlanRecording | null>(null);
-  const [logging, setLogging] = useState(false);
   const navigate = useNavigate();
   // The workout in progress, on any device (T74): its card resumes it.
   const live = useQuery({
@@ -267,7 +264,6 @@ function Plans({ today, units, goals }: { today: string; units: Units; goals: Go
       else start.mutate(item);
     } else if (action === "as_planned") asPlanned.mutate(item);
     else if (action === "record_run") setRunning(item);
-    else if (action === "change") setChanging(item);
     else if (action === "open") setOpen({ item });
     else setOpen({ item, start: action });
   };
@@ -327,13 +323,14 @@ function Plans({ today, units, goals }: { today: string; units: Units; goals: Go
           start={open.start}
           units={units}
           onClose={() => setOpen(null)}
-        />
-      )}
-      {changing?.workout && (
-        <PlannedWorkoutSheet
-          item={changing}
-          workout={changing.workout}
-          onClose={() => setChanging(null)}
+          onTell={
+            open.item.workout
+              ? () => {
+                  setOpen(null);
+                  openNew(`${planTitle(open.item)}: as planned, except `);
+                }
+              : undefined
+          }
         />
       )}
       {running && (
@@ -373,23 +370,14 @@ function Plans({ today, units, goals }: { today: string; units: Units; goals: Go
           <p className="mt-0.5 text-sm text-pine-strong">
             Nothing planned. Move, rest, or see what happens.
           </p>
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <button type="button" onClick={() => setLogging(true)} className={primaryButton}>
-              <Icon name="plus" />
-              Log a workout
-            </button>
-            <button
-              type="button"
-              disabled={offDay.set.isPending}
-              onClick={() => offDay.set.mutate()}
-              className={ghostButton}
-            >
-              Take the day off
-            </button>
-          </div>
-          {logging && (
-            <TrainingSheet date={today} units={units} onClose={() => setLogging(false)} />
-          )}
+          <button
+            type="button"
+            disabled={offDay.set.isPending}
+            onClick={() => offDay.set.mutate()}
+            className={`${ghostButton} mt-1 -mb-2 -ml-2.5`}
+          >
+            Take the day off
+          </button>
           {failed}
           {offDay.sheet}
         </section>
@@ -452,29 +440,6 @@ function Plans({ today, units, goals }: { today: string; units: Units; goals: Go
                 onOpen={(plan) => setOpen({ item: plan })}
               />
             </ul>
-            {!item.outcome && (
-              <div className="space-y-2 px-2 pt-1 pb-2">
-                <button
-                  type="button"
-                  onClick={() => setOpen({ item, start: "done" })}
-                  className={`${primaryButton} min-h-12 w-full text-base`}
-                >
-                  Done
-                </button>
-                <div className="flex gap-2">
-                  {outcomeChoices(item).map(([kind, label]) => (
-                    <button
-                      key={kind}
-                      type="button"
-                      onClick={() => setOpen({ item, start: kind })}
-                      className={`${secondaryButton} min-w-0 flex-1 px-3`}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
           </article>
         ),
       )}
@@ -580,7 +545,7 @@ function NumberItem({
 }
 
 // The remaining day habits, one ruled line each, with Yes and No for a
-// check-in (UI-2 item 5); the week's habits are one line that opens Week.
+// check-in (UI-2 item 5). The week's counts are on Week, not repeated here (Matt, 4 Dec).
 function HabitLines({
   habits,
   today,
@@ -590,11 +555,10 @@ function HabitLines({
   today: string;
   progressOf: ProgressOf;
 }) {
-  // A weekly check-in is answered here too; the week's counts are one line.
-  const answered = (node: HabitNode) =>
-    node.habit.period !== "week" || node.habit.measure === "check_in";
-  const day = habits.filter(answered);
-  const week = habits.filter((node) => !answered(node));
+  // A weekly check-in is answered here too; the week's counts are on Week.
+  const day = habits.filter(
+    (node) => node.habit.period !== "week" || node.habit.measure === "check_in",
+  );
   return (
     <>
       {day.length > 0 && (
@@ -613,28 +577,6 @@ function HabitLines({
             ))}
           </ul>
         </section>
-      )}
-      {week.length > 0 && (
-        <Link to="/week" className={`flex items-center gap-3 ${card} py-3`}>
-          <span className="min-w-0 flex-1">
-            <span className={`block ${sectionTitle}`}>This week</span>
-            <span className="block truncate text-sm text-muted">
-              {week
-                .map((node) => {
-                  const progress = progressOf(node.habit.id);
-                  const value = progress
-                    ? compactProgress(node.habit, progress.progress, progress.target).replace(
-                        " / ",
-                        " of ",
-                      )
-                    : "";
-                  return `${node.habit.title} ${value}`.trim();
-                })
-                .join(" · ")}
-            </span>
-          </span>
-          <Icon name="right" />
-        </Link>
       )}
     </>
   );

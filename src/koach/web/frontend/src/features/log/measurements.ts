@@ -79,9 +79,8 @@ export function newestFirstByDate(entries: Entry[]): Entry[] {
 }
 
 /**
- * The year of body weights up to `today`, newest first: You's list and Today's
- * Weigh in guide read it under the same key, the longest span /api/entries
- * returns.
+ * The year of body weights up to `today`, newest first: You's list reads it,
+ * the longest span /api/entries returns.
  */
 export function bodyWeightsQuery(today: string) {
   const day = new Date(`${today}T00:00:00Z`);

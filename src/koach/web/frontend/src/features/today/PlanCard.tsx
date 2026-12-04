@@ -1,4 +1,3 @@
-import { useConversationOpener } from "@/components/TellKoach";
 import type { Goal } from "@/features/season/format";
 import type { GoalStatus } from "@/features/season/goalStatus";
 import type { SetTargetOut } from "@/features/training/templates";
@@ -12,8 +11,7 @@ import {
 import { RunForecast } from "@/features/weather/Weather";
 import { OutcomePill, changeLink } from "@/features/week/PlanRows";
 import type { OutcomeKind, PlanItem } from "@/features/week/plans";
-import { Icon, Sheet, card, primaryButton, secondaryButton } from "@/ui";
-import { useState } from "react";
+import { Icon, card, primaryButton, secondaryButton } from "@/ui";
 import { SplitsLine } from "./SplitsLine";
 import {
   changedLoad,
@@ -30,17 +28,15 @@ import {
 } from "./planText";
 import { steadyTarget } from "./splits";
 
-const option =
-  "flex min-h-12 w-full items-center text-left text-base font-semibold disabled:opacity-50";
-
-export type CardAction = "start" | "as_planned" | "record_run" | "open" | "change" | OutcomeKind;
+export type CardAction = "start" | "as_planned" | "record_run" | "open" | OutcomeKind;
 
 /**
  * A planned workout on Today (T73), as in the prototype: ◎ its focus goal
  * with best, gap and today's target, the plan in short lines, then the ways
  * to record it (mock 1): one filled action, ▶ Start workout (T74) or Record
- * run, then Done as planned, and ··· for Skipped, Did something else, Tell Koach
- * and Change the plan. While its workout is in progress, Resume workout. A
+ * run, then Done as planned; tapping the card opens its sheet for Partly,
+ * Skipped, Something else, Change the plan and Tell Koach (Matt, 4 Dec).
+ * While its workout is in progress, Resume workout. A
  * run shows the forecast at its planned hour (T78). Recorded, it shows the outcome, what was
  * done (a value off the plan in honey), and the best and gap as they read now.
  */
@@ -69,8 +65,6 @@ export function PlanCard({
   live: boolean;
   onAction: (action: CardAction) => void;
 }) {
-  const { openNew } = useConversationOpener();
-  const [more, setMore] = useState(false);
   const workout = item.workout;
   if (!workout) return null;
   const run = workout.activity_type === "run";
@@ -193,81 +187,10 @@ export function PlanCard({
             disabled={!!pending}
             aria-busy={pending === "as_planned"}
             onClick={() => onAction("as_planned")}
-            className={`${secondaryButton} shrink-0 px-3 whitespace-nowrap`}
+            className={`${secondaryButton} min-w-0 flex-1 px-3 whitespace-nowrap`}
           >
             {pending === "as_planned" ? "Saving…" : "Done as planned"}
           </button>
-          <button
-            type="button"
-            aria-label="Other options"
-            aria-haspopup="dialog"
-            disabled={!!pending}
-            onClick={() => setMore(true)}
-            className={`${secondaryButton} tap-44 w-10 shrink-0 px-0`}
-          >
-            <Icon name="more" className="size-5" />
-          </button>
-          {more && (
-            <Sheet
-              title={workout.name}
-              busy={false}
-              onClose={() => setMore(false)}
-              onSubmit={() => setMore(false)}
-              submitLabel=""
-              closeOnly
-            >
-              <ul className="divide-y divide-line">
-                {(
-                  [
-                    ["skipped", "Skipped"],
-                    ...(run ? [] : [["replaced", "Did something else"]]),
-                  ] as [CardAction, string][]
-                ).map(([action, label]) => (
-                  <li key={action}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMore(false);
-                        onAction(action);
-                      }}
-                      className={option}
-                    >
-                      {label}
-                    </button>
-                  </li>
-                ))}
-                <li>
-                  {/* A new chat about this workout, its words ready to finish (T81). */}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMore(false);
-                      openNew(`${workout.name}: as planned, except `);
-                    }}
-                    className={`${option} gap-2 text-plum`}
-                  >
-                    <span className="size-1.5 rounded-full bg-plum" aria-hidden="true" />
-                    Tell Koach how it went
-                  </button>
-                </li>
-                {workout.activity_type === "strength" && (
-                  <li>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMore(false);
-                        onAction("change");
-                      }}
-                      className={`${option} justify-between`}
-                    >
-                      Change the plan
-                      <Icon name="right" className="size-4 text-muted" />
-                    </button>
-                  </li>
-                )}
-              </ul>
-            </Sheet>
-          )}
         </div>
       ) : null}
     </article>

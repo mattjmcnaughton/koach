@@ -275,11 +275,14 @@ export function PlanItemSheet({
   units,
   onClose,
   start,
+  onTell,
 }: {
   item: PlanItem;
   units: Units;
   onClose: () => void;
   start?: OutcomeKind;
+  /** Today's card: a new chat about this workout, its words ready to finish (T81). */
+  onTell?: () => void;
 }) {
   const queryClient = useQueryClient();
   const profile = useQuery({ queryKey: ["profile"], queryFn: () => apiFetch("/api/profile") });
@@ -560,6 +563,13 @@ export function PlanItemSheet({
             className={changeLink}
           >
             Change the plan…
+          </button>
+        </div>
+      )}
+      {!current && !rest && form === null && onTell && (
+        <div className="text-center">
+          <button type="button" onClick={onTell} className={`${changeLink} text-plum`}>
+            Tell Koach how it went
           </button>
         </div>
       )}
