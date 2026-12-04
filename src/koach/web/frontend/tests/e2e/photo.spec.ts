@@ -230,6 +230,7 @@ test("a clarifying question is answered by a tap, sent with the same photo", asy
   await expect(sheet.getByText("The photo isn't kept.", { exact: false })).toBeVisible();
   await expect(sheet.getByText("You answered: About a cup")).toBeVisible();
   expect(bodies).toHaveLength(2);
+  expect(bodies[0].photos).toHaveLength(1);
   expect(bodies[1].text).toBe("About a cup");
   expect(bodies[1].photos).toEqual(bodies[0].photos);
   expect(bodies[1].id).not.toBe(bodies[0].id);

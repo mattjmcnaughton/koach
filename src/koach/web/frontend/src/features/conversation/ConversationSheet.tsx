@@ -437,6 +437,7 @@ export function ConversationSheet({
     photos,
     photoError,
     carried,
+    reading,
     attach,
     removePhoto,
     starter,
@@ -1064,7 +1065,7 @@ export function ConversationSheet({
                 <button
                   type="submit"
                   aria-label="Send"
-                  disabled={!draft.trim() && photos.length === 0}
+                  disabled={(!draft.trim() && photos.length === 0) || reading}
                   className="ml-auto grid size-11 shrink-0 place-items-center rounded-2xl bg-pine text-on-pine disabled:opacity-50 [@media(hover:hover)]:hover:brightness-110"
                 >
                   <Icon d={SEND} />
