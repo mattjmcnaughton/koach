@@ -6,6 +6,8 @@ import {
   hitsLine,
   missText,
   planSummary,
+  reviewLead,
+  reviewMark,
 } from "./review";
 
 const miss = (over: Partial<ReviewMiss>): ReviewMiss => ({
@@ -98,13 +100,37 @@ describe("planSummary", () => {
 
   it("counts only plans whose day has come", () => {
     expect(planSummary(review(["done", "partly_done", "unrecorded", "planned"]))).toBe(
-      "1 of 3 planned done · 1 partly · 1 not recorded",
+      "2 of 3 planned done · 1 partly · 1 not recorded",
     );
     // Every due plan is counted once: a skip and a replacement are named, not lost.
     expect(planSummary(review(["done", "skipped", "replaced", "partly_done"]))).toBe(
-      "1 of 4 planned done · 1 partly · 1 replaced · 1 skipped",
+      "2 of 4 planned done · 1 partly · 1 replaced · 1 skipped",
     );
     expect(planSummary(review(["planned"]))).toBe("1 planned, none due yet");
     expect(planSummary(review([]))).toBe("Nothing planned this week");
+  });
+
+  it("leads with a sentence: partly done is done, a skip is neither done nor to come", () => {
+    expect(reviewLead(review(["done", "partly_done", "skipped", "planned", "planned"]))).toBe(
+      "2 of 5 planned sessions done, 2 to come.",
+    );
+    expect(reviewLead(review(["unrecorded"]))).toBe("0 of 1 planned session done.");
+    const unplanned = {
+      days: [{ day: "2026-11-30", off: false, plans: [], sessions: [{}, {}] }],
+    } as unknown as Review;
+    expect(reviewLead(unplanned)).toBe("2 workouts recorded, none planned.");
+    expect(reviewLead(review([]))).toBe("Nothing planned this week.");
+  });
+
+  it("marks a day as Week does: a session or a done plan, then a waiting workout, then rest", () => {
+    const day = (plans: object[], sessions = 0) =>
+      ({ day: "2026-11-30", off: false, plans, sessions: Array(sessions).fill({}) }) as never;
+    const rest = { ...plan("planned"), kind: "rest" };
+    expect(reviewMark(day([], 1))).toBe("done");
+    expect(reviewMark(day([plan("partly_done")]))).toBe("done");
+    expect(reviewMark(day([rest, plan("unrecorded")]))).toBe("planned");
+    expect(reviewMark(day([rest]))).toBe("rest");
+    expect(reviewMark(day([plan("skipped")]))).toBe(null);
+    expect(reviewMark(day([plan("replaced")]))).toBe(null);
   });
 });

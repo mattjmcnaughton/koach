@@ -206,7 +206,8 @@ export function PlanRow({
             {title}
           </span>
           {mark && <span className="block text-xs font-semibold text-pine-strong">{mark}</span>}
-          <span className={`line-clamp-2 text-xs ${rest ? "text-sky" : "text-muted"}`}>
+          {/* Muted, not sky: thin sky on sky-soft read faint in dark (queue, 4 Dec). */}
+          <span className="line-clamp-2 text-xs text-muted">
             {planDetail(item, sessions, library, units)}
           </span>
         </span>
@@ -231,7 +232,7 @@ function PlanOffer({ item, entryId }: { item: PlanItem; entryId: string }) {
   });
   return (
     <div className="flex flex-wrap items-center gap-2 px-2 pb-2">
-      <span className={`flex-1 text-xs ${rest ? "text-sky" : "text-muted"}`}>
+      <span className="flex-1 text-xs text-muted">
         {rest ? "Planned rest: mark as replaced?" : "Logged: mark this done?"}
       </span>
       <button

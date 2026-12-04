@@ -1,7 +1,7 @@
 import { todayIn } from "@/features/log/measurements";
 import { activityLabel } from "@/features/training/training";
 import type { Units } from "@/features/training/training";
-import { Chevron } from "@/features/week/WeekScreen";
+import { Chevron, WeekStrip } from "@/features/week/WeekScreen";
 import { addDays, longDate, weekLabel, weekStart, weekdayShort } from "@/features/week/dates";
 import { apiFetch } from "@/lib/api";
 import { Icon, screenTitle, sectionTitle } from "@/ui";
@@ -18,6 +18,8 @@ import {
   hitsLine,
   missText,
   planSummary,
+  reviewLead,
+  reviewMark,
 } from "./review";
 
 type Session = Review["days"][number]["sessions"][number];
@@ -118,8 +120,18 @@ function ReviewBody({ review, units }: { review: Review; units: Units }) {
     .map((id) => sessions.get(id))
     .filter((s): s is Session => !!s);
 
+  const marks = new Map(review.days.map((d) => [d.day, reviewMark(d)]));
   return (
     <>
+      {/* The lead (A14): the week in one serif sentence, then Week's strip. */}
+      <div className="space-y-3">
+        <p className="font-display text-stat font-medium">{reviewLead(review)}</p>
+        <WeekStrip
+          start={review.days[0].day}
+          today={review.today}
+          markOf={(date) => marks.get(date) ?? null}
+        />
+      </div>
       <section aria-labelledby="plan-done" className={card}>
         <h2 id="plan-done" className={sectionTitle}>
           Plan and done

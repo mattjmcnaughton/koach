@@ -133,8 +133,13 @@ test("last week's review reads plan vs done, misses, goals, habits, and settles 
   await expect(page).toHaveURL(new RegExp(`/week/review\\?week=${monday}$`));
   await expect(page.getByRole("heading", { name: "Weekly review" })).toBeVisible();
 
+  // The lead (A14): one sentence, where partly done counts as done, then the strip.
+  await expect(page.getByText("1 of 2 planned sessions done.")).toBeVisible();
+  await expect(
+    page.getByRole("list", { name: "The week at a glance" }).getByRole("listitem"),
+  ).toHaveCount(7);
   const plan = page.getByRole("region", { name: "Plan and done" });
-  await expect(plan).toContainText("0 of 2 planned done · 1 partly · 1 not recorded");
+  await expect(plan).toContainText("1 of 2 planned done · 1 partly · 1 not recorded");
   await expect(plan).toContainText("Upper APartly done");
   await expect(plan).toContainText("Lower ANot recorded");
   await expect(plan).toContainText("Off day");

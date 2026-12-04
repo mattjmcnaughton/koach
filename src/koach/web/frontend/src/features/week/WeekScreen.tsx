@@ -421,7 +421,7 @@ const MARKS: Record<NonNullable<DayMark>, { dot: string; label: string }> = {
 
 // The week at a glance (mock 3, A11): seven days with a dot each, filled for
 // a workout done, hollow for one planned, sky for rest; today is tinted.
-function WeekStrip({
+export function WeekStrip({
   start,
   today,
   markOf,

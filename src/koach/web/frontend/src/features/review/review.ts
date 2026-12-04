@@ -7,6 +7,7 @@ import {
   readLoad,
 } from "@/features/training/training";
 import type { Units } from "@/features/training/training";
+import type { DayMark } from "@/features/week/plans";
 import type { components } from "@/lib/api.gen";
 
 // The weekly review (T77) reads only; these turn its read into words.
@@ -67,8 +68,37 @@ export function missText(miss: ReviewMiss, units: Units): string {
   }
 }
 
-/** "1 of 5 planned done · 2 partly · 1 skipped · 1 not recorded": only plans
- * whose day has come, each counted once. */
+/**
+ * The review's lead, a sentence (A14): "2 of 4 planned sessions done, 2 to
+ * come." With nothing planned, what was recorded is the news (B6).
+ */
+export function reviewLead(review: Review): string {
+  const plans = review.days.flatMap((d) => d.plans).filter((p) => p.kind === "workout");
+  const recorded = review.days.reduce((n, d) => n + d.sessions.length, 0);
+  const s = (n: number) => (n === 1 ? "" : "s");
+  if (plans.length === 0) {
+    return recorded
+      ? `${recorded} workout${s(recorded)} recorded, none planned.`
+      : "Nothing planned this week.";
+  }
+  const done = plans.filter((p) => p.state === "done" || p.state === "partly_done").length;
+  const toCome = plans.filter((p) => p.state === "planned").length;
+  const lead = `${done} of ${plans.length} planned session${s(plans.length)} done`;
+  return toCome ? `${lead}, ${toCome} to come.` : `${lead}.`;
+}
+
+/** A day's mark in the strip, as Week's: done, a workout waiting, or rest. */
+export function reviewMark(day: Review["days"][number]): DayMark {
+  const workouts = day.plans.filter((p) => p.kind === "workout");
+  if (day.sessions.length || workouts.some((p) => p.state === "done" || p.state === "partly_done"))
+    return "done";
+  if (workouts.some((p) => p.state === "planned" || p.state === "unrecorded")) return "planned";
+  if (day.plans.some((p) => p.kind === "rest")) return "rest";
+  return null;
+}
+
+/** "3 of 5 planned done · 2 partly · 1 skipped · 1 not recorded": only plans
+ * whose day has come; partly done counts as done, as in the lead. */
 export function planSummary(review: Review): string {
   const plans = review.days.flatMap((d) => d.plans).filter((p) => p.kind === "workout");
   const due = plans.filter((p) => p.state !== "planned");
@@ -82,7 +112,7 @@ export function planSummary(review: Review): string {
     ["unrecorded", "not recorded"],
   ];
   return [
-    `${count("done")} of ${due.length} planned done`,
+    `${count("done") + count("partly_done")} of ${due.length} planned done`,
     ...parts.map(([state, word]) => (count(state) ? `${count(state)} ${word}` : null)),
   ]
     .filter(Boolean)
