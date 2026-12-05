@@ -12,7 +12,7 @@ import { TanStackRouterDevtools } from "@tanstack/router-devtools";
 // connect that Koach refused before trusting it, which reveals nothing.
 const open = new Set(["/sign-in", "/connect/error"]);
 /** Screens with a layout for a wide window, which fill up to 96rem (redesign 23). */
-const WIDE_SCREENS = new Set(["/today", "/week"]);
+const WIDE_SCREENS = new Set(["/today", "/week", "/week/log", "/week/review", "/season"]);
 
 export const Route = createRootRoute({
   // Every other screen needs a signed-in User (ACC-1). A consent page signed
