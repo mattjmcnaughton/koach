@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "A comprehensive companion for your current health season"
 readme = "README.md"
 requires-python = ">=3.12"
-license = { text = "Proprietary" }
+license = { text = "MIT" }
 authors = [
     { name = "Matt McNaughton", email = "mattjmcnaughton@users.noreply.github.com" },
 ]
