@@ -10,6 +10,7 @@ import { Icon, primaryButton } from "@/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
+import { screenWidth } from "./screenWidth";
 
 const short = (iso: string, withDay = false) =>
   new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", {
@@ -43,11 +44,16 @@ function Bar({ workout }: { workout: boolean }) {
         ? `${short(season.starts_on)} – ${season.ends_on ? short(season.ends_on) : "open"}`
         : null;
   return (
-    <header className="sticky top-0 z-10 flex h-[3.75rem] items-center gap-4 border-b border-line bg-cream/95 px-8 backdrop-blur">
-      {label && <p className="shrink-0 text-sm font-semibold tabular-nums">{label}</p>}
-      {!workout && <TellField />}
-      <span className="flex-1" />
-      {today && profile.data && <LogMenu today={today} units={profile.data.units} />}
+    <header className="sticky top-0 z-10 h-[3.75rem] border-b border-line bg-cream/95 backdrop-blur">
+      {/* The screen's own column, so the bar's edges line up with it. */}
+      <div
+        className={`mx-auto flex h-full w-full items-center gap-4 pr-[max(var(--safe-right),2rem)] pl-8 ${screenWidth(path)}`}
+      >
+        {label && <p className="shrink-0 text-sm font-semibold tabular-nums">{label}</p>}
+        {!workout && <TellField />}
+        <span className="flex-1" />
+        {today && profile.data && <LogMenu today={today} units={profile.data.units} />}
+      </div>
     </header>
   );
 }

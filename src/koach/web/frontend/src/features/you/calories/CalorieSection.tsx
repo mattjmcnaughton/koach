@@ -30,7 +30,7 @@ export function CalorieSection() {
     <section
       id="calories"
       aria-labelledby="calories-title"
-      className="scroll-mt-4 rounded-3xl bg-card p-4 shadow-soft"
+      className="scroll-mt-20 rounded-3xl bg-card p-4 shadow-soft"
     >
       <h2 id="calories-title" className={sectionTitle}>
         Calories

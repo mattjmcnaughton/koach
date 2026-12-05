@@ -125,7 +125,7 @@ export function TodayScreen() {
           {tree.data && !tree.data.current && <NoSeason />}
           {/* Phones keep one column in reading order. From 48rem of Today's own
               width the plan and log take the main column and the numbers sit in an
-              aside (mock 7); from 72rem the plan and the log are columns of their
+              aside (mock 7); from 70rem the plan and the log are columns of their
               own (redesign 23). The wrappers are display:contents when narrow so
               `order` sets the phone order. */}
           <div className="flex flex-col gap-4 wide:grid wide:grid-cols-[minmax(0,1fr)_22rem] wide:items-start wide:gap-6">
