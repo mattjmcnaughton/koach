@@ -48,7 +48,7 @@ export function ReviewScreen({ week }: { week?: string }) {
     "inline-flex size-11 items-center justify-center rounded-2xl bg-cream-deep text-ink transition-colors [@media(hover:hover)]:hover:bg-line";
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 [container-type:inline-size]">
       <header className="pt-2">
         <Link
           to="/week"
@@ -132,160 +132,172 @@ function ReviewBody({ review, units }: { review: Review; units: Units }) {
           markOf={(date) => marks.get(date) ?? null}
         />
       </div>
-      <section aria-labelledby="plan-done" className={card}>
-        <h2 id="plan-done" className={sectionTitle}>
-          Plan and done
-        </h2>
-        <p className="text-sm text-muted">{planSummary(review)}</p>
-        <ul className="-mx-1 mt-2 divide-y divide-line">
-          {review.days.map((d) => {
-            const isToday = d.day === review.today;
-            const unplanned = d.sessions.filter((s) => !s.plan_item_id);
-            const empty = d.plans.length === 0 && unplanned.length === 0;
-            return (
-              <li key={d.day} className="flex gap-3 px-1 py-2">
-                <h3
-                  className="flex w-14 shrink-0 items-baseline gap-1.5"
-                  aria-label={longDate(d.day)}
-                >
-                  <span
-                    className={`text-xs font-semibold ${isToday ? "text-pine-strong" : "text-muted"}`}
+      {/* When the review is wide, the week's plan and what was done take the
+          left column and the rest stack beside it (redesign 24). */}
+      <div className="space-y-4 wider:grid wider:grid-cols-2 wider:items-start wider:gap-4 wider:space-y-0 wider:has-[>:last-child:empty]:grid-cols-1">
+        <section aria-labelledby="plan-done" className={card}>
+          <h2 id="plan-done" className={sectionTitle}>
+            Plan and done
+          </h2>
+          <p className="text-sm text-muted">{planSummary(review)}</p>
+          <ul className="-mx-1 mt-2 divide-y divide-line">
+            {review.days.map((d) => {
+              const isToday = d.day === review.today;
+              const unplanned = d.sessions.filter((s) => !s.plan_item_id);
+              const empty = d.plans.length === 0 && unplanned.length === 0;
+              return (
+                <li key={d.day} className="flex gap-3 px-1 py-2">
+                  <h3
+                    className="flex w-14 shrink-0 items-baseline gap-1.5"
+                    aria-label={longDate(d.day)}
                   >
-                    {weekdayShort(d.day)}
-                  </span>
-                  <span className={sectionTitle}>{Number(d.day.slice(8))}</span>
-                </h3>
-                <div className="min-w-0 flex-1 space-y-1">
-                  {d.off && (
-                    <span className="inline-block rounded-full bg-stone-soft px-2.5 py-0.5 text-2xs font-semibold text-muted">
-                      Off day
-                    </span>
-                  )}
-                  {d.plans.map((p) => (
-                    <div key={p.plan_item_id} className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-semibold">{p.name ?? "Rest day"}</span>
-                      <span
-                        className={
-                          STATE_TONES[p.state]
-                            ? `rounded-full px-2 py-0.5 text-2xs font-semibold ${STATE_TONES[p.state]}`
-                            : "text-xs text-muted"
-                        }
-                      >
-                        {STATE_LABELS[p.state]}
-                      </span>
-                    </div>
-                  ))}
-                  {unplanned.map((s) => (
-                    <div key={s.entry_id} className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-semibold">
-                        {activityLabel(s.activity_type)}
-                      </span>
-                      <span className="text-2xs text-muted">not planned</span>
-                    </div>
-                  ))}
-                  {empty && !d.off && (
-                    <span className="block min-h-6 text-sm text-faint">Nothing planned</span>
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      </section>
-
-      {misses.length > 0 && (
-        <section aria-labelledby="misses" className={card}>
-          <h2 id="misses" className={sectionTitle}>
-            Sets short of the plan
-          </h2>
-          <ul className="mt-1 space-y-2">
-            {misses.map(({ day, plan }) => (
-              <li key={plan.plan_item_id}>
-                <p className="text-xs font-semibold text-muted">
-                  {weekdayShort(day)} · {plan.name}
-                </p>
-                {plan.misses.map((m) => (
-                  <p key={`${m.exercise_id}-${m.set}`} className="text-sm">
                     <span
-                      aria-hidden="true"
-                      className="inline-block size-2 rounded-full bg-honey align-middle"
-                    />{" "}
-                    {missText(m, units)}
-                  </p>
-                ))}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {review.goals.length > 0 && (
-        <section aria-labelledby="goals" className={card}>
-          <h2 id="goals" className={sectionTitle}>
-            Sessions per goal
-          </h2>
-          <ul className="-mx-1 mt-1 divide-y divide-line">
-            {review.goals
-              .filter((g) => g.session_ids.length)
-              .map((g) => (
-                <li key={g.goal_id} className="flex min-h-11 items-center gap-2 px-1 py-1.5">
-                  <span className="min-w-0 flex-1 text-sm font-semibold">{g.title}</span>
-                  <span className="shrink-0 text-sm tabular-nums">
-                    {g.session_ids.length} session{g.session_ids.length === 1 ? "" : "s"}
-                    {g.focus_session_ids.length > 0 && (
-                      <span className="text-muted">
-                        {" · "}
-                        <span className="inline-flex align-[-3px]">
-                          <Icon name="target" />
-                        </span>
-                        <span className="sr-only">focus</span> {g.focus_session_ids.length}
+                      className={`text-xs font-semibold ${isToday ? "text-pine-strong" : "text-muted"}`}
+                    >
+                      {weekdayShort(d.day)}
+                    </span>
+                    <span className={sectionTitle}>{Number(d.day.slice(8))}</span>
+                  </h3>
+                  <div className="min-w-0 flex-1 space-y-1">
+                    {d.off && (
+                      <span className="inline-block rounded-full bg-stone-soft px-2.5 py-0.5 text-2xs font-semibold text-muted">
+                        Off day
                       </span>
                     )}
-                  </span>
+                    {d.plans.map((p) => (
+                      <div key={p.plan_item_id} className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-semibold">{p.name ?? "Rest day"}</span>
+                        <span
+                          className={
+                            STATE_TONES[p.state]
+                              ? `rounded-full px-2 py-0.5 text-2xs font-semibold ${STATE_TONES[p.state]}`
+                              : "text-xs text-muted"
+                          }
+                        >
+                          {STATE_LABELS[p.state]}
+                        </span>
+                      </div>
+                    ))}
+                    {unplanned.map((s) => (
+                      <div key={s.entry_id} className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-semibold">
+                          {activityLabel(s.activity_type)}
+                        </span>
+                        <span className="text-2xs text-muted">not planned</span>
+                      </div>
+                    ))}
+                    {empty && !d.off && (
+                      <span className="block min-h-6 text-sm text-faint">Nothing planned</span>
+                    )}
+                  </div>
                 </li>
-              ))}
+              );
+            })}
           </ul>
-          {review.unserved_goal_ids.length > 0 && (
-            <div className="mt-3 rounded-2xl bg-cream p-3">
-              <h3 className="text-sm font-semibold">No sessions toward these yet</h3>
-              <ul className="mt-1 space-y-0.5 text-sm text-muted">
-                {review.unserved_goal_ids.map((id) => (
-                  <li key={id}>{titles.get(id)}</li>
+        </section>
+
+        {/* Everything else, one stack beside the plan. */}
+        <div className="space-y-4">
+          {misses.length > 0 && (
+            <section aria-labelledby="misses" className={card}>
+              <h2 id="misses" className={sectionTitle}>
+                Sets short of the plan
+              </h2>
+              <ul className="mt-1 space-y-2">
+                {misses.map(({ day, plan }) => (
+                  <li key={plan.plan_item_id}>
+                    <p className="text-xs font-semibold text-muted">
+                      {weekdayShort(day)} · {plan.name}
+                    </p>
+                    {plan.misses.map((m) => (
+                      <p key={`${m.exercise_id}-${m.set}`} className="text-sm">
+                        <span
+                          aria-hidden="true"
+                          className="inline-block size-2 rounded-full bg-honey align-middle"
+                        />{" "}
+                        {missText(m, units)}
+                      </p>
+                    ))}
+                  </li>
                 ))}
               </ul>
-            </div>
+            </section>
           )}
-        </section>
-      )}
 
-      {review.habits.length > 0 && (
-        <section aria-labelledby="habits" className={card}>
-          <h2 id="habits" className={sectionTitle}>
-            Habits
-          </h2>
-          <ul className="-mx-1 mt-1 divide-y divide-line">
-            {review.habits.map((h) => (
-              <HabitRow key={h.habit_id} habit={h} />
-            ))}
-          </ul>
-          <p className="mt-2 text-xs text-muted">
-            Off days are skipped. Today counts once it's reached.
-          </p>
-        </section>
-      )}
+          {review.goals.length > 0 && (
+            <section aria-labelledby="goals" className={card}>
+              <h2 id="goals" className={sectionTitle}>
+                Sessions per goal
+              </h2>
+              <ul className="-mx-1 mt-1 divide-y divide-line">
+                {review.goals
+                  .filter((g) => g.session_ids.length)
+                  .map((g) => (
+                    <li key={g.goal_id} className="flex min-h-11 items-center gap-2 px-1 py-1.5">
+                      <span className="min-w-0 flex-1 text-sm font-semibold">{g.title}</span>
+                      <span className="shrink-0 text-sm tabular-nums">
+                        {g.session_ids.length} session{g.session_ids.length === 1 ? "" : "s"}
+                        {g.focus_session_ids.length > 0 && (
+                          <span className="text-muted">
+                            {" · "}
+                            <span className="inline-flex align-[-3px]">
+                              <Icon name="target" />
+                            </span>
+                            <span className="sr-only">focus</span> {g.focus_session_ids.length}
+                          </span>
+                        )}
+                      </span>
+                    </li>
+                  ))}
+              </ul>
+              {review.unserved_goal_ids.length > 0 && (
+                <div className="mt-3 rounded-2xl bg-cream p-3">
+                  <h3 className="text-sm font-semibold">No sessions toward these yet</h3>
+                  <ul className="mt-1 space-y-0.5 text-sm text-muted">
+                    {review.unserved_goal_ids.map((id) => (
+                      <li key={id}>{titles.get(id)}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </section>
+          )}
 
-      {toSettle.length > 0 && (
-        <section aria-labelledby="settle" className={card}>
-          <h2 id="settle" className={sectionTitle}>
-            Which goal was each one for?
-          </h2>
-          <ul className="mt-1 space-y-3">
-            {toSettle.map((s) => (
-              <SettleRow key={s.entry_id} session={s} name={sessionName(s)} goals={review.goals} />
-            ))}
-          </ul>
-        </section>
-      )}
+          {review.habits.length > 0 && (
+            <section aria-labelledby="habits" className={card}>
+              <h2 id="habits" className={sectionTitle}>
+                Habits
+              </h2>
+              <ul className="-mx-1 mt-1 divide-y divide-line">
+                {review.habits.map((h) => (
+                  <HabitRow key={h.habit_id} habit={h} />
+                ))}
+              </ul>
+              <p className="mt-2 text-xs text-muted">
+                Off days are skipped. Today counts once it's reached.
+              </p>
+            </section>
+          )}
+
+          {toSettle.length > 0 && (
+            <section aria-labelledby="settle" className={card}>
+              <h2 id="settle" className={sectionTitle}>
+                Which goal was each one for?
+              </h2>
+              <ul className="mt-1 space-y-3">
+                {toSettle.map((s) => (
+                  <SettleRow
+                    key={s.entry_id}
+                    session={s}
+                    name={sessionName(s)}
+                    goals={review.goals}
+                  />
+                ))}
+              </ul>
+            </section>
+          )}
+        </div>
+      </div>
     </>
   );
 }

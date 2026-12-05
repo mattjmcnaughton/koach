@@ -178,7 +178,8 @@ export function SeasonScreen() {
   return (
     <div ref={setFrame} className="space-y-6">
       {tree ? (
-        <div className={panel ? "grid grid-cols-[minmax(0,1fr)_23rem] gap-x-10" : ""}>
+        // The chosen goal's panel grows with a wide Season, to 32rem (redesign 24).
+        <div className={panel ? "grid grid-cols-[minmax(0,1fr)_minmax(23rem,32rem)] gap-x-10" : ""}>
           <SeasonHeader
             season={tree.season}
             today={today}

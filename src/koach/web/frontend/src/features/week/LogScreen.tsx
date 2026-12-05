@@ -17,7 +17,7 @@ export function LogScreen() {
   const today = profile.data ? todayIn(profile.data.time_zone) : null;
   const [open, setOpen] = useState<Open>(null);
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 [container-type:inline-size]">
       <header className="pt-2">
         <Link
           to="/week"
@@ -132,7 +132,13 @@ function LogDays({
         ))}
       </fieldset>
       {pages.map((page) => (
-        <div key={page.start} data-log-week={page.start} className="space-y-3">
+        // Two balanced columns of days when the Log is wide, newest first down the
+        // first then the second, so a short day leaves no hole (redesign 24).
+        <div
+          key={page.start}
+          data-log-week={page.start}
+          className="space-y-3 wider:columns-2 wider:gap-3 wider:space-y-0 wider:[&>article]:mb-3 wider:[&>article]:break-inside-avoid"
+        >
           {/* Plans still to come belong to Week; an entry dated ahead still shows. */}
           {shownDays(page.entries, page.plans, filter)
             .map((day) => (day.date > today ? { ...day, plans: [] } : day))
