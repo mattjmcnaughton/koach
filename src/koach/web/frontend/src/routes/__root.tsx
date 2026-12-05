@@ -11,6 +11,8 @@ import { TanStackRouterDevtools } from "@tanstack/router-devtools";
 // Pages that need no Sign-in: sign-in itself, and the page for a request to
 // connect that Koach refused before trusting it, which reveals nothing.
 const open = new Set(["/sign-in", "/connect/error"]);
+/** Screens with a layout for a wide window, which fill up to 96rem (redesign 23). */
+const WIDE_SCREENS = new Set(["/today", "/week"]);
 
 export const Route = createRootRoute({
   // Every other screen needs a signed-in User (ACC-1). A consent page signed
@@ -40,6 +42,9 @@ function Root() {
   }
   // The live workout is full screen on a phone: its own bar replaces the tabs (A8, B4).
   const workout = path === "/workout";
+  // Screens laid out for a wide window fill up to 96rem beside the tabs; the
+  // rest keep 64rem until they have a wide layout (redesign 23).
+  const wide = WIDE_SCREENS.has(path);
   return (
     <ConversationOpener>
       <PushLifecycle />
@@ -48,7 +53,7 @@ function Root() {
         <div className="flex min-h-dvh min-w-0 flex-col">
           <TopBar workout={workout} />
           <div
-            className={`mx-auto flex w-full max-w-lg flex-1 flex-col px-4 pt-safe ${workout ? "pb-safe" : "pb-[calc(4.5rem+var(--safe-bottom))]"} md:mx-0 md:max-w-[64rem] md:pt-4 md:pr-[max(var(--safe-right),2rem)] md:pb-10 md:pl-8`}
+            className={`mx-auto flex w-full max-w-lg flex-1 flex-col px-4 pt-safe ${workout ? "pb-safe" : "pb-[calc(4.5rem+var(--safe-bottom))]"} md:mx-0 ${wide ? "md:max-w-[96rem]" : "md:max-w-[64rem]"} md:pt-4 md:pr-[max(var(--safe-right),2rem)] md:pb-10 md:pl-8`}
           >
             <main className="flex-1 pt-3">
               <Outlet />

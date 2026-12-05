@@ -78,7 +78,7 @@ export function TodayScreen() {
   const { rings, rest } = ringHabits(treeHabits(tree.data?.current?.goals ?? []));
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 [container-type:inline-size]">
       <header className="pt-2">
         {today && (
           <p className="text-xs font-medium text-muted">
@@ -123,11 +123,13 @@ export function TodayScreen() {
             </section>
           )}
           {tree.data && !tree.data.current && <NoSeason />}
-          {/* Phones keep one column in reading order; from lg the plan and log
-              take the main column and the numbers sit in an aside (mock 7). The
-              wrappers are display:contents below lg so `order` sets the phone order. */}
-          <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-6">
-            <div className="contents lg:flex lg:flex-col lg:gap-4">
+          {/* Phones keep one column in reading order. From 48rem of Today's own
+              width the plan and log take the main column and the numbers sit in an
+              aside (mock 7); from 72rem the plan and the log are columns of their
+              own (redesign 23). The wrappers are display:contents when narrow so
+              `order` sets the phone order. */}
+          <div className="flex flex-col gap-4 wide:grid wide:grid-cols-[minmax(0,1fr)_22rem] wide:items-start wide:gap-6">
+            <div className="contents wide:flex wide:flex-col wide:gap-4 wider:grid wider:grid-cols-2 wider:items-start wider:gap-6">
               <div className="order-1 empty:hidden">
                 <Plans
                   today={today}
@@ -139,7 +141,10 @@ export function TodayScreen() {
                 <TodayLog date={today} units={profile.data.units} />
               </div>
             </div>
-            <aside aria-label="Today's numbers" className="contents lg:flex lg:flex-col lg:gap-4">
+            <aside
+              aria-label="Today's numbers"
+              className="contents wide:flex wide:flex-col wide:gap-4"
+            >
               <div className="order-2 empty:hidden">
                 <Numbers
                   rings={rings}
