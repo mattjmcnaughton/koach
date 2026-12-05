@@ -84,5 +84,13 @@ export default {
       },
     },
   },
-  plugins: [],
+  // A screen's own width, not the window's, decides its wide layout, so the chat
+  // panel beside it narrows it back (redesign 23). A screen marks itself as the
+  // container with [container-type:inline-size]; wide from 48rem, wider from 72rem.
+  plugins: [
+    ({ addVariant }) => {
+      addVariant("wide", "@container (min-width: 48rem)");
+      addVariant("wider", "@container (min-width: 72rem)");
+    },
+  ],
 } satisfies Config;

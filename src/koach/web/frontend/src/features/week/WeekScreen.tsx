@@ -552,7 +552,8 @@ function WeekHabits({ start, current }: { start: string; current: boolean }) {
       <h2 id="week-habits" className={sectionTitle}>
         {current ? "This week's habits" : "Week habits"}
       </h2>
-      <ul className="-mx-1 mt-1 divide-y divide-line">
+      {/* Two columns of habits when Week is wide (redesign 23). */}
+      <ul className="-mx-1 mt-1 divide-y divide-line wider:grid wider:grid-cols-2 wider:gap-x-10 wider:divide-y-0 wider:[&>li]:!border-b wider:[&>li]:border-line wider:[&>li:last-child]:!border-b-0 wider:[&>li:nth-last-child(2):nth-child(odd)]:!border-b-0">
         {habits.map((node) => (
           <WeekHabit key={node.habit.id} node={node} progress={byHabit.get(node.habit.id)} />
         ))}
