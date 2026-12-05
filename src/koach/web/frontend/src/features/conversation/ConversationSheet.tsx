@@ -625,7 +625,7 @@ export function ConversationSheet({
 
   const listPane = (side: boolean) => (
     <div
-      className={`flex min-h-0 flex-col ${side ? "w-64 shrink-0 border-r border-line bg-cream/40" : "h-full"}`}
+      className={`flex min-h-0 flex-col ${side ? "w-64 shrink-0 2xl:w-80 border-r border-line bg-cream/40" : "h-full"}`}
     >
       <div className="flex min-h-14 items-center gap-1 border-b border-line py-1.5 pr-1.5 pl-2">
         {!side && (

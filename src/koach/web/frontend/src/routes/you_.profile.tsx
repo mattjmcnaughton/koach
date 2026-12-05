@@ -16,10 +16,13 @@ export const Route = createFileRoute("/you_/profile")({
 function ProfileScreen() {
   useCaloriesInView();
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 [container-type:inline-size]">
       <SubScreenHeader title="Profile and calories" />
-      <ProfileSection />
-      <CalorieSection />
+      {/* The profile and the calorie estimate side by side when wide (redesign 25). */}
+      <div className="space-y-4 wider:grid wider:grid-cols-2 wider:items-start wider:gap-6 wider:space-y-0">
+        <ProfileSection />
+        <CalorieSection />
+      </div>
     </div>
   );
 }
@@ -40,6 +43,6 @@ function useCaloriesInView() {
   useEffect(() => {
     if (hash !== "calories" || !ready || done.current) return;
     done.current = true;
-    document.getElementById("calories")?.scrollIntoView();
+    document.getElementById("calories")?.scrollIntoView({ block: "nearest" });
   }, [hash, ready]);
 }
