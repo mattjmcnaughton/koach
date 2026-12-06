@@ -254,11 +254,15 @@ async def test_an_offered_start_is_refused_whole_if_its_list_changed_by_apply(
     from koach.services.unit_of_work import Actor
     from tests.integration.test_agent_instructions import agent_turn
     from tests.integration.test_offers import offers_open
-    from tests.integration.test_programs import START, _block
+    from tests.integration.test_programs import _block
 
     ada = browsers()
     await ada.sign_in("ada")
     user_id = UUID((await ada.me()).json()["user_id"])
+    zone = (await ada.koach.get("/api/profile")).json()["time_zone"]
+    today = local_date(datetime.now(UTC), zone)
+    # A Monday two weeks out, so the line never says "today" or "tomorrow".
+    start = today - timedelta(days=today.weekday()) + timedelta(days=14)
     _, _, program = await _block(ada)
     await change_agent_mode(sessions, person(user_id), "ask_first")
     turn = await agent_turn(sessions, user_id)
@@ -269,17 +273,18 @@ async def test_an_offered_start_is_refused_whole_if_its_list_changed_by_apply(
         turn,
         0,
         "start_program",
-        {"program_id": program["id"], "starts_on": START},
+        {"program_id": program["id"], "starts_on": start.isoformat()},
     )
     assert drafted.reply["offered"] is True, drafted.reply
     line = drafted.reply["line"]["untrusted_text"]
     # The year shows only when it isn't this one.
-    assert line.startswith("Start \u201cStrength block\u201d on Mon 7 Dec")
+    assert line.startswith(f"Start \u201cStrength block\u201d {_on(start, today)}")
     assert line.endswith(": 8 workouts")
     await offers_open(sessions, turn)
-    # An off day on one of its dates, set after drafting.
+    # An off day on one of its dates (week 2's Thursday), set after drafting.
     off = await ada.koach.put(
-        "/api/off-days/2026-12-17", json={"remove_plan_item_ids": []}
+        f"/api/off-days/{start + timedelta(days=10)}",
+        json={"remove_plan_item_ids": []},
     )
     assert off.status_code == 200, off.text
 
