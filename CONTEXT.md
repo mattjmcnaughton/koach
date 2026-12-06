@@ -134,6 +134,10 @@ _Avoid_: Nudge, alarm, streak warning
 One browser or Home Screen app where the person allowed Notifications; stored in `push_devices`.
 _Avoid_: Subscription, endpoint, push device
 
+**Report**:
+A one-line note about Koach itself, such as a bug or an idea, that the person files from any screen. It becomes a public GitHub issue holding only the note, the screen's name and its route; Koach keeps no copy (ADR 0021).
+_Avoid_: Bug report, feedback, ticket
+
 ### Plans
 
 **Plan item**:

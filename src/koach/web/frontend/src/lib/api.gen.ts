@@ -1785,6 +1785,28 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/reports": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * File Report
+     * @description File a one-line note, with the screen's name and route, as a public issue
+     *     in Koach's GitHub repository. Nothing else is attached, and Koach keeps no
+     *     copy. Each call files a new issue.
+     */
+    post: operations["file_report_api_reports_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/seasons": {
     parameters: {
       query?: never;
@@ -5047,6 +5069,25 @@ export interface components {
       vapid_public_key: string | null;
       /** Workout At */
       workout_at: string | null;
+    };
+    /**
+     * ReportFiled
+     * @description The public GitHub issue the report became.
+     */
+    ReportFiled: {
+      /** Number */
+      number: number;
+      /** Url */
+      url: string;
+    };
+    /** ReportIn */
+    ReportIn: {
+      /** Note */
+      note: string;
+      /** Route */
+      route: string;
+      /** Screen */
+      screen: string;
     };
     /**
      * ResolvedLoadOut
@@ -10770,6 +10811,48 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["RemindersOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  file_report_api_reports_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ReportIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReportFiled"];
         };
       };
       /** @description Validation Error */

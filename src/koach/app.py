@@ -38,6 +38,7 @@ from koach.routers import (
     progression_rules,
     reflections,
     reminders,
+    reports,
     seasons,
     series,
     templates,
@@ -132,6 +133,8 @@ def create_app() -> FastAPI:
     app.include_router(weather.router)
     # Reminders over Web Push (T79).
     app.include_router(reminders.router)
+    # Report: a note filed as a public GitHub issue (issue #34, ADR 0021).
+    app.include_router(reports.router)
 
     # Mount frontend static files (only serves if dist/ exists)
     mount_frontend(app)

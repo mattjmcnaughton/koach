@@ -746,6 +746,17 @@ a day, from its time to 2 hours after, and only when something is missing.
 | Register this Device | POST `/api/push-devices` `{endpoint, keys: {p256dh, auth}}` → `{id}` | person, browser only | A `PushSubscription.toJSON()`. Registering an endpoint again refreshes its keys. It moves to another person only with the same keys (the same browser, signed in as them); other keys are `409 conflict`. A person keeps their 10 most recently seen Devices. `422 push_endpoint_not_allowed` unless HTTPS on Apple's, Google's, Mozilla's or Microsoft's push service; `422 validation_failed` for keys that aren't a P-256 point and a 16-byte secret |
 | Forget a Device | DELETE `/api/push-devices/{device_id}` → 204 | person, browser only | One already gone, or another person's, changes nothing. A push service's 404 or 410 deletes it too |
 
+## Report (issue #34)
+
+Browser only, with the sign-in rules above, and on `PERSON_ONLY`: the service
+refuses any agent actor (`403 browser_only`), because the issue is public
+(ADR 0021). The server files the issue with `GITHUB_REPORT_TOKEN`, which never
+reaches the browser, and keeps no copy.
+
+| Operation | Method and path | Who | Repeat-safe |
+| --------- | --------------- | --- | ----------- |
+| File a report | POST `/api/reports` `{note, screen, route}` → `201 {number, url}` | person, browser only | **No:** each call files a new public issue. `note` is one line of 1 to 280 characters; `screen` is a screen's name such as `You › Reminders` and `route` a route template such as `/week/log`, both without digits; any other field is `422`. The issue holds only these three. `503 reports_not_set_up` without a token; `502 report_not_filed` when GitHub refuses or cannot be reached |
+
 ## Off days (T42)
 
 An off day is a local date the person sets aside from the season (PLAN-8 to

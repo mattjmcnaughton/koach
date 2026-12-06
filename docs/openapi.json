@@ -8203,6 +8203,54 @@
         "title": "RemindersOut",
         "type": "object"
       },
+      "ReportFiled": {
+        "description": "The public GitHub issue the report became.",
+        "properties": {
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "number",
+          "url"
+        ],
+        "title": "ReportFiled",
+        "type": "object"
+      },
+      "ReportIn": {
+        "additionalProperties": false,
+        "properties": {
+          "note": {
+            "maxLength": 280,
+            "minLength": 1,
+            "pattern": "^[^\\r\\n]*$",
+            "title": "Note",
+            "type": "string"
+          },
+          "route": {
+            "pattern": "^/$|^(/\\$?[A-Za-z][A-Za-z-]{0,39}){1,4}$",
+            "title": "Route",
+            "type": "string"
+          },
+          "screen": {
+            "pattern": "^[A-Z][A-Za-z \u203a-]{0,39}$",
+            "title": "Screen",
+            "type": "string"
+          }
+        },
+        "required": [
+          "note",
+          "screen",
+          "route"
+        ],
+        "title": "ReportIn",
+        "type": "object"
+      },
       "ResolvedLoadOut": {
         "description": "What a percentage resolves to; every field `null` when it is unknown.",
         "properties": {
@@ -18332,6 +18380,58 @@
         "summary": "Set Reminders",
         "tags": [
           "reminders"
+        ]
+      }
+    },
+    "/api/reports": {
+      "post": {
+        "description": "File a one-line note, with the screen's name and route, as a public issue\nin Koach's GitHub repository. Nothing else is attached, and Koach keeps no\ncopy. Each call files a new issue.",
+        "operationId": "file_report_api_reports_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportFiled"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "File Report",
+        "tags": [
+          "reports"
         ]
       }
     },

@@ -1,4 +1,4 @@
-"""Koach for Playwright, with T63's fake Open-Meteo in place of the real one.
+"""Koach for Playwright, with fakes of Open-Meteo (T63) and GitHub (Report).
 
 `playwright.config.ts` serves this app, so no browser test reaches Open-Meteo
 (constitution 5.6). The fake answers T63's synthetic places; a search for
@@ -16,10 +16,12 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 import httpx
+from pydantic import SecretStr
 
 from koach.app import app
+from koach.config import settings
 from koach.domain.dates import local_date
-from koach.services import seasons, weather
+from koach.services import reports, seasons, weather
 from tests.integration.test_weather import PLACES, FakeOpenMeteo
 
 OUTAGE = "Outage"
@@ -71,5 +73,17 @@ class E2EOpenMeteo(FakeOpenMeteo):
 
 
 weather.provider = weather.OpenMeteo(httpx.MockTransport(E2EOpenMeteo().handle))
+
+
+# Report (issue #34): a fake GitHub that files every issue as #34, so no browser
+# test reaches the real repository.
+def _github(request: httpx.Request) -> httpx.Response:
+    return httpx.Response(
+        201, json={"number": 34, "html_url": "https://github.test/koach/issues/34"}
+    )
+
+
+reports.github = reports.GitHubIssues(httpx.MockTransport(_github))
+settings.github_report_token = SecretStr("synthetic-github-token")
 
 __all__ = ["app"]

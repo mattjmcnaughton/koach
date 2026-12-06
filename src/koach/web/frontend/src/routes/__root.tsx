@@ -4,6 +4,7 @@ import { ConversationOpener, TellKoach } from "@/components/TellKoach";
 import { TopBar } from "@/components/TopBar";
 import { screenWidth } from "@/components/screenWidth";
 import { CONNECT_PATH } from "@/features/connect/connect";
+import { ReportButton } from "@/features/report/ReportButton";
 import { signedIn } from "@/lib/session";
 import { Toaster } from "@/ui";
 import { Outlet, createRootRoute, redirect, useRouterState } from "@tanstack/react-router";
@@ -58,6 +59,7 @@ function Root() {
           </div>
           <TellKoach />
           <Toaster />
+          <ReportButton workout={workout} />
         </div>
         {import.meta.env.DEV && <TanStackRouterDevtools position="top-right" />}
       </div>

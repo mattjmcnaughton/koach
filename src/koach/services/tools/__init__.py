@@ -444,6 +444,9 @@ PERSON_ONLY: dict[str, str] = {
     "PUT /api/reminders": "reminders",
     "POST /api/push-devices": "reminders",
     "DELETE /api/push-devices/{device_id}": "reminders",
+    # Report files a public GitHub issue (ADR 0021): an agent could copy health
+    # data from the conversation into it, so only the person files one.
+    "POST /api/reports": "public report",
 }
 """Operations no agent reaches, in any mode, and why (ADR 0008, TDD 8).
 
