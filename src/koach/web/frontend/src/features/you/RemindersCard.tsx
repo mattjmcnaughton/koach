@@ -33,10 +33,14 @@ export function RemindersCard() {
   // The change shows at once and stays while it saves, or after a failure.
   const [draft, setDraft] = useState<Times | null>(null);
   const save = useMutation({
+    // Saves go one at a time, in order, so a later change is never overwritten
+    // by an earlier one that reaches the server after it.
+    scope: { id: "reminders" },
     mutationFn: (body: Times) => apiFetch("/api/reminders", { method: "put", body }),
-    onSuccess: (result) => {
+    onSuccess: (result, body) => {
       client.setQueryData(remindersKey, result);
-      setDraft(null);
+      // A newer change still saving stays on screen.
+      setDraft((current) => (current === body ? null : current));
     },
   });
 

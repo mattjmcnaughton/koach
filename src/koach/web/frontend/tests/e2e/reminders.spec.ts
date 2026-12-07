@@ -95,15 +95,23 @@ test("Reminders start off, and each time turns on, changes and stays", async ({ 
   await expect(logging).not.toBeChecked();
   await shot(page, "reminders-off");
 
-  const saved = page.waitForResponse((r) => r.url().endsWith("/api/reminders") && r.ok());
+  // A change is saved once the PUT that carries it is answered; any PUT could
+  // be an earlier change's.
+  const savedAs = (workoutAt: string, loggingAt: string | null) =>
+    page.waitForResponse((r) => {
+      if (!r.url().endsWith("/api/reminders") || r.request().method() !== "PUT") return false;
+      const body = r.request().postDataJSON();
+      return r.ok() && body.workout_at === workoutAt && body.logging_at === loggingAt;
+    });
+  const saved = savedAs("18:00", null);
   await workout.click();
   await expect(page.getByLabel("Workout reminder time")).toHaveValue("18:00");
   await saved;
+  // The time changes while the logging reminder may still be saving: the
+  // later change is the one kept.
   await logging.click();
   await expect(page.getByLabel("Logging reminder time")).toHaveValue("20:30");
-  const changed = page.waitForResponse(
-    (r) => r.url().endsWith("/api/reminders") && r.request().method() === "PUT" && r.ok(),
-  );
+  const changed = savedAs("17:30", "20:30");
   await page.getByLabel("Workout reminder time").fill("17:30");
   await changed;
 
