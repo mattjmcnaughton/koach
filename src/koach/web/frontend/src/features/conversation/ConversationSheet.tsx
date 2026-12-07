@@ -432,7 +432,7 @@ export function ConversationSheet({
     failure,
     draft,
     setDraft,
-    send,
+    send: sendNow,
     stop,
     photos,
     photoError,
@@ -444,6 +444,9 @@ export function ConversationSheet({
     begin,
     endStarter,
   } = tell;
+  // Nothing is sent until the chat is decided: a resumed chat found after a
+  // send would move the composer away from the Turn it just sent.
+  const send = (text: string) => (ready ? sendNow(text) : undefined);
   const queryClient = useQueryClient();
   const docked = useMedia(DOCKED);
   const wide = useMedia(WIDE);
@@ -1065,7 +1068,7 @@ export function ConversationSheet({
                 <button
                   type="submit"
                   aria-label="Send"
-                  disabled={(!draft.trim() && photos.length === 0) || reading.length > 0}
+                  disabled={!ready || (!draft.trim() && photos.length === 0) || reading.length > 0}
                   className="ml-auto grid size-11 shrink-0 place-items-center rounded-2xl bg-pine text-on-pine disabled:opacity-50 [@media(hover:hover)]:hover:brightness-110"
                 >
                   <Icon d={SEND} />
