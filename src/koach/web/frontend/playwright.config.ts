@@ -19,6 +19,10 @@ export default defineConfig({
     launchOptions: { executablePath: process.env.PLAYWRIGHT_CHROMIUM },
     // CI uploads these from outputDir when e2e fails (ci.yml).
     trace: process.env.CI ? "retain-on-failure" : "off",
+    // Sheets open without their 0.26 s rise (index.css honours reduced motion),
+    // so a tap lands where the control will stay, not where it was mid-rise.
+    // This also applies to pages from browser.newPage().
+    contextOptions: { reducedMotion: "reduce" },
   },
   // The iPhone is the primary layout; every check also runs in a desktop browser.
   projects: [
@@ -45,8 +49,11 @@ export default defineConfig({
     },
   ],
   // Koach with T63's fake Open-Meteo, so no browser test reaches the real one.
+  // Playwright's request client (page.request, route.fetch) keeps idle
+  // connections open and reuses them; uvicorn closed them after 5 s, and a
+  // request sent as one closed failed with ECONNRESET. Kept longer than a run.
   webServer: {
-    command: `pnpm run build && cd ../../../.. && uv run uvicorn tests.e2e.fake_open_meteo:app --port ${port}`,
+    command: `pnpm run build && cd ../../../.. && uv run uvicorn tests.e2e.fake_open_meteo:app --port ${port} --timeout-keep-alive 3600`,
     url: `http://127.0.0.1:${port}/healthz`,
     reuseExistingServer: !process.env.CI,
     timeout: 180_000,
