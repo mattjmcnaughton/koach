@@ -1,9 +1,10 @@
 import { type Browser, type Page, expect, test } from "@playwright/test";
 import { signInAs } from "./keycloak";
 
-// The live workout (T74): Start workout on Today, a tick per set that saves
-// at once, a value off the plan in honey, the prompt a range asks for, a
-// reload that resumes, and Finish. Synthetic data only.
+// The live workout (T74): Start workout on Today, each exercise a table with a
+// tick per set that saves at once, a value off the plan in honey, the prompt a
+// range asks for, a reload that resumes, a done set changed in place, a set
+// marked as a warm-up and back, History, and Finish. Synthetic data only.
 
 const zone = "America/New_York";
 const today = new Intl.DateTimeFormat("en-CA", { timeZone: zone }).format(new Date());
@@ -75,54 +76,57 @@ test("Live workout: start, tick, resume after a reload, finish", async ({ browse
   await expect(page).toHaveURL(/\/workout$/);
   await expect(page.getByRole("heading", { name: "Upper A" })).toBeVisible();
 
-  // The next set leads, full screen: no tabs on a phone, and Record set saves it.
-  const next = (set: string) => page.getByRole("article", { name: `Next: ${set}` });
-  const record = (set: string) => next(set).getByRole("button", { name: /^Record set/ });
-  await expect(next("Bench press set 1")).toContainText("Set 1 of 2");
+  // Each exercise is a table: a tick per row saves it, every value is typed in place.
+  const table = (name: string) => page.getByRole("region", { name });
+  const bench = table("Bench press");
+  await expect(bench.getByRole("table", { name: "Bench press sets" })).toBeVisible();
   if (test.info().project.name === "phone") {
     await expect(page.getByRole("navigation", { name: "Main" })).toBeHidden();
   }
-  await record("Bench press set 1").click();
-  await expect(page.getByRole("button", { name: "Untick Bench press set 1" })).toBeVisible();
+  await bench.getByRole("button", { name: "Tick Bench press set 1" }).click();
+  await expect(bench.getByRole("button", { name: "Untick Bench press set 1" })).toBeVisible();
   await expect(page.getByText("Rest · next: Bench press set 2")).toBeVisible();
   // Set 2 at 4 reps reads in honey once done.
-  await next("Bench press set 2")
-    .getByRole("textbox", { name: "Bench press set 2 reps" })
-    .fill("4");
-  await record("Bench press set 2").click();
-  await expect(page.getByRole("button", { name: "Change Bench press set 2" })).toContainText(
-    "175 lb × 4",
+  await bench.getByRole("textbox", { name: "Bench press set 2 reps" }).fill("4");
+  await bench.getByRole("button", { name: "Tick Bench press set 2" }).click();
+  await expect(bench.getByRole("button", { name: "Untick Bench press set 2" })).toBeVisible();
+  await expect(bench.getByRole("textbox", { name: "Bench press set 2 reps" })).toHaveClass(
+    /text-honey/,
   );
-  await expect(
-    page.getByRole("button", { name: "Change Bench press set 2" }).getByText("175 lb × 4"),
-  ).toHaveClass(/text-honey/);
-  // A range is never guessed: recording it blank asks.
-  await record("Chin-up set 1").click();
+  // A range is never guessed: ticking it blank asks.
+  await table("Chin-up").getByRole("button", { name: "Tick Chin-up set 1" }).click();
   await expect(page.getByText("The plan says 4–6: how many did you do?")).toBeVisible();
   await expect(page.getByRole("button", { name: "Untick Chin-up set 1" })).toHaveCount(0);
 
   // A reload resumes the same sets from the server.
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
   await page.reload();
-  await expect(page.getByRole("button", { name: "Untick Bench press set 2" })).toBeVisible();
-  await page.getByRole("button", { name: "Change Bench press set 2" }).click();
-  const reps = page.getByRole("textbox", { name: "Bench press set 2 reps" });
+  await expect(bench.getByRole("button", { name: "Untick Bench press set 2" })).toBeVisible();
+  const reps = bench.getByRole("textbox", { name: "Bench press set 2 reps" });
   await expect(reps).toHaveValue("4");
-  // A − or + on a done set saves at once, and a reload keeps it.
+  // A done set changes in place: leaving the field saves it, and a reload keeps it.
   const saved = () =>
     page.waitForResponse((r) => r.request().method() === "PUT" && /\/sets\//.test(r.url()));
-  const less = saved();
-  await page.getByRole("button", { name: "Less Bench press set 2 reps" }).click();
-  expect((await less).ok()).toBe(true);
+  let put = saved();
+  await reps.fill("3");
+  await reps.blur();
+  expect((await put).ok()).toBe(true);
   await page.reload();
-  await expect(page.getByRole("button", { name: "Change Bench press set 2" })).toContainText(
-    "175 lb × 3",
-  );
-  await page.getByRole("button", { name: "Change Bench press set 2" }).click();
-  const more = saved();
-  await page.getByRole("button", { name: "More Bench press set 2 reps" }).click();
-  expect((await more).ok()).toBe(true);
-  await expect(reps).toHaveValue("4");
+  await expect(reps).toHaveValue("3");
+  // A warm-up is marked as one: set 1 becomes W1, and set 2 is now set 1.
+  put = saved();
+  await bench.getByRole("button", { name: "Bench press set 1: make it a warm-up" }).click();
+  expect((await put).request().postDataJSON().set_type).toBe("warm_up");
+  await expect(bench.getByRole("button", { name: "Untick Bench press warm-up 1" })).toBeVisible();
+  await expect(bench.getByRole("textbox", { name: "Bench press set 1 reps" })).toHaveValue("3");
+  put = saved();
+  await bench.getByRole("button", { name: "Bench press warm-up 1: make it a working set" }).click();
+  expect((await put).request().postDataJSON().set_type).toBe("working");
+  await expect(bench.getByRole("button", { name: "Untick Bench press set 2" })).toBeVisible();
+  // History opens the exercise's chart and recent sessions; none are finished yet.
+  await bench.getByRole("button", { name: "History" }).click();
+  await expect(bench.getByText("No finished sessions of Bench press yet.")).toBeVisible();
+  await expect(bench.getByText("Estimated 1RM", { exact: true })).toBeVisible();
   // Today holds nothing of it yet but Resume.
   await page.goto("/today");
   await expect(card).toContainText("In progress");
@@ -131,7 +135,7 @@ test("Live workout: start, tick, resume after a reload, finish", async ({ browse
 
   await page.getByRole("button", { name: "Finish" }).click();
   const finish = page.getByRole("dialog", { name: "Finish Upper A" });
-  await expect(finish).toContainText("5, 4 @ 175");
+  await expect(finish).toContainText("5, 3 @ 175");
   await expect(finish).toContainText("bench press set 2 came in under its 5");
   // Effort runs 1–10, so an easy session can be rated too.
   const efforts = finish.getByRole("button", { name: /^Effort \d+$/ });

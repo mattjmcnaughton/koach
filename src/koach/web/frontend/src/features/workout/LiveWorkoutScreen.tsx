@@ -1,6 +1,6 @@
 import type { Goal } from "@/features/season/format";
 import { FinishSheet } from "@/features/today/FinishSheet";
-import { focusOf } from "@/features/today/planText";
+import { focusOf, progressOf } from "@/features/today/planText";
 import { type Exercise, type RecordedSet, activityLabel } from "@/features/training/training";
 import { ApiError, apiFetch } from "@/lib/api";
 import {
@@ -11,40 +11,36 @@ import {
   ghostButton,
   inputClass,
   primaryButton,
-  sectionTitle,
   toast,
 } from "@/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { NextSet, SetFields } from "./NextSet";
+import { ExerciseLog, type RowActions } from "./ExerciseLog";
 import { type Rest, WorkoutBar } from "./WorkoutBar";
 import {
   type Added,
   type Draft,
   IN_PROGRESS,
-  type Item,
   type LiveSetIn,
   type LiveWorkout,
   type Row,
+  type SetType,
   blocks,
-  differs,
   elapsed,
-  groups,
   optimistic,
-  prescription,
   recorded,
-  setText,
   setToSend,
   shown,
 } from "./live";
 
 /**
- * The live workout (T74), as in the prototype: each exercise's sets
- * pre-filled grey from the plan with what was done last time, a tick per set
- * that saves at once, honey where a value differs from the plan, a prompt
- * when the plan gives a range, a rest timer from the set's rest, + Add set,
- * + Add exercise, and Finish. The workout lives on the server, so a reload or
+ * The live workout (T74), each exercise a logbook table: a row per set,
+ * warm-ups first, pre-filled grey from the plan beside what was done last
+ * time, a tick per set that saves at once, every value editable in place,
+ * honey where a value differs from the plan, a prompt when the plan gives a
+ * range, a rest timer from the set's rest, History per exercise, + Warm-up,
+ * + Set, + Add exercise, and Finish. The workout lives on the server, so a reload or
  * another device opens it where it was; Koach stays a tap away.
  */
 export function LiveWorkoutScreen() {
@@ -57,15 +53,15 @@ export function LiveWorkoutScreen() {
   });
   const library = useQuery({ queryKey: ["exercises"], queryFn: () => apiFetch("/api/exercises") });
   const workout = live.data?.workout ?? null;
-  const focusGoal = workout?.plan_item?.workout?.focus_goal_id ?? null;
+  // Each exercise shows the goal on it, not only the plan's focus goal.
   const season = useQuery({
     queryKey: ["season", "current", "workout"],
-    enabled: !!focusGoal,
+    enabled: !!workout,
     queryFn: () => apiFetch("/api/seasons/current"),
   });
   const statuses = useQuery({
     queryKey: ["entries", "goal-status", "workout"],
-    enabled: !!focusGoal,
+    enabled: !!workout,
     queryFn: () => apiFetch("/api/goal-status"),
   });
 
@@ -145,9 +141,8 @@ function Live({
   const [finishing, setFinishing] = useState<LiveWorkout | null>(null);
   const [picking, setPicking] = useState(false);
   const [discarding, setDiscarding] = useState(false);
-  // The set picked from Then to do next, and the done set open to change.
-  const [chosen, setChosen] = useState<string | null>(null);
-  const [editing, setEditing] = useState<string | null>(null);
+  // The kind chosen for a row not yet ticked; a ticked set keeps its own.
+  const [kinds, setKinds] = useState(new Map<string, SetType>());
   const ids = useRef(new Map<string, string>());
   const idFor = (targetId: string) => {
     let id = ids.current.get(targetId);
@@ -173,13 +168,12 @@ function Live({
     return () => clearTimeout(t);
   }, [saved]);
 
-  const shownBlocks = blocks(workout, added, idFor);
-  const items: Item[] = shownBlocks.flatMap((block) =>
-    block.rows.map((row, i) => ({ row, before: block.rows[i - 1], block })),
-  );
+  const shownBlocks = blocks(workout, added, idFor, kinds);
+  const rows = shownBlocks.flatMap((block) => block.rows);
+  const blockOf = (row: Row) => shownBlocks.find((b) => b.exerciseId === row.exerciseId);
   const nameOf = (id: string) => library.get(id)?.name ?? "Exercise";
-  const setName = (row: Row) => (row.label === "W" ? "warm-up" : `set ${row.label}`);
-  const label = (row: Row) => `${nameOf(row.exerciseId)} ${setName(row)}`;
+  const label = (row: Row) =>
+    `${nameOf(row.exerciseId)} ${row.warmUp ? `warm-up ${row.nth}` : `set ${row.label}`}`;
 
   const write = (update: (sets: RecordedSet[]) => RecordedSet[]) =>
     queryClient.setQueryData<{ workout: LiveWorkout | null }>(IN_PROGRESS, (old) =>
@@ -289,7 +283,7 @@ function Live({
       return;
     }
     const exercise = library.get(row.exerciseId);
-    const plan = shown(row, before, exercise, units);
+    const plan = shown(row, before, exercise, units, blockOf(row)?.last ?? null);
     const draft = drafts.get(row.id);
     const found = setToSend(
       row,
@@ -307,14 +301,10 @@ function Live({
     }
     setAsk(null);
     put.mutate({ id: row.id, body: found.body });
-    const next = items.find((i) => !i.row.set && i.row.id !== row.id)?.row;
+    const next = rows.find((r) => !r.set && r.id !== row.id);
     const seconds = row.target?.rest_seconds;
     if (seconds && next) setRest({ endsAt: Date.now() + seconds * 1000, next: label(next) });
     else setRest(null);
-    setChosen(null);
-    requestAnimationFrame(() =>
-      document.getElementById("next-set")?.scrollIntoView({ block: "nearest", behavior: "smooth" }),
-    );
   };
 
   // A value changed on a ticked set saves when the field is left.
@@ -327,7 +317,7 @@ function Live({
     const found = setToSend(
       row,
       { load: draft.load ?? was.load, amount: draft.amount ?? was.amount },
-      shown(row, before, exercise, units),
+      shown(row, before, exercise, units, blockOf(row)?.last ?? null),
       exercise,
       units,
     );
@@ -345,7 +335,49 @@ function Live({
       return next;
     });
 
+  // A warm-up becomes a working set or back: a ticked set saves its new kind
+  // with the values it has; one not yet ticked takes it when ticked.
+  const flip = (row: Row) => {
+    const kind: SetType = row.warmUp ? "working" : "warm_up";
+    if (!row.set) {
+      setKinds((old) => new Map(old).set(row.id, kind));
+      return;
+    }
+    const exercise = library.get(row.exerciseId);
+    const was = recorded(row.set, exercise, units);
+    const found = setToSend(
+      { ...row, warmUp: !row.warmUp },
+      was,
+      { ...was, range: false },
+      exercise,
+      units,
+    );
+    if (!("body" in found)) return;
+    if (row.set.load_kg != null) found.body.load = { value: row.set.load_kg, unit: "kg" };
+    put.mutate({ id: row.id, body: found.body });
+  };
+
+  const actions: RowActions = {
+    tick,
+    flip,
+    draft: (row, change) => {
+      setDraft(row.id, change);
+      if (change.amount !== undefined && ask?.startsWith(`${row.id}:`)) setAsk(null);
+    },
+    resave: (row, before) => resave(row, before),
+    add: (exerciseId, warmUp) => {
+      const id = crypto.randomUUID();
+      if (warmUp) setKinds((old) => new Map(old).set(id, "warm_up"));
+      setAdded([...added, { id, exerciseId }]);
+    },
+  };
+
+  // The goal each exercise is for; the plan's focus goal leads only when no
+  // exercise here shows it.
+  const goalFor = (exerciseId: string) => goals.find((g) => g.exercise_id === exerciseId) ?? null;
   const focus = plan ? focusOf(plan, goals, statuses, library, units) : null;
+  const focusShown =
+    !!focus && shownBlocks.some((b) => goalFor(b.exerciseId)?.id === focus.goal.id);
   const day = new Date(`${workout.session.local_date}T12:00:00Z`).toLocaleDateString("en-GB", {
     timeZone: "UTC",
     weekday: "short",
@@ -353,22 +385,10 @@ function Live({
     month: "short",
   });
 
-  const next =
-    items.find((item) => item.row.id === chosen && !item.row.set) ??
-    items.find((item) => !item.row.set) ??
-    null;
-  const done = items.filter((item) => item.row.set);
-  const later = items.filter((item) => !item.row.set && item !== next);
-  const lastBlock = shownBlocks[shownBlocks.length - 1];
-  const failure = (id: string) =>
-    failed.has(id) && (
-      <p role="alert" className="text-xs font-semibold text-danger">
-        Not saved. Try again.
-      </p>
-    );
+  const next = rows.find((r) => !r.set) ?? null;
 
   return (
-    <div className="space-y-4 pb-28 md:mx-auto md:max-w-2xl md:pb-6">
+    <div className="space-y-4 pb-28 [container-type:inline-size] md:mx-auto md:max-w-5xl md:pb-6">
       <header className="sticky top-0 z-10 -mx-4 flex items-center gap-1 bg-cream/95 py-1 pr-2 pl-1 backdrop-blur">
         <Link
           to="/today"
@@ -402,7 +422,7 @@ function Live({
         </button>
       </header>
 
-      {focus && (
+      {focus && !focusShown && (
         <p className="rounded-2xl bg-pine-soft px-3.5 py-2.5 text-sm text-pine-strong">
           <span className="font-semibold">Focus: {focus.goal.title}</span>
           <span className="text-ink">
@@ -415,155 +435,29 @@ function Live({
         </p>
       )}
 
-      {done.length > 0 && (
-        <ul aria-label="Done" className="divide-y divide-line border-y border-line">
-          {done.map(({ row, before }) => {
-            const exercise = library.get(row.exerciseId);
-            const values = recorded(row.set as RecordedSet, exercise, units, row.target);
-            const plan = shown(row, before, exercise, units);
-            const off =
-              differs(values.load, plan.load, false) ||
-              differs(values.amount, plan.amount, plan.range);
-            const open = editing === row.id;
-            return (
-              <li key={row.id} id={`row-${row.id}`}>
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    aria-label={`Untick ${label(row)}`}
-                    aria-pressed={true}
-                    onClick={() => tick(row, before)}
-                    className="-ml-2 grid size-11 shrink-0 place-items-center"
-                  >
-                    <span className="grid size-7 place-items-center rounded-full bg-pine text-on-pine">
-                      <Icon name="check" className="size-4" />
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    aria-expanded={open}
-                    aria-label={`Change ${label(row)}`}
-                    onClick={() => setEditing(open ? null : row.id)}
-                    className="flex min-h-12 min-w-0 flex-1 items-center justify-between gap-3 text-left"
-                  >
-                    <span className="truncate text-base">
-                      {nameOf(row.exerciseId)} · {setName(row)}
-                    </span>
-                    <span
-                      className={`shrink-0 text-base font-semibold tabular-nums ${off ? "text-honey" : "text-ink"}`}
-                    >
-                      {setText(values, exercise, units)}
-                    </span>
-                  </button>
-                </div>
-                {open && (
-                  <div className="space-y-2 pb-3 pl-10">
-                    <SetFields
-                      row={row}
-                      label={label(row)}
-                      exercise={exercise}
-                      units={units}
-                      plan={plan}
-                      load={drafts.get(row.id)?.load ?? values.load}
-                      amount={drafts.get(row.id)?.amount ?? values.amount}
-                      asking={null}
-                      onChange={(change) => setDraft(row.id, change)}
-                      onStep={(change) => {
-                        setDraft(row.id, change);
-                        resave(row, before, change);
-                      }}
-                      onBlur={() => resave(row, before)}
-                    />
-                  </div>
-                )}
-                {failure(row.id)}
-              </li>
-            );
-          })}
-        </ul>
-      )}
-
-      {next ? (
-        <NextSet
-          item={next}
-          resting={!!rest}
-          label={label(next.row)}
-          name={nameOf(next.row.exerciseId)}
-          exercise={library.get(next.row.exerciseId)}
-          units={units}
-          draft={drafts.get(next.row.id)}
-          asking={ask?.startsWith(`${next.row.id}:`) ? ask.slice(next.row.id.length + 1) : null}
-          onChange={(change) => {
-            setDraft(next.row.id, change);
-            if (change.amount !== undefined && ask?.startsWith(next.row.id)) setAsk(null);
-          }}
-          onRecord={() => tick(next.row, next.before)}
-          onAddSet={() =>
-            setAdded([...added, { id: crypto.randomUUID(), exerciseId: next.row.exerciseId }])
-          }
-        >
-          {failure(next.row.id)}
-        </NextSet>
-      ) : (
-        <article aria-label="Every set is in" className={`${card} space-y-3`}>
-          <p className="font-display text-2xl font-medium">
-            {lastBlock ? "Every set is in" : "Nothing to do yet"}
-          </p>
-          <p className="text-sm text-muted">
-            {lastBlock
-              ? "Finish to save the workout, or add another set."
-              : "Add an exercise to start."}
-          </p>
-          {lastBlock && (
-            <button
-              type="button"
-              onClick={() =>
-                setAdded([...added, { id: crypto.randomUUID(), exerciseId: lastBlock.exerciseId }])
-              }
-              className={ghostButton}
-            >
-              <Icon name="plus" /> Add a set of {nameOf(lastBlock.exerciseId)}
-            </button>
-          )}
+      {shownBlocks.length === 0 && (
+        <article className={`${card} space-y-1`}>
+          <p className="font-display text-2xl font-medium">Nothing to do yet</p>
+          <p className="text-sm text-muted">Add an exercise to start.</p>
         </article>
       )}
-
-      {later.length > 0 && (
-        <section aria-labelledby="then-title">
-          <h2 id="then-title" className={`${sectionTitle} pb-1`}>
-            Then
-          </h2>
-          <ul className="divide-y divide-line border-y border-line">
-            {groups(later).map((group) => {
-              const first = group[0];
-              const exercise = library.get(first.row.exerciseId);
-              const whole = group.length === first.block.rows.length;
-              return (
-                <li key={first.row.id}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setChosen(first.row.id);
-                      setRest((r) => (r ? { ...r, next: label(first.row) } : r));
-                    }}
-                    aria-label={`Do ${nameOf(first.row.exerciseId)} ${whole ? "" : `set ${first.row.label} `}next`}
-                    className="flex min-h-12 w-full items-center gap-3 text-left"
-                  >
-                    <span className="size-7 shrink-0 rounded-full border-[1.5px] border-line-strong" />
-                    <span className="min-w-0 flex-1 truncate text-base">
-                      {nameOf(first.row.exerciseId)}
-                    </span>
-                    <span className="shrink-0 text-sm text-muted tabular-nums">
-                      {prescription(group, exercise, units)}
-                    </span>
-                  </button>
-                  {group.map((item) => failure(item.row.id))}
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      )}
+      {shownBlocks.map((block) => {
+        const goal = goalFor(block.exerciseId);
+        return (
+          <ExerciseLog
+            key={block.exerciseId}
+            block={block}
+            exercise={library.get(block.exerciseId)}
+            units={units}
+            goal={goal}
+            progress={goal ? progressOf(goal, statuses, units) : null}
+            drafts={drafts}
+            asking={ask}
+            failed={failed}
+            actions={actions}
+          />
+        );
+      })}
 
       <div className="flex items-center justify-between">
         <button type="button" onClick={() => setPicking(true)} className={`${ghostButton} -ml-2.5`}>
@@ -584,8 +478,8 @@ function Live({
       <WorkoutBar
         rest={rest}
         now={now}
-        restAfter={next?.row.target?.rest_seconds ?? null}
-        nextLabel={next ? label(next.row) : null}
+        restAfter={next?.target?.rest_seconds ?? null}
+        nextLabel={next ? label(next) : null}
         onRest={setRest}
       />
 

@@ -17,6 +17,7 @@ import type { components } from "@/lib/api.gen";
 export type LiveWorkout = components["schemas"]["LiveWorkoutOut"];
 export type LastTime = components["schemas"]["LastTimeOut"];
 export type LiveSetIn = components["schemas"]["LiveSetIn"];
+export type SetType = RecordedSet["set_type"];
 
 export const IN_PROGRESS = ["workout", "in-progress"] as const;
 
@@ -25,9 +26,10 @@ export type Row = {
   /** The set's ID on the server once ticked: stable for the row. */
   id: string;
   exerciseId: string;
-  /** Its number among the exercise's rows, from 1: matches last time's set. */
-  number: number;
-  /** As the screen numbers it: "W" for a warm-up, else its working set's number. */
+  warmUp: boolean;
+  /** Its number among the exercise's rows of its kind, from 1: matches last time's. */
+  nth: number;
+  /** As the screen numbers it: "W1", "W2" for warm-ups, else its working set's number. */
   label: string;
   target: SetTargetOut | null;
   set: RecordedSet | null;
@@ -46,13 +48,16 @@ export type Added = { id: string; exerciseId: string };
 
 /**
  * The screen's exercises in order: the plan's, then ones only ticked sets
- * have, then ones added here. Each lists its planned sets (with the set that
- * answers each), sets ticked without a plan, then rows added here.
+ * have, then ones added here. Each lists its warm-ups, then its working sets:
+ * planned sets (with the set that answers each), sets ticked without a plan,
+ * then rows added here. A ticked set is the kind it was recorded as; `kinds`
+ * holds the kind chosen for a row not yet ticked.
  */
 export function blocks(
   live: LiveWorkout,
   added: Added[],
   idFor: (targetId: string) => string,
+  kinds: ReadonlyMap<string, SetType> = new Map(),
 ): Block[] {
   const sets = live.session.sets;
   const byTarget = new Map(sets.filter((s) => s.set_target_id).map((s) => [s.set_target_id, s]));
@@ -66,36 +71,42 @@ export function blocks(
   const last = new Map(live.last_time.map((l) => [l.exercise_id, l]));
   return order.map((exerciseId, index) => {
     const plan = planned.find((e) => e.exercise_id === exerciseId) ?? null;
-    const rows: Row[] = [];
-    let working = 0;
-    const push = (id: string, target: SetTargetOut | null, set: RecordedSet | null) => {
-      const warmUp = (target?.set_type ?? set?.set_type) === "warm_up";
-      if (!warmUp) working += 1;
-      rows.push({
-        id,
-        exerciseId,
-        number: rows.length + 1,
-        label: warmUp ? "W" : String(working),
-        target,
-        set,
-        position: index * 100 + rows.length,
-      });
-    };
+    const found: { id: string; target: SetTargetOut | null; set: RecordedSet | null }[] = [];
     for (const target of plan?.sets ?? []) {
       const set = byTarget.get(target.id) ?? null;
-      push(set?.id ?? idFor(target.id), target, set);
+      found.push({ id: set?.id ?? idFor(target.id), target, set });
     }
     for (const set of sets) {
       if (set.exercise_id !== exerciseId) continue;
       if (set.set_target_id && targetIds.has(set.set_target_id)) continue;
-      push(set.id, null, set);
+      found.push({ id: set.id, target: null, set });
     }
     const ticked = new Set(sets.map((s) => s.id));
     for (const a of added) {
-      if (a.exerciseId === exerciseId && !ticked.has(a.id)) push(a.id, null, null);
+      if (a.exerciseId === exerciseId && !ticked.has(a.id)) {
+        found.push({ id: a.id, target: null, set: null });
+      }
     }
+    const kindOf = (r: (typeof found)[number]): SetType =>
+      r.set?.set_type ?? kinds.get(r.id) ?? r.target?.set_type ?? "working";
+    const warm = found.filter((r) => kindOf(r) === "warm_up");
+    const working = found.filter((r) => kindOf(r) !== "warm_up");
+    const rows: Row[] = [
+      ...warm.map((r, i) => ({ ...r, warmUp: true, nth: i + 1, label: `W${i + 1}` })),
+      ...working.map((r, i) => ({ ...r, warmUp: false, nth: i + 1, label: String(i + 1) })),
+    ].map((r, i) => ({ ...r, exerciseId, position: index * 100 + i }));
     return { exerciseId, planned: plan?.sets ?? null, rows, last: last.get(exerciseId) ?? null };
   });
+}
+
+/** Last time's set answering a row: the same kind and number, else that kind's last. */
+export function lastSet(
+  last: LastTime | null,
+  row: Pick<Row, "warmUp" | "nth">,
+): RecordedSet | null {
+  const kind = row.warmUp ? "warm_up" : "working";
+  const same = last?.sets.filter((s) => s.set_type === kind) ?? [];
+  return same.length ? same[Math.min(row.nth, same.length) - 1] : null;
 }
 
 /** What a row's inputs show greyed when empty: the plan's value, else the row before's. */
@@ -131,16 +142,26 @@ function distanceShown(metres: string, units: Units): string {
   return String(Math.round(value * 100) / 100);
 }
 
-/** The plan's values for a row, or the row before's for an added one. */
+/**
+ * The plan's values for a row, or the row before's for an added one. A load
+ * the plan leaves out, such as a warm-up's, reads last time's (#37), as does
+ * an added first row.
+ */
 export function shown(
   row: Row,
   before: Row | undefined,
   exercise: Exercise | undefined,
   units: Units,
+  last: LastTime | null = null,
 ): Shown {
   const t = row.target;
+  const then = lastSet(last, row);
   if (t) {
-    const load = planShown(t.load_kg ?? t.resolved?.load_kg ?? null, exercise);
+    const planned = t.load_kg ?? t.resolved?.load_kg ?? null;
+    const load =
+      planned == null && exercise?.measured_by !== "time" && exercise?.measured_by !== "distance"
+        ? loadShown(then?.load_kg, exercise)
+        : planShown(planned, exercise);
     let amount = "";
     let range = false;
     if (exercise?.measured_by === "time" && t.duration_seconds != null) {
@@ -164,7 +185,14 @@ export function shown(
       range: false,
     };
   }
-  if (before) return { ...shown(before, undefined, exercise, units), range: false };
+  if (before) return { ...shown(before, undefined, exercise, units, last), range: false };
+  if (then) {
+    return {
+      load: loadShown(then.load_kg, exercise),
+      amount: amountOf(then, units, exercise),
+      range: false,
+    };
+  }
   return { load: "", amount: "", range: false };
 }
 
@@ -203,15 +231,15 @@ export function differs(value: string, plan: string, range: boolean): boolean {
   return Number(value) !== Number(plan) && value !== plan;
 }
 
-/** "Last time" for a row: that session's set of the same number, else its last. */
+/** "Last time" for a row: that session's set of the same kind and number. */
 export function lastText(
   last: LastTime | null,
-  number: number,
+  row: Pick<Row, "warmUp" | "nth">,
   exercise: Exercise | undefined,
   units: Units,
 ): string {
-  if (!last?.sets.length) return "–";
-  const set = last.sets[Math.min(number, last.sets.length) - 1];
+  const set = lastSet(last, row);
+  if (!set) return "–";
   return setText(
     { load: loadShown(set.load_kg, exercise), amount: amountOf(set, units, exercise) || "–" },
     exercise,
@@ -235,7 +263,7 @@ export function setToSend(
   if (!amountText) return { ask: "amount" };
   const body: LiveSetIn = {
     exercise_id: row.exerciseId,
-    set_type: row.target?.set_type ?? "working",
+    set_type: row.warmUp ? "warm_up" : "working",
     set_target_id: row.target?.id ?? null,
     position: row.position,
   };
@@ -313,9 +341,6 @@ export function elapsed(startedAt: string, now: number): string {
 /** What was typed in a row; a field never typed is absent, not blank. */
 export type Draft = { load?: string; amount?: string };
 
-/** A row with the row before it (for its pre-filled values) and its exercise's block. */
-export type Item = { row: Row; before: Row | undefined; block: Block };
-
 /** A load as read, not typed: at most one decimal (A12). */
 export function roundLoad(text: string): string {
   const n = Number(text);
@@ -344,27 +369,37 @@ export function setText(
   return load ? `${load} × ${amount}` : amount;
 }
 
-/**
- * What's left of one exercise as a prescription, "3 × 6–8 at 80 kg": its
- * working sets, with the first working set's figures (a warm-up isn't counted).
- */
-export function prescription(group: Item[], exercise: Exercise | undefined, units: Units): string {
-  const working = group.filter((item) => item.row.label !== "W");
-  const lead = working[0] ?? group[0];
-  const plan = shown(lead.row, lead.before, exercise, units);
-  const unit = amountUnit(exercise, units);
-  const amount = `${plan.amount || "–"}${unit && plan.amount ? ` ${unit}` : ""}`;
-  const load = plan.load === "BW" ? "" : loadText(plan.load, exercise);
-  return `${working.length || group.length} × ${amount}${load ? ` at ${load}` : ""}`;
+/** A recorded set as a table cell reads it, its unit in the column's head: "220 × 5", "BW × 8". */
+export function setShort(
+  set: Pick<RecordedSet, "load_kg" | "reps" | "duration_seconds" | "distance_m">,
+  exercise: Exercise | undefined,
+  units: Units,
+): string {
+  const amount = amountOf(set, units, exercise) || "–";
+  const load = loadShown(set.load_kg, exercise);
+  return load ? `${load === "BW" ? load : roundLoad(load)} × ${amount}` : amount;
 }
 
-/** Runs of upcoming rows of one exercise, so Then lists each exercise once. */
-export function groups(items: Item[]): Item[][] {
-  const out: Item[][] = [];
-  for (const item of items) {
-    const last = out[out.length - 1];
-    if (last && last[0].row.exerciseId === item.row.exerciseId) last.push(item);
-    else out.push([item]);
+/**
+ * An exercise's recent sessions as a grid, newest last: one row per set
+ * number of each kind (warm-ups first), a cell per session, `null` where
+ * that session had no such set.
+ */
+export function historyGrid(
+  sessions: { local_date: string; sets: RecordedSet[] }[],
+  exerciseId: string,
+): { warmUp: boolean; nth: number; cells: (RecordedSet | null)[] }[] {
+  const own = sessions.map((s) => s.sets.filter((set) => set.exercise_id === exerciseId));
+  const rows = [];
+  for (const kind of ["warm_up", "working"] as const) {
+    const count = Math.max(0, ...own.map((sets) => sets.filter((s) => s.set_type === kind).length));
+    for (let n = 0; n < count; n++) {
+      rows.push({
+        warmUp: kind === "warm_up",
+        nth: n + 1,
+        cells: own.map((sets) => sets.filter((s) => s.set_type === kind)[n] ?? null),
+      });
+    }
   }
-  return out;
+  return rows;
 }

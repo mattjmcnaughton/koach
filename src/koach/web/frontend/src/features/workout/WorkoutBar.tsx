@@ -25,7 +25,7 @@ export function WorkoutBar({
   const { open } = useConversationOpener();
   const { pending, failure } = useTell();
   const bar =
-    "fixed inset-x-0 bottom-0 z-20 pb-safe md:sticky md:bottom-4 md:mx-auto md:max-w-2xl md:rounded-2xl md:pb-0";
+    "fixed inset-x-0 bottom-0 z-20 pb-safe md:sticky md:bottom-4 md:mx-auto md:max-w-5xl md:rounded-2xl md:pb-0";
   if (rest) {
     return (
       <div aria-live="polite" className={`${bar} bg-pine text-on-pine md:shadow-pop`}>

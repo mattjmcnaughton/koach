@@ -2,13 +2,12 @@ import type { SetTargetOut } from "@/features/training/templates";
 import type { Exercise } from "@/features/training/training";
 import { describe, expect, it } from "vitest";
 import {
-  type Item,
   type LiveWorkout,
   type Row,
   blocks,
   differs,
-  groups,
-  prescription,
+  historyGrid,
+  lastText,
   recorded,
   setText,
   setToSend,
@@ -86,7 +85,7 @@ describe("live workout rows", () => {
       [],
       idFor,
     );
-    expect(block.rows.map((r) => r.label)).toEqual(["W", "1", "2"]);
+    expect(block.rows.map((r) => r.label)).toEqual(["W1", "1", "2"]);
     expect(block.rows.map((r) => r.id)).toEqual(["id-w", "id-a", "id-b"]);
   });
 
@@ -123,28 +122,132 @@ describe("live workout rows", () => {
 });
 
 describe("live workout text", () => {
-  const items = (targets: SetTargetOut[]): Item[] => {
-    const [block] = blocks(live(targets), [], (t) => t);
-    return block.rows.map((row, i) => ({ row, before: block.rows[i - 1], block }));
-  };
-
   it("reads a set with its units and at most one decimal", () => {
     expect(setText({ load: "220.46", amount: "5" }, bench, "us")).toBe("220.5 lb × 5");
     expect(setText({ load: "BW", amount: "8" }, bench, "us")).toBe("BW × 8");
     const run = { ...bench, measured_by: "distance" } as Exercise;
     expect(setText({ load: "", amount: "5" }, run, "metric")).toBe("5 km");
   });
+});
 
-  it("counts working sets only, with the first working set's figures", () => {
-    // A 20 kg warm-up of 10 leads three working sets of 5 at 175 lb.
-    const warm = target("w", { set_type: "warm_up", reps_min: 10, reps_max: 10, load_kg: "20" });
-    const rows = items([warm, target("a"), target("b"), target("c")]);
-    expect(prescription(rows, bench, "us")).toBe("3 × 5 at 175 lb");
+// Sets as the server returns them; 45 lb is 20.41 kg, 135 lb 61.23 kg.
+const done = (id: string, set_type: "warm_up" | "working", load_kg: string, reps: number) =>
+  ({
+    id,
+    exercise_id: "bench",
+    set_type,
+    reps,
+    load_kg,
+    duration_seconds: null,
+    distance_m: null,
+    effort: null,
+    estimated_one_rep_max_kg: null,
+    set_target_id: null,
+  }) as LiveWorkout["session"]["sets"][number];
+
+describe("warm-ups", () => {
+  const lastTime = {
+    exercise_id: "bench",
+    local_date: "2026-12-03",
+    sets: [
+      done("l1", "warm_up", "20.41165665", 10),
+      done("l2", "warm_up", "61.23496995", 5),
+      done("l3", "working", "77.11070290", 5),
+      done("l4", "working", "77.11070290", 4),
+    ],
+  };
+  const withLast = (targets: SetTargetOut[], sets: LiveWorkout["session"]["sets"] = []) =>
+    ({ ...live(targets, sets), last_time: [lastTime] }) as LiveWorkout;
+
+  it("lists warm-ups first as W1, W2, whatever order they were ticked in", () => {
+    // A warm-up added after the working sets, and one ticked as a warm-up.
+    const [block] = blocks(
+      withLast(
+        [target("w", { set_type: "warm_up" }), target("a")],
+        [done("x", "warm_up", "40", 5)],
+      ),
+      [{ id: "y", exerciseId: "bench" }],
+      (t) => t,
+      new Map([["y", "warm_up"]]),
+    );
+    expect(block.rows.map((r) => [r.id, r.label])).toEqual([
+      ["w", "W1"],
+      ["x", "W2"],
+      ["y", "W3"],
+      ["a", "1"],
+    ]);
   });
 
-  it("groups consecutive rows of one exercise", () => {
-    const rows = items([target("a"), target("b")]);
-    const other = { ...rows[0], row: { ...rows[0].row, exerciseId: "row", id: "x" } };
-    expect(groups([...rows, other]).map((g) => g.length)).toEqual([2, 1]);
+  it("makes a planned working set a warm-up, and sends it as one", () => {
+    const [block] = blocks(
+      withLast([target("a"), target("b")]),
+      [],
+      (t) => t,
+      new Map([["a", "warm_up"]]),
+    );
+    const [warm, work] = block.rows as [Row, Row];
+    expect([warm.label, work.label]).toEqual(["W1", "1"]);
+    const sent = setToSend(
+      warm,
+      { load: "", amount: "" },
+      shown(warm, undefined, bench, "us"),
+      bench,
+      "us",
+    );
+    expect(sent).toMatchObject({ body: { set_type: "warm_up", set_target_id: "a" } });
+  });
+
+  it("compares each set with last time's of the same kind and number", () => {
+    const [block] = blocks(
+      withLast([
+        target("w1", { set_type: "warm_up" }),
+        target("w2", { set_type: "warm_up" }),
+        target("a"),
+        target("b"),
+        target("c"),
+      ]),
+      [],
+      (t) => t,
+    );
+    const texts = block.rows.map((r) => lastText(block.last, r, bench, "us"));
+    // The third working set had no match last time, so it reads the last working set.
+    expect(texts).toEqual(["45 lb × 10", "135 lb × 5", "170 lb × 5", "170 lb × 4", "170 lb × 4"]);
+  });
+
+  it("pre-fills a warm-up's load the plan leaves out from last time's warm-up (#37)", () => {
+    const [block] = blocks(
+      withLast([
+        target("w1", { set_type: "warm_up", load_kg: null }),
+        target("w2", { set_type: "warm_up", load_kg: null }),
+      ]),
+      [],
+      (t) => t,
+    );
+    const [w1, w2] = block.rows as [Row, Row];
+    expect(shown(w1, undefined, bench, "us", block.last).load).toBe("45");
+    expect(shown(w2, w1, bench, "us", block.last).load).toBe("135");
+    // Without last time it stays empty: never guessed.
+    expect(shown(w1, undefined, bench, "us").load).toBe("");
+  });
+});
+
+describe("history grid", () => {
+  it("lines up each session's warm-ups and working sets by number", () => {
+    const older = { local_date: "2026-11-30", sets: [done("a", "working", "100", 5)] };
+    const newer = {
+      local_date: "2026-12-03",
+      sets: [
+        done("b", "warm_up", "60", 5),
+        { ...done("o", "working", "50", 8), exercise_id: "row" },
+        done("c", "working", "102.5", 5),
+        done("d", "working", "102.5", 4),
+      ],
+    };
+    const grid = historyGrid([older, newer], "bench");
+    expect(grid.map((r) => [r.warmUp, r.nth, r.cells.map((c) => c?.id ?? null)])).toEqual([
+      [true, 1, [null, "b"]],
+      [false, 1, ["a", "c"]],
+      [false, 2, [null, "d"]],
+    ]);
   });
 });

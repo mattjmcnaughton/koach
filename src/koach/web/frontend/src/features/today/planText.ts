@@ -175,6 +175,19 @@ export function focusOf(
 ): Focus | null {
   const goal = goals.find((g) => g.id === workout.focus_goal_id);
   if (!goal) return null;
+  return {
+    goal,
+    ...progressOf(goal, statuses, units),
+    today: todaysTarget(workout, goal, library, units),
+  };
+}
+
+/** A goal's best so far and what's left, read live from the log (T71). */
+export function progressOf(
+  goal: Goal,
+  statuses: GoalStatus[],
+  units: Units,
+): { best: string; gap: string } {
   const status = statuses.find((s) => s.goal_id === goal.id);
   const value = status?.value ? Number(status.value.value) : null;
   const threshold = Number(goal.threshold);
@@ -198,7 +211,7 @@ export function focusOf(
       gap = met ? "Holding" : `${number(Math.abs(shown(threshold) - shown(value)))}${what}`.trim();
     }
   }
-  return { goal, best, gap, today: todaysTarget(workout, goal, library, units) };
+  return { best, gap };
 }
 
 function todaysTarget(
