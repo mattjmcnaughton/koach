@@ -441,6 +441,17 @@ async def test_delete_all_my_data_removes_everything_of_that_user_only(
             },
         )
         assert rule.status_code == 200, rule.text
+        # A Report about Koach itself (issue #34).
+        reported = await browser.koach.post(
+            "/api/reports",
+            json={
+                "id": str(uuid4()),
+                "note": "Synthetic: the add row jumps",
+                "screen": "Today",
+                "route": "/today",
+            },
+        )
+        assert reported.status_code == 201, reported.text
     tables = await _user_tables(owner_engine)
     assert {
         "agent_instructions",
@@ -475,6 +486,7 @@ async def test_delete_all_my_data_removes_everything_of_that_user_only(
         "recorded_sets",
         "reflections",
         "reminder_sends",
+        "reports",
         "run_splits",
         "seasons",
         "set_targets",

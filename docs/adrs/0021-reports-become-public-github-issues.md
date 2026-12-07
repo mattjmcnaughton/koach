@@ -1,9 +1,9 @@
 # Reports become public GitHub issues, with only the note, screen and route
 
-**Status:** accepted (2026-12-06) · **Agreed with:** project owner, for filing
-Reports to GitHub ([issue #34](https://github.com/mattjmcnaughton/koach/issues/34),
-approved to build 2026-12-06). Proposed by the AI and awaiting the owner's yes:
-keeping filing on `PERSON_ONLY`, and filing without an idempotency key.
+**Status:** superseded by [ADR 0022](0022-reports-are-kept-as-the-persons-own-data.md)
+(2026-12-07), never deployed. Accepted 2026-12-06 for
+[issue #34](https://github.com/mattjmcnaughton/koach/issues/34); the owner then
+chose to keep reports in Koach instead.
 **Builds on:** ADR 0008 · **Constitution:** 1.9, 3.4, 4.1, 5.4, 5.5, 8.2
 
 The owner keeps finding bugs, ideas and wording fixes while using Koach and

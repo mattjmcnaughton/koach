@@ -9,11 +9,6 @@ export const processors: { name: string; what: string }[] = [
   { name: "Logfire", what: "Keeps model traces, without your messages or photos." },
   // Not health data, but personal: listed anyway (R4 TDD 6.3, ADR 0013).
   { name: "Open-Meteo", what: "Your home city only, for forecasts." },
-  // Only what the person files with Report (ADR 0021).
-  {
-    name: "GitHub",
-    what: "A report you file, as a public issue: its note, screen and route only.",
-  },
   {
     name: "External agents you connect",
     what: "Everything an agent reads goes to that agent's provider.",

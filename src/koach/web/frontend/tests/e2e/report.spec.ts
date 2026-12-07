@@ -1,8 +1,8 @@
 import { type Page, expect, test } from "@playwright/test";
 
-// Report (issue #34): the corner button and Ctrl/⌘ + . open a one-line note that
-// the server files as a public GitHub issue. The e2e app's fake GitHub files
-// every report as #34, so nothing reaches the real repository. Synthetic data only.
+// Report (issue #34, ADR 0022): the corner button and Ctrl/⌘ + . open a one-line
+// note that Koach keeps with the screen and route; You › Reports lists them.
+// Synthetic data only.
 
 async function shot(page: Page, name: string) {
   await page.evaluate(() => document.fonts.ready);
@@ -13,14 +13,14 @@ async function shot(page: Page, name: string) {
   });
 }
 
-test("the corner button files a note with only this screen and route", async ({ page }) => {
+test("the corner button saves a note with only this screen and route", async ({ page }) => {
   await page.goto("/today");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Today");
   await shot(page, "report-button");
 
   await page.getByRole("button", { name: "Report" }).click();
   const sheet = page.getByRole("dialog", { name: "Report" });
-  await expect(sheet.getByText("This becomes a public GitHub issue.")).toBeVisible();
+  await expect(sheet.getByText(/Only you see it/)).toBeVisible();
   await expect(sheet.getByRole("definition")).toHaveText(["Today", "/today"]);
 
   const sent: unknown[] = [];
@@ -29,13 +29,23 @@ test("the corner button files a note with only this screen and route", async ({ 
   });
   await sheet.getByRole("textbox").fill("Synthetic: the add row jumps after saving");
   await shot(page, "report-sheet");
-  await sheet.getByRole("button", { name: "File report" }).click();
+  await sheet.getByRole("button", { name: "Save" }).click();
 
-  await expect(page.getByText("Report filed as issue #34.")).toBeVisible();
+  await expect(page.getByText("Report saved.")).toBeVisible();
   await expect(sheet).toBeHidden();
   expect(sent).toEqual([
-    { note: "Synthetic: the add row jumps after saving", screen: "Today", route: "/today" },
+    {
+      id: expect.any(String),
+      note: "Synthetic: the add row jumps after saving",
+      screen: "Today",
+      route: "/today",
+    },
   ]);
+
+  await page.goto("/you/reports");
+  const listed = page.getByRole("region", { name: "Your reports" });
+  await expect(listed.getByText("Synthetic: the add row jumps after saving").first()).toBeVisible();
+  await shot(page, "report-list");
 });
 
 test("Ctrl + . opens it on any screen, and a failed filing keeps the note", async ({ page }) => {
@@ -47,12 +57,12 @@ test("Ctrl + . opens it on any screen, and a failed filing keeps the note", asyn
 
   await page.route("**/api/reports", (route) =>
     route.fulfill({
-      status: 502,
+      status: 500,
       contentType: "application/json",
       json: {
         error: {
-          code: "report_not_filed",
-          message: "GitHub could not be reached, so the report wasn't filed.",
+          code: "internal_error",
+          message: "Something went wrong.",
           details: [],
         },
       },
@@ -61,8 +71,9 @@ test("Ctrl + . opens it on any screen, and a failed filing keeps the note", asyn
   await sheet.getByRole("textbox").fill("Synthetic: the times don't save");
   await sheet.getByRole("textbox").press("Enter");
   await expect(sheet.getByRole("alert")).toHaveText(
-    "GitHub could not be reached, so the report wasn't filed. Your note is still here.",
+    "That didn't reach Koach. What you typed is still here.",
   );
+  await expect(sheet.getByRole("button", { name: "Save again" })).toBeVisible();
   await expect(sheet.getByRole("textbox")).toHaveValue("Synthetic: the times don't save");
   await shot(page, "report-failed");
 

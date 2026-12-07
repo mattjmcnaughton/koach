@@ -11,6 +11,7 @@ type To =
   | "/you/usual-meals"
   | "/you/progression-rules"
   | "/you/data"
+  | "/you/reports"
   | "/you/profile";
 
 /** A row in You that opens one of its screens, with a one-line summary of it. */

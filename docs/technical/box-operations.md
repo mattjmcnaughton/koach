@@ -74,11 +74,6 @@ deployment `koach`). Changes apply on the next deploy.
   invalidates every Device: each browser subscribes again on its next launch,
   so a reminder can be missed until the person opens Koach. Notification links
   use `PUBLIC_ORIGIN`.
-- `GITHUB_REPORT_TOKEN`: the token Report files public issues with (ADR 0021),
-  a fine-grained GitHub token for `mattjmcnaughton/koach` only, with
-  Repository permissions › Issues set to Read and write and nothing else.
-  Without it Report answers that reports aren't set up. Anyone who reads the
-  Box's environment can open issues with it, so give it no other permission.
 
 ## Model keys
 

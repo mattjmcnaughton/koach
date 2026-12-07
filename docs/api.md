@@ -748,14 +748,14 @@ a day, from its time to 2 hours after, and only when something is missing.
 
 ## Report (issue #34)
 
-Browser only, with the sign-in rules above, and on `PERSON_ONLY`: the service
-refuses any agent actor (`403 browser_only`), because the issue is public
-(ADR 0021). The server files the issue with `GITHUB_REPORT_TOKEN`, which never
-reaches the browser, and keeps no copy.
+Browser only, with the sign-in rules above, and on `PERSON_ONLY`: the services
+refuse any agent actor (`403 browser_only`). A Report is the person's own data
+(ADR 0022): only they list it, and nothing leaves Koach.
 
 | Operation | Method and path | Who | Repeat-safe |
 | --------- | --------------- | --- | ----------- |
-| File a report | POST `/api/reports` `{note, screen, route}` → `201 {number, url}` | person, browser only | **No:** each call files a new public issue. `note` is one line of 1 to 280 characters; `screen` is a screen's name such as `You › Reminders` and `route` a route template such as `/week/log`, both without digits; any other field is `422`. The issue holds only these three. `503 reports_not_set_up` without a token; `502 report_not_filed` when GitHub refuses or cannot be reached |
+| File a report | POST `/api/reports` `{id, note, screen, route}` → `201 {id, note, screen, route, created_at}` | person, browser only | `id` is client-chosen: the same body again returns the original, other input is `409 conflict`. `note` is one line of 1 to 280 characters; `screen` is a screen's name such as `You › Reminders` and `route` a route template such as `/week/log`, both without digits; any other field is `422` |
+| List reports | GET `/api/reports` → `{reports: [...]}` | person, browser only | A read: the caller's latest 200, newest first |
 
 ## Off days (T42)
 

@@ -8203,28 +8203,14 @@
         "title": "RemindersOut",
         "type": "object"
       },
-      "ReportFiled": {
-        "description": "The public GitHub issue the report became.",
-        "properties": {
-          "number": {
-            "title": "Number",
-            "type": "integer"
-          },
-          "url": {
-            "title": "Url",
-            "type": "string"
-          }
-        },
-        "required": [
-          "number",
-          "url"
-        ],
-        "title": "ReportFiled",
-        "type": "object"
-      },
       "ReportIn": {
         "additionalProperties": false,
         "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
           "note": {
             "maxLength": 280,
             "minLength": 1,
@@ -8244,11 +8230,64 @@
           }
         },
         "required": [
+          "id",
           "note",
           "screen",
           "route"
         ],
         "title": "ReportIn",
+        "type": "object"
+      },
+      "ReportOut": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "route": {
+            "title": "Route",
+            "type": "string"
+          },
+          "screen": {
+            "title": "Screen",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "note",
+          "screen",
+          "route",
+          "created_at"
+        ],
+        "title": "ReportOut",
+        "type": "object"
+      },
+      "ReportsOut": {
+        "description": "The person's latest 200 reports, newest first.",
+        "properties": {
+          "reports": {
+            "items": {
+              "$ref": "#/components/schemas/ReportOut"
+            },
+            "title": "Reports",
+            "type": "array"
+          }
+        },
+        "required": [
+          "reports"
+        ],
+        "title": "ReportsOut",
         "type": "object"
       },
       "ResolvedLoadOut": {
@@ -18384,8 +18423,38 @@
       }
     },
     "/api/reports": {
+      "get": {
+        "description": "The person's latest 200 reports, newest first.",
+        "operationId": "list_reports_api_reports_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List Reports",
+        "tags": [
+          "reports"
+        ]
+      },
       "post": {
-        "description": "File a one-line note, with the screen's name and route, as a public issue\nin Koach's GitHub repository. Nothing else is attached, and Koach keeps no\ncopy. Each call files a new issue.",
+        "description": "Keep a one-line note about Koach, with the screen's name and route.\n\nNothing else is attached, and only the person who filed it lists it.\nFiling again with the same `id` returns the original; other input is 409.",
         "operationId": "file_report_api_reports_post",
         "requestBody": {
           "content": {
@@ -18402,7 +18471,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ReportFiled"
+                  "$ref": "#/components/schemas/ReportOut"
                 }
               }
             },

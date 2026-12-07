@@ -511,8 +511,9 @@ async def test_every_person_only_service_refuses_an_agent_actor(
         "DELETE /api/push-devices/{device_id}": lambda: reminders.remove_device(
             sessions, agent, uuid4()
         ),
+        "GET /api/reports": lambda: reports.list_reports(sessions, agent),
         "POST /api/reports": lambda: reports.file_report(
-            agent, note="Post this publicly.", screen="Today", route="/today"
+            sessions, agent, uuid4(), note="File this.", screen="Today", route="/today"
         ),
         "POST /api/delete-all-my-data": lambda: delete_all_my_data(
             sessions,

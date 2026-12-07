@@ -16,6 +16,7 @@ from koach.models import (  # noqa: F401
     progression_rules,
     reflections,
     reminders,
+    reports,
     seasons,
     sign_ins,
     suggestion_runs,

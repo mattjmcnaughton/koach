@@ -444,9 +444,10 @@ PERSON_ONLY: dict[str, str] = {
     "PUT /api/reminders": "reminders",
     "POST /api/push-devices": "reminders",
     "DELETE /api/push-devices/{device_id}": "reminders",
-    # Report files a public GitHub issue (ADR 0021): an agent could copy health
-    # data from the conversation into it, so only the person files one.
-    "POST /api/reports": "public report",
+    # Reports are the person's notes about Koach itself, filed and read in
+    # the browser, as accanto and aleph keep their bug reports (ADR 0022).
+    "GET /api/reports": "report",
+    "POST /api/reports": "report",
 }
 """Operations no agent reaches, in any mode, and why (ADR 0008, TDD 8).
 

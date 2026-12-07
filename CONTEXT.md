@@ -135,7 +135,7 @@ One browser or Home Screen app where the person allowed Notifications; stored in
 _Avoid_: Subscription, endpoint, push device
 
 **Report**:
-A one-line note about Koach itself, such as a bug or an idea, that the person files from any screen. It becomes a public GitHub issue holding only the note, the screen's name and its route; Koach keeps no copy (ADR 0021).
+A one-line note about Koach itself, such as a bug or an idea, that the person files from any screen. Koach keeps it as the person's own data, with only the note, the screen's name and its route, and only they see it, in You › Reports (ADR 0022).
 _Avoid_: Bug report, feedback, ticket
 
 ### Plans

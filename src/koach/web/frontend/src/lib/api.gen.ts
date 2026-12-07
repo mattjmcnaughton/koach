@@ -1792,13 +1792,18 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    get?: never;
+    /**
+     * List Reports
+     * @description The person's latest 200 reports, newest first.
+     */
+    get: operations["list_reports_api_reports_get"];
     put?: never;
     /**
      * File Report
-     * @description File a one-line note, with the screen's name and route, as a public issue
-     *     in Koach's GitHub repository. Nothing else is attached, and Koach keeps no
-     *     copy. Each call files a new issue.
+     * @description Keep a one-line note about Koach, with the screen's name and route.
+     *
+     *     Nothing else is attached, and only the person who filed it lists it.
+     *     Filing again with the same `id` returns the original; other input is 409.
      */
     post: operations["file_report_api_reports_post"];
     delete?: never;
@@ -5070,24 +5075,46 @@ export interface components {
       /** Workout At */
       workout_at: string | null;
     };
-    /**
-     * ReportFiled
-     * @description The public GitHub issue the report became.
-     */
-    ReportFiled: {
-      /** Number */
-      number: number;
-      /** Url */
-      url: string;
-    };
     /** ReportIn */
     ReportIn: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
       /** Note */
       note: string;
       /** Route */
       route: string;
       /** Screen */
       screen: string;
+    };
+    /** ReportOut */
+    ReportOut: {
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Note */
+      note: string;
+      /** Route */
+      route: string;
+      /** Screen */
+      screen: string;
+    };
+    /**
+     * ReportsOut
+     * @description The person's latest 200 reports, newest first.
+     */
+    ReportsOut: {
+      /** Reports */
+      reports: components["schemas"]["ReportOut"][];
     };
     /**
      * ResolvedLoadOut
@@ -10833,6 +10860,35 @@ export interface operations {
       };
     };
   };
+  list_reports_api_reports_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReportsOut"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
   file_report_api_reports_post: {
     parameters: {
       query?: never;
@@ -10852,7 +10908,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["ReportFiled"];
+          "application/json": components["schemas"]["ReportOut"];
         };
       };
       /** @description Validation Error */

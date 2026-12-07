@@ -78,10 +78,6 @@ class Settings(BaseSettings):
     # Reminders over Web Push (T79): the VAPID private key, a P-256 scalar in
     # base64url. Without it Koach sends no push and You › Reminders says so.
     vapid_private_key: SecretStr = SecretStr("")
-    # Report (issue #34, ADR 0021): a GitHub token that may only create issues
-    # in this repository. Without it Report answers 503 reports_not_set_up.
-    github_report_token: SecretStr = SecretStr("")
-    github_report_repository: str = "mattjmcnaughton/koach"
 
     # Refusals must not echo secrets such as the database password.
     model_config = {

@@ -1,13 +1,13 @@
-import { ApiError, apiFetch } from "@/lib/api";
-import { FailureNote, Field, Sheet, failureText, inputClass, toast } from "@/ui";
-import { useMutation } from "@tanstack/react-query";
+import { apiFetch } from "@/lib/api";
+import { FailureNote, Field, Sheet, failureText, inputClass, saveLabel, toast } from "@/ui";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useMatches } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 
-// Report (issue #34, ADR 0021), after accanto's features/bugReport and aleph's
+// Report (issue #34, ADR 0022), after accanto's features/bugReport and aleph's
 // report-bug.tsx: a button in the corner of every signed-in screen, and Ctrl/⌘ + .,
-// open a one-line note. The server files it as a public GitHub issue with this
-// screen's name and route, and nothing else; the token never reaches the browser.
+// open a one-line note. Koach keeps it as the person's own data, with this
+// screen's name and route and nothing else; You › Reports lists them.
 
 /** Each screen's name, as its title reads; the route is the template, never the URL. */
 const SCREENS: Record<string, string> = {
@@ -25,7 +25,9 @@ const SCREENS: Record<string, string> = {
   "/you/model-key": "You › Model key",
   "/you/profile": "You › Profile and calories",
   "/you/progression-rules": "You › Progression rules",
+  "/you/off-days": "You › Off days",
   "/you/reminders": "You › Reminders",
+  "/you/reports": "You › Reports",
   "/you/skills": "You › Skills",
   "/you/usual-meals": "You › Usual meals",
 };
@@ -34,6 +36,13 @@ const MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator
 const SHORTCUT = MAC ? "⌘ ." : "Ctrl .";
 
 /** Where the person is: the leaf route's template and its screen's name. */
+export const reportsKey = ["reports"] as const;
+/** The person's reports, for You's row and You › Reports. */
+export const reportsQuery = {
+  queryKey: reportsKey,
+  queryFn: () => apiFetch("/api/reports"),
+};
+
 export function useHere(): { route: string; screen: string } {
   const route = useMatches({ select: (matches) => matches[matches.length - 1]?.fullPath ?? "/" });
   const path = route.length > 1 ? route.replace(/\/$/, "") : route;
@@ -101,32 +110,28 @@ export function ReportButton({ workout }: { workout: boolean }) {
 function ReportSheet({ onClose }: { onClose: () => void }) {
   const here = useHere();
   const [note, setNote] = useState("");
+  // One ID per sheet: saving again after a failure can't keep it twice (3.4).
+  const [id] = useState(() => crypto.randomUUID());
+  const queryClient = useQueryClient();
   const file = useMutation({
     mutationFn: () =>
       apiFetch("/api/reports", {
         method: "post",
-        body: { note: note.trim(), screen: here.screen, route: here.route },
+        body: { id, note: note.trim(), screen: here.screen, route: here.route },
       }),
-    onSuccess: (issue) => {
-      toast(`Report filed as issue #${issue.number}.`);
+    onSuccess: () => {
+      toast("Report saved.");
+      void queryClient.invalidateQueries({ queryKey: reportsKey });
       onClose();
     },
   });
-  // GitHub's failures say so in Koach's words; the note stays for another try.
-  const failure =
-    file.error instanceof ApiError &&
-    ["reports_not_set_up", "report_not_filed"].includes(file.error.code)
-      ? `${file.error.message} Your note is still here.`
-      : file.error
-        ? failureText(file.error)
-        : null;
   return (
     <Sheet
       title="Report"
       busy={file.isPending}
       onClose={onClose}
       onSubmit={() => note.trim() && !file.isPending && file.mutate()}
-      submitLabel={file.isPending ? "Filing…" : "File report"}
+      submitLabel={saveLabel("Save", file.isPending, file.error)}
     >
       <Field label="What happened, or what should change?">
         {(id) => (
@@ -144,11 +149,9 @@ function ReportSheet({ onClose }: { onClose: () => void }) {
         )}
       </Field>
       <div className="space-y-1.5 rounded-2xl bg-cream px-3 py-3 text-sm">
-        <p className="font-semibold">This becomes a public GitHub issue.</p>
         <p className="text-muted">
-          Anyone can read it. Koach attaches only your note, this screen and its route, never your
-          name, email or anything you've logged. Leave out health details you wouldn't post
-          publicly.
+          Saved to Koach with this screen and its route, and nothing else. Only you see it, in You ›
+          Reports.
         </p>
         <dl className="grid grid-cols-[auto_1fr] gap-x-3 pt-1 text-xs">
           <dt className="text-muted">Screen</dt>
@@ -157,7 +160,7 @@ function ReportSheet({ onClose }: { onClose: () => void }) {
           <dd className="font-mono">{here.route}</dd>
         </dl>
       </div>
-      {failure && <FailureNote>{failure}</FailureNote>}
+      {file.error != null && <FailureNote>{failureText(file.error)}</FailureNote>}
     </Sheet>
   );
 }

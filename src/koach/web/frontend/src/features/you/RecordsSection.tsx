@@ -2,6 +2,7 @@ import { usualMealsQuery } from "@/features/food/food";
 import { type Units, bodyWeightsQuery, formatValue, todayIn } from "@/features/log/measurements";
 import { useWeeklyOffDays, weeklySummary } from "@/features/off-days/offDays";
 import { useRules } from "@/features/progression/rules";
+import { reportsQuery } from "@/features/report/ReportButton";
 import { shortDate } from "@/features/season/format";
 import { apiFetch } from "@/lib/api";
 import { card } from "@/ui";
@@ -24,6 +25,7 @@ export function RecordsSection() {
   const weekly = useWeeklyOffDays();
   const usual = useQuery(usualMealsQuery);
   const rules = useRules();
+  const reports = useQuery(reportsQuery);
   const byActivity = (rules.data?.rules ?? []).filter((r) => r.scope.kind === "activity_type");
   return (
     <section aria-labelledby="keeps-title" className={`${card} p-2`}>
@@ -54,6 +56,13 @@ export function RecordsSection() {
           to="/you/reminders"
           title="Reminders"
           summary={summaryOf(reminders, () => remindersSummary(reminders.data ?? {}))}
+        />
+        <LinkRow
+          to="/you/reports"
+          title="Reports"
+          summary={summaryOf(reports, () =>
+            count(reports.data?.reports.length ?? 0, "report", "reports"),
+          )}
         />
         <LinkRow
           to="/you/data"
