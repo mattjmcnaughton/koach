@@ -7,12 +7,12 @@ on:
 # The workflow only reads the repository; it publishes and deploys nothing.
 permissions:
   contents: read
-# A newer push to a pull request replaces its older run. Each commit on main gets
-# its own group, so none is cancelled, even while queued, and every commit the
-# queue lands has its own result.
+# A newer push replaces the older run on the same ref, on main as on a pull
+# request: only the latest commit's result matters, so a superseded run is
+# cancelled even while in progress.
 concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 # The checks of `just gate-expensive`, split into jobs that run in parallel. The
 # `gate` job at the end is their combined result.
 jobs:
