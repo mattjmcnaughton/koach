@@ -111,7 +111,7 @@ metric as a decimal string, with `estimated` naming the values that are estimate
 
 | Operation | Method and path | Who | Repeat-safe |
 | --------- | --------------- | --- | ----------- |
-| Read the log | GET `/api/entries?from=&to=` → `{entries}` | person; agents (`list_entries`) | A read. Dates inclusive, at most a year apart; deleted entries are absent |
+| Read the log | GET `/api/entries?from=&to=` → `{entries}` | person; agents (`list_entries`) | A read. Dates inclusive, at most a year apart; deleted entries are absent. Optional `measurement_kind` keeps only that kind's measurements, and `limit` (1–50) only the newest that many, still oldest first |
 | Read an entry | GET `/api/entries/{id}` | person; agents (`read_entry`) | A read; another User's or a deleted entry is `404` |
 | Record a measurement | POST `/api/measurements` `{id, kind, local_date, local_time?, value?}` | person; agents (`record_entry`) | The client-chosen `id`: repeating returns the original, different input is `409 conflict`. Steps and sleep are a day's total (LOG-5): recording one for a date that has one replaces it, and two at once leave one. Body weight can be recorded several times a day |
 | Edit a measurement | PATCH `/api/measurements/{id}` `{local_date?, local_time?, value?}` | person; agents (`edit_measurement`) | Sets what is given; setting it again changes nothing. The person's value clears its estimate mark. Moving a day total onto a date that has one is `409 conflict` |

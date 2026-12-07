@@ -14037,7 +14037,7 @@
     },
     "/api/entries": {
       "get": {
-        "description": "The User's entries dated `from` to `to` inclusive, oldest first.",
+        "description": "The User's entries dated `from` to `to` inclusive, oldest first: only\nmeasurements of `measurement_kind`, and only the newest `limit`, if given.",
         "operationId": "read_entries_api_entries_get",
         "parameters": [
           {
@@ -14058,6 +14058,45 @@
               "format": "date",
               "title": "To",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "measurement_kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "steps",
+                    "sleep",
+                    "body_weight"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Measurement Kind"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 50,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Limit"
             }
           }
         ],

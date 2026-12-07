@@ -13,6 +13,7 @@ from fastapi import APIRouter, Query, Response, status
 from fastapi.exceptions import RequestValidationError
 
 from koach.dependencies import CurrentUserDep, Sessions
+from koach.domain.measurements import MeasurementKind
 from koach.dtos.entries import (
     EntriesOut,
     EntryGoalsIn,
@@ -55,14 +56,19 @@ async def read_entries(
     response: Response,
     start: Annotated[date, Query(alias="from")],
     end: Annotated[date, Query(alias="to")],
+    measurement_kind: MeasurementKind | None = None,
+    limit: Annotated[int | None, Query(ge=1, le=50)] = None,
 ) -> EntriesOut:
-    """The User's entries dated `from` to `to` inclusive, oldest first."""
+    """The User's entries dated `from` to `to` inclusive, oldest first: only
+    measurements of `measurement_kind`, and only the newest `limit`, if given."""
     if end < start or end - start > _MAX_SPAN:
         raise RequestValidationError(
             [{"loc": ("query", "to"), "msg": "on or after from, at most a year later"}]
         )
     response.headers["Cache-Control"] = "no-store"
-    found = await entries.list_entries(sessions, user.user_id, start, end)
+    found = await entries.list_entries(
+        sessions, user.user_id, start, end, measurement_kind, limit
+    )
     return EntriesOut(entries=[entry_out(recorded) for recorded in found])
 
 

@@ -289,10 +289,15 @@ async def list_entries(
     user_id: UUID,
     start: date,
     end: date,
+    measurement_kind: MeasurementKind | None = None,
+    limit: int | None = None,
 ) -> list[RecordedEntry]:
-    """The User's live entries dated `start` to `end`, oldest first (LOG-1)."""
+    """The User's live entries dated `start` to `end`, oldest first (LOG-1):
+    only measurements of `measurement_kind` and the newest `limit`, if given."""
     async with sessions() as session:
-        entries = await EntryRepository(session, user_id).between(start, end)
+        entries = await EntryRepository(session, user_id).between(
+            start, end, measurement_kind, limit
+        )
         return await recorded_entries(session, user_id, entries)
 
 

@@ -80,17 +80,25 @@ def entry_outcome(recorded: entries.RecordedEntry) -> ToolOutcome:
 
 
 class ListEntriesIn(ToolInput):
-    """Entries dated `start` to `end` inclusive, at most a year apart."""
+    """Entries dated `start` to `end` inclusive, at most a year apart: only
+    measurements of `measurement_kind`, and only the newest `limit`, if given."""
 
     start: date
     end: date
+    measurement_kind: MeasurementKind | None = None
+    limit: int | None = Field(default=None, ge=1, le=50)
 
 
 async def _list_entries(context: ToolCallContext, body: ListEntriesIn) -> ToolOutcome:
     if body.end < body.start or body.end - body.start > MAX_SPAN:
         raise ToolInputError("end is on or after start, at most a year later.")
     found = await entries.list_entries(
-        context.sessions, context.actor.user_id, body.start, body.end
+        context.sessions,
+        context.actor.user_id,
+        body.start,
+        body.end,
+        body.measurement_kind,
+        body.limit,
     )
     return ToolOutcome(
         reply=log_reply(entries=[entry_out(recorded) for recorded in found]),

@@ -2,6 +2,7 @@ import { MeasurementSheet } from "@/features/log/MeasurementSheet";
 import {
   type Entry,
   type Units,
+  WEIGHTS_SHOWN,
   bodyWeightsQuery,
   formatValue,
   todayIn,
@@ -10,8 +11,6 @@ import { shortDate } from "@/features/season/format";
 import { apiFetch } from "@/lib/api";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-
-const SHOWN = 5;
 
 /** Body weight measurements, newest first, with Weigh in (ACC-4). */
 export function BodyWeightSection() {
@@ -78,7 +77,7 @@ function Weights({ today, units }: { today: string; units: Units }) {
         <p className="mt-1 text-sm text-muted">No weight recorded in the last year.</p>
       ) : (
         <ul className="-mx-2 mt-1">
-          {[latest, ...earlier.slice(0, SHOWN - 1)].map((entry, index) => (
+          {[latest, ...earlier.slice(0, WEIGHTS_SHOWN - 1)].map((entry, index) => (
             <li key={entry.id}>
               <button
                 type="button"

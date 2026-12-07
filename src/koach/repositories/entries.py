@@ -28,24 +28,47 @@ class EntryRepository(UserRepository[Entry]):
             self.select().where(Entry.id == entry_id).with_for_update(read=True)
         )
 
-    async def between(self, start: date, end: date) -> Sequence[Entry]:
-        """Live entries dated `start` to `end`, oldest first.
+    async def between(
+        self,
+        start: date,
+        end: date,
+        measurement_kind: MeasurementKind | None = None,
+        limit: int | None = None,
+    ) -> Sequence[Entry]:
+        """Live entries dated `start` to `end`, oldest first: only measurements
+        of `measurement_kind` when given, and only the newest `limit` when given.
 
         A training session in progress is not in the log until it is finished
         (T74): Today, Week, the agent's reads and the log leave it out.
         """
-        return (
-            await self.session.scalars(
-                self.select()
-                .where(Entry.local_date.between(start, end), ~in_progress())
-                .order_by(
-                    Entry.local_date,
-                    Entry.local_time.nulls_last(),
-                    Entry.created_at,
-                    Entry.id,
+        query = self.select().where(
+            Entry.local_date.between(start, end), ~in_progress()
+        )
+        if measurement_kind is not None:
+            query = query.where(
+                exists().where(
+                    Measurement.id == Entry.id,
+                    Measurement.user_id == Entry.user_id,
+                    Measurement.kind == measurement_kind,
+                    Measurement.deleted_at.is_(None),
                 )
             )
-        ).all()
+        if limit is None:
+            oldest_first = query.order_by(
+                Entry.local_date,
+                Entry.local_time.nulls_last(),
+                Entry.created_at,
+                Entry.id,
+            )
+            return (await self.session.scalars(oldest_first)).all()
+        # The same order reversed, cut to the newest, then turned back.
+        newest = query.order_by(
+            Entry.local_date.desc(),
+            Entry.local_time.desc().nulls_first(),
+            Entry.created_at.desc(),
+            Entry.id.desc(),
+        ).limit(limit)
+        return list(reversed((await self.session.scalars(newest)).all()))
 
 
 def in_progress():

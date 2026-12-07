@@ -494,7 +494,8 @@ export interface paths {
     };
     /**
      * Read Entries
-     * @description The User's entries dated `from` to `to` inclusive, oldest first.
+     * @description The User's entries dated `from` to `to` inclusive, oldest first: only
+     *     measurements of `measurement_kind`, and only the newest `limit`, if given.
      */
     get: operations["read_entries_api_entries_get"];
     put?: never;
@@ -7627,6 +7628,8 @@ export interface operations {
       query: {
         from: string;
         to: string;
+        measurement_kind?: ("steps" | "sleep" | "body_weight") | null;
+        limit?: number | null;
       };
       header?: never;
       path?: never;

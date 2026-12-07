@@ -6,7 +6,8 @@ catalog (T19) will.
 """
 
 import asyncio
-from datetime import date
+import json
+from datetime import date, timedelta
 from decimal import Decimal
 from uuid import UUID, uuid4
 
@@ -20,6 +21,7 @@ from koach.services import entries
 from koach.services.entries import Quantity
 from koach.services.unit_of_work import Actor
 from tests.integration import test_auth
+from tests.integration.test_progress import _statements
 
 _scalar = test_auth._scalar
 _sign_in_settings = test_auth._sign_in_settings
@@ -185,6 +187,54 @@ async def test_sleep_belongs_to_the_wake_day_and_weight_can_repeat(browsers):
     await ada.koach.post("/api/measurements", json=again)
     sleeps = [e for e in await _day(ada, SUNDAY) if e["measurement"]["kind"] == "sleep"]
     assert [e["measurement"]["value"] for e in sleeps] == ["8"]
+
+
+async def test_the_newest_weights_read_the_same_however_long_the_log(
+    browsers, app_engine
+):
+    # You lists the newest body weights; a year of other entries must not
+    # make that read bigger or slower to query.
+    ada, _ = await _signed_in(browsers)
+
+    async def weigh(day: str, time: str | None, kg: str) -> str:
+        entry_id = str(uuid4())
+        body = {
+            "id": entry_id,
+            "kind": "body_weight",
+            "local_date": day,
+            "local_time": time,
+            "value": {"value": kg, "unit": "kg"},
+        }
+        assert (await ada.koach.post("/api/measurements", json=body)).is_success
+        return entry_id
+
+    older = await weigh("2026-11-20", "07:00:00", "86.0")
+    morning = await weigh("2026-11-29", "07:00:00", "84.2")
+    untimed = await weigh("2026-11-29", None, "84.9")
+    wednesday = await weigh("2026-11-25", None, "85.1")
+    year = {"from": "2025-11-30", "to": "2026-11-29"}
+    newest = {**year, "measurement_kind": "body_weight", "limit": "3"}
+
+    async def read() -> tuple[bytes, int]:
+        with _statements(app_engine) as seen:
+            response = await ada.koach.get("/api/entries", params=newest)
+        assert response.status_code == 200, response.text
+        return response.content, len(seen)
+
+    # Oldest first; within the 29th an entry without a time comes last (LOG-1).
+    body, cost = await read()
+    entries_read = [e["id"] for e in json.loads(body)["entries"]]
+    assert entries_read == [wednesday, morning, untimed]
+    assert older not in entries_read
+    for back in range(200):
+        steps = {
+            "id": str(uuid4()),
+            "kind": "steps",
+            "local_date": (SUNDAY - timedelta(days=back)).isoformat(),
+            "value": {"value": "5000", "unit": "count"},
+        }
+        assert (await ada.koach.post("/api/measurements", json=steps)).is_success
+    assert await read() == (body, cost)
 
 
 async def test_estimate_marks_follow_who_wrote(browsers, sessions):

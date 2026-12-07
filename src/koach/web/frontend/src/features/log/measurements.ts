@@ -78,18 +78,27 @@ export function newestFirstByDate(entries: Entry[]): Entry[] {
   return newestFirst(entries).sort((a, b) => b.local_date.localeCompare(a.local_date));
 }
 
+/** How many body weights You's list shows. */
+export const WEIGHTS_SHOWN = 5;
+
 /**
- * The year of body weights up to `today`, newest first: You's list reads it,
- * the longest span /api/entries returns.
+ * The newest body weights in the year up to `today`, the longest span
+ * /api/entries returns, newest first. The server sends only those You shows,
+ * not the year's whole log.
  */
 export function bodyWeightsQuery(today: string) {
   const day = new Date(`${today}T00:00:00Z`);
   day.setUTCDate(day.getUTCDate() - 365);
   const from = day.toISOString().slice(0, 10);
+  const query = {
+    from,
+    to: today,
+    measurement_kind: "body_weight",
+    limit: String(WEIGHTS_SHOWN),
+  };
   return {
-    queryKey: ["entries", from, today],
-    queryFn: () => apiFetch("/api/entries", { query: { from, to: today } }),
-    select: (data: { entries: Entry[] }) =>
-      newestFirstByDate(data.entries.filter((e) => e.measurement?.kind === "body_weight")),
+    queryKey: ["entries", query],
+    queryFn: () => apiFetch("/api/entries", { query }),
+    select: (data: { entries: Entry[] }) => newestFirstByDate(data.entries),
   };
 }
