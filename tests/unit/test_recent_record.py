@@ -82,6 +82,44 @@ def test_periods_before_the_habit_started_have_no_mark():
     assert _marks(week, started=WED) == [None, None, None, "not_recorded"]
 
 
+class _Walked(list):
+    """A list that counts the items every walk over it visits."""
+
+    visits = 0
+
+    def __iter__(self):
+        for item in super().__iter__():
+            self.visits += 1
+            yield item
+
+
+def test_a_year_of_periods_reads_the_log_in_time_that_grows_with_the_log():
+    # A streak reads up to 366 days from one log of a year of meals (T87).
+    # Each day has 0, 1 or 2 meals of 5 g fibre, by the day's ordinal.
+    fibre = HabitRule("day", "amount", "nutrient", nutrient="fibre_g")
+    days = [date.fromordinal(WED.toordinal() - n) for n in range(366)]
+    meals = _Walked(
+        MealFact(day, totals={"fibre_g": Decimal(5)})
+        for day in days
+        for _ in range(day.toordinal() % 3)
+    )
+    record = recent_record(
+        fibre, WED, started_on=days[-1], ended_on=None,
+        target_on=lambda _: Target(Decimal(10), "at_least"), answer_for=lambda _: None,
+        log=Log(meals=meals), today=WED, count=366,
+    )  # fmt: skip
+    # 25 Nov 2026 is ordinal 739945: 1 meal, 5 g; the 24th none; the 23rd 2
+    # meals, 10 g.
+    assert [p.reading and p.reading.value for p in record[-3:]] == [
+        Decimal(10),
+        None,
+        Decimal(5),
+    ]
+    assert [p.mark for p in record[-3:]] == ["reached", "not_recorded", "recorded"]
+    # Reading period by period from the whole log would walk it 366 times.
+    assert meals.visits <= 2 * len(meals)
+
+
 def test_a_removed_habit_has_no_mark_from_the_day_it_ended():
     rule = HabitRule("day", "check_in")
     # Removed on Tuesday: shows through Monday (D2).

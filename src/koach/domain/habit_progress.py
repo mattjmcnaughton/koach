@@ -19,11 +19,12 @@ never stored (1.6). In order:
    sum. It is green only once it meets an at-least target.
 """
 
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from decimal import Decimal
+from functools import cached_property
 from typing import Literal
 
 from koach.domain.seasons import (
@@ -121,6 +122,46 @@ class Log:
     reflections: Sequence[date] = ()
     # The User's off days over those dates (PLAN-9).
     off_days: Collection[date] = frozenset()
+
+    def within(self, first: date, last: date) -> "Log":
+        """The entries dated `first` to `last`, with every off day kept.
+
+        A streak reads up to a year of periods from one Log; picking each
+        period's days from an index keeps that linear in the log, not the log
+        times the periods.
+        """
+        days = self._days
+        picked = [
+            days[day]
+            for offset in range((last - first).days + 1)
+            if (day := first + timedelta(days=offset)) in days
+        ]
+        return Log(
+            training=[t for log in picked for t in log.training],
+            meals=[m for log in picked for m in log.meals],
+            drinks=[d for log in picked for d in log.drinks],
+            day_totals=[t for log in picked for t in log.day_totals],
+            reflections=[r for log in picked for r in log.reflections],
+            off_days=self.off_days,
+        )
+
+    @cached_property
+    def _days(self) -> dict[date, "Log"]:
+        """Each date's entries, in the log's order."""
+        lists: dict[date, tuple[list, list, list, list, list]] = defaultdict(
+            lambda: ([], [], [], [], [])
+        )
+        for t in self.training:
+            lists[t.local_date][0].append(t)
+        for m in self.meals:
+            lists[m.local_date][1].append(m)
+        for d in self.drinks:
+            lists[d.local_date][2].append(d)
+        for t in self.day_totals:
+            lists[t.local_date][3].append(t)
+        for r in self.reflections:
+            lists[r][4].append(r)
+        return {day: Log(*found) for day, found in lists.items()}
 
 
 # --- the reading --------------------------------------------------------------
@@ -304,6 +345,7 @@ def habit_progress(
     """
     if rule.period == "day" and first in log.off_days:
         return Reading("off")
+    log = log.within(first, last)
     over = last < today
     if rule.measure == "check_in":
         if answer is None:
