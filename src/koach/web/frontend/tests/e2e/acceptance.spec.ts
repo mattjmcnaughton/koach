@@ -63,13 +63,15 @@ async function api(page: Page, method: "post" | "patch" | "get", path: string, d
   return response.json();
 }
 
-/** Taps `target` and waits for `responds`, counting the tap and timing the response. */
-async function tap(taps: number[], target: Locator, responds: () => Promise<void>) {
+/** Taps `target` until `responded`, counting the tap and timing the response. */
+async function tap(taps: number[], target: Locator, responded: () => Promise<boolean>) {
   // The clock starts at the tap: the screen loading before it is not the tap's response.
   await expect(target).toBeEnabled();
   const started = Date.now();
   await target.click();
-  await responds();
+  // Checked every 10 ms. expect's own retries back off to 500 ms apart, which
+  // added up to half a second to a response that had already happened.
+  await expect.poll(responded, { intervals: [10] }).toBe(true);
   const took = Date.now() - started;
   // NFR-2's target is one second; locally it is a regression guard, not a phone measure.
   expect(took, `${String(target)} took ${took} ms`).toBeLessThan(1000);
@@ -117,7 +119,7 @@ test("R1: a usual meal, a planned workout's Done and today's steps, each in thre
   await tap(
     taps,
     page.getByRole("button", { name: "Record your usual breakfast, Oats and berries" }),
-    () => expect(log.getByRole("button", { name: /^Oats and berries/ })).toBeVisible(),
+    () => log.getByRole("button", { name: /^Oats and berries/ }).isVisible(),
   );
 
   // A planned workout done as planned: one tap, then Finish (T73).
@@ -128,25 +130,27 @@ test("R1: a usual meal, a planned workout's Done and today's steps, each in thre
     plan
       .getByRole("article", { name: "Easy run" })
       .getByRole("button", { name: "Done as planned" }),
-    () => expect(page.getByRole("dialog", { name: "Finish Easy run" })).toBeVisible(),
+    () => page.getByRole("dialog", { name: "Finish Easy run" }).isVisible(),
   );
 
   // Today's steps: + Add, Steps, then Save, with the number typed between.
   await openApp(page, taps);
   const sheet = page.getByRole("dialog", { name: "Steps" });
   await tap(taps, log.getByRole("button", { name: "Add", exact: true }), () =>
-    expect(page.getByRole("dialog", { name: "Add to today" })).toBeVisible(),
+    page.getByRole("dialog", { name: "Add to today" }).isVisible(),
   );
   await tap(
     taps,
     page.getByRole("dialog", { name: "Add to today" }).getByRole("button", { name: "Steps" }),
-    () => expect(sheet).toBeVisible(),
+    () => sheet.isVisible(),
   );
   await sheet.getByLabel("Steps").fill("8,400");
-  await tap(taps, sheet.getByRole("button", { name: "Save" }), async () => {
-    await expect(sheet).toHaveCount(0);
-    await expect(log).toContainText("8,400 steps");
-  });
+  await tap(
+    taps,
+    sheet.getByRole("button", { name: "Save" }),
+    async () =>
+      (await sheet.count()) === 0 && ((await log.textContent()) ?? "").includes("8,400 steps"),
+  );
 
   expect(taps).toEqual([1, 1, 3]);
   for (const count of taps) expect(count).toBeLessThanOrEqual(3);
