@@ -2,8 +2,8 @@
 
 **Status:** accepted (2026-12-07) · **Agreed with:** project owner, who reversed
 ADR 0021 on 2026-12-07: reports stay in Koach's database, as in accanto and
-aleph. Proposed by the AI and awaiting the owner's yes: listing reports is
-person-only too, so no agent reads them yet (see Open question).
+aleph. On the same day he also chose that no agent and no operator reads
+reports: listing stays person-only (see Reading reports).
 **Supersedes:** ADR 0021 · **Builds on:** ADR 0005, ADR 0008 ·
 **Constitution:** 1.9, 3.4, 4.1, 5.1, 5.4, 6.3, 8.2
 
@@ -48,9 +48,12 @@ to the User who filed it, and Koach now does the same.
 - Migration 0040 creates `reports`; `SCHEMA_REVISION` is 0040, so the code
   waits for the migration before it serves.
 
-**Open question.** For a coding agent to work from reports, it needs to read
-them. Within 5.1 the way is the owner's own credential: put `GET /api/reports`
-in the catalog as a `read_reports` tool, so an agent he connects over MCP with
-his API key reads his reports and no one else's. That takes it off
-`PERSON_ONLY`, and the code thread would hold a production key. Until the owner
-chooses, he copies a report into the thread himself.
+**Reading reports.** Decided by the owner on 2026-12-07: there is no
+`read_reports` tool and no operator command that reads reports. Listing stays on
+`PERSON_ONLY`, so only the person who filed a report reads it, in You ›
+Reports. When the owner wants a coding agent to work from one, he copies it
+into the thread himself. Considered and declined: a `read_reports` catalog
+tool, which would let an agent he connects over MCP with his own API key read
+his reports (within 5.1, but taking listing off `PERSON_ONLY` and putting a
+production key in a code thread); and an operator command reading every User's
+reports, which 5.1's "no admins" forbids.
