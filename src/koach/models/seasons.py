@@ -78,17 +78,11 @@ class Goal(UserOwned, Base):
 
 
 class System(UserOwned, Base):
-    """A system of a season, serving one or more goals through `system_goals`.
-
-    `goal_id` is the first goal it serves, kept written so a rollback to the
-    release before T71 still reads every system; T84 drops it. A system
-    written by that release has no `season_id` until T84's backfill.
-    """
+    """A system of a season, serving one or more goals through `system_goals`."""
 
     __tablename__ = "systems"
 
     season_id: Mapped[UUID | None]
-    goal_id: Mapped[UUID | None]
     title: Mapped[str] = mapped_column(Text)
     when_where: Mapped[str | None] = mapped_column(Text)
     position: Mapped[int] = mapped_column(Integer)

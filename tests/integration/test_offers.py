@@ -20,7 +20,7 @@ from koach.services.models_stub import scripted_model
 from koach.services.tools import CATALOG, call_tool
 from koach.services.unit_of_work import Actor, unit_of_work
 from tests.integration import test_agent_instructions, test_auth
-from tests.integration.conversations import all_turns
+from tests.integration.conversations import all_turns, koach_conversation
 from tests.integration.test_agent_instructions import agent_turn, person
 
 _scalar = test_auth._scalar
@@ -706,11 +706,17 @@ async def test_a_turn_that_died_with_its_process_drops_its_offer(
     async with unit_of_work(_agent(user_id), sessions) as session:
         await session.execute(
             text(
-                "INSERT INTO turns (id, user_id, author, agent_id, status,"
-                " started_at) VALUES (:t, :u, 'agent', 'koach', 'running',"
+                "INSERT INTO turns (id, user_id, conversation_id,"
+                " author, agent_id, status,"
+                " started_at) VALUES (:t, :u, :conversation,"
+                " 'agent', 'koach', 'running',"
                 " now() - interval '1 day')"
             ),
-            {"t": stale, "u": user_id},
+            {
+                "conversation": await koach_conversation(session, user_id),
+                "t": stale,
+                "u": user_id,
+            },
         )
     drafted = await call_tool(
         sessions,

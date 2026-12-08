@@ -296,6 +296,7 @@ async def test_external_turns_stay_out_of_the_built_in_agents_history(
     from koach.repositories.conversation import TurnRepository
     from koach.services.conversation import history_for
     from koach.services.unit_of_work import Actor, unit_of_work
+    from tests.integration.conversations import koach_conversation
 
     browser, user_id, created = await _key(browsers)
     person = Actor(user_id=user_id, source="person", interface="web")
@@ -304,6 +305,7 @@ async def test_external_turns_stay_out_of_the_built_in_agents_history(
         asked = uuid4()
         await turns.create(
             asked,
+            conversation_id=await koach_conversation(session, user_id),
             author="person",
             agent_id=None,
             reply_to=None,

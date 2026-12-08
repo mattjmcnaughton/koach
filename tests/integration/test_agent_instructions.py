@@ -39,6 +39,7 @@ from koach.services.tools.agent_instructions import PERSON_TEXT_KEY
 from koach.services.unit_of_work import Actor, unit_of_work
 from koach.telemetry import ScrubbingSpanExporter
 from tests.integration import test_auth
+from tests.integration.conversations import koach_conversation
 from tests.integration.test_conversation import _user
 
 _scalar = test_auth._scalar
@@ -72,10 +73,15 @@ async def agent_turn(sessions, user_id: UUID) -> UUID:
     async with unit_of_work(person(user_id), sessions) as session:
         await session.execute(
             text(
-                "INSERT INTO turns (id, user_id, author, agent_id, status)"
-                " VALUES (:t, :u, 'agent', 'koach', 'done')"
+                "INSERT INTO turns (id, user_id, conversation_id,"
+                " author, agent_id, status)"
+                " VALUES (:t, :u, :conversation, 'agent', 'koach', 'done')"
             ),
-            {"t": turn, "u": user_id},
+            {
+                "conversation": await koach_conversation(session, user_id),
+                "t": turn,
+                "u": user_id,
+            },
         )
     return turn
 

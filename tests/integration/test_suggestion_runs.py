@@ -26,7 +26,7 @@ from koach.services.tools import call_tool
 from koach.services.unit_of_work import Actor, unit_of_work
 from tests.integration import test_auth, test_conversation
 from tests.integration.conftest import suggestions_settled
-from tests.integration.conversations import all_turns
+from tests.integration.conversations import all_turns, koach_conversation
 from tests.integration.test_templates import _create, _five, _ok
 from tests.integration.test_training import _library, _signed_in
 
@@ -245,11 +245,17 @@ async def _suggestion_turn(sessions, user_id: UUID, **columns) -> UUID:
     async with unit_of_work(_agent(user_id), sessions) as session:
         await session.execute(
             text(
-                "INSERT INTO turns (id, user_id, author, agent_id, kind, "
-                f"{', '.join(values)}) VALUES (:t, :u, 'agent', 'koach',"
+                "INSERT INTO turns (id, user_id, conversation_id,"
+                " author, agent_id, kind, "
+                f"{', '.join(values)}) VALUES (:t, :u, :conversation, 'agent', 'koach',"
                 f" 'suggestion', {assignments})"
             ),
-            {"t": turn, "u": user_id, **values},
+            {
+                "t": turn,
+                "u": user_id,
+                "conversation": await koach_conversation(session, user_id),
+                **values,
+            },
         )
     return turn
 
@@ -358,10 +364,15 @@ async def _held(sessions, user_id: UUID) -> UUID:
     async with unit_of_work(_agent(user_id), sessions) as session:
         await session.execute(
             text(
-                "INSERT INTO turns (id, user_id, author, agent_id, status)"
-                " VALUES (:t, :u, 'agent', 'koach', 'running')"
+                "INSERT INTO turns (id, user_id, conversation_id,"
+                " author, agent_id, status)"
+                " VALUES (:t, :u, :conversation, 'agent', 'koach', 'running')"
             ),
-            {"t": turn, "u": user_id},
+            {
+                "conversation": await koach_conversation(session, user_id),
+                "t": turn,
+                "u": user_id,
+            },
         )
     return turn
 

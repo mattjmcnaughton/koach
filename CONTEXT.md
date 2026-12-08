@@ -347,7 +347,7 @@ The filter on the list of conversations that gathers every conversation holding 
 _Avoid_: Pending changes, inbox
 
 **Turn**:
-One contribution to the conversation: the person's words, or one reply from an agent with the tool calls it made.
+One contribution to the conversation: the person's words, or one reply from an agent with the tool calls it made. Every turn belongs to exactly one conversation.
 _Avoid_: Message (a Notification is a short message), chat
 
 **Clarifying question**:

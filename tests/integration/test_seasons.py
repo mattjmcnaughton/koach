@@ -21,6 +21,7 @@ from koach.services.tools import call_tool
 from koach.services.tools.seasons import SEASON_TOOLS
 from koach.services.unit_of_work import Actor, unit_of_work
 from tests.integration import test_auth
+from tests.integration.conversations import koach_conversation
 
 _scalar = test_auth._scalar
 _sign_in_settings = test_auth._sign_in_settings
@@ -659,10 +660,15 @@ async def _turn(sessions, user_id: UUID) -> UUID:
     async with unit_of_work(_person(user_id), sessions) as session:
         await session.execute(
             text(
-                "INSERT INTO turns (id, user_id, author, agent_id, status)"
-                " VALUES (:t, :u, 'agent', 'koach', 'done')"
+                "INSERT INTO turns (id, user_id, conversation_id,"
+                " author, agent_id, status)"
+                " VALUES (:t, :u, :conversation, 'agent', 'koach', 'done')"
             ),
-            {"t": turn, "u": user_id},
+            {
+                "conversation": await koach_conversation(session, user_id),
+                "t": turn,
+                "u": user_id,
+            },
         )
     return turn
 
@@ -865,16 +871,16 @@ async def test_koach_app_cannot_delete_or_change_what_is_fixed(browsers, session
     ada, ada_id = await _signed_in(browsers)
     season = await _season(ada)
     added = await _ok(await ada.koach.post("/api/goals", json=_goal(season["id"])))
-    goal = UUID(added["goal"]["id"])
+    goal, system = UUID(added["goal"]["id"]), UUID(added["system"]["id"])
     for sql in (
         "DELETE FROM goals WHERE id = :g",
         "UPDATE goals SET kind = 'reach' WHERE id = :g",
         "UPDATE goals SET threshold = 1 WHERE id = :g",
-        "DELETE FROM systems WHERE goal_id = :g",
+        "DELETE FROM systems WHERE id = :s",
     ):
         with pytest.raises(DBAPIError, match="permission denied"):
             async with unit_of_work(_person(ada_id), sessions) as session:
-                await session.execute(text(sql), {"g": goal})
+                await session.execute(text(sql), {"g": goal, "s": system})
 
 
 async def test_another_users_rows_are_not_found(browsers, sessions):
@@ -1174,24 +1180,3 @@ async def test_a_goal_retried_after_its_system_was_relinked_returns_the_same(
     assert again["goal"] == squat["goal"]
     assert again["system"]["id"] == first
     assert again["system"]["goal_ids"] == [bench["goal"]["id"]]
-
-
-async def test_the_release_before_t71_still_adds_and_reads_systems(browsers, sessions):
-    """0031 is expand only: the old release's insert, without season_id or a
-    link, still works as koach_app, and every system keeps its goal_id."""
-    ada, ada_id = await _signed_in(browsers)
-    season = await _season(ada)
-    added = await _ok(await ada.koach.post("/api/goals", json=_goal(season["id"])))
-    goal = UUID(added["goal"]["id"])
-    async with unit_of_work(_person(ada_id), sessions) as session:
-        await session.execute(
-            text(
-                "INSERT INTO systems (id, user_id, goal_id, title, position,"
-                " started_on) VALUES (:s, :u, :g, 'Old', 1, :d)"
-            ),
-            {"s": uuid4(), "u": ada_id, "g": goal, "d": STARTED},
-        )
-        found = await session.scalar(
-            text("SELECT count(*) FROM systems WHERE goal_id = :g"), {"g": goal}
-        )
-    assert found == 2

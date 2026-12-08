@@ -15,6 +15,7 @@ from koach.services.delete_user import delete_all_my_data
 from koach.services.profile import BrowserOnlyError
 from koach.services.unit_of_work import Actor, unit_of_work
 from tests.integration import test_auth
+from tests.integration.conversations import koach_conversation
 
 # test_auth's browsers and fixtures, shared here.
 _scalar = test_auth._scalar
@@ -196,17 +197,29 @@ async def test_delete_all_my_data_removes_everything_of_that_user_only(
             person, reply = uuid4(), uuid4()
             await session.execute(
                 text(
-                    "INSERT INTO turns (id, user_id, author, text, status)"
-                    " VALUES (:p, :u, 'person', 'Synthetic', 'done')"
+                    "INSERT INTO turns (id, user_id, conversation_id,"
+                    " author, text, status)"
+                    " VALUES (:p, :u, :conversation, 'person', 'Synthetic', 'done')"
                 ),
-                {"p": person, "u": user_id},
+                {
+                    "conversation": await koach_conversation(session, user_id),
+                    "p": person,
+                    "u": user_id,
+                },
             )
             await session.execute(
                 text(
-                    "INSERT INTO turns (id, user_id, author, agent_id, reply_to,"
-                    " status) VALUES (:r, :u, 'agent', 'koach', :p, 'done')"
+                    "INSERT INTO turns (id, user_id, conversation_id,"
+                    " author, agent_id, reply_to,"
+                    " status) VALUES (:r, :u, :conversation,"
+                    " 'agent', 'koach', :p, 'done')"
                 ),
-                {"r": reply, "p": person, "u": user_id},
+                {
+                    "conversation": await koach_conversation(session, user_id),
+                    "r": reply,
+                    "p": person,
+                    "u": user_id,
+                },
             )
             await session.execute(
                 text(

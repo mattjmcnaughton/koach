@@ -1232,11 +1232,34 @@ async def seed_program(s: Session, today: date) -> int:
     return preview["count"]
 
 
+async def _koach_conversation(conn: AsyncConnection, user_id: str) -> uuid.UUID:
+    """The person's first conversation, "Koach", which every seeded Turn is in."""
+    conversation = uuid.uuid5(uuid.UUID(user_id), "koach")
+    await conn.execute(
+        text(
+            "SELECT set_config('koach.user_id', :u, true),"
+            " set_config('koach.source', 'person', true),"
+            " set_config('koach.interface', 'web', true),"
+            " set_config('koach.agent_id', '', true)"
+        ),
+        {"u": user_id},
+    )
+    await conn.execute(
+        text(
+            "INSERT INTO conversations (id, user_id, title, started_by)"
+            " VALUES (:c, :u, 'Koach', 'person') ON CONFLICT (id) DO NOTHING"
+        ),
+        {"c": conversation, "u": user_id},
+    )
+    return conversation
+
+
 async def seed_conversation(database_url: str, user_id: str, now: datetime) -> None:
     """Weeks of Turns, written as the person and Koach's agent, at past times."""
     engine = create_async_engine(database_url)
     try:
         async with engine.begin() as conn:
+            conversation = await _koach_conversation(conn, user_id)
             for days_ago, said, reply in CONVERSATION:
                 at = now - timedelta(days=days_ago, hours=3)
                 person_id = uuid.uuid4()
@@ -1268,13 +1291,14 @@ async def seed_conversation(database_url: str, user_id: str, now: datetime) -> N
                     )
                     await conn.execute(
                         text(
-                            "INSERT INTO turns (id, user_id, author, agent_id,"
-                            " reply_to, text, status, started_at) VALUES (:id,"
-                            " :user_id, :author, :agent_id, :reply_to, :text,"
-                            " 'done', :at)"
+                            "INSERT INTO turns (id, user_id, conversation_id,"
+                            " author, agent_id, reply_to, text, status,"
+                            " started_at) VALUES (:id, :user_id, :c, :author,"
+                            " :agent_id, :reply_to, :text, 'done', :at)"
                         ),
                         {
                             "id": turn_id,
+                            "c": conversation,
                             "user_id": user_id,
                             "author": author,
                             "agent_id": "koach" if author == "agent" else None,
@@ -1301,9 +1325,11 @@ async def seed_offer(database_url: str, user_id: str, now: datetime) -> None:
     engine = create_async_engine(database_url)
     try:
         async with engine.begin() as conn:
+            conversation = await _koach_conversation(conn, user_id)
             await _offer_exchange(
                 conn,
                 user_id,
+                conversation,
                 at=now - timedelta(hours=3),
                 said="Plan three easy runs next week?",
                 reply="Here's what I'd plan: three easy runs. Apply them if they"
@@ -1328,6 +1354,7 @@ async def seed_offer(database_url: str, user_id: str, now: datetime) -> None:
             await _offer_exchange(
                 conn,
                 user_id,
+                conversation,
                 at=now - timedelta(minutes=20),
                 said="I'm wiped. Rest tomorrow?",
                 reply="Here's what I'd record: a rest day tomorrow. Apply it if"
@@ -1399,6 +1426,7 @@ async def seed_claude_offer(s: Session, today: date) -> None:
 async def _offer_exchange(
     conn: AsyncConnection,
     user_id: str,
+    conversation: uuid.UUID,
     *,
     at: datetime,
     said: str,
@@ -1419,23 +1447,25 @@ async def _offer_exchange(
     await conn.execute(text(actor), {"u": user_id, "s": "person", "s2": "web", "a": ""})
     await conn.execute(
         text(
-            "INSERT INTO turns (id, user_id, author, text, status,"
-            " started_at) VALUES (:id, :u, 'person', :t, 'done', :at)"
+            "INSERT INTO turns (id, user_id, conversation_id, author, text,"
+            " status, started_at) VALUES (:id, :u, :c, 'person', :t, 'done',"
+            " :at)"
         ),
-        {"id": person_id, "u": user_id, "t": said, "at": at},
+        {"id": person_id, "u": user_id, "c": conversation, "t": said, "at": at},
     )
     await conn.execute(
         text(actor), {"u": user_id, "s": "agent", "s2": "agent", "a": "koach"}
     )
     await conn.execute(
         text(
-            "INSERT INTO turns (id, user_id, author, agent_id, reply_to, text,"
-            " status, started_at) VALUES (:id, :u, 'agent', 'koach', :p, :t,"
-            " 'done', :at)"
+            "INSERT INTO turns (id, user_id, conversation_id, author, agent_id,"
+            " reply_to, text, status, started_at) VALUES (:id, :u, :c, 'agent',"
+            " 'koach', :p, :t, 'done', :at)"
         ),
         {
             "id": reply_id,
             "u": user_id,
+            "c": conversation,
             "p": person_id,
             "t": reply,
             "at": at + timedelta(seconds=6),

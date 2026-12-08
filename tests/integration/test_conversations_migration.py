@@ -2,8 +2,8 @@
 
 The backfill files every existing Turn: person Turns, Koach's replies and its
 suggestions in one "Koach" conversation per User, and each external agent's
-in its own, named after its key. Until T84 makes `conversation_id` required,
-a trigger files the Turns the old release inserts without one.
+in its own, named after its key. Until 0041 made `conversation_id` required,
+a trigger filed the Turns the old release inserted without one.
 """
 
 from uuid import uuid4
@@ -95,7 +95,7 @@ async def test_0035_files_old_turns_and_those_the_old_release_writes(
                         "m": minutes,
                     },
                 )
-            await connection.run_sync(_upgrade, "head")
+            await connection.run_sync(_upgrade, "0035")
 
         async def filed() -> dict:
             async with engine.connect() as connection:

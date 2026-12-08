@@ -499,14 +499,11 @@ async def add_goal(
         )
         first = None
         if system_id is not None:
-            # A repeat compares with what is stored: the system may serve other
-            # goals since, so its legacy goal_id may have moved.
             earlier = await systems.any_with_id(system_id) if repeat else None
             system = await systems.create(
                 system_id,
                 title=_text("system_title", system_title, required=True),
                 when_where=_text("when_where", when_where),
-                goal_id=goal.id if earlier is None else earlier.goal_id,
                 **await _placement(
                     systems, actor, system_id, season, placed["started_on"], "season"
                 ),
@@ -661,15 +658,13 @@ async def add_system(
             parent: Season | System = _found(
                 await SeasonRepository(session, actor.user_id).get(goals[0].season_id)
             )
-            first_goal = ordered[0]
         else:
             # `_placement` takes a repeat's place from the original.
-            parent, first_goal = earlier, earlier.goal_id
+            parent = earlier
         system = await systems.create(
             system_id,
             title=_text("title", title, required=True),
             when_where=_text("when_where", when_where),
-            goal_id=first_goal,
             **await _placement(systems, actor, system_id, parent, started_on, "season"),
         )
         if earlier is None:
@@ -717,8 +712,6 @@ async def edit_system(
             await links.unlink(system_id, dropped)
             await links.link(system_id, added)
             served = [g for g in served if g not in dropped] + added
-            # Kept for the release before T71, until T84 drops it.
-            system.goal_id = served[0]
         _set_text(system, changes, "title", required=True)
         _set_text(system, changes, "when_where")
     return SystemView(system, served)

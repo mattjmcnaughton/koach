@@ -22,6 +22,7 @@ from koach.services.tools import (
 )
 from koach.services.unit_of_work import Actor, unit_of_work
 from tests.integration import test_auth
+from tests.integration.conversations import koach_conversation
 
 _scalar = test_auth._scalar
 _sign_in_settings = test_auth._sign_in_settings
@@ -167,10 +168,15 @@ async def test_changing_the_mode_waits_for_a_write_in_flight(
     async with unit_of_work(_person(user_id), sessions) as session:
         await session.execute(
             text(
-                "INSERT INTO turns (id, user_id, author, agent_id, status)"
-                " VALUES (:t, :u, 'agent', 'koach', 'done')"
+                "INSERT INTO turns (id, user_id, conversation_id,"
+                " author, agent_id, status)"
+                " VALUES (:t, :u, :conversation, 'agent', 'koach', 'done')"
             ),
-            {"t": turn, "u": user_id},
+            {
+                "conversation": await koach_conversation(session, user_id),
+                "t": turn,
+                "u": user_id,
+            },
         )
     # Connection one: the agent's write, inside the wrapper's transaction.
     writing = asyncio.create_task(

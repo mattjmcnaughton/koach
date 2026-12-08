@@ -39,7 +39,7 @@ from koach.services.tools import (
 )
 from koach.services.unit_of_work import Actor, unit_of_work
 from tests.integration import test_auth
-from tests.integration.conversations import all_turns
+from tests.integration.conversations import all_turns, koach_conversation
 
 _scalar = test_auth._scalar
 _sign_in_settings = test_auth._sign_in_settings
@@ -566,18 +566,31 @@ async def test_a_reply_left_running_by_a_crash_reads_failed_and_unblocks(
     async with unit_of_work(_person(user_id), sessions) as session:
         await session.execute(
             text(
-                "INSERT INTO turns (id, user_id, author, text, status, started_at)"
-                " VALUES (:p, :u, 'person', 'Hi', 'done', now() - interval '1 hour')"
+                "INSERT INTO turns (id, user_id, conversation_id,"
+                " author, text, status, started_at)"
+                " VALUES (:p, :u, :conversation,"
+                " 'person', 'Hi', 'done', now() - interval '1 hour')"
             ),
-            {"p": person, "u": user_id},
+            {
+                "conversation": await koach_conversation(session, user_id),
+                "p": person,
+                "u": user_id,
+            },
         )
         await session.execute(
             text(
-                "INSERT INTO turns (id, user_id, author, agent_id, reply_to, status,"
-                " started_at) VALUES (:d, :u, 'agent', 'koach', :p, 'running',"
+                "INSERT INTO turns (id, user_id, conversation_id,"
+                " author, agent_id, reply_to, status,"
+                " started_at) VALUES (:d, :u, :conversation,"
+                " 'agent', 'koach', :p, 'running',"
                 " now() - interval '59 minutes')"
             ),
-            {"d": dead, "p": person, "u": user_id},
+            {
+                "conversation": await koach_conversation(session, user_id),
+                "d": dead,
+                "p": person,
+                "u": user_id,
+            },
         )
     conversation_id = await _scalar(
         owner_engine, f"SELECT conversation_id FROM turns WHERE id = '{person}'"
@@ -659,20 +672,33 @@ async def test_the_model_sees_the_last_day_at_most_ten_turns(
     async with unit_of_work(_person(user_id), sessions) as session:
         await session.execute(
             text(
-                "INSERT INTO turns (id, user_id, author, text, status, started_at)"
-                " VALUES (:id, :u, 'person', 'Yesterday morning', 'done',"
+                "INSERT INTO turns (id, user_id, conversation_id,"
+                " author, text, status, started_at)"
+                " VALUES (:id, :u, :conversation,"
+                " 'person', 'Yesterday morning', 'done',"
                 " now() - interval '25 hours')"
             ),
-            {"id": uuid4(), "u": user_id},
+            {
+                "conversation": await koach_conversation(session, user_id),
+                "id": uuid4(),
+                "u": user_id,
+            },
         )
         for index in range(12):
             await session.execute(
                 text(
-                    "INSERT INTO turns (id, user_id, author, text, status, started_at)"
-                    " VALUES (:id, :u, 'person', :t, 'done',"
+                    "INSERT INTO turns (id, user_id, conversation_id,"
+                    " author, text, status, started_at)"
+                    " VALUES (:id, :u, :conversation, 'person', :t, 'done',"
                     " now() - make_interval(mins => 60 - :i))"
                 ),
-                {"id": uuid4(), "u": user_id, "t": f"Earlier {index}", "i": index},
+                {
+                    "conversation": await koach_conversation(session, user_id),
+                    "id": uuid4(),
+                    "u": user_id,
+                    "t": f"Earlier {index}",
+                    "i": index,
+                },
             )
     seen = koach_model(scripted_model("Noted."))
     started = await conversation.start_reply(sessions, _person(user_id), uuid4(), "Now")
@@ -768,10 +794,15 @@ async def test_an_entry_and_its_tool_call_commit_together(
     async with unit_of_work(_person(user_id), sessions) as session:
         await session.execute(
             text(
-                "INSERT INTO turns (id, user_id, author, agent_id, status)"
-                " VALUES (:t, :u, 'agent', 'koach', 'done')"
+                "INSERT INTO turns (id, user_id, conversation_id,"
+                " author, agent_id, status)"
+                " VALUES (:t, :u, :conversation, 'agent', 'koach', 'done')"
             ),
-            {"t": turn, "u": user_id},
+            {
+                "conversation": await koach_conversation(session, user_id),
+                "t": turn,
+                "u": user_id,
+            },
         )
     arguments = {"day": "2026-11-29", "value": "8000", "fail_after_insert": True}
 
@@ -818,10 +849,15 @@ async def test_read_only_refuses_writes_and_stores_nothing(
     async with unit_of_work(_person(user_id), sessions) as session:
         await session.execute(
             text(
-                "INSERT INTO turns (id, user_id, author, agent_id, status)"
-                " VALUES (:t, :u, 'agent', 'koach', 'done')"
+                "INSERT INTO turns (id, user_id, conversation_id,"
+                " author, agent_id, status)"
+                " VALUES (:t, :u, :conversation, 'agent', 'koach', 'done')"
             ),
-            {"t": turn, "u": user_id},
+            {
+                "conversation": await koach_conversation(session, user_id),
+                "t": turn,
+                "u": user_id,
+            },
         )
     write = await call_tool(
         sessions,
@@ -885,11 +921,18 @@ async def test_the_conversation_pages_back_with_before(
         for minutes in (30, 20, 10):
             await session.execute(
                 text(
-                    "INSERT INTO turns (id, user_id, author, text, status, started_at)"
-                    " VALUES (:id, :u, 'person', :t, 'done',"
+                    "INSERT INTO turns (id, user_id, conversation_id,"
+                    " author, text, status, started_at)"
+                    " VALUES (:id, :u, :conversation, 'person', :t, 'done',"
                     " now() - make_interval(mins => :m))"
                 ),
-                {"id": uuid4(), "u": user_id, "t": f"{minutes} ago", "m": minutes},
+                {
+                    "conversation": await koach_conversation(session, user_id),
+                    "id": uuid4(),
+                    "u": user_id,
+                    "t": f"{minutes} ago",
+                    "m": minutes,
+                },
             )
     [listed] = (await ada.koach.get("/api/conversations")).json()["conversations"]
     path = f"/api/conversations/{listed['id']}"
@@ -984,10 +1027,15 @@ async def test_read_only_refuses_record_entry_and_stores_no_entry(
     async with unit_of_work(_person(user_id), sessions) as session:
         await session.execute(
             text(
-                "INSERT INTO turns (id, user_id, author, agent_id, status)"
-                " VALUES (:t, :u, 'agent', 'koach', 'done')"
+                "INSERT INTO turns (id, user_id, conversation_id,"
+                " author, agent_id, status)"
+                " VALUES (:t, :u, :conversation, 'agent', 'koach', 'done')"
             ),
-            {"t": turn, "u": user_id},
+            {
+                "conversation": await koach_conversation(session, user_id),
+                "t": turn,
+                "u": user_id,
+            },
         )
     refused = await call_tool(
         sessions,
