@@ -110,6 +110,29 @@ export function dayLine(iso: string): string {
   });
 }
 
+/**
+ * The day Today shows: the URL's `?date=` when it is a real date before today,
+ * otherwise today. Today is the profile's date, so there is no day after it.
+ */
+export function shownDay(requested: string | undefined, today: string): string {
+  if (!requested || requested >= today) return today;
+  const parsed = new Date(`${requested}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(requested)
+    ? requested
+    : today;
+}
+
+/** The screen's title for `day`: "Today", "Yesterday", or its weekday within a week. */
+export function dayTitle(day: string, today: string): string {
+  const back = (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${day}T00:00:00Z`)) / 86_400_000;
+  if (back <= 0) return "Today";
+  if (back === 1) return "Yesterday";
+  return new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", {
+    timeZone: "UTC",
+    ...(back < 7 ? { weekday: "long" } : { month: "short", day: "numeric" }),
+  });
+}
+
 /** The season's week holding `today`, counting from 1 on its first day. */
 export function seasonWeek(startsOn: string, today: string): number {
   const days =

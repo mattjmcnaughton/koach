@@ -25,7 +25,12 @@ export function logChoices(date: string, steps: Entry | undefined): [string, Ope
   ];
 }
 
-export function TodayLog({ date, units }: { date: string; units: Units }) {
+// An earlier day (Matt, 8 Dec) reads as "this day" and adds to that date.
+export function TodayLog({
+  date,
+  isToday = true,
+  units,
+}: { date: string; isToday?: boolean; units: Units }) {
   const log = useDayLog(date);
   const [open, setOpen] = useState<Open>(null);
   const [showAll, setShowAll] = useState(false);
@@ -37,7 +42,7 @@ export function TodayLog({ date, units }: { date: string; units: Units }) {
   return (
     <section aria-labelledby="log-title" className={card}>
       <h2 id="log-title" className={sectionTitle}>
-        Today's log
+        {isToday ? "Today's log" : "This day's log"}
       </h2>
       {log.isError ? (
         <div
@@ -56,7 +61,9 @@ export function TodayLog({ date, units }: { date: string; units: Units }) {
       ) : !log.data ? (
         <p className="mt-1 text-sm text-muted">Loading today's log…</p>
       ) : entries.length === 0 ? (
-        <p className="mt-1 text-sm text-muted">Nothing recorded yet today.</p>
+        <p className="mt-1 text-sm text-muted">
+          {isToday ? "Nothing recorded yet today." : "Nothing recorded on this day."}
+        </p>
       ) : (
         <>
           <div className="-mx-2 mt-1">
@@ -99,7 +106,7 @@ export function TodayLog({ date, units }: { date: string; units: Units }) {
       </div>
       {adding && (
         <Sheet
-          title="Add to today"
+          title={isToday ? "Add to today" : "Add to this day"}
           busy={false}
           onClose={() => setAdding(false)}
           onSubmit={() => setAdding(false)}

@@ -2,7 +2,15 @@ import type { UsualMeal } from "@/features/food/food";
 import type { Entry } from "@/features/log/measurements";
 import type { Habit } from "@/features/season/format";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { breakfastSuggestion, hourIn, ringHabits, ringValue, seasonWeek } from "./today";
+import {
+  breakfastSuggestion,
+  dayTitle,
+  hourIn,
+  ringHabits,
+  ringValue,
+  seasonWeek,
+  shownDay,
+} from "./today";
 
 let n = 0;
 function habit(fields: Partial<Habit>): { habit: Habit } {
@@ -141,6 +149,32 @@ describe("breakfastSuggestion (UI-10)", () => {
     expect(name(8, [], null)).toBeNull();
     // One removed since: the ID no longer names a usual meal.
     expect(name(8, [], "gone")).toBeNull();
+  });
+});
+
+describe("shownDay (?date=)", () => {
+  const today = "2026-12-08";
+  it("shows an earlier day, across a month and a year", () => {
+    expect(shownDay("2026-12-07", today)).toBe("2026-12-07");
+    expect(shownDay("2026-11-30", today)).toBe("2026-11-30");
+    expect(shownDay("2025-12-31", today)).toBe("2025-12-31");
+  });
+  it("shows today for no date, today, a later day or a date that doesn't exist", () => {
+    expect(shownDay(undefined, today)).toBe(today);
+    expect(shownDay(today, today)).toBe(today);
+    expect(shownDay("2026-12-09", today)).toBe(today);
+    expect(shownDay("2026-02-30", today)).toBe(today);
+    expect(shownDay("2026-13-01", today)).toBe(today);
+  });
+});
+
+describe("dayTitle", () => {
+  const today = "2026-12-08";
+  it("names today, yesterday, a weekday within the week, then the date", () => {
+    expect(dayTitle(today, today)).toBe("Today");
+    expect(dayTitle("2026-12-07", today)).toBe("Yesterday");
+    expect(dayTitle("2026-12-02", today)).toBe("Wednesday");
+    expect(dayTitle("2026-12-01", today)).toBe("Dec 1");
   });
 });
 

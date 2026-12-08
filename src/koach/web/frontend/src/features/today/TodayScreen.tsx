@@ -16,7 +16,7 @@ import {
 import { activityLabel } from "@/features/training/training";
 import { TodayForecast } from "@/features/weather/Weather";
 import { PlanItemSheet, PlanRow } from "@/features/week/PlanRows";
-import { weekdayLong } from "@/features/week/dates";
+import { addDays, longDate, weekdayLong } from "@/features/week/dates";
 import {
   type OutcomeKind,
   type PlanItem,
@@ -47,7 +47,7 @@ import { Suggestion } from "./Suggestion";
 import { TodayLog } from "./TodayLog";
 import { useDayLog } from "./dayLog";
 import type { PlanRecording } from "./planText";
-import { dayLine, ringFill, ringHabits, ringValue, seasonWeek } from "./today";
+import { dayLine, dayTitle, ringFill, ringHabits, ringValue, seasonWeek, shownDay } from "./today";
 
 // Today (UI-2, mock 1), top to bottom: the day and the season's week over the
 // title, the forecast line (T78), the quick-add chips one tap from opening the
@@ -58,21 +58,30 @@ import { dayLine, ringFill, ringHabits, ringValue, seasonWeek } from "./today";
 // reads whatever the day holds: the profile, the season tree and habit progress
 // for today, today's entries and training sessions in one range read each, the
 // usual meals, and the newest open offer for its line.
-export function TodayScreen() {
+//
+// The arrows beside the title step back a day at a time, and forward to today
+// but never past it (Matt, 8 Dec). An earlier day is in the URL (?date=) and
+// shows that day's plan, numbers, log and check-ins, each added to or changed
+// through the same sheets, dated to that day; the forecast and the morning
+// suggestion are today's alone.
+export function TodayScreen({ date }: { date?: string }) {
   // Today is the profile's date, not the device's (constitution 6.1).
   const profile = useQuery({ queryKey: ["profile"], queryFn: () => apiFetch("/api/profile") });
   const today = profile.data ? todayIn(profile.data.time_zone) : null;
+  // The day shown: today, or the earlier day the URL asks for.
+  const day = today ? shownDay(date, today) : null;
+  const isToday = day === today;
   const tree = useQuery({
-    queryKey: ["season", "current", today],
-    enabled: today !== null,
-    queryFn: () => apiFetch("/api/seasons/current", { query: { on: today ?? "" } }),
+    queryKey: ["season", "current", day],
+    enabled: day !== null,
+    queryFn: () => apiFetch("/api/seasons/current", { query: { on: day ?? "" } }),
   });
   const season = tree.data?.current?.season;
   // Progress fills in the numbers and rows, under "entries" so a save refreshes it.
   const progress = useQuery({
-    queryKey: ["entries", "progress", today],
-    enabled: today !== null && !!tree.data?.current,
-    queryFn: () => apiFetch("/api/progress", { query: { on: today ?? "" } }),
+    queryKey: ["entries", "progress", day],
+    enabled: day !== null && !!tree.data?.current,
+    queryFn: () => apiFetch("/api/progress", { query: { on: day ?? "" } }),
   });
   const byHabit = new Map(progress.data?.habits.map((h) => [h.habit_id, h]));
   const progressOf: ProgressOf = (id) => byHabit.get(id);
@@ -81,24 +90,53 @@ export function TodayScreen() {
   return (
     <div className="space-y-4 [container-type:inline-size]">
       <header className="pt-2">
-        {today && (
+        {day && (
           <p className="text-xs font-medium text-muted">
-            {dayLine(today)}
+            {dayLine(day)}
             {season && (
               <>
-                {" · "}Week {seasonWeek(season.starts_on, today)} of{" "}
+                {" · "}Week {seasonWeek(season.starts_on, day)} of{" "}
                 <span className="font-semibold text-pine-strong">{season.name}</span>
               </>
             )}
           </p>
         )}
-        <h1 className={screenTitle}>Today</h1>
+        <div className="flex items-center justify-between gap-2 md:justify-start md:gap-4">
+          <h1 className={screenTitle}>{day && today ? dayTitle(day, today) : "Today"}</h1>
+          {day && today && (
+            <nav aria-label="Days" className="-mr-2 flex shrink-0">
+              <Link
+                to="/today"
+                search={{ date: addDays(day, -1) }}
+                aria-label={`Previous day, ${longDate(addDays(day, -1))}`}
+                className={dayArrow}
+              >
+                <Icon name="left" className="size-5" />
+              </Link>
+              {/* No day after today: its place stays so the left arrow doesn't move. */}
+              {isToday ? (
+                <span aria-hidden="true" className="size-11" />
+              ) : (
+                <Link
+                  to="/today"
+                  search={addDays(day, 1) === today ? {} : { date: addDays(day, 1) }}
+                  aria-label={`Next day, ${longDate(addDays(day, 1))}`}
+                  className={dayArrow}
+                >
+                  <Icon name="right" className="size-5" />
+                </Link>
+              )}
+            </nav>
+          )}
+        </div>
         {/* The day's forecast at the home city, or how to get one (T78). */}
-        {today && profile.data && <TodayForecast today={today} zone={profile.data.time_zone} />}
+        {isToday && day && profile.data && (
+          <TodayForecast today={day} zone={profile.data.time_zone} />
+        )}
       </header>
-      {profile.data && today ? (
+      {profile.data && day ? (
         <>
-          <Suggestion today={today} zone={profile.data.time_zone} />
+          {isToday && <Suggestion today={day} zone={profile.data.time_zone} />}
           {tree.isError && (
             <section role="alert" className="rounded-3xl bg-danger-soft p-4 text-sm text-danger">
               <p>Koach couldn't load your habits.</p>
@@ -133,13 +171,13 @@ export function TodayScreen() {
             <div className="contents wide:flex wide:flex-col wide:gap-4 wider:grid wider:grid-cols-2 wider:items-start wider:gap-6">
               <div className="order-1 empty:hidden">
                 <Plans
-                  today={today}
+                  today={day}
                   units={profile.data.units}
                   goals={(tree.data?.current?.goals ?? []).map((g) => g.goal)}
                 />
               </div>
               <div className="order-4 empty:hidden">
-                <TodayLog date={today} units={profile.data.units} />
+                <TodayLog date={day} isToday={isToday} units={profile.data.units} />
               </div>
             </div>
             <aside
@@ -150,7 +188,7 @@ export function TodayScreen() {
                 <Numbers
                   rings={rings}
                   progressOf={progressOf}
-                  date={today}
+                  date={day}
                   units={profile.data.units}
                 />
               </div>
@@ -158,7 +196,7 @@ export function TodayScreen() {
                 <OfferLine />
               </div>
               <div className="order-5 space-y-4 empty:hidden">
-                <HabitLines habits={rest} today={today} progressOf={progressOf} />
+                <HabitLines habits={rest} today={day} progressOf={progressOf} />
               </div>
             </aside>
           </div>
@@ -487,6 +525,10 @@ function Plans({ today, units, goals }: { today: string; units: Units; goals: Go
     </section>
   );
 }
+
+// A day arrow beside the title: an icon button that is a link, so ?date= is its address.
+const dayArrow =
+  "grid size-11 place-items-center rounded-full text-muted transition-[background-color,color,transform] duration-150 active:scale-95 active:bg-cream-deep [@media(hover:hover)]:hover:bg-cream-deep [@media(hover:hover)]:hover:text-ink";
 
 type ProgressOf = (habitId: string) => HabitProgress | undefined;
 

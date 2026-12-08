@@ -1,6 +1,6 @@
 import { type Browser, type Page, expect, request, test } from "@playwright/test";
 import { signInAs } from "./keycloak";
-import { addToToday } from "./koach";
+import { PINNED, addToToday, pinnedPage } from "./koach";
 
 // Today (T22, UI-2 to UI-4, UI-10, UI-12, NFR-1 to NFR-3) from a log recorded
 // through the API and through /mcp, with synthetic data only. The browser's
@@ -465,5 +465,83 @@ test("Steps not yet recorded on Today offer Add, which opens the day's steps (A3
   await expect(sheet).toHaveCount(0);
   await expect(ring).toContainText("5,000");
   await expect(ring.getByRole("button", { name: "Add steps" })).toHaveCount(0);
+  await page.close();
+});
+
+// Day by day (Matt, 8 Dec) at the pinned instant: Sunday 22:30 in New York, already
+// Monday in UTC. Today is Sunday, so Monday is never offered, even by the URL.
+test("Today steps back a day at a time, by ?date=, and adds to the day it shows", async ({
+  browser,
+}) => {
+  const pinned = (options = {}) =>
+    pinnedPage(browser, {
+      storageState: { cookies: [], origins: [] },
+      timezoneId: zone,
+      locale: "en-US",
+      ...options,
+    });
+  const user = `today-${test.info().project.name}`;
+  const first = await pinned();
+  await signInAs(first, user);
+  await expect(first).toHaveURL(/\/today$/);
+  const erased = await first.request.post("/api/delete-all-my-data", {
+    headers: { Origin: new URL(first.url()).origin },
+  });
+  expect(erased.ok()).toBe(true);
+  await first.close();
+  const page = await pinned();
+  await signInAs(page, user);
+  await expect(page).toHaveURL(/\/today$/);
+
+  const sunday = new Intl.DateTimeFormat("en-CA", { timeZone: zone }).format(PINNED);
+  expect(sunday).toBe("2026-12-06");
+  const saturday = plus(sunday, -1);
+  await api(page, "patch", "/api/profile", { time_zone: zone, units: "us" });
+  await api(page, "post", "/api/drinks", {
+    id: crypto.randomUUID(),
+    local_date: saturday,
+    local_time: "09:00:00",
+    what: "Saturday espresso",
+  });
+
+  await page.goto("/today");
+  const days = page.getByRole("navigation", { name: "Days" });
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Today");
+  await expect(days.getByRole("link", { name: /^Next day/ })).toHaveCount(0);
+  await expect(page.getByText("Saturday espresso")).toHaveCount(0);
+
+  await days.getByRole("link", { name: "Previous day, Saturday, Dec 5" }).click();
+  await expect(page).toHaveURL(/\/today\?date=2026-12-05$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Yesterday");
+  const log = page.getByRole("region", { name: "This day's log" });
+  await expect(log.getByText("Saturday espresso")).toBeVisible();
+
+  // Added on Saturday, the drink is Saturday's, and a reload keeps the day.
+  await log.getByRole("button", { name: "Add", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "Add to this day" })
+    .getByRole("button", { name: "Log a drink", exact: true })
+    .click();
+  const drink = page.getByRole("dialog", { name: "Add a drink" });
+  await drink.getByLabel("What").fill("Saturday water");
+  await drink.getByRole("button", { name: "Save" }).click();
+  await expect(drink).toBeHidden();
+  await expect(log.getByText("Saturday water")).toBeVisible();
+  const read = await page.request.get(`/api/entries?from=${saturday}&to=${saturday}`);
+  expect(JSON.stringify(await read.json())).toContain("Saturday water");
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Yesterday");
+  await expect(page.getByText("Saturday water")).toBeVisible();
+  await shot(page, "today-yesterday");
+
+  await days.getByRole("link", { name: "Next day, Sunday, Dec 6" }).click();
+  await expect(page).toHaveURL(/\/today$/);
+  await expect(page.getByText("Saturday water")).toHaveCount(0);
+  await shot(page, "today-days");
+
+  // Monday is UTC's date, not New York's: the URL can't reach past today.
+  await page.goto("/today?date=2026-12-07");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Today");
+  await expect(page.getByRole("region", { name: "Today's log" })).toBeVisible();
   await page.close();
 });
