@@ -1,6 +1,6 @@
 # The daily review runs from an hourly job, on a budget of its own
 
-**Status:** default (recommendation), awaiting Matt: proposed by the AI 2026-11-29 and adopted as the default R4 builds to while the owner is away; the owner may veto it · **Builds on:**
+**Status:** archived, never built (Matt, 2026-12-08, issue #35): the weekly review and the two reminders cover the daily review; it is revisited only if Matt misses an evening summary. The 5-minute reminder tick (ADR 0018) is the in-process job that was built. Previously: default (recommendation), awaiting Matt, 2026-11-29 · **Builds on:**
 ADR 0003, ADR 0007, ADR 0010, ADR 0012
 **Applies to:** R4 onward (Notifications reuse the job) · **Constitution:** 1.1, 1.9, 2.1, 3.4, 4.4, 6.1, 7.5 · **PRD:** AGT-16, AGT-18, NFR-5, NOTE-9 · **TDD:** [R4](../technical/tdd-r4.md) 5 and 7, D43 to D45
 

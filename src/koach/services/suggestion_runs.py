@@ -1,8 +1,7 @@
 """Suggestion runs: agent Turns the server starts on its own (T51, ADR 0010).
 
 Implements TDD R2 7. R2 has one kind, the progression suggestion after a
-strength session; T85 adds runs (services/training.qualifies); R4's daily
-review reuses this runner.
+strength session; T85 adds runs (services/training.qualifies).
 
 - **Due.** The write that makes a strength session qualify (Q8 default,
   awaiting Matt) inserts a `waiting` run in its own transaction, once per

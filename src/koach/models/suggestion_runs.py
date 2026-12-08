@@ -1,7 +1,7 @@
 """Suggestion runs: agent Turns the server starts on its own (T51, TDD R2 7).
 
 A run is a row, claimed once (ADR 0010). R2 has one kind, the progression
-suggestion after a strength session; R4's daily review adds its own. User data,
+suggestion after a strength session (the daily review is archived). User data,
 kept with the conversation for the life of the account (PRIV-9).
 """
 

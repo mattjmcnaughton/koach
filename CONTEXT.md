@@ -367,15 +367,15 @@ An offer the agent makes on its own rather than at the person's request, such as
 _Avoid_: Recommendation, nudge
 
 **Suggestion run**:
-One piece of agent work Koach starts on its own, such as following a recorded strength session, or a timed run against planned paces (T85), with a progression suggestion, or the daily review. It runs as its own turn, can only offer, never runs on an off day or in Read only, and shows nothing when it has nothing to offer (default (recommendation), awaiting Matt; TDD R2 D27).
+One piece of agent work Koach starts on its own, such as following a recorded strength session, or a timed run against planned paces (T85), with a progression suggestion. It runs as its own turn, can only offer, never runs on an off day or in Read only, and shows nothing when it has nothing to offer (default (recommendation), awaiting Matt; TDD R2 D27).
 _Avoid_: Job, background task, automation
 
 **Daily review**:
-The suggestion run Koach starts each morning, from 05:30 in the profile's time zone by default: the built-in agent reads the log, plans, season and weather and offers at most a few changes, each as a turn of its own with its reason. It is on by default, runs once a day at most and not on an off day, and its settings are the person's alone (default (recommendation), awaiting Matt; TDD R4 Q3, Q4, Q6). External agents don't run it.
+Archived, never built (Matt, 2026-12-08, issue #35): the weekly review and the two reminders cover it, and it comes back only if Matt misses an evening summary. As designed, the suggestion run Koach would start each morning, from 05:30 in the profile's time zone by default: the built-in agent reads the log, plans, season and weather and offers at most a few changes, each as a turn of its own with its reason. It is on by default, runs once a day at most and not on an off day, and its settings are the person's alone (default (recommendation), awaiting Matt; TDD R4 Q3, Q4, Q6). External agents don't run it.
 _Avoid_: Morning check-in, digest, report
 
 **Review budget**:
-The most the daily review may spend in a calendar month, $10 by default, counted from what OpenRouter reports each of its model calls cost on the person's own key. Once it is used up the review stops until the next month; the person's own conversation is not counted against it (default (recommendation), awaiting Matt; TDD R4 Q9, Q10).
+Archived with the daily review (issue #35). As designed, the most the daily review would spend in a calendar month, $10 by default, counted from what OpenRouter reports each of its model calls cost on the person's own key. Once it is used up the review stops until the next month; the person's own conversation is not counted against it (default (recommendation), awaiting Matt; TDD R4 Q9, Q10).
 _Avoid_: Allowance, credits, quota
 
 **Audit log**:

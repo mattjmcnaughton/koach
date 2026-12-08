@@ -1,6 +1,6 @@
 # TDD: R4 Daily review
 
-Status: ready to build as defaults, 2026-11-29. Written by the AI so R4 can
+Status: the daily review (T64, T66–T70) is archived, never built (Matt, 2026-12-08, issue #35); the weather tickets that landed stay. Earlier: ready to build as defaults, 2026-11-29. Written by the AI so R4 can
 start building as R2 and R3 land. The owner is away and has authorized overnight
 work through R4, so every open product question (Q1 to Q15) and every decision
 (D41 to D48, ADRs 0013 and 0014) takes the AI's recommendation as a **default
