@@ -211,8 +211,45 @@ describe("warm-ups", () => {
       (t) => t,
     );
     const texts = block.rows.map((r) => lastText(block.last, r, bench, "us"));
-    // The third working set had no match last time, so it reads the last working set.
-    expect(texts).toEqual(["45 lb × 10", "135 lb × 5", "170 lb × 5", "170 lb × 4", "170 lb × 4"]);
+    // Last time had two working sets: working set 3 has no match, so it shows nothing.
+    expect(texts).toEqual(["45 lb × 10", "135 lb × 5", "170 lb × 5", "170 lb × 4", "–"]);
+  });
+
+  it("never compares a set with last time's set of another kind or number", () => {
+    // Today: three warm-ups (one added, one converted from a working set), two working sets.
+    // Last time: two warm-ups, two working sets.
+    const [block] = blocks(
+      withLast([target("w1", { set_type: "warm_up" }), target("a"), target("b"), target("c")]),
+      [{ id: "added", exerciseId: "bench" }],
+      (t) => t,
+      new Map([
+        ["a", "warm_up"],
+        ["added", "warm_up"],
+      ]),
+    );
+    expect(block.rows.map((r) => r.label)).toEqual(["W1", "W2", "W3", "1", "2"]);
+    const texts = block.rows.map((r) => lastText(block.last, r, bench, "us"));
+    // W3 has no warm-up 3 last time: nothing, not last time's W2 or a working set.
+    expect(texts).toEqual(["45 lb × 10", "135 lb × 5", "–", "170 lb × 5", "170 lb × 4"]);
+    // Nor does it pre-fill W3's load from another set.
+    const w3 = block.rows[2];
+    expect(shown(w3, block.rows[1], bench, "us", block.last).load).not.toBe("135");
+  });
+
+  it("shows nothing for a warm-up when last time had no warm-ups", () => {
+    const working = { ...lastTime, sets: lastTime.sets.filter((s) => s.set_type === "working") };
+    const [block] = blocks(
+      {
+        ...live([target("w1", { set_type: "warm_up", load_kg: null }), target("a")]),
+        last_time: [working],
+      } as LiveWorkout,
+      [],
+      (t) => t,
+    );
+    const [w1, a] = block.rows as [Row, Row];
+    expect(lastText(block.last, w1, bench, "us")).toBe("–");
+    expect(shown(w1, undefined, bench, "us", block.last).load).toBe("");
+    expect(lastText(block.last, a, bench, "us")).toBe("170 lb × 5");
   });
 
   it("pre-fills a warm-up's load the plan leaves out from last time's warm-up (#37)", () => {

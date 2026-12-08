@@ -105,14 +105,15 @@ export function blocks(
     .filter((block) => block.rows.length > 0);
 }
 
-/** Last time's set answering a row: the same kind and number, else that kind's last. */
+/** Last time's set answering a row: the same kind and number, else none. */
 export function lastSet(
   last: LastTime | null,
   row: Pick<Row, "warmUp" | "nth">,
 ): RecordedSet | null {
   const kind = row.warmUp ? "warm_up" : "working";
   const same = last?.sets.filter((s) => s.set_type === kind) ?? [];
-  return same.length ? same[Math.min(row.nth, same.length) - 1] : null;
+  // Exactly that set or nothing: an extra warm-up never reads another set.
+  return same[row.nth - 1] ?? null;
 }
 
 /** What a row's inputs show greyed when empty: the plan's value, else the row before's. */
