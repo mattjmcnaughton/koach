@@ -19,6 +19,8 @@ const squat: Exercise = {
   unit: "lb",
   measured_by: "reps",
   seeded: true,
+  form_cues: [],
+  form_cues_own: false,
 };
 const plank: Exercise = {
   ...squat,

@@ -114,6 +114,8 @@ describe("personal-record goals", () => {
       unit: "kg",
       measured_by: "reps",
       seeded: true,
+      form_cues: [],
+      form_cues_own: false,
     },
     {
       id: "pu",
@@ -122,6 +124,8 @@ describe("personal-record goals", () => {
       unit: "kg",
       measured_by: "reps",
       seeded: true,
+      form_cues: [],
+      form_cues_own: false,
     },
   ];
   const record = (overrides: Partial<Goal>) =>

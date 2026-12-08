@@ -25,6 +25,7 @@ from koach.dtos.training import (
     ExerciseOut,
     ExerciseRecordsOut,
     ExercisesOut,
+    FormCuesIn,
     RecordedSetIn,
     RecordedSetOut,
     RecordOut,
@@ -55,6 +56,7 @@ def _person(user: CurrentUser) -> Actor:
 
 
 def _exercise_out(exercise: Exercise) -> ExerciseOut:
+    cues, own = training.shown_cues(exercise)
     return ExerciseOut(
         id=exercise.id,
         name=exercise.name,
@@ -62,6 +64,8 @@ def _exercise_out(exercise: Exercise) -> ExerciseOut:
         unit=exercise.unit,
         measured_by=exercise.measured_by,
         seeded=exercise.seed_key is not None,
+        form_cues=cues,
+        form_cues_own=own,
     )
 
 
@@ -254,6 +258,17 @@ async def edit_exercise(
         load_convention=body.load_convention,
         unit=body.unit,
         measured_by=body.measured_by,
+    )
+    return _exercise_out(exercise)
+
+
+@router.put("/exercises/{exercise_id}/form-cues")
+async def set_form_cues(
+    exercise_id: UUID, body: FormCuesIn, user: CurrentUserDep, sessions: Sessions
+) -> ExerciseOut:
+    """Set the person's own form cues for an exercise, or go back to Koach's."""
+    exercise = await training.set_form_cues(
+        sessions, _person(user), exercise_id, body.cues
     )
     return _exercise_out(exercise)
 

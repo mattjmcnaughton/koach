@@ -139,15 +139,22 @@ class ExerciseReply(BaseModel):
     load_convention: LoadConvention
     unit: LoadUnit
     measured_by: MeasuredBy
+    # The form cues that show for it, in order; `form_cues_own` is true when
+    # they are the person's own list, false when they are Koach's.
+    form_cues: list[UntrustedText]
+    form_cues_own: bool
 
 
 def _exercise(exercise: Exercise) -> ExerciseReply:
+    cues, own = training.shown_cues(exercise)
     return ExerciseReply(
         id=exercise.id,
         name=exercise.name,
         load_convention=exercise.load_convention,
         unit=exercise.unit,
         measured_by=exercise.measured_by,
+        form_cues=cues,
+        form_cues_own=own,
     )
 
 
@@ -337,6 +344,23 @@ async def _edit_exercise(context: ToolCallContext, body: EditExerciseIn) -> Tool
         load_convention=body.load_convention,
         unit=body.unit,
         measured_by=body.measured_by,
+    )
+    return ToolOutcome(
+        reply=_exercise(exercise), result={"exercise_id": str(exercise.id)}
+    )
+
+
+class SetFormCuesIn(ToolInput):
+    """The whole list that will show, in order, replacing what shows now; send
+    null to go back to Koach's cues."""
+
+    exercise_id: UUID
+    cues: list[str] | None = Field(max_length=6)
+
+
+async def _set_form_cues(context: ToolCallContext, body: SetFormCuesIn) -> ToolOutcome:
+    exercise = await training.set_form_cues(
+        context.sessions, context.actor, body.exercise_id, body.cues
     )
     return ToolOutcome(
         reply=_exercise(exercise), result={"exercise_id": str(exercise.id)}
@@ -546,7 +570,8 @@ TRAINING_TOOLS: tuple[CatalogTool, ...] = (
         description=(
             "The person's exercise library: each exercise's ID, name, load "
             "convention (total, per hand, or bodyweight plus added), the unit "
-            "they use, and whether it is measured by reps, time or distance."
+            "they use, whether it is measured by reps, time or distance, and "
+            "the form cues they see for it."
         ),
         operation="GET /api/exercises",
         input=ListExercisesIn,
@@ -575,6 +600,21 @@ TRAINING_TOOLS: tuple[CatalogTool, ...] = (
         operation="PATCH /api/exercises/{exercise_id}",
         input=EditExerciseIn,
         run=_edit_exercise,
+        writes=True,
+    ),
+    CatalogTool(
+        name="set_form_cues",
+        description=(
+            "Set the form cues the person sees for an exercise during a "
+            "workout: the whole list, in order, replacing what shows now (read "
+            "it with list_exercises first, and keep the cues they didn't ask to "
+            "change). At most 6, each a short phrase of at most 80 characters. "
+            "null goes back to Koach's cues, [] hides them all. Cues are "
+            "reminders of form, never advice to push through pain."
+        ),
+        operation="PUT /api/exercises/{exercise_id}/form-cues",
+        input=SetFormCuesIn,
+        run=_set_form_cues,
         writes=True,
     ),
     CatalogTool(

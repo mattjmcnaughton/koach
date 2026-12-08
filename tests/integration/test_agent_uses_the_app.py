@@ -230,6 +230,10 @@ def _stages() -> list[Callable[[Ids], list[Step]]]:
             ("read_usual_meal", {"usual_meal_id": ids["usual"]}),
             ("edit_usual_meal", {"usual_meal_id": ids["usual"], "words": ["oats"]}),
             ("edit_exercise", {"exercise_id": squat, "name": "High-bar squat"}),
+            (
+                "set_form_cues",
+                {"exercise_id": squat, "cues": ["Brace first", "Knees out"]},
+            ),
             ("read_exercise_records", {"exercise_id": squat}),
             (
                 "create_template",

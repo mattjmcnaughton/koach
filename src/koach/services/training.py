@@ -56,6 +56,7 @@ from koach.domain.training import (
     SetType,
     SetValues,
     Split,
+    form_cues,
     metres,
     refused_fields,
     suggests_progression,
@@ -85,6 +86,7 @@ from koach.repositories.training import (
     TrainingSessionRepository,
 )
 from koach.repositories.training_maxes import TrainingMaxRepository
+from koach.seeds.form_cues import FORM_CUES
 from koach.services import goal_links, outcomes, progression_rules
 from koach.services.unit_of_work import Actor, unit_of_work
 
@@ -290,6 +292,37 @@ async def edit_exercise(
             changes["unit"] = unit
         # Two renames to one name at once: the index refuses the later (409).
         updated = await exercises.update(exercise_id, **changes)
+        assert updated is not None
+        return updated
+
+
+def shown_cues(exercise: Exercise) -> tuple[list[str], bool]:
+    """The form cues that show for an exercise, and whether they are the person's.
+
+    Their own list replaces Koach's whole, even when empty; an exercise without
+    one shows Koach's for its seed, and one they added shows none.
+    """
+    if exercise.form_cues is not None:
+        return list(exercise.form_cues), True
+    return list(FORM_CUES.get(exercise.seed_key or "", ())), False
+
+
+async def set_form_cues(
+    sessions: async_sessionmaker[AsyncSession],
+    actor: Actor,
+    exercise_id: UUID,
+    cues: Sequence[str] | None,
+) -> Exercise:
+    """Set the person's own cues for an exercise; None goes back to Koach's."""
+    try:
+        kept = None if cues is None else form_cues(cues)
+    except ValueError as error:
+        raise InvalidFieldError("cues", str(error)) from None
+    async with unit_of_work(actor, sessions) as session:
+        exercises = ExerciseRepository(session, actor.user_id)
+        if await exercises.locked(exercise_id, update=True) is None:
+            raise NotFoundError()
+        updated = await exercises.update(exercise_id, form_cues=kept)
         assert updated is not None
         return updated
 

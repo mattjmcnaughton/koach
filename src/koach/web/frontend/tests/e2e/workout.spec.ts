@@ -127,6 +127,25 @@ test("Live workout: start, tick, resume after a reload, finish", async ({ browse
   await bench.getByRole("button", { name: "History" }).click();
   await expect(bench.getByText("No finished sessions of Bench press yet.")).toBeVisible();
   await expect(bench.getByText("Estimated 1RM", { exact: true })).toBeVisible();
+  // Cues opens Koach's form cues; an edit replaces them with the person's own.
+  await bench.getByRole("button", { name: "Bench press form cues" }).click();
+  const cues = bench.getByRole("list", { name: "Bench press form cues" });
+  await expect(cues.getByRole("listitem")).toHaveText([
+    "1Shoulder blades back and down",
+    "2Feet planted, bar to mid-chest",
+    "3Press up and slightly back",
+  ]);
+  await expect(bench.getByText("Koach's cues")).toBeVisible();
+  await bench.getByRole("button", { name: "Edit Bench press cues" }).click();
+  await bench.getByRole("button", { name: "Remove cue 3" }).click();
+  await bench.getByRole("button", { name: "Add a cue" }).click();
+  await bench.getByRole("textbox", { name: "Cue 3" }).fill("Wrists stacked over elbows");
+  await bench.getByRole("button", { name: "Save cues" }).click();
+  await expect(cues.getByRole("listitem").nth(2)).toHaveText("3Wrists stacked over elbows");
+  await expect(bench.getByText("Your cues")).toBeVisible();
+  await bench.getByRole("button", { name: "Edit Bench press cues" }).click();
+  await bench.getByRole("button", { name: "Use Koach's cues" }).click();
+  await expect(cues.getByRole("listitem").nth(2)).toHaveText("3Press up and slightly back");
   // Today holds nothing of it yet but Resume.
   await page.goto("/today");
   await expect(card).toContainText("In progress");

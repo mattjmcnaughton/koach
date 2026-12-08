@@ -11,6 +11,8 @@ const squat: Exercise = {
   load_convention: "total",
   measured_by: "reps",
   seeded: false,
+  form_cues: [],
+  form_cues_own: false,
 };
 const set = (load_kg: string | null) =>
   ({ set_type: "working", reps_min: 5, reps_max: 5, load_kg }) as unknown as SetTargetOut;

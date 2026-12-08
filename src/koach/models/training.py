@@ -51,6 +51,9 @@ class Exercise(UserOwned, Base):
     unit: Mapped[LoadUnit] = mapped_column(Text)
     measured_by: Mapped[MeasuredBy] = mapped_column(Text)
     seed_key: Mapped[str | None] = mapped_column(Text)
+    # The person's own form cues, which replace Koach's for this exercise
+    # whole (`seeds.form_cues`); None shows Koach's, [] hides them all.
+    form_cues: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

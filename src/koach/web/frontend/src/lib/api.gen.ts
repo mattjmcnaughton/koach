@@ -593,6 +593,26 @@ export interface paths {
     patch: operations["edit_exercise_api_exercises__exercise_id__patch"];
     trace?: never;
   };
+  "/api/exercises/{exercise_id}/form-cues": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Set Form Cues
+     * @description Set the person's own form cues for an exercise, or go back to Koach's.
+     */
+    put: operations["set_form_cues_api_exercises__exercise_id__form_cues_put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/exercises/{exercise_id}/records": {
     parameters: {
       query?: never;
@@ -3046,6 +3066,10 @@ export interface components {
     };
     /** ExerciseOut */
     ExerciseOut: {
+      /** Form Cues */
+      form_cues: string[];
+      /** Form Cues Own */
+      form_cues_own: boolean;
       /**
        * Id
        * Format: uuid
@@ -3142,6 +3166,16 @@ export interface components {
       /** Place */
       place: string;
       units: components["schemas"]["UnitsOut"];
+    };
+    /**
+     * FormCuesIn
+     * @description The person's own cues, in order, replacing Koach's whole; `[]` hides
+     *     them all and `null` goes back to Koach's. Blank cues are dropped; more
+     *     than 6, or one over 80 characters, is refused.
+     */
+    FormCuesIn: {
+      /** Cues */
+      cues: string[] | null;
     };
     /** GoalAddedOut */
     GoalAddedOut: {
@@ -7871,6 +7905,50 @@ export interface operations {
     requestBody: {
       content: {
         "application/json": components["schemas"]["ExerciseEdit"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ExerciseOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  set_form_cues_api_exercises__exercise_id__form_cues_put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        exercise_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["FormCuesIn"];
       };
     };
     responses: {

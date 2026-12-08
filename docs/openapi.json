@@ -1967,6 +1967,17 @@
       },
       "ExerciseOut": {
         "properties": {
+          "form_cues": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Form Cues",
+            "type": "array"
+          },
+          "form_cues_own": {
+            "title": "Form Cues Own",
+            "type": "boolean"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -2013,7 +2024,9 @@
           "load_convention",
           "unit",
           "measured_by",
-          "seeded"
+          "seeded",
+          "form_cues",
+          "form_cues_own"
         ],
         "title": "ExerciseOut",
         "type": "object"
@@ -2199,6 +2212,31 @@
           "units"
         ],
         "title": "ForecastOut",
+        "type": "object"
+      },
+      "FormCuesIn": {
+        "additionalProperties": false,
+        "description": "The person's own cues, in order, replacing Koach's whole; `[]` hides\nthem all and `null` goes back to Koach's. Blank cues are dropped; more\nthan 6, or one over 80 characters, is refused.",
+        "properties": {
+          "cues": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cues"
+          }
+        },
+        "required": [
+          "cues"
+        ],
+        "title": "FormCuesIn",
         "type": "object"
       },
       "GoalAddedOut": {
@@ -14441,6 +14479,70 @@
           }
         },
         "summary": "Edit Exercise",
+        "tags": [
+          "training"
+        ]
+      }
+    },
+    "/api/exercises/{exercise_id}/form-cues": {
+      "put": {
+        "description": "Set the person's own form cues for an exercise, or go back to Koach's.",
+        "operationId": "set_form_cues_api_exercises__exercise_id__form_cues_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "exercise_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Exercise Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FormCuesIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExerciseOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Set Form Cues",
         "tags": [
           "training"
         ]

@@ -95,3 +95,23 @@ def suggests_progression(
     return activity_type == "strength" and any(
         s.set_type == "working" and s.reps is not None for s in sets
     )
+
+
+# A person's own form cues on an exercise (`exercises.form_cues`): a short list
+# read mid-set, so few and brief. An empty list hides every cue.
+MAX_FORM_CUES = 6
+MAX_FORM_CUE_LENGTH = 80
+
+
+def form_cues(given: Sequence[str]) -> list[str]:
+    """A person's cues as kept: trimmed, blanks dropped, in their order.
+
+    Raises ValueError, saying why, for more than `MAX_FORM_CUES` cues or a cue
+    longer than `MAX_FORM_CUE_LENGTH` characters.
+    """
+    cues = [cue.strip() for cue in given if cue.strip()]
+    if len(cues) > MAX_FORM_CUES:
+        raise ValueError(f"at most {MAX_FORM_CUES} cues")
+    if any(len(cue) > MAX_FORM_CUE_LENGTH for cue in cues):
+        raise ValueError(f"each cue at most {MAX_FORM_CUE_LENGTH} characters")
+    return cues

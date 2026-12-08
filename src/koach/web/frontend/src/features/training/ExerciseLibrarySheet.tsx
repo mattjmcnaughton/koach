@@ -2,6 +2,7 @@ import { ApiError, apiFetch } from "@/lib/api";
 import { FailureNote, Field, Sheet, inputClass } from "@/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { FormCues } from "./FormCues";
 import { TrainingMaxes } from "./TrainingMaxes";
 import {
   type Exercise,
@@ -83,6 +84,13 @@ export function ExerciseLibrarySheet({ onClose }: { onClose: () => void }) {
               {open === x.id && (
                 <>
                   <Records exercise={x} />
+                  <section
+                    aria-label={`${x.name} form cues`}
+                    className="mb-2 space-y-1.5 rounded-2xl bg-cream p-3"
+                  >
+                    <p className="text-sm font-semibold">Form cues</p>
+                    <FormCues exercise={x} />
+                  </section>
                   {x.measured_by === "reps" && <TrainingMaxes exercise={x} />}
                 </>
               )}

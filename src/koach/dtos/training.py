@@ -95,6 +95,16 @@ class ExerciseEdit(BaseModel):
     measured_by: MeasuredBy | None = None
 
 
+class FormCuesIn(BaseModel):
+    """The person's own cues, in order, replacing Koach's whole; `[]` hides
+    them all and `null` goes back to Koach's. Blank cues are dropped; more
+    than 6, or one over 80 characters, is refused."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    cues: list[str] | None
+
+
 class ExerciseOut(BaseModel):
     id: UUID
     name: str
@@ -102,6 +112,10 @@ class ExerciseOut(BaseModel):
     unit: LoadUnit
     measured_by: MeasuredBy
     seeded: bool
+    # The form cues that show, in order: the person's own when they set them,
+    # else Koach's for a seeded exercise; `form_cues_own` says which.
+    form_cues: list[str]
+    form_cues_own: bool
 
 
 class ExercisesOut(BaseModel):

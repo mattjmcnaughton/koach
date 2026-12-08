@@ -1,4 +1,5 @@
 import type { Goal } from "@/features/season/format";
+import { FormCues } from "@/features/training/FormCues";
 import type { Exercise, Units } from "@/features/training/training";
 import { Icon, card, ghostButton } from "@/ui";
 import { useState } from "react";
@@ -28,8 +29,9 @@ export type RowActions = {
 /**
  * One exercise of the live workout as a logbook table (option A): a row per
  * set, warm-ups first as W1, W2, each beside what was done last time, every
- * row's load and reps typed in place, done or not. History opens its chart and
- * recent sessions: above the table on a phone, beside it on a wide screen.
+ * row's load and reps typed in place, done or not. Cues opens its form cues
+ * above the table. History opens its chart and recent sessions: above the
+ * table on a phone, beside it on a wide screen.
  */
 export function ExerciseLog({
   block,
@@ -54,6 +56,7 @@ export function ExerciseLog({
   actions: RowActions;
 }) {
   const [open, setOpen] = useState(false);
+  const [cuesOpen, setCuesOpen] = useState(false);
   const name = exercise?.name ?? "Exercise";
   const measured = exercise?.measured_by ?? "reps";
   const loads = measured === "reps";
@@ -77,20 +80,38 @@ export function ExerciseLog({
     shown(askedRow, block.rows[block.rows.indexOf(askedRow) - 1], exercise, units, block.last);
   return (
     <section aria-label={name} className={`${card} space-y-2 px-3 pt-3.5 pb-2`}>
-      <div className="flex items-center justify-between gap-2 px-1">
-        <h2 className="font-display text-xl font-medium">{name}</h2>
+      {/* A long name keeps its line; the buttons then wrap below it, right-aligned. */}
+      <div className="flex flex-wrap items-center justify-between gap-x-2 px-1">
+        <h2 className="min-w-0 font-display text-xl font-medium">{name}</h2>
         {exercise && (
-          <button
-            type="button"
-            aria-expanded={open}
-            onClick={() => setOpen(!open)}
-            className={`${ghostButton} -mr-1.5 shrink-0`}
-          >
-            History
-            <Icon name={open ? "minus" : "right"} />
-          </button>
+          <div className="-mr-1.5 ml-auto flex shrink-0">
+            <button
+              type="button"
+              aria-expanded={cuesOpen}
+              aria-label={`${name} form cues`}
+              onClick={() => setCuesOpen(!cuesOpen)}
+              className={ghostButton}
+            >
+              Cues
+              <Icon name={cuesOpen ? "minus" : "right"} />
+            </button>
+            <button
+              type="button"
+              aria-expanded={open}
+              onClick={() => setOpen(!open)}
+              className={ghostButton}
+            >
+              History
+              <Icon name={open ? "minus" : "right"} />
+            </button>
+          </div>
         )}
       </div>
+      {cuesOpen && exercise && (
+        <div className="rounded-2xl bg-cream px-3 py-2.5">
+          <FormCues exercise={exercise} />
+        </div>
+      )}
       {goal && progress && (
         <p className="flex flex-wrap items-center gap-x-1.5 rounded-2xl bg-pine-soft px-3 py-2 text-sm text-pine-strong">
           <Icon name="target" />
