@@ -45,7 +45,7 @@ export function FormCues({ exercise }: { exercise: Exercise }) {
         <button
           type="button"
           onClick={() => setEditing(true)}
-          aria-label={`Edit ${exercise.name} cues`}
+          aria-label={`Edit cues for ${exercise.name}`}
           className="tap-44 text-xs font-semibold text-pine-strong"
         >
           {cues.length > 0 ? "Edit cues" : "Add cues"}
