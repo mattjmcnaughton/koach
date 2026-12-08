@@ -30,6 +30,7 @@ import {
   elapsed,
   optimistic,
   recorded,
+  resend,
   setToSend,
   shown,
 } from "./live";
@@ -143,6 +144,25 @@ function Live({
   const [discarding, setDiscarding] = useState(false);
   // The kind chosen for a row not yet ticked; a ticked set keeps its own.
   const [kinds, setKinds] = useState(new Map<string, SetType>());
+  // Planned sets removed from today's session: the plan keeps them. Their
+  // target IDs (no values) last the tab's session, so a reload keeps them out.
+  const skipKey = `koach.workout.${workout.session.id}.skipped`;
+  const [skipped, setSkipped] = useState(() => {
+    try {
+      return new Set<string>(JSON.parse(sessionStorage.getItem(skipKey) ?? "[]"));
+    } catch {
+      return new Set<string>();
+    }
+  });
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(skipKey, JSON.stringify([...skipped]));
+    } catch {
+      // Private browsing: it lasts until the screen closes.
+    }
+  }, [skipKey, skipped]);
+  // The last removal, undone in place while its bar shows.
+  const [undo, setUndo] = useState<{ text: string; run: () => void; at: number } | null>(null);
   const ids = useRef(new Map<string, string>());
   const idFor = (targetId: string) => {
     let id = ids.current.get(targetId);
@@ -163,12 +183,17 @@ function Live({
     }
   }, [now, rest]);
   useEffect(() => {
+    if (!undo) return;
+    const t = setTimeout(() => setUndo((u) => (u === undo ? null : u)), 6000);
+    return () => clearTimeout(t);
+  }, [undo]);
+  useEffect(() => {
     if (!saved) return;
     const t = setTimeout(() => setSaved(0), 1200);
     return () => clearTimeout(t);
   }, [saved]);
 
-  const shownBlocks = blocks(workout, added, idFor, kinds);
+  const shownBlocks = blocks(workout, added, idFor, kinds, skipped);
   const rows = shownBlocks.flatMap((block) => block.rows);
   const blockOf = (row: Row) => shownBlocks.find((b) => b.exerciseId === row.exerciseId);
   const nameOf = (id: string) => library.get(id)?.name ?? "Exercise";
@@ -357,9 +382,37 @@ function Live({
     put.mutate({ id: row.id, body: found.body });
   };
 
+  // Removes rows from today's session: a ticked set is deleted on the server,
+  // a planned one is skipped, an added one dropped. Undo puts each back, a
+  // ticked set under its own ID with the values it had.
+  const removeRows = (gone: Row[]) => {
+    const targets = gone.flatMap((r) => (r.target ? [r.target.id] : []));
+    const ids = new Set(gone.map((r) => r.id));
+    const dropped = added.filter((a) => ids.has(a.id));
+    const ticked = gone.flatMap((r) => (r.set ? [{ set: r.set, position: r.position }] : []));
+    setSkipped((old) => new Set([...old, ...targets]));
+    setAdded((old) => old.filter((a) => !ids.has(a.id)));
+    for (const { set } of ticked) remove.mutate(set);
+    setRest(null);
+    return () => {
+      setSkipped((old) => new Set([...old].filter((t) => !targets.includes(t))));
+      setAdded((old) => [...old, ...dropped]);
+      for (const { set, position } of ticked)
+        put.mutate({ id: set.id, body: resend(set, position) });
+    };
+  };
+
   const actions: RowActions = {
     tick,
     flip,
+    remove: (row) =>
+      setUndo({ text: `${label(row)} removed`, run: removeRows([row]), at: Date.now() }),
+    removeExercise: (block) =>
+      setUndo({
+        text: `${nameOf(block.exerciseId)} removed from today`,
+        run: removeRows(block.rows),
+        at: Date.now(),
+      }),
     draft: (row, change) => {
       setDraft(row.id, change);
       if (change.amount !== undefined && ask?.startsWith(`${row.id}:`)) setAsk(null);
@@ -473,6 +526,22 @@ function Live({
       </div>
       {review.isError && (
         <FailureNote>Koach couldn't load the workout to finish it. Try again.</FailureNote>
+      )}
+
+      {undo && (
+        <output className="fixed inset-x-4 bottom-[calc(4.75rem+var(--safe-bottom))] z-30 mx-auto flex max-w-lg items-center gap-2 rounded-2xl bg-ink py-1.5 pr-1.5 pl-4 text-sm text-card shadow-dock md:bottom-24">
+          <span className="min-w-0 flex-1 truncate">{undo.text}</span>
+          <button
+            type="button"
+            onClick={() => {
+              undo.run();
+              setUndo(null);
+            }}
+            className="tap-44 min-h-10 rounded-xl px-3 font-semibold text-pine-soft active:scale-95"
+          >
+            Undo
+          </button>
+        </output>
       )}
 
       <WorkoutBar

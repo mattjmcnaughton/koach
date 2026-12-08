@@ -9,6 +9,7 @@ import {
   historyGrid,
   lastText,
   recorded,
+  resend,
   setText,
   setToSend,
   shown,
@@ -249,5 +250,59 @@ describe("history grid", () => {
       [false, 1, ["a", "c"]],
       [false, 2, [null, "d"]],
     ]);
+  });
+});
+
+describe("removing from today's session", () => {
+  it("renumbers what's left of each kind, and drops an exercise with nothing left", () => {
+    const targets = [
+      target("w1", { set_type: "warm_up" }),
+      target("w2", { set_type: "warm_up" }),
+      target("a"),
+      target("b"),
+      target("c"),
+    ];
+    // W1 and working set 2 removed; a set ticked as working set 3 stays.
+    const [block] = blocks(
+      live(
+        targets,
+        [done("c-set", "working", "80", 5)].map((x) => ({ ...x, set_target_id: "c" })),
+      ),
+      [],
+      (t) => t,
+      new Map(),
+      new Set(["w1", "b"]),
+    );
+    expect(block.rows.map((r) => [r.id, r.label])).toEqual([
+      ["w2", "W1"],
+      ["a", "1"],
+      ["c-set", "2"],
+    ]);
+    // A ticked planned set is never hidden by a skip: it stays until deleted.
+    const kept = blocks(
+      live(targets, [{ ...done("c-set", "working", "80", 5), set_target_id: "c" }]),
+      [],
+      (t) => t,
+      new Map(),
+      new Set(["c"]),
+    );
+    expect(kept[0].rows.map((r) => r.id)).toContain("c-set");
+    const gone = blocks(live(targets), [], (t) => t, new Map(), new Set(targets.map((t) => t.id)));
+    expect(gone).toEqual([]);
+  });
+
+  it("puts a deleted set back with exactly the values it had", () => {
+    const set = { ...done("x", "warm_up", "61.23496995", 5), set_target_id: "w1", effort: 7 };
+    expect(resend(set, 3)).toEqual({
+      exercise_id: "bench",
+      set_type: "warm_up",
+      set_target_id: "w1",
+      position: 3,
+      reps: 5,
+      duration_seconds: null,
+      distance: null,
+      load: { value: "61.23496995", unit: "kg" },
+      effort: 7,
+    });
   });
 });

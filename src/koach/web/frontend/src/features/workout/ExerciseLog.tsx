@@ -24,7 +24,57 @@ export type RowActions = {
   /** A ticked row's typed values save when its field is left. */
   resave: (row: Row, before: Row | undefined) => void;
   add: (exerciseId: string, warmUp: boolean) => void;
+  /** Takes the row out of today's session, with Undo. */
+  remove: (row: Row) => void;
+  /** Takes the whole exercise out of today's session (never the plan), with Undo. */
+  removeExercise: (block: Block) => void;
 };
+
+/** A small menu under its button; a tap outside or Escape closes it. */
+function Menu({
+  label,
+  onClose,
+  items,
+  align = "left",
+}: {
+  label: string;
+  onClose: () => void;
+  items: { text: string; danger?: boolean; onClick: () => void }[];
+  align?: "left" | "right";
+}) {
+  return (
+    <>
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-hidden="true"
+        onClick={onClose}
+        className="fixed inset-0 z-20 cursor-default"
+      />
+      <div
+        role="menu"
+        aria-label={label}
+        onKeyDown={(e) => e.key === "Escape" && onClose()}
+        className={`absolute top-full z-30 mt-1 min-w-48 rounded-2xl bg-card py-1 text-left shadow-pop ${align === "left" ? "left-0" : "right-0"}`}
+      >
+        {items.map((item) => (
+          <button
+            key={item.text}
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              onClose();
+              item.onClick();
+            }}
+            className={`flex min-h-11 w-full items-center px-4 text-sm font-semibold whitespace-nowrap active:bg-cream-deep [@media(hover:hover)]:hover:bg-cream-deep ${item.danger ? "text-danger" : "text-ink"}`}
+          >
+            {item.text}
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}
 
 /**
  * One exercise of the live workout as a logbook table (option A): a row per
@@ -57,6 +107,8 @@ export function ExerciseLog({
 }) {
   const [open, setOpen] = useState(false);
   const [cuesOpen, setCuesOpen] = useState(false);
+  // The row whose menu is open, or "exercise" for the header's.
+  const [menu, setMenu] = useState<string | null>(null);
   const name = exercise?.name ?? "Exercise";
   const measured = exercise?.measured_by ?? "reps";
   const loads = measured === "reps";
@@ -83,29 +135,57 @@ export function ExerciseLog({
       {/* A long name keeps its line; the buttons then wrap below it, right-aligned. */}
       <div className="flex flex-wrap items-center justify-between gap-x-2 px-1">
         <h2 className="min-w-0 font-display text-xl font-medium">{name}</h2>
-        {exercise && (
-          <div className="-mr-1.5 ml-auto flex shrink-0">
+        <div className="-mr-1.5 ml-auto flex shrink-0 items-center">
+          {exercise && (
+            <>
+              <button
+                type="button"
+                aria-expanded={cuesOpen}
+                aria-label={`${name} form cues`}
+                onClick={() => setCuesOpen(!cuesOpen)}
+                className={ghostButton}
+              >
+                Cues
+                <Icon name={cuesOpen ? "minus" : "right"} />
+              </button>
+              <button
+                type="button"
+                aria-expanded={open}
+                onClick={() => setOpen(!open)}
+                className={ghostButton}
+              >
+                History
+                <Icon name={open ? "minus" : "right"} />
+              </button>
+            </>
+          )}
+          <div className="relative">
             <button
               type="button"
-              aria-expanded={cuesOpen}
-              aria-label={`${name} form cues`}
-              onClick={() => setCuesOpen(!cuesOpen)}
-              className={ghostButton}
+              aria-haspopup="menu"
+              aria-expanded={menu === "exercise"}
+              aria-label={`More for ${name}`}
+              onClick={() => setMenu(menu === "exercise" ? null : "exercise")}
+              className="grid size-10 place-items-center rounded-full text-muted active:bg-cream-deep [@media(hover:hover)]:hover:bg-cream-deep"
             >
-              Cues
-              <Icon name={cuesOpen ? "minus" : "right"} />
+              <Icon name="more" className="size-5" />
             </button>
-            <button
-              type="button"
-              aria-expanded={open}
-              onClick={() => setOpen(!open)}
-              className={ghostButton}
-            >
-              History
-              <Icon name={open ? "minus" : "right"} />
-            </button>
+            {menu === "exercise" && (
+              <Menu
+                label={name}
+                align="right"
+                onClose={() => setMenu(null)}
+                items={[
+                  {
+                    text: "Remove from today",
+                    danger: true,
+                    onClick: () => actions.removeExercise(block),
+                  },
+                ]}
+              />
+            )}
           </div>
-        )}
+        </div>
       </div>
       {cuesOpen && exercise && (
         <div className="rounded-2xl bg-cream px-3 py-2.5">
@@ -197,22 +277,32 @@ export function ExerciseLog({
               };
               return (
                 <tr key={row.id} className={row.warmUp ? "text-muted" : ""}>
-                  <td className={`${cell} py-0.5 pl-0.5`}>
+                  <td className={`${cell} relative py-0.5 pl-0.5`}>
                     <button
                       type="button"
-                      onClick={() => actions.flip(row)}
-                      aria-label={`${label(row)}: make it a ${row.warmUp ? "working set" : "warm-up"}`}
-                      title={
-                        row.warmUp
-                          ? "Warm-up · tap to make it a working set"
-                          : "Working set · tap to make it a warm-up"
-                      }
+                      aria-haspopup="menu"
+                      aria-expanded={menu === row.id}
+                      onClick={() => setMenu(menu === row.id ? null : row.id)}
+                      aria-label={`${label(row)}: options`}
                       className={`tap-44 inline-grid h-8 min-w-8 place-items-center rounded-xl px-1.5 text-sm font-semibold tabular-nums ${
                         row.warmUp ? "bg-sage-soft text-sage" : "bg-cream-deep text-ink"
                       }`}
                     >
                       {row.label}
                     </button>
+                    {menu === row.id && (
+                      <Menu
+                        label={label(row)}
+                        onClose={() => setMenu(null)}
+                        items={[
+                          {
+                            text: row.warmUp ? "Make it a working set" : "Make it a warm-up",
+                            onClick: () => actions.flip(row),
+                          },
+                          { text: "Delete set", danger: true, onClick: () => actions.remove(row) },
+                        ]}
+                      />
+                    )}
                   </td>
                   <td
                     className={`${cell} truncate text-sm tabular-nums ${row.warmUp ? "text-faint" : "text-muted"}`}

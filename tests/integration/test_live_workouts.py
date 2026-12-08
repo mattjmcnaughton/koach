@@ -306,6 +306,80 @@ async def test_an_unplanned_workout_starts_and_finishes_with_chosen_goals(browse
     assert [s["reps"] for s in last["sets"]] == [5, 5]
 
 
+async def test_a_set_deleted_mid_workout_reads_nowhere_and_undo_restores_it(
+    browsers,
+):
+    """Deleting a ticked set takes it out of everything Finish feeds: the
+    session, records, the e1RM series and the next workout's last time. Undo
+    is the same set put again under its own ID, with its warm-up kind."""
+    ada, _ = await _signed_in(browsers)
+    squat = (await _library(ada))["Back squat"]["id"]
+    entry_id = str(uuid4())
+    sets = f"/api/training-sessions/{entry_id}/sets"
+    await _ok(
+        await ada.koach.post(
+            "/api/training-sessions/start",
+            json={"id": entry_id, "local_date": DAY, "activity_type": "strength"},
+        )
+    )
+
+    def kg(value: str, reps: int, kind: str = "working") -> dict:
+        load = {"value": value, "unit": "kg"}
+        return {"exercise_id": squat, "set_type": kind, "reps": reps, "load": load}
+
+    warm, work, wrong = uuid4(), uuid4(), uuid4()
+    await _ok(await ada.koach.put(f"{sets}/{warm}", json=kg("60", 5, "warm_up")))
+    await _ok(await ada.koach.put(f"{sets}/{work}", json=kg("100", 5)))
+    # 200 kg × 3, a typo: it would be the best e1RM by far.
+    await _ok(await ada.koach.put(f"{sets}/{wrong}", json=kg("200", 3)))
+    # The warm-up is deleted and undone; the typo is deleted for good.
+    assert (await ada.koach.delete(f"{sets}/{warm}")).status_code == 204
+    undone = await _ok(
+        await ada.koach.put(f"{sets}/{warm}", json=kg("60", 5, "warm_up"))
+    )
+    assert (undone["id"], undone["set_type"]) == (str(warm), "warm_up")
+    assert (await ada.koach.delete(f"{sets}/{wrong}")).status_code == 204
+
+    done = await _ok(await ada.koach.post(f"{sets[: -len('/sets')]}/finish", json={}))
+    assert [(s["set_type"], s["reps"]) for s in done["session"]["sets"]] == [
+        ("warm_up", 5),
+        ("working", 5),
+    ]
+    records = await _ok(await ada.koach.get(f"/api/exercises/{squat}/records"))
+    # The best is 100 kg × 5 (116.67 kg estimated), never the deleted 200 kg.
+    assert max(Decimal(r["load_kg"] or 0) for r in records["records"]) < 120
+    series = await _ok(
+        await ada.koach.get(
+            "/api/series",
+            params={"kind": "exercise_e1rm", "exercise_id": squat, "start": DAY},
+        )
+    )
+    # 100 kg × 5 is 116.67 kg; the deleted 200 × 3 (220 kg) is gone.
+    assert [Decimal(p["value"]) for p in series["points"]] == [Decimal("116.67")]
+
+    nxt = str(uuid4())
+    after = await _ok(
+        await ada.koach.post(
+            "/api/training-sessions/start",
+            json={"id": nxt, "local_date": DAY, "activity_type": "strength"},
+        )
+    )
+    assert after["last_time"] == []
+    await _ok(
+        await ada.koach.put(
+            f"/api/training-sessions/{nxt}/sets/{uuid4()}", json=kg("100", 5)
+        )
+    )
+    read = (await _ok(await ada.koach.get("/api/training-sessions/in-progress")))[
+        "workout"
+    ]
+    (last,) = read["last_time"]
+    assert [(s["set_type"], Decimal(s["load_kg"])) for s in last["sets"]] == [
+        ("warm_up", 60),
+        ("working", 100),
+    ]
+
+
 async def test_the_agent_runs_a_live_workout_and_read_only_refuses_it(
     browsers, sessions, owner_engine
 ):

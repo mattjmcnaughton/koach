@@ -51,13 +51,16 @@ export type Added = { id: string; exerciseId: string };
  * have, then ones added here. Each lists its warm-ups, then its working sets:
  * planned sets (with the set that answers each), sets ticked without a plan,
  * then rows added here. A ticked set is the kind it was recorded as; `kinds`
- * holds the kind chosen for a row not yet ticked.
+ * holds the kind chosen for a row not yet ticked. A planned set in `skipped`
+ * and not ticked is removed from today's session (the plan keeps it), and an
+ * exercise with no rows left is gone from the screen.
  */
 export function blocks(
   live: LiveWorkout,
   added: Added[],
   idFor: (targetId: string) => string,
   kinds: ReadonlyMap<string, SetType> = new Map(),
+  skipped: ReadonlySet<string> = new Set(),
 ): Block[] {
   const sets = live.session.sets;
   const byTarget = new Map(sets.filter((s) => s.set_target_id).map((s) => [s.set_target_id, s]));
@@ -69,34 +72,37 @@ export function blocks(
     ...added.map((a) => a.exerciseId),
   ].filter((id, i, all) => all.indexOf(id) === i);
   const last = new Map(live.last_time.map((l) => [l.exercise_id, l]));
-  return order.map((exerciseId, index) => {
-    const plan = planned.find((e) => e.exercise_id === exerciseId) ?? null;
-    const found: { id: string; target: SetTargetOut | null; set: RecordedSet | null }[] = [];
-    for (const target of plan?.sets ?? []) {
-      const set = byTarget.get(target.id) ?? null;
-      found.push({ id: set?.id ?? idFor(target.id), target, set });
-    }
-    for (const set of sets) {
-      if (set.exercise_id !== exerciseId) continue;
-      if (set.set_target_id && targetIds.has(set.set_target_id)) continue;
-      found.push({ id: set.id, target: null, set });
-    }
-    const ticked = new Set(sets.map((s) => s.id));
-    for (const a of added) {
-      if (a.exerciseId === exerciseId && !ticked.has(a.id)) {
-        found.push({ id: a.id, target: null, set: null });
+  return order
+    .map((exerciseId, index) => {
+      const plan = planned.find((e) => e.exercise_id === exerciseId) ?? null;
+      const found: { id: string; target: SetTargetOut | null; set: RecordedSet | null }[] = [];
+      for (const target of plan?.sets ?? []) {
+        const set = byTarget.get(target.id) ?? null;
+        if (!set && skipped.has(target.id)) continue;
+        found.push({ id: set?.id ?? idFor(target.id), target, set });
       }
-    }
-    const kindOf = (r: (typeof found)[number]): SetType =>
-      r.set?.set_type ?? kinds.get(r.id) ?? r.target?.set_type ?? "working";
-    const warm = found.filter((r) => kindOf(r) === "warm_up");
-    const working = found.filter((r) => kindOf(r) !== "warm_up");
-    const rows: Row[] = [
-      ...warm.map((r, i) => ({ ...r, warmUp: true, nth: i + 1, label: `W${i + 1}` })),
-      ...working.map((r, i) => ({ ...r, warmUp: false, nth: i + 1, label: String(i + 1) })),
-    ].map((r, i) => ({ ...r, exerciseId, position: index * 100 + i }));
-    return { exerciseId, planned: plan?.sets ?? null, rows, last: last.get(exerciseId) ?? null };
-  });
+      for (const set of sets) {
+        if (set.exercise_id !== exerciseId) continue;
+        if (set.set_target_id && targetIds.has(set.set_target_id)) continue;
+        found.push({ id: set.id, target: null, set });
+      }
+      const ticked = new Set(sets.map((s) => s.id));
+      for (const a of added) {
+        if (a.exerciseId === exerciseId && !ticked.has(a.id)) {
+          found.push({ id: a.id, target: null, set: null });
+        }
+      }
+      const kindOf = (r: (typeof found)[number]): SetType =>
+        r.set?.set_type ?? kinds.get(r.id) ?? r.target?.set_type ?? "working";
+      const warm = found.filter((r) => kindOf(r) === "warm_up");
+      const working = found.filter((r) => kindOf(r) !== "warm_up");
+      const rows: Row[] = [
+        ...warm.map((r, i) => ({ ...r, warmUp: true, nth: i + 1, label: `W${i + 1}` })),
+        ...working.map((r, i) => ({ ...r, warmUp: false, nth: i + 1, label: String(i + 1) })),
+      ].map((r, i) => ({ ...r, exerciseId, position: index * 100 + i }));
+      return { exerciseId, planned: plan?.sets ?? null, rows, last: last.get(exerciseId) ?? null };
+    })
+    .filter((block) => block.rows.length > 0);
 }
 
 /** Last time's set answering a row: the same kind and number, else that kind's last. */
@@ -402,4 +408,19 @@ export function historyGrid(
     }
   }
   return rows;
+}
+
+/** A ticked set as the body that records it again under its own ID: Undo of a delete. */
+export function resend(set: RecordedSet, position: number): LiveSetIn {
+  return {
+    exercise_id: set.exercise_id,
+    set_type: set.set_type,
+    set_target_id: set.set_target_id ?? null,
+    position,
+    reps: set.reps,
+    duration_seconds: set.duration_seconds,
+    distance: set.distance_m == null ? null : { value: set.distance_m, unit: "m" },
+    load: set.load_kg == null ? null : { value: set.load_kg, unit: "kg" },
+    effort: set.effort,
+  };
 }

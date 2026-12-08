@@ -113,16 +113,47 @@ test("Live workout: start, tick, resume after a reload, finish", async ({ browse
   expect((await put).ok()).toBe(true);
   await page.reload();
   await expect(reps).toHaveValue("3");
+  // A set's mark opens its options.
+  const option = async (set: string, item: string) => {
+    await bench.getByRole("button", { name: `Bench press ${set}: options` }).click();
+    await page.getByRole("menuitem", { name: item }).click();
+  };
   // A warm-up is marked as one: set 1 becomes W1, and set 2 is now set 1.
   put = saved();
-  await bench.getByRole("button", { name: "Bench press set 1: make it a warm-up" }).click();
+  await option("set 1", "Make it a warm-up");
   expect((await put).request().postDataJSON().set_type).toBe("warm_up");
   await expect(bench.getByRole("button", { name: "Untick Bench press warm-up 1" })).toBeVisible();
   await expect(bench.getByRole("textbox", { name: "Bench press set 1 reps" })).toHaveValue("3");
   put = saved();
-  await bench.getByRole("button", { name: "Bench press warm-up 1: make it a working set" }).click();
+  await option("warm-up 1", "Make it a working set");
   expect((await put).request().postDataJSON().set_type).toBe("working");
   await expect(bench.getByRole("button", { name: "Untick Bench press set 2" })).toBeVisible();
+
+  // Delete set 1: the server forgets it, and set 2 (3 reps) is now set 1.
+  const deleted = page.waitForResponse((r) => r.request().method() === "DELETE");
+  await option("set 1", "Delete set");
+  expect((await deleted).ok()).toBe(true);
+  await expect(bench.getByRole("textbox", { name: "Bench press set 1 reps" })).toHaveValue("3");
+  await expect(bench.getByRole("button", { name: /Bench press set 2/ })).toHaveCount(0);
+  // Undo puts it back as it was, under its own ID.
+  put = saved();
+  await page.getByRole("button", { name: "Undo" }).click();
+  expect((await put).request().postDataJSON()).toMatchObject({ reps: 5, set_type: "working" });
+  await expect(bench.getByRole("textbox", { name: "Bench press set 1 reps" })).toHaveValue("5");
+  await expect(bench.getByRole("textbox", { name: "Bench press set 2 reps" })).toHaveValue("3");
+  await expect(page.getByRole("button", { name: "Undo" })).toBeHidden({ timeout: 10_000 });
+  // A whole exercise leaves today's session, never the plan; Undo brings it back.
+  await page.getByRole("button", { name: "More for Chin-up" }).click();
+  await page.getByRole("menuitem", { name: "Remove from today" }).click();
+  await expect(table("Chin-up")).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(table("Chin-up").getByRole("button", { name: "Tick Chin-up set 1" })).toBeVisible();
+  // Removed for good, it stays out after a reload.
+  await page.getByRole("button", { name: "More for Chin-up" }).click();
+  await page.getByRole("menuitem", { name: "Remove from today" }).click();
+  await page.reload();
+  await expect(bench.getByRole("button", { name: "Untick Bench press set 2" })).toBeVisible();
+  await expect(table("Chin-up")).toHaveCount(0);
   // History opens the exercise's chart and recent sessions; none are finished yet.
   await bench.getByRole("button", { name: "History" }).click();
   await expect(bench.getByText("No finished sessions of Bench press yet.")).toBeVisible();
