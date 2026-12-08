@@ -1,4 +1,4 @@
-import { type Page, type Route, expect, test } from "@playwright/test";
+import { type Locator, type Page, type Route, expect, test } from "@playwright/test";
 import { landsOnToday, signInAs } from "./keycloak";
 import { koachOpener } from "./koach";
 import { routeOnce } from "./routes";
@@ -62,6 +62,12 @@ async function openConversation(page: Page) {
 /** Each run's words are its own, since Turns are kept forever (PRIV-9). */
 const words = (text: string) => `${text} (${test.info().project.name} ${Date.now()})`;
 
+/** Sends as a person would: Enter at a keyboard; on a phone return starts a new line, so Send. */
+const send = async (sheet: Locator, box: Locator) =>
+  test.info().project.name === "phone"
+    ? sheet.getByRole("button", { name: "Send" }).click()
+    : box.press("Enter");
+
 test("a sentence is sent, answered and saved, with the composer clear of the home indicator", async ({
   browser,
 }) => {
@@ -76,13 +82,14 @@ test("a sentence is sent, answered and saved, with the composer clear of the hom
   const sheet = await openConversation(page);
   const box = sheet.getByRole("textbox", { name: "Message Koach" });
   await expect(box).toBeFocused();
-  const said = words("8200 steps today");
-  await box.fill(said);
-  await box.press("Enter");
+  // Two lines: Shift+Enter breaks the line at a keyboard, return does on a phone.
+  const typed = `8200 steps today\n${words("felt good")}`;
+  await box.fill("8200 steps today");
+  await box.press(test.info().project.name === "phone" ? "Enter" : "Shift+Enter");
+  await box.pressSequentially(typed.split("\n")[1]);
+  await expect(box).toHaveValue(typed);
+  await send(sheet, box);
   const reply = sheet.locator("li[data-turn=agent]").last();
-  await expect(
-    sheet.getByRole("list", { name: "Conversation with Koach" }).getByText(said),
-  ).toBeVisible();
   await expect(reply.locator(".md")).toHaveText(STUB_REPLY);
   await expect(box).toHaveValue("");
 
@@ -99,9 +106,10 @@ test("a sentence is sent, answered and saved, with the composer clear of the hom
   // Saved: a reload shows the same reply from the server.
   await page.reload();
   const again = await openConversation(page);
-  await expect(
-    again.getByRole("list", { name: "Conversation with Koach" }).getByText(said),
-  ).toBeVisible();
+  // The saved Turn keeps the line break.
+  await expect(again.locator("li[data-turn=person] p").last()).toHaveText(typed, {
+    useInnerText: true,
+  });
 
   // A keyboard shrinks the visual viewport; the composer stays inside it, under the header.
   if (test.info().project.name === "phone") {
@@ -183,7 +191,7 @@ test("a failed send keeps the text, with Send again", async ({ browser }) => {
   const box = sheet.getByRole("textbox", { name: "Message Koach" });
   const said = words("Two eggs and toast");
   await box.fill(said);
-  await box.press("Enter");
+  await send(sheet, box);
   await expect(sheet.getByRole("alert")).toContainText(
     "That didn't reach Koach. What you typed is still here.",
   );
@@ -203,13 +211,13 @@ test("a failed send keeps the text, with Send again", async ({ browser }) => {
   await sheet.getByRole("button", { name: "Send again" }).click();
   await expect(sheet.locator("li[data-turn=agent]").last().locator(".md")).toHaveText(STUB_REPLY);
   await expect(sheet.getByRole("alert")).toHaveCount(0);
-  // Its words show while it streams; Enter sends nothing until it is done.
+  // Its words show while it streams; nothing sends until it is done.
   await expect(sheet.locator("li[aria-busy=true]")).toHaveCount(0);
 
   // A reply that fails on the server says so, and keeps the words to send again.
   const failing = words("[force-model-failure] lunch");
   await box.fill(failing);
-  await box.press("Enter");
+  await send(sheet, box);
   await expect(sheet.getByRole("alert")).toContainText("Koach couldn't finish that reply.");
   await expect(box).toHaveValue(failing);
   await expect(sheet.getByText("This reply didn't finish.").last()).toBeVisible();

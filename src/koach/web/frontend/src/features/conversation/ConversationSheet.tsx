@@ -2,6 +2,7 @@ import { type ConversationFocus, HistoryIcon } from "@/components/TellKoach";
 import type { Units } from "@/features/log/measurements";
 import { todayIn } from "@/features/log/measurements";
 import { apiFetch } from "@/lib/api";
+import { sendOnEnter } from "@/lib/composerKeys";
 import { useMedia } from "@/lib/useMedia";
 import { Icon as UiIcon, ghostButton } from "@/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -1019,20 +1020,13 @@ export function ConversationSheet({
               aria-label={`Message ${AGENT_NAME}`}
               rows={2}
               maxLength={4000}
-              enterKeyHint="send"
               value={draft}
               placeholder={`Tell ${AGENT_NAME} what happened, or ask…`}
               onChange={(event) => {
                 setDraft(event.target.value);
                 resize(event.target);
               }}
-              onKeyDown={(event) => {
-                // Enter sends; Shift+Enter starts a new line. Never while an IME is composing.
-                if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-                  event.preventDefault();
-                  void send(draft);
-                }
-              }}
+              onKeyDown={(event) => sendOnEnter(event, () => void send(draft))}
               className="block w-full resize-none bg-transparent px-3.5 pt-2.5 pb-1 text-base leading-6 placeholder:text-faint focus:outline-none"
             />
             <div className="flex items-center gap-1 p-1">
