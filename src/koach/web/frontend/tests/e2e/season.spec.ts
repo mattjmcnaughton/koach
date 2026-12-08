@@ -1,5 +1,6 @@
 import { type Browser, type Page, expect, test } from "@playwright/test";
 import { signInAs } from "./keycloak";
+import { PINNED, pinnedPage } from "./koach";
 import { closeGoal, openGoal, openSystem } from "./season";
 
 async function shot(page: Page, name: string) {
@@ -11,7 +12,7 @@ async function shot(page: Page, name: string) {
 }
 
 async function newPage(browser: Browser) {
-  return browser.newPage({
+  return pinnedPage(browser, {
     storageState: { cookies: [], origins: [] },
     timezoneId: "America/New_York",
     locale: "en-US",
@@ -249,7 +250,7 @@ const zone = "America/New_York";
 // Calendar arithmetic on today's date in New York, so a daylight-saving
 // change between then and now never shifts the day.
 const isoIn = (days: number) => {
-  const today = new Intl.DateTimeFormat("en-CA", { timeZone: zone }).format(new Date());
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: zone }).format(PINNED);
   const day = new Date(`${today}T12:00:00Z`);
   day.setUTCDate(day.getUTCDate() + days);
   return day.toISOString().slice(0, 10);

@@ -1,5 +1,6 @@
 import { type Browser, type Page, expect, test } from "@playwright/test";
 import { signInAs } from "./keycloak";
+import { PINNED, pinnedPage } from "./koach";
 
 // Week and Earlier (T23, UI-5, UI-6) from a log recorded through the API, with
 // synthetic data only. This User plans nothing, so every day is open; plan
@@ -9,7 +10,7 @@ const zone = "America/New_York";
 const DAY = 86_400_000;
 
 // Dates in the profile's zone, as Koach reads them (constitution 6.1).
-const today = new Intl.DateTimeFormat("en-CA", { timeZone: zone }).format(new Date());
+const today = new Intl.DateTimeFormat("en-CA", { timeZone: zone }).format(PINNED);
 const plus = (iso: string, days: number) =>
   new Date(Date.parse(`${iso}T00:00:00Z`) + days * DAY).toISOString().slice(0, 10);
 const monday = plus(today, -((new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7));
@@ -22,7 +23,7 @@ const long = (iso: string) =>
   });
 
 async function newPage(browser: Browser) {
-  return browser.newPage({
+  return pinnedPage(browser, {
     storageState: { cookies: [], origins: [] },
     timezoneId: zone,
     locale: "en-US",

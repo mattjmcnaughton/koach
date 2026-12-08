@@ -9,15 +9,21 @@ For the forecast on screen (T78) every day has 24 hours, as the real provider
 sends: today turns wet two hours from now (11 pm at the latest), and the
 third day is wet all day. "Stormfront" is a place whose forecast always fails,
 so a test can show "Forecast not available" with a home city set.
+
+A spec can pin Koach's clock (`seasons.now`) for its own requests with an
+`X-Koach-Now` header holding an ISO instant, so a date-dependent spec reads the
+same day whenever it runs; other specs, running at the same time, keep the
+real clock.
 """
 
-from datetime import timedelta
+from contextvars import ContextVar
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
 import httpx
 
-from koach.app import app
+from koach.app import app as koach_app
 from koach.domain.dates import local_date
 from koach.services import seasons, weather
 from tests.integration.test_weather import PLACES, FakeOpenMeteo
@@ -71,5 +77,20 @@ class E2EOpenMeteo(FakeOpenMeteo):
 
 
 weather.provider = weather.OpenMeteo(httpx.MockTransport(E2EOpenMeteo().handle))
+
+_pinned: ContextVar[datetime | None] = ContextVar("pinned", default=None)
+seasons.now = lambda: _pinned.get() or datetime.now(UTC)
+
+
+async def app(scope, receive, send) -> None:
+    """Koach, with the clock pinned for a request that sends `X-Koach-Now`."""
+    headers = dict(scope.get("headers", ())) if scope["type"] == "http" else {}
+    pinned = headers.get(b"x-koach-now")
+    token = _pinned.set(datetime.fromisoformat(pinned.decode()) if pinned else None)
+    try:
+        await koach_app(scope, receive, send)
+    finally:
+        _pinned.reset(token)
+
 
 __all__ = ["app"]

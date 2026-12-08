@@ -36,7 +36,6 @@ import uuid
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
-from datetime import UTC, datetime
 from typing import Any, Literal
 from uuid import UUID
 
@@ -53,6 +52,7 @@ from koach.models.profiles import Profile
 from koach.repositories.base import ConflictError
 from koach.repositories.conversation import turn_kind
 from koach.repositories.off_days import OffDayRepository
+from koach.services import seasons
 from koach.services.api_keys import agent_names
 from koach.services.offers.lines import LINES, NOUN_ORDER, LineContext
 from koach.services.plans import OffDayError
@@ -152,7 +152,7 @@ async def _today(session: AsyncSession, user_id: UUID) -> LineContext:
     )
     if profile is None:
         raise NotFoundError("This account has no profile yet. Sign in again.")
-    today = local_date(datetime.now(UTC), profile.time_zone)
+    today = local_date(seasons.now(), profile.time_zone)
     return LineContext(session, user_id, today, profile.units)
 
 

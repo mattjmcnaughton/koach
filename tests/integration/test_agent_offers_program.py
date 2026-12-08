@@ -24,7 +24,7 @@ from pydantic_ai.messages import (
 )
 
 from koach.domain.dates import local_date
-from koach.services import conversation
+from koach.services import conversation, seasons
 from koach.services.models_stub import _function_model
 from tests.integration import test_agent_instructions, test_auth
 from tests.integration.test_agent_instructions import person
@@ -38,6 +38,16 @@ sessions = test_auth.sessions
 _no_reply_left_running = test_agent_instructions._no_reply_left_running
 
 pytestmark = pytest.mark.anyio
+
+# Sunday 22:30 in New York, already Monday in UTC: the day boundary these tests
+# once failed on. Koach's today (`seasons.now`) and the tests' agree.
+PINNED = datetime(2026, 12, 7, 3, 30, tzinfo=UTC)
+
+
+@pytest.fixture(autouse=True)
+def _pinned_clock(monkeypatch):
+    monkeypatch.setattr(seasons, "now", lambda: PINNED)
+
 
 # What the person's app holds outside the record of Turns, calls and offers.
 WRITTEN = (
@@ -102,7 +112,7 @@ async def test_a_four_week_program_is_one_offer_and_a_cleared_week_another(
     await ada.sign_in("ada")
     user_id = UUID((await ada.me()).json()["user_id"])
     zone = (await ada.koach.get("/api/profile")).json()["time_zone"]
-    today = local_date(datetime.now(UTC), zone)
+    today = local_date(PINNED, zone)
     start = today - timedelta(days=today.weekday()) + timedelta(days=14)
     library = await _library(ada)
 
@@ -260,7 +270,7 @@ async def test_an_offered_start_is_refused_whole_if_its_list_changed_by_apply(
     await ada.sign_in("ada")
     user_id = UUID((await ada.me()).json()["user_id"])
     zone = (await ada.koach.get("/api/profile")).json()["time_zone"]
-    today = local_date(datetime.now(UTC), zone)
+    today = local_date(PINNED, zone)
     # A Monday two weeks out, so the line never says "today" or "tomorrow".
     start = today - timedelta(days=today.weekday()) + timedelta(days=14)
     _, _, program = await _block(ada)

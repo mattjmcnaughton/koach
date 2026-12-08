@@ -1,4 +1,24 @@
-import type { Page } from "@playwright/test";
+import type { Browser, BrowserContextOptions, Page } from "@playwright/test";
+
+/**
+ * The instant date-dependent specs run at: Sunday 22:30 in New York, already
+ * Monday in UTC, the day boundary they once failed on.
+ */
+export const PINNED = new Date("2026-12-07T03:30:00Z");
+
+/**
+ * A page whose clock starts at `PINNED`, in the browser and in Koach: each of
+ * its requests sends `X-Koach-Now` (tests/e2e/fake_open_meteo.py), so the
+ * server reads the same day while other specs keep the real clock.
+ */
+export async function pinnedPage(browser: Browser, options: BrowserContextOptions = {}) {
+  const page = await browser.newPage({
+    ...options,
+    extraHTTPHeaders: { "X-Koach-Now": PINNED.toISOString() },
+  });
+  await page.clock.install({ time: PINNED });
+  return page;
+}
 
 /** Koach's way in: the centre tab on a phone, the Tell Koach field from md up. */
 export function koachOpener(page: Page) {

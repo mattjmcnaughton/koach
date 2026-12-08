@@ -7,11 +7,12 @@ and the off day that week's Thursday. Expected lines and counts are written by
 hand from the person's terms, never taken from the code. Synthetic data only.
 """
 
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from uuid import UUID, uuid4
 
 import pytest
 
+from koach.services import seasons
 from tests.integration import test_auth, test_mcp
 from tests.integration.test_mcp_offers import _ada, _key, _made, _mode, _offers
 from tests.integration.test_training import _library
@@ -25,6 +26,16 @@ served = test_mcp.served
 agents = test_mcp.agents
 
 pytestmark = pytest.mark.anyio
+
+# Sunday 22:30 in New York, already Monday in UTC: the day boundary these tests
+# once failed on. Koach's today (`seasons.now`) and the tests' agree.
+PINNED = datetime(2026, 12, 7, 3, 30, tzinfo=UTC)
+
+
+@pytest.fixture(autouse=True)
+def _pinned_clock(monkeypatch):
+    monkeypatch.setattr(seasons, "now", lambda: PINNED)
+
 
 # Every audited write but the record of agent Turns, their calls and offers,
 # and a key's `last_used_at`.

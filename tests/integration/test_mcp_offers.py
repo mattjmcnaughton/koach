@@ -9,7 +9,7 @@ terms, never taken from the code. Synthetic data only.
 import asyncio
 import json
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from uuid import UUID, uuid4
 
 import pytest
@@ -23,7 +23,7 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
 
 from koach.domain.dates import local_date
 from koach.mcp import offered
-from koach.services import oauth
+from koach.services import oauth, seasons
 from koach.services.offers.external import MAX_OPEN
 from koach.services.tools import CATALOG, PERSON_ONLY
 from koach.telemetry import ScrubbingSpanExporter
@@ -64,7 +64,7 @@ async def _ada(browsers, mode: str):
     user_id = UUID((await browser.me()).json()["user_id"])
     await _mode(browser, mode)
     zone = (await browser.koach.get("/api/profile")).json()["time_zone"]
-    return browser, user_id, local_date(datetime.now(UTC), zone)
+    return browser, user_id, local_date(seasons.now(), zone)
 
 
 async def _mode(browser, mode: str) -> None:
