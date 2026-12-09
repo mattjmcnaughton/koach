@@ -30,6 +30,7 @@ from koach.services.tools import (
     ToolInput,
     ToolInputError,
     ToolOutcome,
+    UntrustedText,
 )
 from koach.services.tools.plans import MissReply, PlanItemReply, _plan
 from koach.services.tools.training import DistanceArg, LoadArg, SetReply
@@ -51,6 +52,8 @@ class LastTimeReply(BaseModel):
     exercise_id: UUID
     local_date: date
     sets: list[SetReply]
+    # The person's own note on the exercise that session.
+    note: UntrustedText | None = None
 
 
 class LiveWorkoutReply(BaseModel):
@@ -62,6 +65,9 @@ class LiveWorkoutReply(BaseModel):
     finished_at: datetime | None
     duration_seconds: int | None
     effort: int | None
+    note: UntrustedText | None = None
+    # The person's own note on an exercise today, by exercise ID.
+    exercise_notes: dict[UUID, UntrustedText] = Field(default_factory=dict)
     # The plan it started from, its set targets numbered from 1 per exercise.
     plan_item: PlanItemReply | None
     sets: list[LiveSetReply]
@@ -99,6 +105,8 @@ def live_reply(found: live_workouts.LiveWorkout) -> LiveWorkoutReply:
         finished_at=recorded.session.finished_at,
         duration_seconds=recorded.session.duration_seconds,
         effort=recorded.session.effort,
+        note=recorded.session.note,
+        exercise_notes=dict(recorded.exercise_notes),
         plan_item=None if found.plan is None else _plan(found.plan),
         sets=[
             LiveSetReply(
@@ -129,7 +137,10 @@ def live_reply(found: live_workouts.LiveWorkout) -> LiveWorkoutReply:
         ],
         last_time=[
             LastTimeReply(
-                exercise_id=exercise_id, local_date=day, sets=[_set(r) for r in rows]
+                exercise_id=exercise_id,
+                local_date=day,
+                sets=[_set(r) for r in rows],
+                note=found.last_notes.get(exercise_id),
             )
             for exercise_id, (day, rows) in found.last_time.items()
         ],

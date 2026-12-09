@@ -10,7 +10,13 @@ from sqlalchemy.dialects.postgresql import insert
 from koach.domain.training import ActivityType, LoadUnit
 from koach.models.entries import Entry
 from koach.models.seasons import Goal
-from koach.models.training import Exercise, RecordedSet, RunSplit, TrainingSession
+from koach.models.training import (
+    Exercise,
+    ExerciseNote,
+    RecordedSet,
+    RunSplit,
+    TrainingSession,
+)
 from koach.repositories.base import UserRepository, contains
 from koach.seeds.exercises import SEED_EXERCISES
 
@@ -357,4 +363,28 @@ class RunSplitRepository(UserRepository[RunSplit]):
                 RunSplit.deleted_at.is_(None),
             )
             .values(deleted_at=func.now())
+        )
+
+
+class ExerciseNoteRepository(UserRepository[ExerciseNote]):
+    model = ExerciseNote
+
+    async def for_sessions(self, ids: Sequence[UUID]) -> dict[UUID, dict[UUID, str]]:
+        """Each session's notes by exercise."""
+        found: dict[UUID, dict[UUID, str]] = {session: {} for session in ids}
+        if not ids:
+            return found
+        rows = await self.session.scalars(
+            self.select().where(ExerciseNote.session_id.in_(ids))
+        )
+        for row in rows:
+            found[row.session_id][row.exercise_id] = row.note
+        return found
+
+    async def of(self, session_id: UUID, exercise_id: UUID) -> ExerciseNote | None:
+        return await self.session.scalar(
+            self.select().where(
+                ExerciseNote.session_id == session_id,
+                ExerciseNote.exercise_id == exercise_id,
+            )
         )

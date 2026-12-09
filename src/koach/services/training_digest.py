@@ -211,7 +211,12 @@ def _session_line(
             line += f" (planned {fmt.counted(planned[exercise_id])})"
         if checks and (found := checks.get(exercise_id)) is not None:
             line += f" → {found.verdict.upper()}: {found.why}"
+        if note := recorded.exercise_notes.get(exercise_id):
+            line += f", note {_untrusted(note)}"
         parts.append(line)
+    for exercise_id, note in recorded.exercise_notes.items():
+        if exercise_id not in done and exercise_id in library:
+            parts.append(f"{library[exercise_id].name} note {_untrusted(note)}")
     if training.note:
         parts.append(f"note {_untrusted(training.note)}")
     return head + (": " + "; ".join(parts) if parts else "")

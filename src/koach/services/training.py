@@ -30,7 +30,7 @@ Estimated one-rep max and personal records are derived on read (1.6).
 """
 
 from collections.abc import Collection, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, time, timedelta
 from decimal import Decimal
 from typing import Literal
@@ -80,6 +80,7 @@ from koach.repositories.templates import (
     WorkoutExerciseRepository,
 )
 from koach.repositories.training import (
+    ExerciseNoteRepository,
     ExerciseRepository,
     RecordedSetRepository,
     RunSplitRepository,
@@ -129,6 +130,8 @@ class RecordedSession:
     goals: "goal_links.EntryGoals | None" = None
     # Its splits, in order: each split's time over its distance.
     splits: Sequence[RunSplit] = ()
+    # The person's note on each exercise in it, by exercise (migration 0045).
+    exercise_notes: dict[UUID, str] = field(default_factory=dict)
 
 
 class InvalidSetError(AppError):
@@ -325,6 +328,36 @@ async def set_form_cues(
         updated = await exercises.update(exercise_id, form_cues=kept)
         assert updated is not None
         return updated
+
+
+async def set_exercise_note(
+    sessions: async_sessionmaker[AsyncSession],
+    actor: Actor,
+    entry_id: UUID,
+    exercise_id: UUID,
+    note: str | None,
+) -> str | None:
+    """Set the person's note on an exercise in a session, in progress or
+    finished; blank or None clears it. Returns the note as kept."""
+    kept = (note or "").strip() or None
+    async with unit_of_work(actor, sessions) as session:
+        user_id = actor.user_id
+        # Locked, so two writes of one session's notes take turns.
+        if await TrainingSessionRepository(session, user_id).locked(entry_id) is None:
+            raise NotFoundError()
+        if await ExerciseRepository(session, user_id).get(exercise_id) is None:
+            raise InvalidFieldError("exercise_id", "not in your exercise library")
+        notes = ExerciseNoteRepository(session, user_id)
+        found = await notes.of(entry_id, exercise_id)
+        if found is not None and kept is None:
+            await notes.soft_delete(found.id)
+        elif found is not None:
+            await notes.update(found.id, note=kept)
+        elif kept is not None:
+            await notes.create(
+                uuid4(), session_id=entry_id, exercise_id=exercise_id, note=kept
+            )
+    return kept
 
 
 async def exercise_records(
@@ -794,6 +827,9 @@ async def edit_training_session(
             entry_id
         ]
         found_splits = (await run_splits.for_sessions([entry_id]))[entry_id]
+        notes = await ExerciseNoteRepository(session, actor.user_id).for_sessions(
+            [entry_id]
+        )
     return RecordedSession(
         entry,
         training,
@@ -801,6 +837,7 @@ async def edit_training_session(
         suggestion_queued=queued,
         goals=goals,
         splits=found_splits,
+        exercise_notes=notes[entry_id],
     )
 
 
@@ -865,6 +902,7 @@ async def list_training_sessions(
         ids = [entry.id for entry in entries]
         sets = await RecordedSetRepository(session, user_id).for_sessions(ids)
         splits = await RunSplitRepository(session, user_id).for_sessions(ids)
+        notes = await ExerciseNoteRepository(session, user_id).for_sessions(ids)
         goals = await goal_links.read_entry_goals(session, user_id, entries)
     return [
         RecordedSession(
@@ -873,6 +911,7 @@ async def list_training_sessions(
             sets[entry.id],
             goals=goals[entry.id],
             splits=splits[entry.id],
+            exercise_notes=notes[entry.id],
         )
         for entry, training in found
     ]
@@ -900,4 +939,12 @@ async def read_in(
     splits = (await RunSplitRepository(session, user_id).for_sessions([entry_id]))[
         entry_id
     ]
-    return RecordedSession(entry, training, sets, goals=goals, splits=splits)
+    notes = await ExerciseNoteRepository(session, user_id).for_sessions([entry_id])
+    return RecordedSession(
+        entry,
+        training,
+        sets,
+        goals=goals,
+        splits=splits,
+        exercise_notes=notes[entry_id],
+    )

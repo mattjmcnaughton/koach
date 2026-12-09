@@ -287,6 +287,8 @@ class LastTimeOut(BaseModel):
     exercise_id: UUID
     local_date: date
     sets: list[RecordedSetOut]
+    # The person's note on the exercise that session, if they wrote one.
+    note: str | None = None
 
 
 class LiveWorkoutOut(BaseModel):

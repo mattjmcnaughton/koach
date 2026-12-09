@@ -8,7 +8,7 @@ import {
 } from "@/features/training/training";
 import { OUTCOME_LABELS, type PlanItem } from "@/features/week/plans";
 import { apiFetch } from "@/lib/api";
-import { FailureNote, Icon, Sheet } from "@/ui";
+import { FailureNote, Icon, Sheet, inputClass } from "@/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { SplitsLine } from "./SplitsLine";
@@ -80,6 +80,8 @@ export function FinishSheet({
   const recorded = (item?.outcome?.outcome ?? found.suggested_outcome ?? "done") as Outcome;
   const [outcome, setOutcome] = useState<Outcome>(recorded);
   const [effort, setEffort] = useState<number | null>(session.effort);
+  const [note, setNote] = useState(session.note ?? "");
+  const noteChanged = (note.trim() || null) !== (session.note ?? null);
   const sources = session.goals ?? [];
   const linkedFocus = sources.find((g) => g.is_focus)?.goal_id ?? null;
   const linked = sources.map((g) => g.goal_id);
@@ -108,6 +110,8 @@ export function FinishSheet({
           body: {
             outcome: item ? outcome : null,
             effort,
+            // Left out keeps it; Finish can't clear a note it never showed.
+            note: note.trim() || null,
             goals: same
               ? null
               : none
@@ -124,11 +128,14 @@ export function FinishSheet({
           body: { outcome, entry_id: session.id },
         });
       }
-      if (effort !== session.effort) {
+      if (effort !== session.effort || noteChanged) {
         await apiFetch("/api/training-sessions/{entry_id}", {
           method: "patch",
           params: { entry_id: session.id },
-          body: { effort },
+          body: {
+            ...(effort !== session.effort ? { effort } : {}),
+            ...(noteChanged ? { note: note.trim() || null } : {}),
+          },
         });
       }
       if (!same) {
@@ -265,6 +272,21 @@ export function FinishSheet({
           ))}
         </div>
       </fieldset>
+
+      <div className="space-y-2">
+        <label htmlFor="finish-note" className="text-sm font-semibold">
+          Note on the workout
+        </label>
+        <textarea
+          id="finish-note"
+          rows={2}
+          maxLength={4000}
+          value={note}
+          placeholder="How it went overall"
+          onChange={(event) => setNote(event.target.value)}
+          className={`${inputClass} py-2`}
+        />
+      </div>
 
       <fieldset className="space-y-2">
         <legend className="text-sm font-semibold">Counts toward</legend>

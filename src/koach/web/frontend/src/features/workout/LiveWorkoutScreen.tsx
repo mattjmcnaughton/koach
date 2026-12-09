@@ -286,6 +286,30 @@ function Live({
       fail(set.id, true);
     },
   });
+  // The person's note on an exercise today; it saves when its field is left.
+  const saveNote = useMutation({
+    mutationFn: ({ exerciseId, text }: { exerciseId: string; text: string }) =>
+      apiFetch("/api/training-sessions/{entry_id}/exercise-notes/{exercise_id}", {
+        method: "put",
+        params: { entry_id: entryId, exercise_id: exerciseId },
+        body: { note: text },
+      }),
+    onMutate: ({ exerciseId }) => fail(`note:${exerciseId}`, false),
+    onSuccess: ({ note }, { exerciseId }) => {
+      queryClient.setQueryData<{ workout: LiveWorkout | null }>(IN_PROGRESS, (old) => {
+        if (!old?.workout) return old;
+        const others = (old.workout.session.exercise_notes ?? []).filter(
+          (n) => n.exercise_id !== exerciseId,
+        );
+        const notes = note ? [...others, { exercise_id: exerciseId, note }] : others;
+        return {
+          workout: { ...old.workout, session: { ...old.workout.session, exercise_notes: notes } },
+        };
+      });
+      setSaved(Date.now());
+    },
+    onError: (_, { exerciseId }) => fail(`note:${exerciseId}`, true),
+  });
   const discard = useMutation({
     mutationFn: () =>
       apiFetch("/api/entries/{entry_id}", { method: "delete", params: { entry_id: entryId } }),
@@ -418,6 +442,7 @@ function Live({
       if (change.amount !== undefined && ask?.startsWith(`${row.id}:`)) setAsk(null);
     },
     resave: (row, before) => resave(row, before),
+    note: (exerciseId, text) => saveNote.mutate({ exerciseId, text }),
     add: (exerciseId, warmUp) => {
       const id = crypto.randomUUID();
       if (warmUp) setKinds((old) => new Map(old).set(id, "warm_up"));
@@ -508,6 +533,10 @@ function Live({
             asking={ask}
             failed={failed}
             actions={actions}
+            note={
+              workout.session.exercise_notes?.find((n) => n.exercise_id === block.exerciseId)
+                ?.note ?? ""
+            }
           />
         );
       })}

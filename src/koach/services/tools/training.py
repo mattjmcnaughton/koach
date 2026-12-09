@@ -183,6 +183,8 @@ class SessionReply(BaseModel):
     note: UntrustedText | None
     estimated: list[str]
     sets: list[SetReply]
+    # The person's own note on an exercise that session, by exercise ID.
+    exercise_notes: dict[UUID, UntrustedText] = Field(default_factory=dict)
     # A run's splits in order, each its time over its distance.
     splits: list[SplitReply] = Field(default_factory=list)
     # PLAN-11: unrecorded planned rest that day, which the person can mark
@@ -229,6 +231,7 @@ def session_reply(
         distance_m=session.distance_m,
         effort=session.effort,
         note=session.note,
+        exercise_notes=dict(recorded.exercise_notes),
         estimated=list(session.estimated),
         replace_rest_offer=recorded.replace_rest_offer,
         fulfilled=recorded.fulfilled,
@@ -364,6 +367,32 @@ async def _set_form_cues(context: ToolCallContext, body: SetFormCuesIn) -> ToolO
     )
     return ToolOutcome(
         reply=_exercise(exercise), result={"exercise_id": str(exercise.id)}
+    )
+
+
+class ExerciseNoteReply(BaseModel):
+    # Null when it was cleared.
+    note: UntrustedText | None
+
+
+class SetExerciseNoteIn(ToolInput):
+    """The note replaces any note on the exercise in that session; blank or
+    null clears it."""
+
+    entry_id: UUID
+    exercise_id: UUID
+    note: str | None = Field(max_length=4000)
+
+
+async def _set_exercise_note(
+    context: ToolCallContext, body: SetExerciseNoteIn
+) -> ToolOutcome:
+    kept = await training.set_exercise_note(
+        context.sessions, context.actor, body.entry_id, body.exercise_id, body.note
+    )
+    return ToolOutcome(
+        reply=ExerciseNoteReply(note=kept),
+        result={"entry_id": str(body.entry_id), "exercise_id": str(body.exercise_id)},
     )
 
 
@@ -615,6 +644,22 @@ TRAINING_TOOLS: tuple[CatalogTool, ...] = (
         operation="PUT /api/exercises/{exercise_id}/form-cues",
         input=SetFormCuesIn,
         run=_set_form_cues,
+        writes=True,
+    ),
+    CatalogTool(
+        name="set_exercise_note",
+        description=(
+            "Set the person's note on one exercise in a training session, in "
+            "progress or finished: how it felt, a twinge, what to change next "
+            "time. Write only what they told you, in their words; it shows as "
+            "their note beside the exercise next time. It replaces any note "
+            "already there (read it first and keep what they didn't ask to "
+            "change); blank clears it. The note on the whole session is the "
+            "session's `note`."
+        ),
+        operation="PUT /api/training-sessions/{entry_id}/exercise-notes/{exercise_id}",
+        input=SetExerciseNoteIn,
+        run=_set_exercise_note,
         writes=True,
     ),
     CatalogTool(

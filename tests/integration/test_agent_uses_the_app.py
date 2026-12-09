@@ -536,6 +536,14 @@ def _stages() -> list[Callable[[Ids], list[Step]]]:
                 {"entry_id": ids["live"], "exercise_id": ids["exercise"], "reps": 2},
             ),
             ("remove_set", {"entry_id": ids["live"], "set_id": set_id}),
+            (
+                "set_exercise_note",
+                {
+                    "entry_id": ids["live"],
+                    "exercise_id": ids["exercise"],
+                    "note": "Grip slipped on the last rep",
+                },
+            ),
             ("finish_workout", {"entry_id": ids["live"], "effort": 7}),
             (
                 "start_unplanned_workout",

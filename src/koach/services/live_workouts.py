@@ -25,7 +25,7 @@ readings, Today, Week and the agent's reads all skip a session in progress
 (repositories/entries.py, progress.py, goal_values.py, training.py).
 """
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import date, time
 from typing import Literal
 from uuid import UUID
@@ -42,6 +42,7 @@ from koach.repositories.base import ConflictError
 from koach.repositories.entries import EntryRepository
 from koach.repositories.plans import OutcomeRepository, PlanItemRepository
 from koach.repositories.training import (
+    ExerciseNoteRepository,
     ExerciseRepository,
     RecordedSetRepository,
     TrainingSessionRepository,
@@ -106,6 +107,8 @@ class LiveWorkout:
     # This Finish queued the session's progression suggestion: the caller
     # starts it after the commit.
     suggestion_queued: bool = False
+    # The person's note on each exercise in its last-time session.
+    last_notes: dict[UUID, str] = field(default_factory=dict)
 
 
 async def _one_at_a_time(session: AsyncSession, user_id: UUID) -> None:
@@ -148,6 +151,14 @@ async def _read(session: AsyncSession, user_id: UUID, entry_id: UUID) -> LiveWor
     last = await RecordedSetRepository(session, user_id).last_time(
         exercise_ids, entry_id
     )
+    found_notes = await ExerciseNoteRepository(session, user_id).for_sessions(
+        list({rows[0].session_id for _, rows in last.values()})
+    )
+    last_notes = {
+        exercise_id: note
+        for exercise_id, (_, rows) in last.items()
+        if (note := found_notes[rows[0].session_id].get(exercise_id))
+    }
     if row.finished_at is None:
         chosen, focus = await goal_links.default_links(
             session,
@@ -172,7 +183,15 @@ async def _read(session: AsyncSession, user_id: UUID, entry_id: UUID) -> LiveWor
                 entry_id, "linked" if preview else "undecided", preview
             ),
         )
-    return LiveWorkout(recorded, plan, sets, suggestion, last, fulfilled=fulfilled)
+    return LiveWorkout(
+        recorded,
+        plan,
+        sets,
+        suggestion,
+        last,
+        fulfilled=fulfilled,
+        last_notes=last_notes,
+    )
 
 
 async def _live(

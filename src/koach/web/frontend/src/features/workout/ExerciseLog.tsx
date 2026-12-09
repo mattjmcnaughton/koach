@@ -1,8 +1,9 @@
 import type { Goal } from "@/features/season/format";
+import { shortDate } from "@/features/season/format";
 import { FormCues } from "@/features/training/FormCues";
 import type { Exercise, Units } from "@/features/training/training";
-import { Icon, card, ghostButton } from "@/ui";
-import { useState } from "react";
+import { Icon, card, ghostButton, inputClass } from "@/ui";
+import { useEffect, useState } from "react";
 import { ExerciseHistory } from "./ExerciseHistory";
 import {
   type Block,
@@ -28,6 +29,8 @@ export type RowActions = {
   remove: (row: Row) => void;
   /** Takes the whole exercise out of today's session (never the plan), with Undo. */
   removeExercise: (block: Block) => void;
+  /** Saves the person's note on the exercise today; blank clears it. */
+  note: (exerciseId: string, text: string) => void;
 };
 
 /** A small menu under its button; a tap outside or Escape closes it. */
@@ -81,7 +84,8 @@ function Menu({
  * set, warm-ups first as W1, W2, each beside what was done last time, every
  * row's load and reps typed in place, done or not. Cues opens its form cues
  * above the table. History opens its chart and recent sessions: above the
- * table on a phone, beside it on a wide screen.
+ * table on a phone, beside it on a wide screen. Last time's note sits above
+ * the table; today's is typed below it and saves when its field is left.
  */
 export function ExerciseLog({
   block,
@@ -93,6 +97,7 @@ export function ExerciseLog({
   asking,
   failed,
   actions,
+  note,
 }: {
   block: Block;
   exercise: Exercise | undefined;
@@ -104,9 +109,12 @@ export function ExerciseLog({
   asking: string | null;
   failed: Set<string>;
   actions: RowActions;
+  /** Today's note on the exercise, as the server has it. */
+  note: string;
 }) {
   const [open, setOpen] = useState(false);
   const [cuesOpen, setCuesOpen] = useState(false);
+  const [noting, setNoting] = useState(false);
   // The row whose menu is open, or "exercise" for the header's.
   const [menu, setMenu] = useState<string | null>(null);
   const name = exercise?.name ?? "Exercise";
@@ -199,6 +207,14 @@ export function ExerciseLog({
           <span className="ml-auto text-xs whitespace-nowrap text-ink tabular-nums">
             best {progress.best} · {progress.gap}
           </span>
+        </p>
+      )}
+      {block.last?.note && (
+        <p className="rounded-2xl bg-cream px-3 py-2 text-sm text-ink">
+          <span className="block text-xs font-semibold text-muted">
+            Your note last time · {shortDate(block.last.local_date)}
+          </span>
+          <span className="break-words whitespace-pre-line">{block.last.note}</span>
         </p>
       )}
       <div
@@ -359,6 +375,16 @@ export function ExerciseLog({
             {label(r)} not saved. Try again.
           </p>
         ))}
+      {(noting || note) && (
+        <NoteField
+          name={name}
+          saved={note}
+          fresh={noting && !note}
+          failed={failed.has(`note:${block.exerciseId}`)}
+          onSave={(text) => actions.note(block.exerciseId, text)}
+          onEmpty={() => setNoting(false)}
+        />
+      )}
       <div className="flex gap-1">
         <button
           type="button"
@@ -374,7 +400,58 @@ export function ExerciseLog({
         >
           <Icon name="plus" /> Set
         </button>
+        {!noting && !note && (
+          <button type="button" onClick={() => setNoting(true)} className={ghostButton}>
+            <Icon name="plus" /> Note
+          </button>
+        )}
       </div>
     </section>
+  );
+}
+
+/** Today's note on an exercise: saves when its field is left, if it changed. */
+function NoteField({
+  name,
+  saved,
+  fresh,
+  failed,
+  onSave,
+  onEmpty,
+}: {
+  name: string;
+  saved: string;
+  /** Just opened by + Note: it takes the focus. */
+  fresh: boolean;
+  failed: boolean;
+  onSave: (text: string) => void;
+  onEmpty: () => void;
+}) {
+  const [text, setText] = useState(saved);
+  // A note saved elsewhere (another device) shows here once read.
+  useEffect(() => setText(saved), [saved]);
+  return (
+    <div className="space-y-1 px-1">
+      <textarea
+        aria-label={`${name} note`}
+        rows={2}
+        maxLength={4000}
+        // biome-ignore lint/a11y/noAutofocus: opened by its own button, to type at once
+        autoFocus={fresh}
+        value={text}
+        placeholder="Note: how it felt, what to change next time"
+        onChange={(event) => setText(event.target.value)}
+        onBlur={() => {
+          if (text.trim() !== saved) onSave(text);
+          if (!text.trim()) onEmpty();
+        }}
+        className={`${inputClass} py-2`}
+      />
+      {failed && (
+        <p role="alert" className="text-xs font-semibold text-danger">
+          {name} note not saved. Try again.
+        </p>
+      )}
+    </div>
   );
 }

@@ -161,3 +161,26 @@ class RunSplit(UserOwned, Base):
     position: Mapped[int] = mapped_column(Integer)
     duration_seconds: Mapped[int] = mapped_column(Integer)
     distance_m: Mapped[Decimal] = mapped_column(Numeric)
+
+
+class ExerciseNote(UserOwned, Base):
+    """The person's note on one exercise in one session, at most one live
+    (migration 0045). The session's own note is `TrainingSession.note`."""
+
+    __tablename__ = "exercise_notes"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["session_id", "user_id"],
+            ["training_sessions.id", "training_sessions.user_id"],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["exercise_id", "user_id"],
+            ["exercises.id", "exercises.user_id"],
+            ondelete="CASCADE",
+        ),
+    )
+
+    session_id: Mapped[UUID] = mapped_column()
+    exercise_id: Mapped[UUID] = mapped_column()
+    note: Mapped[str] = mapped_column(Text)

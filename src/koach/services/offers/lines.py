@@ -787,6 +787,14 @@ async def _set_form_cues(context: LineContext, body: Any) -> OfferedLine:
     return OfferedLine(f"Form cues for {named}: {shown}", "exercise")
 
 
+async def _set_exercise_note(context: LineContext, body: Any) -> OfferedLine:
+    named = await _exercise_named(context, body.exercise_id)
+    note = (body.note or "").strip()
+    if not note:
+        return OfferedLine(f"Clear your note on {named}", "exercise note")
+    return OfferedLine(f"Note on {named}: {quoted(note)}", "exercise note")
+
+
 async def _training_max_in_force(
     context: LineContext, exercise_id: UUID, on: date, *, exactly: bool
 ) -> TrainingMax | None:
@@ -1611,6 +1619,7 @@ LINES: dict[str, LineFunction] = {
     "add_exercise": _add_exercise,
     "edit_exercise": _edit_exercise,
     "set_form_cues": _set_form_cues,
+    "set_exercise_note": _set_exercise_note,
     "record_reflection": _record_reflection,
     "edit_reflection": _edit_reflection,
     "record_training_session": _record_training_session,

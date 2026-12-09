@@ -329,6 +329,13 @@ async def test_delete_all_my_data_removes_everything_of_that_user_only(
             },
         )
         assert trained.status_code == 200, trained.text
+        # The person's note on that exercise in it.
+        noted = await browser.koach.put(
+            f"/api/training-sessions/{trained.json()['id']}/exercise-notes/"
+            f"{library[0]['id']}",
+            json={"note": "Felt heavy"},
+        )
+        assert noted.status_code == 200, noted.text
         # A run with its mile splits.
         ran = await browser.koach.post(
             "/api/training-sessions",
@@ -473,6 +480,7 @@ async def test_delete_all_my_data_removes_everything_of_that_user_only(
         "audit_log",
         "check_ins",
         "drinks",
+        "exercise_notes",
         "entries",
         "goal_values",
         "goals",

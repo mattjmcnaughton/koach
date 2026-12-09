@@ -105,6 +105,19 @@ class FormCuesIn(BaseModel):
     cues: list[str] | None
 
 
+class ExerciseNoteIn(BaseModel):
+    """The person's note on an exercise in a session; blank or `null` clears it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    note: str | None = Field(max_length=4000)
+
+
+class ExerciseNoteOut(BaseModel):
+    exercise_id: UUID
+    note: str
+
+
 class ExerciseOut(BaseModel):
     id: UUID
     name: str
@@ -230,6 +243,8 @@ class TrainingSessionOut(BaseModel):
     # `finished_at` it is in progress and not yet in the log.
     started_at: datetime | None = None
     finished_at: datetime | None = None
+    # The person's note on each exercise in it.
+    exercise_notes: list[ExerciseNoteOut] = Field(default_factory=list)
 
 
 class TrainingSessionsOut(BaseModel):

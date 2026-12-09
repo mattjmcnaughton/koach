@@ -22,6 +22,8 @@ from koach.dtos.training import (
     DistanceIn,
     ExerciseEdit,
     ExerciseIn,
+    ExerciseNoteIn,
+    ExerciseNoteOut,
     ExerciseOut,
     ExerciseRecordsOut,
     ExercisesOut,
@@ -147,6 +149,10 @@ def session_out(
         splits=[
             SplitOut(duration_seconds=s.duration_seconds, distance_m=s.distance_m)
             for s in recorded.splits
+        ],
+        exercise_notes=[
+            ExerciseNoteOut(exercise_id=exercise_id, note=note)
+            for exercise_id, note in recorded.exercise_notes.items()
         ],
     )
 
@@ -399,3 +405,19 @@ async def edit_training_session(
     if recorded.suggestion_queued:
         suggestion_runs.kick(sessions, user.user_id)
     return session_out(recorded, await exercise_library(sessions, user))
+
+
+@router.put("/training-sessions/{entry_id}/exercise-notes/{exercise_id}")
+async def set_exercise_note(
+    entry_id: UUID,
+    exercise_id: UUID,
+    body: ExerciseNoteIn,
+    user: CurrentUserDep,
+    sessions: Sessions,
+) -> ExerciseNoteIn:
+    """Set the person's note on an exercise in a session, in progress or
+    finished; blank or `null` clears it. Returns the note as kept."""
+    kept = await training.set_exercise_note(
+        sessions, _person(user), entry_id, exercise_id, body.note
+    )
+    return ExerciseNoteIn(note=kept)

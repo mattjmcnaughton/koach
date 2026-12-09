@@ -233,6 +233,7 @@ one through the conversation and through `/mcp`.
 | `add_exercise` | `POST /api/exercises` | write |
 | `edit_exercise` | `PATCH /api/exercises/{exercise_id}` | write |
 | `set_form_cues` | `PUT /api/exercises/{exercise_id}/form-cues` | write |
+| `set_exercise_note` | `PUT /api/training-sessions/{entry_id}/exercise-notes/{exercise_id}` | write |
 | `read_exercise_records` | `GET /api/exercises/{exercise_id}/records` | read |
 | `list_training_sessions` | `GET /api/training-sessions` | read |
 | `read_training_session` | `GET /api/training-sessions/{entry_id}` | read |

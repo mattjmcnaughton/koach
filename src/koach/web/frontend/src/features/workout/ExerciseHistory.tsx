@@ -14,8 +14,9 @@ const column = (i: number, count: number) => (i < count - 3 ? "hidden wide:table
 /**
  * An exercise's history on the live screen, opened from its History button:
  * its estimated 1RM over the season with the goal dashed, then its last few
- * finished sessions set by set, warm-ups banded. A workout in progress is in
- * neither until it's finished.
+ * finished sessions set by set, warm-ups banded, then the notes written on
+ * it in them, newest first. A workout in progress is in none of these until
+ * it's finished.
  */
 export function ExerciseHistory({
   exercise,
@@ -37,6 +38,14 @@ export function ExerciseHistory({
   const failed = sessions.isError;
   const found = [...(sessions.data?.training_sessions ?? [])].reverse();
   const rows = historyGrid(found, exercise.id);
+  const notes = found
+    .map((s) => ({
+      day: s.local_date,
+      id: s.id,
+      note: s.exercise_notes?.find((n) => n.exercise_id === exercise.id)?.note,
+    }))
+    .filter((n) => n.note)
+    .reverse();
   return (
     <div className="space-y-3 rounded-2xl bg-cream px-3 py-3">
       {charted && <E1rmChart exercise={exercise} goal={goal} units={units} />}
@@ -115,6 +124,16 @@ export function ExerciseHistory({
               )}
             </tbody>
           </table>
+        )}
+        {notes.length > 0 && (
+          <ul aria-label={`${exercise.name} notes`} className="mt-2 space-y-1 text-sm">
+            {notes.map((n) => (
+              <li key={n.id} className="break-words whitespace-pre-line">
+                <span className="text-xs font-semibold text-muted">{shortDate(n.day)} · </span>
+                {n.note}
+              </li>
+            ))}
+          </ul>
         )}
       </div>
     </div>

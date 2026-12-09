@@ -178,10 +178,20 @@ async def test_a_workout_in_progress_isnt_done_and_an_off_day_sends_nothing(
     ada, user_id = await _signed_in(browsers)
     await _reminders_on(ada)
     plan = await _plan(ada, "Lower A")
+    entry_id = str(uuid4())
     await _ok(
         await ada.koach.post(
             f"/api/planned-workouts/{plan['id']}/start",
-            json={"id": str(uuid4()), "local_date": MONDAY},
+            json={"id": entry_id, "local_date": MONDAY},
+        )
+    )
+    # A note written mid-workout stays out of the push: a lock screen shows it.
+    exercises = await _ok(await ada.koach.get("/api/exercises"))
+    squat = next(e["id"] for e in exercises["exercises"] if e["name"] == "Back squat")
+    await _ok(
+        await ada.koach.put(
+            f"/api/training-sessions/{entry_id}/exercise-notes/{squat}",
+            json={"note": "Hip twinge private"},
         )
     )
     sender = RecordingPushSender()
@@ -190,6 +200,7 @@ async def test_a_workout_in_progress_isnt_done_and_an_off_day_sends_nothing(
     assert push["notification"]["body"] == (
         "Lower A is still in progress. Finish it when you're done."
     )
+    assert "twinge" not in str(push)
 
     off = "2026-12-01"
     planned = await _plan(ada, "Upper A", off)

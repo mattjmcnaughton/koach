@@ -4,7 +4,8 @@ import { signInAs } from "./keycloak";
 // The live workout (T74): Start workout on Today, each exercise a table with a
 // tick per set that saves at once, a value off the plan in honey, the prompt a
 // range asks for, a reload that resumes, a done set changed in place, a set
-// marked as a warm-up and back, History, and Finish. Synthetic data only.
+// marked as a warm-up and back, History, and Finish; and notes on an exercise
+// and on the workout, shown again next time. Synthetic data only.
 
 const zone = "America/New_York";
 const today = new Intl.DateTimeFormat("en-CA", { timeZone: zone }).format(new Date());
@@ -39,7 +40,7 @@ async function freshUser(browser: Browser): Promise<Page> {
   return page;
 }
 
-async function api(page: Page, method: "post" | "patch", path: string, data: object) {
+async function api(page: Page, method: "post" | "patch" | "put", path: string, data: object) {
   const origin = new URL(page.url()).origin;
   const response = await page.request[method](path, { data, headers: { Origin: origin } });
   expect(response.ok(), await response.text()).toBe(true);
@@ -206,5 +207,87 @@ test("Live workout: start, tick, resume after a reload, finish", async ({ browse
   await expect(page.getByText("Upper A saved · plan marked Partly done")).toBeVisible();
   await expect(card).toContainText("Partly done");
   // Closing the page finishes its video.
+  await page.close();
+});
+
+test("Notes: last time's note on an exercise, today's saved in place, one on Finish", async ({
+  browser,
+}) => {
+  const page = await freshUser(browser);
+  await api(page, "patch", "/api/profile", { time_zone: zone, units: "us" });
+  const library = new Map<string, string>(
+    (await (await page.request.get("/api/exercises")).json()).exercises.map(
+      (e: { name: string; id: string }) => [e.name, e.id],
+    ),
+  );
+  const bench = library.get("Bench press");
+  const earlier = new Date(Date.now() - 3 * 864e5).toLocaleDateString("en-CA", { timeZone: zone });
+  const last = crypto.randomUUID();
+  await api(page, "post", "/api/training-sessions", {
+    id: last,
+    local_date: earlier,
+    activity_type: "strength",
+    sets: [{ exercise_id: bench, reps: 5, load: { value: "175", unit: "lb" } }],
+  });
+  await api(page, "put", `/api/training-sessions/${last}/exercise-notes/${bench}`, {
+    note: "Left elbow ached at the bottom. Try a closer grip.",
+  });
+  const live = crypto.randomUUID();
+  await api(page, "post", "/api/training-sessions/start", {
+    id: live,
+    local_date: today,
+    activity_type: "strength",
+  });
+  await api(page, "put", `/api/training-sessions/${live}/sets/${crypto.randomUUID()}`, {
+    exercise_id: bench,
+    reps: 5,
+    load: { value: "175", unit: "lb" },
+  });
+  await page.goto("/workout");
+  const card = page.getByRole("region", { name: "Bench press" });
+  // Last time's note sits above the table, so it's read before the first set.
+  await expect(card.getByText("Your note last time")).toBeVisible();
+  await expect(card).toContainText("Left elbow ached at the bottom. Try a closer grip.");
+
+  // Today's note: + Note opens a field that saves when it's left.
+  await card.getByRole("button", { name: "Note" }).click();
+  const field = card.getByRole("textbox", { name: "Bench press note" });
+  await expect(field).toBeFocused();
+  await field.fill("Closer grip: elbow fine");
+  const saved = page.waitForResponse((r) => r.url().includes("/exercise-notes/"));
+  await field.blur();
+  expect((await saved).request().postDataJSON()).toEqual({ note: "Closer grip: elbow fine" });
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(field).toHaveValue("Closer grip: elbow fine");
+  await expect(card.getByRole("button", { name: "Note", exact: true })).toHaveCount(0);
+
+  // History lists past notes under the sets.
+  await card.getByRole("button", { name: "History" }).click();
+  await expect(card.getByRole("list", { name: "Bench press notes" })).toContainText(
+    "Left elbow ached at the bottom",
+  );
+  await card.screenshot({
+    path: test.info().outputPath(`${test.info().project.name}-notes.png`),
+  });
+
+  // Finish takes a note on the workout as a whole, beside effort.
+  await page.getByRole("button", { name: "Finish" }).click();
+  const finish = page.getByRole("dialog", { name: /^Finish/ });
+  await finish.getByRole("button", { name: "Effort 7" }).click();
+  await finish.getByRole("textbox", { name: "Note on the workout" }).fill("Short on sleep");
+  await finish.screenshot({
+    path: test.info().outputPath(`${test.info().project.name}-finish-note.png`),
+  });
+  const finished = page.waitForResponse((r) => r.url().includes("/finish"));
+  await finish.getByRole("button", { name: "Save workout" }).click();
+  expect((await finished).request().postDataJSON()).toMatchObject({
+    effort: 7,
+    note: "Short on sleep",
+  });
+  await expect(page).toHaveURL(/\/today$/);
+  const done = await (await page.request.get(`/api/training-sessions/${live}`)).json();
+  expect(done.note).toBe("Short on sleep");
+  expect(done.exercise_notes).toEqual([{ exercise_id: bench, note: "Closer grip: elbow fine" }]);
   await page.close();
 });

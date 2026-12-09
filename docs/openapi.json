@@ -1965,6 +1965,48 @@
         "title": "ExerciseIn",
         "type": "object"
       },
+      "ExerciseNoteIn": {
+        "additionalProperties": false,
+        "description": "The person's note on an exercise in a session; blank or `null` clears it.",
+        "properties": {
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 4000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "required": [
+          "note"
+        ],
+        "title": "ExerciseNoteIn",
+        "type": "object"
+      },
+      "ExerciseNoteOut": {
+        "properties": {
+          "exercise_id": {
+            "format": "uuid",
+            "title": "Exercise Id",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "exercise_id",
+          "note"
+        ],
+        "title": "ExerciseNoteOut",
+        "type": "object"
+      },
       "ExerciseOut": {
         "properties": {
           "form_cues": {
@@ -3716,6 +3758,17 @@
             "format": "date",
             "title": "Local Date",
             "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
           },
           "sets": {
             "items": {
@@ -11708,6 +11761,13 @@
               "type": "string"
             },
             "title": "Estimated",
+            "type": "array"
+          },
+          "exercise_notes": {
+            "items": {
+              "$ref": "#/components/schemas/ExerciseNoteOut"
+            },
+            "title": "Exercise Notes",
             "type": "array"
           },
           "finished_at": {
@@ -20030,6 +20090,80 @@
           }
         },
         "summary": "Edit Training Session",
+        "tags": [
+          "training"
+        ]
+      }
+    },
+    "/api/training-sessions/{entry_id}/exercise-notes/{exercise_id}": {
+      "put": {
+        "description": "Set the person's note on an exercise in a session, in progress or\nfinished; blank or `null` clears it. Returns the note as kept.",
+        "operationId": "set_exercise_note_api_training_sessions__entry_id__exercise_notes__exercise_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entry_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Entry Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "exercise_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Exercise Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExerciseNoteIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExerciseNoteIn"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Set Exercise Note",
         "tags": [
           "training"
         ]

@@ -2130,6 +2130,27 @@ export interface paths {
     patch: operations["edit_training_session_api_training_sessions__entry_id__patch"];
     trace?: never;
   };
+  "/api/training-sessions/{entry_id}/exercise-notes/{exercise_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Set Exercise Note
+     * @description Set the person's note on an exercise in a session, in progress or
+     *     finished; blank or `null` clears it. Returns the note as kept.
+     */
+    put: operations["set_exercise_note_api_training_sessions__entry_id__exercise_notes__exercise_id__put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/training-sessions/{entry_id}/finish": {
     parameters: {
       query?: never;
@@ -3064,6 +3085,24 @@ export interface components {
        */
       unit: "kg" | "lb";
     };
+    /**
+     * ExerciseNoteIn
+     * @description The person's note on an exercise in a session; blank or `null` clears it.
+     */
+    ExerciseNoteIn: {
+      /** Note */
+      note: string | null;
+    };
+    /** ExerciseNoteOut */
+    ExerciseNoteOut: {
+      /**
+       * Exercise Id
+       * Format: uuid
+       */
+      exercise_id: string;
+      /** Note */
+      note: string;
+    };
     /** ExerciseOut */
     ExerciseOut: {
       /** Form Cues */
@@ -3698,6 +3737,8 @@ export interface components {
        * Format: date
        */
       local_date: string;
+      /** Note */
+      note?: string | null;
       /** Sets */
       sets: components["schemas"]["RecordedSetOut"][];
     };
@@ -6232,6 +6273,8 @@ export interface components {
       effort: number | null;
       /** Estimated */
       estimated: string[];
+      /** Exercise Notes */
+      exercise_notes?: components["schemas"]["ExerciseNoteOut"][];
       /** Finished At */
       finished_at?: string | null;
       /**
@@ -11861,6 +11904,51 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["TrainingSessionOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  set_exercise_note_api_training_sessions__entry_id__exercise_notes__exercise_id__put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        entry_id: string;
+        exercise_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ExerciseNoteIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ExerciseNoteIn"];
         };
       };
       /** @description Validation Error */

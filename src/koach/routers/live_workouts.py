@@ -85,6 +85,7 @@ def live_out(
                 exercise_id=exercise_id,
                 local_date=day,
                 sets=[set_out(row, library) for row in rows],
+                note=found.last_notes.get(exercise_id),
             )
             for exercise_id, (day, rows) in found.last_time.items()
         ],
