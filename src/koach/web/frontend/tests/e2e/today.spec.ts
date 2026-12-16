@@ -506,13 +506,25 @@ test("Today steps back a day at a time, by ?date=, and adds to the day it shows"
 
   await page.goto("/today");
   const days = page.getByRole("navigation", { name: "Days" });
+  const prevDay = days.getByRole("link", { name: /^Previous day/ });
+  const jumpToday = days.getByRole("link", { name: "Today", exact: true });
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Today");
   await expect(days.getByRole("link", { name: /^Next day/ })).toHaveCount(0);
+  await expect(jumpToday).toHaveCount(0);
   await expect(page.getByText("Saturday espresso")).toHaveCount(0);
+  const prevBoxOnToday = await prevDay.boundingBox();
+  expect(prevBoxOnToday).not.toBeNull();
 
   await days.getByRole("link", { name: "Previous day, Saturday, Dec 5" }).click();
   await expect(page).toHaveURL(/\/today\?date=2026-12-05$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Yesterday");
+  await expect(jumpToday).toBeVisible();
+  // On a phone, Today sits before the arrows so stepping back never shifts the left arrow.
+  if (test.info().project.name === "phone") {
+    const prevBoxOnYesterday = await prevDay.boundingBox();
+    expect(prevBoxOnYesterday).not.toBeNull();
+    expect(prevBoxOnYesterday?.x).toBe(prevBoxOnToday?.x);
+  }
   const log = page.getByRole("region", { name: "This day's log" });
   await expect(log.getByText("Saturday espresso")).toBeVisible();
 
@@ -532,16 +544,37 @@ test("Today steps back a day at a time, by ?date=, and adds to the day it shows"
   await page.reload();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Yesterday");
   await expect(page.getByText("Saturday water")).toBeVisible();
+  await expect(jumpToday).toBeVisible();
   await shot(page, "today-yesterday");
 
-  await days.getByRole("link", { name: "Next day, Sunday, Dec 6" }).click();
+  // Stepping back several days keeps Today visible; Next day steps forward one day,
+  // and Today jumps straight back to NY's Sunday.
+  await days.getByRole("link", { name: "Previous day, Friday, Dec 4" }).click();
+  await days.getByRole("link", { name: "Previous day, Thursday, Dec 3" }).click();
+  await expect(page).toHaveURL(/\/today\?date=2026-12-03$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Thursday");
+  await expect(jumpToday).toBeVisible();
+  await days.getByRole("link", { name: "Next day, Friday, Dec 4" }).click();
+  await expect(page).toHaveURL(/\/today\?date=2026-12-04$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Friday");
+  await expect(jumpToday).toBeVisible();
+  await jumpToday.click();
   await expect(page).toHaveURL(/\/today$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Today");
+  await expect(page.getByText("Sunday, December 6")).toBeVisible();
+  await expect(jumpToday).toHaveCount(0);
   await expect(page.getByText("Saturday water")).toHaveCount(0);
   await shot(page, "today-days");
 
-  // Monday is UTC's date, not New York's: the URL can't reach past today.
+  // Monday is UTC's date, not New York's: the URL can't reach past today, and Today stays hidden.
   await page.goto("/today?date=2026-12-07");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Today");
+  await expect(jumpToday).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Today's log" })).toBeVisible();
+
+  // Explicit ?date= for NY's today also counts as today, so Today stays hidden.
+  await page.goto("/today?date=2026-12-06");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Today");
+  await expect(jumpToday).toHaveCount(0);
   await page.close();
 });

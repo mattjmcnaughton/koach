@@ -33,6 +33,7 @@ import {
   ghostButton,
   primaryButton,
   screenTitle,
+  secondaryButton,
   sectionTitle,
   toast,
 } from "@/ui";
@@ -60,10 +61,11 @@ import { dayLine, dayTitle, ringFill, ringHabits, ringValue, seasonWeek, shownDa
 // usual meals, and the newest open offer for its line.
 //
 // The arrows beside the title step back a day at a time, and forward to today
-// but never past it (Matt, 8 Dec). An earlier day is in the URL (?date=) and
-// shows that day's plan, numbers, log and check-ins, each added to or changed
-// through the same sheets, dated to that day; the forecast and the morning
-// suggestion are today's alone.
+// but never past it (Matt, 8 Dec); on any earlier day, a Today link beside them
+// jumps straight back. An earlier day is in the URL (?date=) and shows that
+// day's plan, numbers, log and check-ins, each added to or changed through the
+// same sheets, dated to that day; the forecast and the morning suggestion are
+// today's alone.
 export function TodayScreen({ date }: { date?: string }) {
   // Today is the profile's date, not the device's (constitution 6.1).
   const profile = useQuery({ queryKey: ["profile"], queryFn: () => apiFetch("/api/profile") });
@@ -101,10 +103,23 @@ export function TodayScreen({ date }: { date?: string }) {
             )}
           </p>
         )}
-        <div className="flex items-center justify-between gap-2 md:justify-start md:gap-4">
+        <div className="mt-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 md:justify-start md:gap-x-4">
           <h1 className={screenTitle}>{day && today ? dayTitle(day, today) : "Today"}</h1>
           {day && today && (
-            <nav aria-label="Days" className="-mr-2 flex shrink-0">
+            <nav
+              aria-label="Days"
+              className="ml-auto -mr-2 flex shrink-0 items-center md:mr-0 md:ml-0"
+            >
+              {/* Matches Week's "This week" before the arrows, so the back arrow stays under the thumb on a phone. */}
+              {!isToday && (
+                <Link
+                  to="/today"
+                  search={{}}
+                  className={`${secondaryButton} mr-1 shrink-0 whitespace-nowrap`}
+                >
+                  Today
+                </Link>
+              )}
               <Link
                 to="/today"
                 search={{ date: addDays(day, -1) }}
