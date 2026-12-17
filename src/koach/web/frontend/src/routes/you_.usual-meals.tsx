@@ -1,3 +1,4 @@
+import { UsualMealOffersCard } from "@/features/food/UsualMealOffersCard";
 import { UsualMealsSection } from "@/features/food/UsualMealsSection";
 import { SubScreenHeader } from "@/features/you/SubScreenHeader";
 import { createFileRoute } from "@tanstack/react-router";
@@ -12,6 +13,7 @@ function Screen() {
     <div className="space-y-4">
       <SubScreenHeader title="Usual meals" />
       <UsualMealsSection />
+      <UsualMealOffersCard />
     </div>
   );
 }

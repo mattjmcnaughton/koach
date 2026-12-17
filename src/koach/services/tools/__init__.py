@@ -444,6 +444,10 @@ PERSON_ONLY: dict[str, str] = {
     "PUT /api/reminders": "reminders",
     "POST /api/push-devices": "reminders",
     "DELETE /api/push-devices/{device_id}": "reminders",
+    # How long Koach waits before offering the same usual meal again is the
+    # person's to set, like the reminder times.
+    "GET /api/usual-meal-offers": "usual meal offers",
+    "PUT /api/usual-meal-offers": "usual meal offers",
     # Reports are the person's notes about Koach itself, filed and read in
     # the browser, as accanto and aleph keep their bug reports (ADR 0022).
     "GET /api/reports": "report",

@@ -219,8 +219,8 @@ A category on a portion that habits can count, such as *vegetable*, *fruit*, *wh
 _Avoid_: Food group, tag
 
 **Usual meal**:
-A meal the person eats repeatedly, with their corrected portions and nutrition, which the agent recognizes and reuses. Usual meals are visible and editable; they are the agent's memory of the person's eating, not a hidden model. The agent saves or updates one when the person asks, and otherwise suggests it.
-_Avoid_: Saved meal, favourite, recipe
+A meal the person eats repeatedly, with their corrected portions and nutrition, which the agent recognizes and reuses. Usual meals are visible and editable; they are the agent's memory of the person's eating, not a hidden model. The agent saves or updates one when the person asks, and otherwise suggests it. Each Monday morning a **usual meal offer** suggests, one card each, the meals the person has eaten 4 or more times in the last 6 weeks: matched on their foods alone, whatever the time of day, with the latest such meal's portions, named by the model and explained as "Eaten 9 times in 6 weeks, usually before 11:00". Koach never offers foods a usual meal already holds, or an offer still open; after Yes or Not now it waits the person's **back-off window** before offering the same foods again, 12 weeks by default or never (Matt, 17 Dec 2026). "Common meal" is the same thing.
+_Avoid_: Saved meal, favourite, recipe, common meal
 
 **Drink**:
 An entry for something drunk, with what it was and optionally how much and its calories. Drinks have no labels for now.

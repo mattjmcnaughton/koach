@@ -28,6 +28,7 @@ from koach.services import (
     reminders,
     reports,
     series,
+    usual_meal_runs,
 )
 from koach.services.delete_user import delete_all_my_data
 from koach.services.profile import BrowserOnlyError
@@ -510,6 +511,12 @@ async def test_every_person_only_service_refuses_an_agent_actor(
         ),
         "DELETE /api/push-devices/{device_id}": lambda: reminders.remove_device(
             sessions, agent, uuid4()
+        ),
+        "GET /api/usual-meal-offers": lambda: usual_meal_runs.read_back_off(
+            sessions, agent
+        ),
+        "PUT /api/usual-meal-offers": lambda: usual_meal_runs.set_back_off(
+            sessions, agent, None
         ),
         "GET /api/reports": lambda: reports.list_reports(sessions, agent),
         "POST /api/reports": lambda: reports.file_report(

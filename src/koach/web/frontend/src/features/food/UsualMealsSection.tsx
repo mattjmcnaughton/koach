@@ -31,7 +31,8 @@ export function UsualMealsSection() {
         <p className="mt-1 text-sm text-muted">Loading usual meals…</p>
       ) : usual.data.usual_meals.length === 0 ? (
         <p className="mt-1 text-sm text-muted">
-          None yet. Tick “Remember as a usual meal” when you add one.
+          None yet. Tick “Remember as a usual meal” when you add one, or say Yes when Koach offers a
+          meal you keep eating.
         </p>
       ) : (
         <ul className="-mx-2 mt-1">

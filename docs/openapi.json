@@ -12266,6 +12266,30 @@
         "title": "UsualMealIn",
         "type": "object"
       },
+      "UsualMealOffers": {
+        "additionalProperties": false,
+        "description": "How Koach offers usual meals: the weeks after the person says Yes or\nNot now to one before it offers the same foods again; null is never.",
+        "properties": {
+          "back_off_weeks": {
+            "anyOf": [
+              {
+                "maximum": 104.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Back Off Weeks"
+          }
+        },
+        "required": [
+          "back_off_weeks"
+        ],
+        "title": "UsualMealOffers",
+        "type": "object"
+      },
       "UsualMealOut": {
         "properties": {
           "id": {
@@ -20413,6 +20437,88 @@
         "summary": "Record Set",
         "tags": [
           "training"
+        ]
+      }
+    },
+    "/api/usual-meal-offers": {
+      "get": {
+        "description": "How long Koach waits before offering the same usual meal again.",
+        "operationId": "read_usual_meal_offers_api_usual_meal_offers_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsualMealOffers"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Read Usual Meal Offers",
+        "tags": [
+          "food"
+        ]
+      },
+      "put": {
+        "description": "Set the weeks after Yes or Not now before the same foods are offered\nagain; null is never.",
+        "operationId": "set_usual_meal_offers_api_usual_meal_offers_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UsualMealOffers"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsualMealOffers"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Set Usual Meal Offers",
+        "tags": [
+          "food"
         ]
       }
     },

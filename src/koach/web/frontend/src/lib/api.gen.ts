@@ -2218,6 +2218,31 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/usual-meal-offers": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read Usual Meal Offers
+     * @description How long Koach waits before offering the same usual meal again.
+     */
+    get: operations["read_usual_meal_offers_api_usual_meal_offers_get"];
+    /**
+     * Set Usual Meal Offers
+     * @description Set the weeks after Yes or Not now before the same foods are offered
+     *     again; null is never.
+     */
+    put: operations["set_usual_meal_offers_api_usual_meal_offers_put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/usual-meals": {
     parameters: {
       query?: never;
@@ -6447,6 +6472,15 @@ export interface components {
       portions?: components["schemas"]["PortionIn"][];
       /** Words */
       words?: string[];
+    };
+    /**
+     * UsualMealOffers
+     * @description How Koach offers usual meals: the weeks after the person says Yes or
+     *     Not now to one before it offers the same foods again; null is never.
+     */
+    UsualMealOffers: {
+      /** Back Off Weeks */
+      back_off_weeks: number | null;
     };
     /** UsualMealOut */
     UsualMealOut: {
@@ -12118,6 +12152,77 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  read_usual_meal_offers_api_usual_meal_offers_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["UsualMealOffers"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  set_usual_meal_offers_api_usual_meal_offers_put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UsualMealOffers"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["UsualMealOffers"];
+        };
       };
       /** @description Validation Error */
       422: {

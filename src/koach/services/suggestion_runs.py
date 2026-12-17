@@ -1,7 +1,9 @@
 """Suggestion runs: agent Turns the server starts on its own (T51, ADR 0010).
 
-Implements TDD R2 7. R2 has one kind, the progression suggestion after a
-strength session; T85 adds runs (services/training.qualifies).
+Implements TDD R2 7. Two kinds: the progression suggestion after a strength
+session, to which T85 adds runs (services/training.qualifies), and the weekly
+usual meal offer (services/usual_meal_runs.py), which queues its own runs and
+has its own reasons to skip and its own Turn.
 
 - **Due.** The write that makes a strength session qualify (Q8 default,
   awaiting Matt) inserts a `waiting` run in its own transaction, once per
@@ -50,7 +52,7 @@ from koach.repositories.training import (
     RecordedSetRepository,
     TrainingSessionRepository,
 )
-from koach.services import conversation, conversations, offers
+from koach.services import conversation, conversations, offers, usual_meal_runs
 from koach.services.agent_instructions import get_instructions
 from koach.services.agent_mode import mode_for_write
 from koach.services.profile import get_profile
@@ -138,8 +140,12 @@ async def stop_kicks() -> None:
 
 
 async def _skip_reason(
-    session: AsyncSession, user_id: UUID, session_id: UUID, has_key: bool
+    session: AsyncSession, user_id: UUID, run: SuggestionRun, has_key: bool
 ) -> SkippedReason | None:
+    if run.kind == "usual_meal":
+        return await usual_meal_runs.skip_reason(session, user_id, run, has_key)
+    session_id = run.training_session_id
+    assert session_id is not None
     entry = await EntryRepository(session, user_id).get(session_id)
     training = await TrainingSessionRepository(session, user_id).get(session_id)
     if entry is None or training is None:
@@ -173,19 +179,22 @@ async def start_waiting(
     global _capped
     model = await conversation.model_for(sessions, user_id)
     actor = conversation.agent_actor(user_id)
-    session_id: UUID | None = None
+    run: SuggestionRun | None = None
 
     async def claim() -> UUID | None:
-        nonlocal session_id
+        nonlocal run
         started = await _claim(sessions, actor, model is not None)
         if started is None:
             return None
-        turn_id, session_id = started
+        turn_id, run = started
         return turn_id
 
     async def suggest(reply: "conversation._Reply") -> str:
-        assert model is not None and session_id is not None
-        return await _suggest(reply, sessions, actor, model, session_id)
+        assert model is not None and run is not None
+        if run.kind == "usual_meal":
+            return await usual_meal_runs.suggest(reply, sessions, actor, model, run)
+        assert run.training_session_id is not None
+        return await _suggest(reply, sessions, actor, model, run.training_session_id)
 
     try:
         return await conversation.start_agent_turn(
@@ -198,10 +207,10 @@ async def start_waiting(
 
 async def _claim(
     sessions: async_sessionmaker[AsyncSession], actor: Actor, has_key: bool
-) -> tuple[UUID, UUID] | None:
+) -> tuple[UUID, SuggestionRun] | None:
     """Skip what may not run, then start the oldest waiting run as a Turn.
 
-    Returns (the Turn, its session), or None when no run is waiting or a
+    Returns (the Turn, the run), or None when no run is waiting or a
     reply is running. One transaction: a second claim waits on the run's row
     lock, then finds it no longer waiting (constitution 3.4).
     """
@@ -215,9 +224,7 @@ async def _claim(
         await offers.drop_failed(session, user_id)
         await runs.fail_lost(now - conversation.STALE_AFTER)
         while (run := await runs.oldest_waiting()) is not None:
-            session_id = run.training_session_id
-            assert session_id is not None
-            reason = await _skip_reason(session, user_id, session_id, has_key)
+            reason = await _skip_reason(session, user_id, run, has_key)
             if reason is None:
                 break
             await runs.skip(run.id, reason)
@@ -227,14 +234,17 @@ async def _claim(
         turn_id = uuid.uuid4()
         # Its own conversation, titled with what it suggests once it offers
         # (ADR 0017).
-        into = await conversations.for_suggestion_run(
-            session, user_id, run.id, "A suggestion after your session"
+        title = (
+            usual_meal_runs.TITLE
+            if run.kind == "usual_meal"
+            else "A suggestion after your session"
         )
+        into = await conversations.for_suggestion_run(session, user_id, run.id, title)
         if not await turns.start_suggestion(turn_id, conversation.AGENT_ID, into):
             # A reply is running: its end starts this run.
             return None
         await runs.start(run.id, turn_id)
-        return turn_id, session_id
+        return turn_id, run
 
 
 async def _suggest(

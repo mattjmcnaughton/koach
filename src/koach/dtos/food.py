@@ -178,6 +178,15 @@ class UsualMealIn(_In):
     from_meal_id: UUID | None = None
 
 
+class UsualMealOffers(BaseModel):
+    """How Koach offers usual meals: the weeks after the person says Yes or
+    Not now to one before it offers the same foods again; null is never."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    back_off_weeks: int | None = Field(ge=1, le=104)
+
+
 class UsualMealEdit(_In):
     name: Name | None = None
     words: WordList | None = None

@@ -57,6 +57,12 @@ class Profile(UserOwned, Base):
     # sets them, in You › Reminders (PERSON_ONLY), so `edit_profile` can't.
     workout_reminder_at: Mapped[time | None] = mapped_column(Time)
     logging_reminder_at: Mapped[time | None] = mapped_column(Time)
+    # Weeks after the person applies or declines a usual meal offer before the
+    # same foods are offered again; null is never. Only the person sets it, in
+    # You › Usual meals (PERSON_ONLY).
+    usual_meal_back_off_weeks: Mapped[int | None] = mapped_column(
+        Integer, server_default="12"
+    )
 
     @property
     def home_place(self) -> Place | None:

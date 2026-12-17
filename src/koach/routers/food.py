@@ -23,12 +23,13 @@ from koach.dtos.food import (
     PortionEdit,
     UsualMealEdit,
     UsualMealIn,
+    UsualMealOffers,
     UsualMealOut,
     UsualMealsOut,
     VolumeIn,
 )
 from koach.routers.entries import _person
-from koach.services import entries, food
+from koach.services import entries, food, usual_meal_runs
 
 router = APIRouter(prefix="/api", tags=["food"])
 
@@ -172,6 +173,28 @@ async def save_usual_meal(
         from_meal_id=body.from_meal_id,
     )
     return _usual(saved)
+
+
+@router.get("/usual-meal-offers")
+async def read_usual_meal_offers(
+    user: CurrentUserDep, sessions: Sessions, response: Response
+) -> UsualMealOffers:
+    """How long Koach waits before offering the same usual meal again."""
+    response.headers["Cache-Control"] = "no-store"
+    weeks = await usual_meal_runs.read_back_off(sessions, _person(user))
+    return UsualMealOffers(back_off_weeks=weeks)
+
+
+@router.put("/usual-meal-offers")
+async def set_usual_meal_offers(
+    body: UsualMealOffers, user: CurrentUserDep, sessions: Sessions
+) -> UsualMealOffers:
+    """Set the weeks after Yes or Not now before the same foods are offered
+    again; null is never."""
+    weeks = await usual_meal_runs.set_back_off(
+        sessions, _person(user), body.back_off_weeks
+    )
+    return UsualMealOffers(back_off_weeks=weeks)
 
 
 @router.patch("/usual-meals/{usual_meal_id}")

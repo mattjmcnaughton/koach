@@ -261,6 +261,7 @@ removed.
 | Save a usual meal | POST `/api/usual-meals` `{id, name, words?, portions?, from_meal_id?}` | person; agents (`save_usual_meal`) | As for a meal. A name clashing with another, in any case, is `409 conflict` |
 | Edit a usual meal | PATCH `/api/usual-meals/{id}` `{name?, words?, portions?}` | person; agents (`edit_usual_meal`) | As for a meal |
 | Remove a usual meal | DELETE `/api/usual-meals/{id}` → `204` | person; agents (`delete_usual_meal`) | Again changes nothing; meals recorded from it stay |
+| Usual meal offers | GET, PUT `/api/usual-meal-offers` `{back_off_weeks}` | person only, in the browser | Weeks (1 to 104) after Yes or Not now on a usual meal offer before the same foods are offered again; `null` is never. 12 by default. The weekly offer itself is a suggestion run (services/usual_meal_runs.py) |
 ## Reflections (T45)
 
 The same sign-in rules and sources as entries above. A reflection is an entry:

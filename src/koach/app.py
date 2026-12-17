@@ -48,7 +48,7 @@ from koach.routers import (
     weekly_review,
 )
 from koach.services import reminders as reminders_service
-from koach.services import suggestion_runs
+from koach.services import suggestion_runs, usual_meal_runs
 from koach.services.conversation import shutdown_replies
 from koach.telemetry import configure_telemetry
 from koach.web.serve import mount_frontend
@@ -63,15 +63,18 @@ async def lifespan(app: FastAPI):
     suggestion_runs.kick_all(sessions)
     # Reminders tick every 5 minutes in each process (T79, ADR 0014's pattern).
     ticking = asyncio.create_task(reminders_service.run(sessions))
+    # The weekly usual meal scan, Monday 05:30 in each person's time zone.
+    scanning = asyncio.create_task(usual_meal_runs.run(sessions))
     try:
         async with app.state.mcp.serving():
             yield
             # Replies still running are saved as failed before the process goes (5.7).
             await shutdown_replies()
     finally:
-        ticking.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
-            await ticking
+        for task in (ticking, scanning):
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
 
 
 def create_app() -> FastAPI:
