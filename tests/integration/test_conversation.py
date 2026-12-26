@@ -913,6 +913,44 @@ async def test_koach_says_read_only_when_its_write_is_refused(
     assert await _scalar(owner_engine, "SELECT count(*) FROM test_day_totals") == 0
 
 
+async def test_a_batch_past_the_tool_call_cap_runs_up_to_it_and_still_replies(
+    sessions, koach_model, owner_engine
+):
+    # One response asking for more calls than a reply may make, as a model does
+    # for a month of weights: the reply once failed before any of them ran.
+    user_id = await _user(sessions)
+    batch = [
+        ToolCallPart("record_total", {"day": f"2026-12-{day:02}", "value": "8000"})
+        for day in range(1, conversation.MAX_TOOL_CALLS + 3)
+    ]
+    seen = koach_model(scripted_model(batch, "Recorded 20; send the last 2 again."))
+    started = await conversation.start_reply(
+        sessions, _person(user_id), uuid4(), "my steps this month"
+    )
+    assert isinstance(started, conversation.StartedReply)
+    await _settled(started)
+
+    turns = await _turns(owner_engine, user_id)
+    assert [(t["author"], t["status"]) for t in turns] == [
+        ("person", "done"),
+        ("agent", "done"),
+    ]
+    assert turns[1]["text"] == "Recorded 20; send the last 2 again."
+    calls = await _tool_calls(owner_engine, user_id)
+    assert [c["status"] for c in calls] == ["done"] * conversation.MAX_TOOL_CALLS
+    assert (
+        await _scalar(owner_engine, "SELECT count(*) FROM test_day_totals")
+        == conversation.MAX_TOOL_CALLS
+    )
+    # The calls past the cap reached the model as refusals, not as recorded.
+    returns = [p for p in seen[1][-1].parts if isinstance(p, ToolReturnPart)]
+    assert [r.content.get("error") for r in returns[-3:]] == [
+        None,
+        "tool_call_limit",
+        "tool_call_limit",
+    ]
+
+
 async def test_the_conversation_pages_back_with_before(
     browsers, sessions, owner_engine
 ):

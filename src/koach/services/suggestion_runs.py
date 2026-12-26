@@ -281,9 +281,7 @@ async def _suggest(
         model=model,
         deps=deps,
         toolsets=[tools],
-        usage_limits=UsageLimits(
-            request_limit=conversation.MAX_MODEL_REQUESTS,
-            tool_calls_limit=conversation.MAX_TOOL_CALLS,
-        ),
+        # `conversation.toolset` caps its tool calls.
+        usage_limits=UsageLimits(request_limit=conversation.MAX_MODEL_REQUESTS),
     )
     return result.output

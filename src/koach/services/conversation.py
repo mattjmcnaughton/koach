@@ -107,6 +107,13 @@ def photo_gone(count: int) -> str:
 
 MAX_MODEL_REQUESTS = 10
 MAX_TOOL_CALLS = 20
+# What a call past MAX_TOOL_CALLS answers, without running or being saved.
+TOOL_CALL_LIMIT_REPLY = {
+    "error": "tool_call_limit",
+    "message": f"This reply has made its {MAX_TOOL_CALLS} tool calls, so this "
+    "call did not run. Make no more tool calls. Tell the person what you did and "
+    "exactly what is left for them to send again.",
+}
 
 
 class ReplyRunningError(AppError):
@@ -764,10 +771,9 @@ async def _converse(
                 description=clarify.DESCRIPTION,
             ),
         ],
-        # Bounds a looping or misled model within the whole-reply timeout.
-        usage_limits=UsageLimits(
-            request_limit=MAX_MODEL_REQUESTS, tool_calls_limit=MAX_TOOL_CALLS
-        ),
+        # Bounds a looping or misled model within the whole-reply timeout;
+        # `toolset` caps its tool calls.
+        usage_limits=UsageLimits(request_limit=MAX_MODEL_REQUESTS),
     ) as events:
         async for event in events:
             delta = None
@@ -816,8 +822,15 @@ def toolset(
     from pydantic_ai.tools import Tool
     from pydantic_ai.toolsets import FunctionToolset
 
+    calls = itertools.count(1)
+
     def wrap(tool: CatalogTool) -> Tool[Any]:
         async def invoke(**arguments: Any) -> dict[str, Any]:
+            # The cap is kept here, call by call, and not as pydantic-ai's
+            # `tool_calls_limit`: that refuses a whole batch before any of it
+            # runs, so a message asking for a month of weights failed every time.
+            if next(calls) > MAX_TOOL_CALLS:
+                return TOOL_CALL_LIMIT_REPLY
             # The step shows live while it runs, then folds into its line (T81).
             await reply.publish({"type": "tool_start", "tool": tool.name})
             call = await call_tool(
