@@ -2047,6 +2047,17 @@
             "title": "Name",
             "type": "string"
           },
+          "seed_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed Key"
+          },
           "seeded": {
             "title": "Seeded",
             "type": "boolean"
@@ -2067,6 +2078,7 @@
           "unit",
           "measured_by",
           "seeded",
+          "seed_key",
           "form_cues",
           "form_cues_own"
         ],

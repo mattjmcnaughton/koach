@@ -10,7 +10,7 @@ data is synthetic.
 
 import asyncio
 from collections.abc import AsyncIterator
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 from uuid import UUID, uuid4
@@ -41,6 +41,9 @@ gate = test_conversation.gate
 _wait_until = test_conversation._wait_until
 
 pytestmark = pytest.mark.anyio
+
+# A line names a day outside the current year with its year.
+_YEAR_2026 = "" if date.today().year == 2026 else " 2026"
 
 RULE = "add 5 lb when every working set hits its reps"
 MONDAY = "2026-12-07"
@@ -325,7 +328,7 @@ async def test_a_qualifying_session_starts_one_suggestion_that_offers_the_next_w
     assert own["unread"] is False
     assert [(w["line"], w["noun"]) for w in offer["lines"]] == [
         (
-            "Change “Upper A” on Mon 14 Dec:"
+            f"Change “Upper A” on Mon 14 Dec{_YEAR_2026}:"
             " “Bench press” 1×5 warm-up, 3×5 @ 135 lb → 3×5 @ 140 lb;"
             " “Barbell row” 1×5 warm-up, 3×5 @ 135 lb → 3×5 @ 140 lb",
             "workout",

@@ -66,6 +66,7 @@ def _exercise_out(exercise: Exercise) -> ExerciseOut:
         unit=exercise.unit,
         measured_by=exercise.measured_by,
         seeded=exercise.seed_key is not None,
+        seed_key=exercise.seed_key,
         form_cues=cues,
         form_cues_own=own,
     )

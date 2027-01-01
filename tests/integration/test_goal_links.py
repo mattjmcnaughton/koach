@@ -24,6 +24,9 @@ sessions = test_auth.sessions
 
 pytestmark = pytest.mark.anyio
 
+# A line names a day outside the current year with its year.
+_YEAR_2026 = "" if date.today().year == 2026 else " 2026"
+
 DAY = "2026-11-30"
 
 
@@ -376,7 +379,7 @@ async def test_the_agent_sets_entry_goals_and_read_only_refuses(
     )
     assert offered.reply["offered"] is True, offered.reply
     assert offered.reply["line"] == {
-        "untrusted_text": "Walk session on Mon 30 Nov counts toward"
+        "untrusted_text": f"Walk session on Mon 30 Nov{_YEAR_2026} counts toward"
         " “Squat 140 kg × 5” and “Deadlift 140 kg × 5”, focus “Squat 140 kg × 5”"
     }
     none = await call_tool(
@@ -388,7 +391,7 @@ async def test_the_agent_sets_entry_goals_and_read_only_refuses(
         {"entry_id": walk["id"], "none": True},
     )
     assert none.reply["line"] == {
-        "untrusted_text": "Walk session on Mon 30 Nov: No goal"
+        "untrusted_text": f"Walk session on Mon 30 Nov{_YEAR_2026}: No goal"
     }
 
     await ada.koach.put("/api/agent-mode", json={"agent_mode": "read_only"})

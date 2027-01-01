@@ -13,7 +13,7 @@ import {
   progressTone,
   targetText,
 } from "@/features/season/progress";
-import { activityLabel } from "@/features/training/training";
+import { activityLabel, ruckExercise } from "@/features/training/training";
 import { TodayForecast } from "@/features/weather/Weather";
 import { PlanItemSheet, PlanRow } from "@/features/week/PlanRows";
 import { addDays, longDate, weekdayLong } from "@/features/week/dates";
@@ -43,6 +43,7 @@ import { useRef, useState } from "react";
 import { FinishSheet } from "./FinishSheet";
 import { OfferLine } from "./OfferLine";
 import { type CardAction, PlanCard } from "./PlanCard";
+import { RecordRuckSheet } from "./RecordRuckSheet";
 import { RecordRunSheet } from "./RecordRunSheet";
 import { Suggestion } from "./Suggestion";
 import { TodayLog } from "./TodayLog";
@@ -279,6 +280,8 @@ function Plans({ today, units, goals }: { today: string; units: Units; goals: Go
   const [open, setOpen] = useState<{ item: PlanItem; start?: OutcomeKind } | null>(null);
   const { openNew } = useConversationOpener();
   const [running, setRunning] = useState<PlanItem | null>(null);
+  const [rucking, setRucking] = useState<PlanItem | null>(null);
+  const ruck = ruckExercise(byId.values());
   const [finishing, setFinishing] = useState<PlanRecording | null>(null);
   const navigate = useNavigate();
   // The workout in progress, on any device (T74): its card resumes it.
@@ -329,6 +332,7 @@ function Plans({ today, units, goals }: { today: string; units: Units; goals: Go
       else start.mutate(item);
     } else if (action === "as_planned") asPlanned.mutate(item);
     else if (action === "record_run") setRunning(item);
+    else if (action === "record_ruck") setRucking(item);
     else if (action === "open") setOpen({ item });
     else setOpen({ item, start: action });
   };
@@ -409,6 +413,19 @@ function Plans({ today, units, goals }: { today: string; units: Units; goals: Go
           onRecorded={async (found) => {
             await queryClient.invalidateQueries({ queryKey: ["entries"] });
             setRunning(null);
+            setFinishing(found);
+          }}
+        />
+      )}
+      {rucking && ruck && (
+        <RecordRuckSheet
+          item={rucking}
+          units={units}
+          ruck={ruck}
+          onClose={() => setRucking(null)}
+          onRecorded={async (found) => {
+            await queryClient.invalidateQueries({ queryKey: ["entries"] });
+            setRucking(null);
             setFinishing(found);
           }}
         />

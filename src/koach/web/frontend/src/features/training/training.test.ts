@@ -7,6 +7,7 @@ import {
   emptySet,
   readLoad,
   recordLine,
+  sessionDetail,
   setsIn,
 } from "./training";
 
@@ -17,6 +18,7 @@ const bench: Exercise = {
   unit: "lb",
   measured_by: "reps",
   seeded: true,
+  seed_key: null,
   form_cues: [],
   form_cues_own: false,
 };
@@ -122,6 +124,26 @@ describe("draftsOf", () => {
     expect(drafts[0].sets.map((s) => s.load)).toEqual(["135", ""]);
     expect(drafts[1].sets[0]).toMatchObject({ bodyweight: true, load: "" });
     expect(drafts[2].sets[0].load).toBe("45");
+  });
+});
+
+describe("sessionDetail", () => {
+  it("reads a ruck as its time, distance and pack weight, not as sets", () => {
+    const ruck = {
+      activity_type: "ruck",
+      duration_seconds: 2700,
+      distance_m: "4828.032",
+      effort: null,
+      // 35 lb, stored in kg.
+      sets: [{ exercise_id: "ruck", set_type: "working", load_kg: "15.87573295" }],
+    } as Session;
+    expect(sessionDetail(ruck, "us")).toBe("45 min · 3 mi · 35 lb");
+    // Distance left out is unknown, and left out of the line.
+    expect(sessionDetail({ ...ruck, distance_m: null }, "metric")).toBe("45 min · 15.9 kg");
+    // A strength session still counts its sets.
+    expect(sessionDetail({ ...ruck, activity_type: "strength", distance_m: null }, "us")).toBe(
+      "1 exercise · 1 working set · 45 min",
+    );
   });
 });
 

@@ -347,6 +347,46 @@ async def test_a_run_records_its_segments_and_a_slow_rep_suggests_partly_done(
     assert found["plan_item"]["outcome"]["outcome"] == "partly_done"
 
 
+async def test_a_planned_ruck_records_its_pack_weight_and_time_without_a_distance(
+    browsers,
+):
+    ada, _ = await _signed_in(browsers)
+    ruck = (await _library(ada))["Ruck"]["id"]
+    plan = await _ok(
+        await ada.koach.post(
+            "/api/planned-workouts",
+            json={
+                "id": str(uuid4()),
+                "local_date": DAY,
+                "name": "Ruck",
+                "activity_type": "ruck",
+            },
+        )
+    )
+    # Record ruck: 45 minutes with 35 lb, the distance not said.
+    found = await _ok(
+        await ada.koach.post(
+            f"/api/planned-workouts/{plan['id']}/record",
+            json={
+                "id": str(uuid4()),
+                "changes": [
+                    {"exercise_id": ruck, "duration_seconds": 2700, "load": _lb("35")}
+                ],
+            },
+        )
+    )
+    session = found["session"]
+    assert session["activity_type"] == "ruck"
+    # The session's time is the Ruck set's; its distance stays unknown (1.1).
+    assert session["duration_seconds"] == 2700
+    assert session["distance_m"] is None
+    (recorded,) = session["sets"]
+    assert recorded["exercise_id"] == ruck
+    assert Decimal(recorded["load_kg"]) == 35 * LB
+    assert recorded["distance_m"] is None
+    assert found["plan_item"]["outcome"]["outcome"] == "done"
+
+
 async def test_auto_names_its_choices_and_read_only_refuses_it(
     browsers, sessions, owner_engine
 ):

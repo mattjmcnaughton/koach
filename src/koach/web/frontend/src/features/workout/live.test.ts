@@ -22,6 +22,7 @@ const bench = {
   unit: "lb",
   measured_by: "reps",
   seeded: true,
+  seed_key: null,
 } as Exercise;
 
 function target(id: string, extra: Partial<SetTargetOut> = {}): SetTargetOut {

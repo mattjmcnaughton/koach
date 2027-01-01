@@ -11,6 +11,7 @@ A steady run ("Steady", one rep of 5 mi @ 8:45–9:15/mi) is judged by its mile
 splits: one slow mile misses its pace, and splits make its pace known.
 """
 
+from datetime import date
 from decimal import Decimal
 from uuid import uuid4
 
@@ -41,6 +42,9 @@ _suggestion_turns = test_suggestion_runs._suggestion_turns
 _wait_until = test_suggestion_runs._wait_until
 
 pytestmark = pytest.mark.anyio
+
+# A line names a day outside the current year with its year.
+_YEAR_2026 = "" if date.today().year == 2026 else " 2026"
 
 MONDAY, THURSDAY, NEXT_MONDAY = "2026-12-07", "2026-12-10", "2026-12-14"
 MILE = Decimal("1.609344")
@@ -208,7 +212,8 @@ async def test_a_tempo_on_pace_offers_faster_paces_on_the_next_tempo_only(
     [suggested] = [t for t in shown if t["kind"] == "suggestion"]
     offer = suggested["offer"]
     assert [w["line"] for w in offer["lines"]] == [
-        "Change “Tempo” on Mon 14 Dec: “Run” 4 reps 7:35–7:45 → 7:30–7:40/mi"
+        f"Change “Tempo” on Mon 14 Dec{_YEAR_2026}:"
+        " “Run” 4 reps 7:35–7:45 → 7:30–7:40/mi"
     ]
     before = {k: await _rep_paces(ada, ids[k]) for k in ("first", "easy", "next")}
 

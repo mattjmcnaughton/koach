@@ -193,4 +193,9 @@ FORM_CUES: Final[dict[str, tuple[str, ...]]] = {
         "Land under your hips",
         "Quick, light steps",
     ),
+    "ruck": (
+        "Pack high and snug",
+        "Stand tall, slight forward lean",
+        "Short, steady steps",
+    ),
 }

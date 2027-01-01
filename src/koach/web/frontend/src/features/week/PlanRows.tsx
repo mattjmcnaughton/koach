@@ -10,6 +10,7 @@ import {
   type Session,
   type Units,
   activityLabel,
+  sessionDetail,
 } from "@/features/training/training";
 import { ApiError, apiFetch } from "@/lib/api";
 import type { components } from "@/lib/api.gen";
@@ -122,6 +123,9 @@ function planDetail(
   }
   if (!item.workout) return `${when}Recovery is part of the plan`;
   const { workout } = item;
+  // A recorded ruck reads as what was done: its time, distance and pack weight.
+  const done = outcome?.entry_id ? sessions.get(outcome.entry_id) : undefined;
+  if (done?.activity_type === "ruck") return `${when}${sessionDetail(done, units)}`;
   const summary = workout.exercises.length
     ? templateSummary(workout, library, units)
     : activityLabel(workout.activity_type);

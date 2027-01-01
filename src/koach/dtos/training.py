@@ -125,6 +125,8 @@ class ExerciseOut(BaseModel):
     unit: LoadUnit
     measured_by: MeasuredBy
     seeded: bool
+    # Which seeded exercise it is, such as "ruck", kept through a rename.
+    seed_key: str | None
     # The form cues that show, in order: the person's own when they set them,
     # else Koach's for a seeded exercise; `form_cues_own` says which.
     form_cues: list[str]

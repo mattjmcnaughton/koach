@@ -5,6 +5,7 @@ import {
   type RecordedSet,
   type Units,
   activityLabel,
+  sessionDetail,
 } from "@/features/training/training";
 import { OUTCOME_LABELS, type PlanItem } from "@/features/week/plans";
 import { apiFetch } from "@/lib/api";
@@ -196,7 +197,10 @@ export function FinishSheet({
       submitLabel={save.isPending ? "Saving…" : save.isError ? "Save again" : "Save workout"}
     >
       <section aria-label="Plan and what you did" className="rounded-2xl bg-cream p-3">
-        {segments ? (
+        {session.activity_type === "ruck" ? (
+          // A ruck reads as its time, distance and pack weight, not as sets.
+          <p className="text-sm">{sessionDetail(session, units)}</p>
+        ) : segments ? (
           <>
             <SegmentRows found={found} targets={targets} units={units} />
             <SplitsLine
@@ -209,24 +213,26 @@ export function FinishSheet({
         ) : (
           <ExerciseRows found={found} targets={targets} library={library} units={units} />
         )}
-        <p className="mt-2 text-xs text-muted">
-          {live && session.started_at && (
-            <>
-              {Math.max(1, Math.round((Date.now() - Date.parse(session.started_at)) / 60_000))} min
-              ·{" "}
-            </>
-          )}
-          {item ? `${recordedCount} of ${plannedCount}` : recordedCount}{" "}
-          {segments ? "segments" : "sets"} recorded
-          {unknown.length > 0 && (
-            <>
-              {" · "}
-              {segments
-                ? `${unknown.length} without a time: tell Koach to add them`
-                : `${unknown.length} without reps: tell Koach how many`}
-            </>
-          )}
-        </p>
+        {session.activity_type !== "ruck" && (
+          <p className="mt-2 text-xs text-muted">
+            {live && session.started_at && (
+              <>
+                {Math.max(1, Math.round((Date.now() - Date.parse(session.started_at)) / 60_000))}{" "}
+                min ·{" "}
+              </>
+            )}
+            {item ? `${recordedCount} of ${plannedCount}` : recordedCount}{" "}
+            {segments ? "segments" : "sets"} recorded
+            {unknown.length > 0 && (
+              <>
+                {" · "}
+                {segments
+                  ? `${unknown.length} without a time: tell Koach to add them`
+                  : `${unknown.length} without reps: tell Koach how many`}
+              </>
+            )}
+          </p>
+        )}
       </section>
 
       {item && found.suggested_outcome && (
@@ -246,10 +252,12 @@ export function FinishSheet({
             ))}
           </div>
           <p className="text-xs text-muted">
-            Koach suggests “{OUTCOME_LABELS[found.suggested_outcome]}”:{" "}
+            Koach suggests “{OUTCOME_LABELS[found.suggested_outcome]}”
             {firstMiss
-              ? `${missLine(firstMiss, library, units, segments, workout)}.`
-              : `every ${segments ? "segment" : "set"} met its target.`}
+              ? `: ${missLine(firstMiss, library, units, segments, workout)}.`
+              : session.activity_type === "ruck"
+                ? "."
+                : `: every ${segments ? "segment" : "set"} met its target.`}
           </p>
         </fieldset>
       )}

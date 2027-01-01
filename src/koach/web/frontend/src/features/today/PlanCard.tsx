@@ -7,6 +7,8 @@ import {
   type Session,
   type Units,
   activityLabel,
+  ruckExercise,
+  sessionDetail,
 } from "@/features/training/training";
 import { RunForecast } from "@/features/weather/Weather";
 import { OutcomePill, changeLink } from "@/features/week/PlanRows";
@@ -28,7 +30,13 @@ import {
 } from "./planText";
 import { steadyTarget } from "./splits";
 
-export type CardAction = "start" | "as_planned" | "record_run" | "open" | OutcomeKind;
+export type CardAction =
+  | "start"
+  | "as_planned"
+  | "record_run"
+  | "record_ruck"
+  | "open"
+  | OutcomeKind;
 
 /**
  * A planned workout on Today (T73), as in the prototype: ◎ its focus goal
@@ -68,6 +76,11 @@ export function PlanCard({
   const workout = item.workout;
   if (!workout) return null;
   const run = workout.activity_type === "run";
+  // A ruck with nothing planned set by set is recorded as its time, pack and distance.
+  const ruck =
+    workout.activity_type === "ruck" &&
+    !workout.exercises.length &&
+    !!ruckExercise(library.values());
   const recorded = item.outcome != null;
   const come = item.local_date <= today;
   const focus = focusOf(workout, goals, statuses, library, units);
@@ -125,7 +138,9 @@ export function PlanCard({
       {run && !recorded && <RunForecast date={item.local_date} localTime={item.local_time} />}
 
       <div className="mt-2 text-base leading-6 tabular-nums">
-        {recorded && session ? (
+        {recorded && session && session.activity_type === "ruck" ? (
+          <p className="text-sm text-muted">{sessionDetail(session, units)}</p>
+        ) : recorded && session ? (
           <div className="text-sm text-muted">
             <Done session={session} targets={targets} library={library} units={units} />
             <SplitsLine
@@ -176,11 +191,17 @@ export function PlanCard({
             type="button"
             disabled={!!pending}
             aria-busy={pending === "start"}
-            onClick={() => onAction(run ? "record_run" : "start")}
+            onClick={() => onAction(run ? "record_run" : ruck ? "record_ruck" : "start")}
             className={`${primaryButton} min-w-0 flex-1 px-3 whitespace-nowrap`}
           >
-            {!run && <Icon name="play" className="size-3.5" />}
-            {run ? "Record run" : pending === "start" ? "Starting…" : "Start workout"}
+            {!run && !ruck && <Icon name="play" className="size-3.5" />}
+            {run
+              ? "Record run"
+              : ruck
+                ? "Record ruck"
+                : pending === "start"
+                  ? "Starting…"
+                  : "Start workout"}
           </button>
           <button
             type="button"

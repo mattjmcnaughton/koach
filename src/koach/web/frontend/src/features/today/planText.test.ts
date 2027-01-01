@@ -11,6 +11,7 @@ const squat: Exercise = {
   load_convention: "total",
   measured_by: "reps",
   seeded: false,
+  seed_key: null,
   form_cues: [],
   form_cues_own: false,
 };

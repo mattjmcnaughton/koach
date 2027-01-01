@@ -463,10 +463,13 @@ can, as the agent mode allows: in Read only every write tool is refused with `40
 agent_mode_read_only`. An agent may edit or delete a session the person recorded;
 the session keeps the person as its source and the audit log names the agent.
 
-Each User's library starts with 34 seeded exercises in their units (lb for US
+Each User's library starts with 36 seeded exercises in their units (lb for US
 units, kg for metric). An exercise has a `load_convention` (`total`, `per_hand`,
 `bodyweight_plus`), a `unit` (`lb`, `kg`) and a `measured_by` (`reps`, `time`,
-`distance`). Exercises can't be removed in R1.
+`distance`); a seeded one has a `seed_key`, such as `run` or `ruck`, that a
+rename keeps. A ruck is a `ruck` session with one set of the Ruck exercise: its
+pack weight as the load, its time and, optionally, its distance. Exercises
+can't be removed in R1.
 
 A training session is an entry: `GET /api/entries` lists it as
 `training_session`, and `DELETE /api/entries/{id}` deletes it with its sets. It

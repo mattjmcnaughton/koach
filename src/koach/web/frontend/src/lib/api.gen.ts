@@ -3151,6 +3151,8 @@ export interface components {
       measured_by: "reps" | "time" | "distance";
       /** Name */
       name: string;
+      /** Seed Key */
+      seed_key: string | null;
       /** Seeded */
       seeded: boolean;
       /**

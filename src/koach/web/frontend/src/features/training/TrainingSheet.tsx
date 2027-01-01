@@ -13,9 +13,11 @@ import {
   activityLabel,
   amountLabel,
   displayDistance,
+  displayLoad,
   distanceUnit,
   draftsOf,
   emptySet,
+  ruckExercise,
   setsIn,
   typed,
 } from "./training";
@@ -45,6 +47,7 @@ export function TrainingSheet({ date, units, session, title, onClose }: Props) {
   });
   const exercises = library.data?.exercises ?? [];
   const byId = new Map(exercises.map((x) => [x.id, x]));
+  const ruck = ruckExercise(exercises);
   const [id] = useState(() => session?.id ?? crypto.randomUUID());
   const unit = distanceUnit(units);
   const [initial] = useState(() => ({
@@ -55,6 +58,8 @@ export function TrainingSheet({ date, units, session, title, onClose }: Props) {
     distance: session?.distance_m != null ? displayDistance(session.distance_m, units) : "",
     effort: session?.effort != null ? String(session.effort) : "",
     note: session?.note ?? "",
+    // The first set with a load is a ruck's pack weight, read once the library names its unit.
+    weight: session?.sets.find((s) => s.load_kg != null)?.load_kg ?? null,
   }));
   const [activity, setActivity] = useState<ActivityType>(initial.activity);
   const [time, setTime] = useState(initial.time);
@@ -62,6 +67,10 @@ export function TrainingSheet({ date, units, session, title, onClose }: Props) {
   const [distance, setDistance] = useState(initial.distance);
   const [effort, setEffort] = useState(initial.effort);
   const [note, setNote] = useState(initial.note);
+  // Typed in the Ruck exercise's unit; null until a recorded weight is shown in it.
+  const [weight, setWeight] = useState<string | null>(initial.weight == null ? "" : null);
+  if (weight === null && ruck && initial.weight != null)
+    setWeight(displayLoad(initial.weight, ruck.unit));
   // Sets are sent only once the person changes one, so an edit elsewhere never
   // rewrites them (the API replaces the whole list).
   const [setsTouched, setSetsTouched] = useState(false);
@@ -69,6 +78,7 @@ export function TrainingSheet({ date, units, session, title, onClose }: Props) {
   const [drafts, setDrafts] = useState<ExerciseDraft[] | null>(session ? null : []);
   if (drafts === null && library.data) setDrafts(draftsOf(session as Session, byId));
   const strength = activity === "strength";
+  const rucking = activity === "ruck";
 
   const changeDrafts = (f: (all: ExerciseDraft[]) => ExerciseDraft[]) => {
     setSetsTouched(true);
@@ -103,6 +113,35 @@ export function TrainingSheet({ date, units, session, title, onClose }: Props) {
         effort: typedEffort === null ? null : Number(typedEffort),
         note: note.trim() || null,
       };
+      // A ruck's one Ruck set holds its pack weight with its time and distance,
+      // so the Ruck exercise's history has them too. Other sets are kept as they were.
+      const typedWeight = typed(weight ?? "");
+      const shownWeight =
+        initial.weight == null ? "" : displayLoad(initial.weight, ruck?.unit ?? "kg");
+      // A weight left as shown is resent in kg as stored, not as its rounding.
+      const ruckLoad = (value: string, unit: "kg" | "lb") =>
+        initial.weight != null && weight === shownWeight
+          ? { value: initial.weight, unit: "kg" as const }
+          : { value, unit };
+      const ruckSets =
+        rucking && ruck && (typedWeight ?? typedMinutes ?? typedDistance) !== null
+          ? [
+              {
+                exercise_id: ruck.id,
+                set_type: "working" as const,
+                ...(fields.duration_seconds === null
+                  ? {}
+                  : { duration_seconds: fields.duration_seconds }),
+                ...(fields.distance === null ? {} : { distance: fields.distance }),
+                ...(typedWeight === null ? {} : { load: ruckLoad(typedWeight, ruck.unit) }),
+              },
+            ]
+          : [];
+      const otherSets = () =>
+        setsIn(
+          (drafts ?? []).filter((d) => d.exerciseId !== ruck?.id),
+          byId,
+        );
       if (!session) {
         await apiFetch("/api/training-sessions", {
           method: "post",
@@ -111,7 +150,7 @@ export function TrainingSheet({ date, units, session, title, onClose }: Props) {
             local_date: date,
             ...fields,
             distance: strength ? null : fields.distance,
-            sets: strength ? setsIn(drafts ?? [], byId) : [],
+            sets: strength ? setsIn(drafts ?? [], byId) : ruckSets,
           },
         });
         return;
@@ -126,6 +165,14 @@ export function TrainingSheet({ date, units, session, title, onClose }: Props) {
       if (effort !== initial.effort) body.effort = fields.effort;
       if (note !== initial.note) body.note = fields.note;
       if (setsTouched) body.sets = setsIn(drafts ?? [], byId);
+      else if (
+        (rucking || initial.activity === "ruck") &&
+        (activity !== initial.activity ||
+          minutes !== initial.minutes ||
+          distance !== initial.distance ||
+          (weight ?? "") !== shownWeight)
+      )
+        body.sets = [...otherSets(), ...ruckSets];
       await apiFetch("/api/training-sessions/{entry_id}", {
         method: "patch",
         params: { entry_id: id },
@@ -189,7 +236,9 @@ export function TrainingSheet({ date, units, session, title, onClose }: Props) {
           />
         </Field>
       </div>
-      <div className={`grid gap-3 ${strength ? "grid-cols-2" : "grid-cols-3"}`}>
+      <div
+        className={`grid gap-3 ${strength || (rucking && ruck) ? "grid-cols-2" : "grid-cols-3"}`}
+      >
         <Field id="training-minutes" label="Minutes">
           <input
             id="training-minutes"
@@ -210,6 +259,19 @@ export function TrainingSheet({ date, units, session, title, onClose }: Props) {
               placeholder="—"
               value={distance}
               onChange={(event) => setDistance(event.target.value)}
+              className={`${inputClass} tabular-nums`}
+            />
+          </Field>
+        )}
+        {rucking && ruck && (
+          <Field id="training-weight" label={`Pack weight (${ruck.unit})`}>
+            <input
+              id="training-weight"
+              inputMode="decimal"
+              autoComplete="off"
+              placeholder="—"
+              value={weight ?? ""}
+              onChange={(event) => setWeight(event.target.value)}
               className={`${inputClass} tabular-nums`}
             />
           </Field>

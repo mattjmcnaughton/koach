@@ -68,6 +68,9 @@ SEED_EXERCISES: tuple[SeedExercise, ...] = (
     # A run's segments: each set target is a warm-up, rep, jog or cool-down,
     # and a recorded segment may give its time with its distance (T73).
     SeedExercise("run", "Run", _BODYWEIGHT, "distance"),
+    # A ruck: one set holds the pack weight, the time and, optionally, the
+    # distance, like a run segment with a load (Matt, 1 Jan 2027).
+    SeedExercise("ruck", "Ruck", _TOTAL, "distance"),
 )
 
 

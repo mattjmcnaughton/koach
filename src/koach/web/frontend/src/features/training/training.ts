@@ -183,9 +183,34 @@ export function draftsOf(session: Session, library: Map<string, Exercise>): Exer
   return drafts;
 }
 
+/** The seeded Ruck exercise, whose one set holds a ruck's pack weight (and time, distance). */
+export function ruckExercise(library: Iterable<Exercise>): Exercise | undefined {
+  for (const exercise of library) if (exercise.seed_key === "ruck") return exercise;
+  return undefined;
+}
+
+/** A ruck's pack weight as read, "35 lb", from its set with a load; null when unknown. */
+export function packWeight(session: Session, units: Units): string | null {
+  const kg = session.sets.find((s) => s.load_kg != null)?.load_kg;
+  if (kg == null) return null;
+  const unit = units === "us" ? "lb" : "kg";
+  return `${readLoad(kg, unit)} ${unit}`;
+}
+
 /** The log row's line: "3 exercises · 9 sets · 45 min", or what is known. */
 export function sessionDetail(session: Session, units: Units): string {
   const parts: string[] = [];
+  // A ruck reads as its time, distance and pack weight, not as sets.
+  if (session.activity_type === "ruck") {
+    if (session.duration_seconds != null)
+      parts.push(`${Math.round(session.duration_seconds / 60)} min`);
+    if (session.distance_m != null)
+      parts.push(`${displayDistance(session.distance_m, units)} ${distanceUnit(units)}`);
+    const weight = packWeight(session, units);
+    if (weight) parts.push(weight);
+    if (session.effort != null) parts.push(`effort ${session.effort}`);
+    return parts.join(" · ") || "No details yet";
+  }
   const exercises = new Set(session.sets.map((s) => s.exercise_id)).size;
   if (exercises) parts.push(`${exercises} exercise${exercises === 1 ? "" : "s"}`);
   const working = session.sets.filter((s) => s.set_type === "working").length;
