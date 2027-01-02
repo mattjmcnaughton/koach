@@ -19,6 +19,7 @@ import {
   changedLoad,
   changedReps,
   distanceText,
+  doneAmount,
   focusOf,
   isSegments,
   offPace,
@@ -288,7 +289,7 @@ function Done({
                 <span key={j}>
                   {j > 0 && ", "}
                   <span className={changedReps(s, target) ? "font-semibold text-honey" : ""}>
-                    {s.reps ?? "–"}
+                    {doneAmount(s, exercise, units)}
                   </span>
                 </span>
               );

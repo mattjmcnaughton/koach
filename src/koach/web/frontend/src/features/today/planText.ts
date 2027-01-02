@@ -2,7 +2,13 @@ import { type Goal, clock } from "@/features/season/format";
 import type { GoalStatus } from "@/features/season/goalStatus";
 import { repsText } from "@/features/training/templates";
 import type { SetTargetOut } from "@/features/training/templates";
-import type { Exercise, RecordedSet, Units } from "@/features/training/training";
+import {
+  type Exercise,
+  type RecordedSet,
+  type Units,
+  amountBy,
+  minutesText,
+} from "@/features/training/training";
 import { planLoad, readLoad } from "@/features/training/training";
 import type { PlanItem } from "@/features/week/plans";
 import type { components } from "@/lib/api.gen";
@@ -124,8 +130,24 @@ export function segmentsLine(sets: SetTargetOut[], units: Units): string {
   return parts.join(" · ");
 }
 
+/** A recorded set's amount on a plan's line: its reps, a ruck's "45 min", a carry's "0:45". */
+export function doneAmount(
+  set: Pick<RecordedSet, "reps" | "duration_seconds" | "distance_m">,
+  exercise: Exercise | undefined,
+  units: Units,
+): string {
+  if (set.reps != null) return String(set.reps);
+  const by = amountBy(exercise);
+  if (by === "minutes" && set.duration_seconds != null)
+    return `${minutesText(set.duration_seconds)} min`;
+  if (by === "time" && set.duration_seconds != null) return clock(set.duration_seconds);
+  if (set.distance_m != null) return distanceText(Number(set.distance_m), units);
+  return "–";
+}
+
 export function isSegments(exercise: Exercise | undefined): boolean {
-  return exercise?.measured_by === "distance";
+  // A ruck or carry is measured by distance too, but reads as its time and load.
+  return exercise?.measured_by === "distance" && amountBy(exercise) === "distance";
 }
 
 /**

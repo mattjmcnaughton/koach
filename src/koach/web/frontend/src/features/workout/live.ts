@@ -4,7 +4,10 @@ import {
   type Exercise,
   type RecordedSet,
   type Units,
+  amountBy,
+  carriesLoad,
   displayLoad,
+  minutesText,
   planLoad,
 } from "@/features/training/training";
 import type { components } from "@/lib/api.gen";
@@ -130,7 +133,9 @@ function amountOf(
   units: Units,
   exercise: Exercise | undefined,
 ): string {
-  switch (exercise?.measured_by) {
+  switch (amountBy(exercise)) {
+    case "minutes":
+      return set.duration_seconds == null ? "" : minutesText(set.duration_seconds);
     case "time":
       return set.duration_seconds == null ? "" : clockText(set.duration_seconds);
     case "distance":
@@ -165,15 +170,19 @@ export function shown(
   const then = lastSet(last, row);
   if (t) {
     const planned = t.load_kg ?? t.resolved?.load_kg ?? null;
+    const by = amountBy(exercise);
+    // A load the plan leaves out reads last time's, a ruck's pack weight too (#37).
     const load =
-      planned == null && exercise?.measured_by !== "time" && exercise?.measured_by !== "distance"
+      planned == null && carriesLoad(exercise) && (by === "reps" || by === "minutes")
         ? loadShown(then?.load_kg, exercise)
         : planShown(planned, exercise);
     let amount = "";
     let range = false;
-    if (exercise?.measured_by === "time" && t.duration_seconds != null) {
+    if (by === "minutes" && t.duration_seconds != null) {
+      amount = minutesText(t.duration_seconds);
+    } else if (by === "time" && t.duration_seconds != null) {
       amount = clockText(t.duration_seconds);
-    } else if (exercise?.measured_by === "distance" && t.distance_m != null) {
+    } else if (by === "distance" && t.distance_m != null) {
       amount = distanceShown(t.distance_m, units);
     } else if (t.amrap) {
       amount = t.reps_min == null ? "AMRAP" : `${t.reps_min}+`;
@@ -274,7 +283,13 @@ export function setToSend(
     set_target_id: row.target?.id ?? null,
     position: row.position,
   };
-  switch (exercise?.measured_by) {
+  switch (amountBy(exercise)) {
+    case "minutes": {
+      const minutes = Number(amountText);
+      if (!Number.isFinite(minutes) || minutes <= 0) return { ask: "amount" };
+      body.duration_seconds = Math.round(minutes * 60);
+      break;
+    }
     case "time": {
       const seconds = parseClock(amountText);
       if (seconds == null) return { ask: "amount" };
@@ -293,6 +308,9 @@ export function setToSend(
       body.reps = reps;
     }
   }
+  // A carry or ruck timed against a planned distance keeps that distance, as planned.
+  if (amountBy(exercise) !== "distance" && row.target?.distance_m != null)
+    body.distance = { value: row.target.distance_m, unit: "m" };
   const typed = draft.load.trim();
   const plannedKg = row.target?.load_kg ?? row.target?.resolved?.load_kg ?? null;
   if (!typed && plannedKg != null) {
@@ -356,7 +374,9 @@ export function roundLoad(text: string): string {
 
 /** The unit a distance is typed in; time and reps have none. */
 export function amountUnit(exercise: Exercise | undefined, units: Units): string {
-  return exercise?.measured_by === "distance" ? (units === "us" ? "mi" : "km") : "";
+  const by = amountBy(exercise);
+  if (by === "minutes") return "min";
+  return by === "distance" ? (units === "us" ? "mi" : "km") : "";
 }
 
 function loadText(load: string, exercise: Exercise | undefined): string {

@@ -74,7 +74,8 @@ class SetArg(ToolInput):
     """One set. Give reps, seconds or a distance, by how the exercise is measured
     (a distance exercise's set, such as a Run segment, may give its seconds too).
     A ruck is one set of the Ruck exercise: its pack weight as the load, its
-    seconds and, when said, its distance, on a session of activity "ruck".
+    seconds and, when said, its distance. A ruck or carry inside a lifting
+    session is the same: its load and seconds, the distance only when said.
 
     Leave out what the person didn't say: unknown, never 0. Keep a set's
     `set_target_id` as read when you send the sets back.

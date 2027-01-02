@@ -34,6 +34,39 @@ export const LOAD_CONVENTIONS: { id: LoadConvention; label: string }[] = [
   { id: "bodyweight_plus", label: "Bodyweight plus" },
 ];
 
+/**
+ * How a recorded set's amount is typed and read: a ruck's by its minutes and a
+ * carry's by its time, each with its load and an optional distance (Matt, 2
+ * Jan 2027); else by how the exercise is measured. Plans keep the measure.
+ */
+export type AmountBy = MeasuredBy | "minutes";
+
+const CARRIES = new Set(["farmers_carry", "suitcase_carry"]);
+
+export function amountBy(
+  exercise: Pick<Exercise, "measured_by" | "seed_key"> | undefined,
+): AmountBy {
+  if (exercise?.seed_key === "ruck") return "minutes";
+  if (exercise?.seed_key && CARRIES.has(exercise.seed_key)) return "time";
+  return exercise?.measured_by ?? "reps";
+}
+
+/** Whether a set of it takes a load: a lift, or a carry or ruck (not a run). */
+export function carriesLoad(
+  exercise: Pick<Exercise, "measured_by" | "load_convention"> | undefined,
+): boolean {
+  const measured = exercise?.measured_by ?? "reps";
+  return (
+    measured === "reps" ||
+    (measured === "distance" && exercise?.load_convention !== "bodyweight_plus")
+  );
+}
+
+/** Seconds as minutes to type and read, to a tenth: 2700 is "45". */
+export function minutesText(seconds: number): string {
+  return String(Math.round((seconds / 60) * 10) / 10);
+}
+
 export function activityLabel(type: ActivityType): string {
   return ACTIVITIES.find((a) => a.id === type)?.label ?? type;
 }
@@ -96,6 +129,8 @@ export type SetDraft = {
   /** Kept as read: the planned set it answers, and a run segment's time (T73). */
   setTargetId?: string | null;
   seconds?: number | null;
+  /** Kept as read: a ruck's or carry's distance, which its row doesn't show. */
+  metres?: string | null;
 };
 
 export type ExerciseDraft = { key: string; exerciseId: string; sets: SetDraft[] };
@@ -126,11 +161,14 @@ export function setsIn(drafts: ExerciseDraft[], library: Map<string, Exercise>):
       const effort = typed(set.effort);
       if (amount === null && load === null && effort === null && !set.recorded) continue;
       const row: SetIn = { exercise_id: exercise.id, set_type: set.type };
+      const by = amountBy(exercise);
       if (amount !== null) {
-        if (exercise.measured_by === "reps") row.reps = Number(amount);
-        else if (exercise.measured_by === "time") row.duration_seconds = Number(amount);
+        if (by === "reps") row.reps = Number(amount);
+        else if (by === "minutes") row.duration_seconds = Math.round(Number(amount) * 60);
+        else if (by === "time") row.duration_seconds = Number(amount);
         else row.distance = { value: amount, unit: "m" };
       }
+      if (set.metres != null) row.distance = { value: set.metres, unit: "m" };
       if (load !== null)
         row.load =
           !set.bodyweight && set.savedLoad?.text === set.load
@@ -138,8 +176,7 @@ export function setsIn(drafts: ExerciseDraft[], library: Map<string, Exercise>):
             : { value: load, unit: exercise.unit };
       if (effort !== null) row.effort = Number(effort);
       if (set.setTargetId) row.set_target_id = set.setTargetId;
-      if (exercise.measured_by === "distance" && set.seconds != null)
-        row.duration_seconds = set.seconds;
+      if (by === "distance" && set.seconds != null) row.duration_seconds = set.seconds;
       out.push(row);
     }
   }
@@ -157,10 +194,17 @@ export function draftsOf(session: Session, library: Map<string, Exercise>): Exer
       drafts.push(last);
     }
     // A distance set may hold its time too (a run segment): its amount is the distance.
+    // A ruck's amount is its minutes and a carry's its time; a distance is kept aside.
+    const by = amountBy(exercise);
+    const keepsMetres = exercise?.measured_by === "distance" && by !== "distance";
     const amount =
-      exercise?.measured_by === "distance"
-        ? set.distance_m
-        : (set.reps ?? set.duration_seconds ?? set.distance_m);
+      by === "minutes"
+        ? set.duration_seconds == null
+          ? null
+          : minutesText(set.duration_seconds)
+        : by === "distance"
+          ? set.distance_m
+          : (set.reps ?? set.duration_seconds ?? set.distance_m);
     const bodyweight =
       exercise?.load_convention === "bodyweight_plus" &&
       set.load_kg != null &&
@@ -177,7 +221,8 @@ export function draftsOf(session: Session, library: Map<string, Exercise>): Exer
       recorded: true,
       savedLoad: load && set.load_kg != null ? { text: load, kg: set.load_kg } : undefined,
       setTargetId: set.set_target_id ?? null,
-      seconds: exercise?.measured_by === "distance" ? set.duration_seconds : null,
+      seconds: by === "distance" ? set.duration_seconds : null,
+      metres: keepsMetres ? set.distance_m : null,
     });
   }
   return drafts;
@@ -270,6 +315,12 @@ export function recordLine(record: Record_, exercise: Exercise): { label: string
 }
 
 /** What the amount input of a set holds, by how the exercise is measured. */
-export function amountLabel(measuredBy: MeasuredBy): string {
-  return measuredBy === "time" ? "seconds" : measuredBy === "distance" ? "metres" : "reps";
+export function amountLabel(by: AmountBy): string {
+  return by === "minutes"
+    ? "minutes"
+    : by === "time"
+      ? "seconds"
+      : by === "distance"
+        ? "metres"
+        : "reps";
 }

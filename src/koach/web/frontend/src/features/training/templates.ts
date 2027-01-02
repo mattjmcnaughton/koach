@@ -1,6 +1,16 @@
 import { segmentsLine } from "@/features/today/planText";
 import type { components } from "@/lib/api.gen";
-import { type Exercise, type Units, displayLoad, formatSeconds, planLoad, typed } from "./training";
+import {
+  type Exercise,
+  type Units,
+  amountBy,
+  amountLabel,
+  displayLoad,
+  formatSeconds,
+  minutesText,
+  planLoad,
+  typed,
+} from "./training";
 
 export type Template = components["schemas"]["TemplateOut"];
 /** A template's or a planned workout's exercise; only a template's has an `id`. */
@@ -97,7 +107,9 @@ export function exercisesIn(
       const where = `${exercise.name}, set ${i + 1}`;
       const row: SetTargetIn = { set_type: set.type, amrap: false };
       const amount = typed(set.amount);
-      if (exercise.measured_by === "reps") {
+      // A plan keeps a carry's distance; only a ruck is planned in minutes.
+      const by = amountBy(exercise) === "minutes" ? "minutes" : exercise.measured_by;
+      if (by === "reps") {
         const reps = amount === null ? null : parseReps(amount);
         if (!reps || (reps.reps_min ?? 1) < 1 || (reps.reps_max ?? 1) < 1)
           return `${where}: give reps such as 5, 8–12 or AMRAP.`;
@@ -106,10 +118,10 @@ export function exercisesIn(
         Object.assign(row, reps);
       } else {
         const n = amount === null ? Number.NaN : Number(amount);
-        const what = exercise.measured_by === "time" ? "seconds" : "metres";
+        const what = amountLabel(by);
         if (!(n > 0)) return `${where}: give the ${what}, more than 0.`;
-        if (exercise.measured_by === "time" || set.kept?.timed)
-          row.duration_seconds = Math.round(n);
+        if (by === "minutes") row.duration_seconds = Math.round(n * 60);
+        else if (by === "time" || set.kept?.timed) row.duration_seconds = Math.round(n);
         else row.distance = { value: amount as string, unit: "m" };
       }
       const load = typed(set.load);
@@ -157,7 +169,9 @@ export function templateDrafts(
       sets: e.sets.map((s) => {
         const amount =
           s.duration_seconds != null
-            ? String(s.duration_seconds)
+            ? amountBy(exercise) === "minutes"
+              ? minutesText(s.duration_seconds)
+              : String(s.duration_seconds)
             : s.distance_m != null
               ? String(Number(s.distance_m))
               : repsText(s);

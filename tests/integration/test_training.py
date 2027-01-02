@@ -316,6 +316,27 @@ async def test_a_farmers_carry_has_its_longest_set_and_heaviest_load_for_a_dista
     ]
 
 
+async def test_a_ruck_or_carry_in_a_lifting_workout_is_its_time_and_load(browsers):
+    ada, _ = await _signed_in(browsers)
+    library = await _library(ada)
+    recorded = await _record(
+        ada,
+        activity_type="strength",
+        sets=[
+            {
+                "exercise_id": library[name]["id"],
+                "duration_seconds": seconds,
+                "load": {"value": "35", "unit": "lb"},
+            }
+            for name, seconds in (("Ruck", 2700), ("Farmer's carry", 45))
+        ],
+    )
+    assert recorded.status_code == 200, recorded.text
+    sets = recorded.json()["sets"]
+    assert [s["duration_seconds"] for s in sets] == [2700, 45]
+    assert all(s["distance_m"] is None and s["load_kg"] is not None for s in sets)
+
+
 async def test_measured_by_is_fixed_once_the_exercise_has_a_recorded_set(browsers):
     ada, _ = await _signed_in(browsers)
     library = await _library(ada)

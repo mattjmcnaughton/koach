@@ -147,6 +147,42 @@ describe("sessionDetail", () => {
   });
 });
 
+describe("a ruck in a strength workout", () => {
+  const ruck = { ...bench, id: "ruck", measured_by: "distance", seed_key: "ruck" } as Exercise;
+  const withRuck = new Map([[ruck.id, ruck]]);
+
+  it("sends typed minutes as seconds with the pack weight, and keeps a distance as read", () => {
+    const set = { ...emptySet(), amount: "45", load: "35" };
+    expect(setsIn([{ key: "k", exerciseId: ruck.id, sets: [set] }], withRuck)).toEqual([
+      {
+        exercise_id: ruck.id,
+        set_type: "working",
+        duration_seconds: 2700,
+        load: { value: "35", unit: "lb" },
+      },
+    ]);
+    const session = {
+      sets: [
+        {
+          exercise_id: ruck.id,
+          set_type: "working",
+          reps: null,
+          duration_seconds: 3600,
+          distance_m: "5632.704",
+          load_kg: null,
+          effort: null,
+        },
+      ],
+    } as unknown as Session;
+    const drafts = draftsOf(session, withRuck);
+    expect(drafts[0].sets[0].amount).toBe("60");
+    expect(setsIn(drafts, withRuck)[0]).toMatchObject({
+      duration_seconds: 3600,
+      distance: { value: "5632.704", unit: "m" },
+    });
+  });
+});
+
 describe("setsIn(draftsOf(session))", () => {
   it("resends a recorded session's sets unchanged, even loads that don't round-trip", () => {
     const set = {

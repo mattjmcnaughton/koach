@@ -27,6 +27,7 @@ import {
   type ActivityType,
   type Exercise,
   activityLabel,
+  amountBy,
   amountLabel,
 } from "./training";
 
@@ -324,7 +325,8 @@ function TargetsBlock({
   onRemove: () => void;
 }) {
   const name = exercise?.name ?? `exercise ${index + 1}`;
-  const measured = amountLabel(exercise?.measured_by ?? "reps");
+  const by = amountBy(exercise);
+  const measured = amountLabel(by);
   const unit = exercise?.unit ?? "kg";
   const setTarget = (key: string, patch: Partial<TargetDraft>) =>
     onChange((d) => ({ ...d, sets: d.sets.map((s) => (s.key === key ? { ...s, ...patch } : s)) }));
@@ -383,13 +385,9 @@ function TargetsBlock({
               </button>
               <input
                 autoComplete="off"
-                inputMode={exercise?.measured_by === "reps" ? "text" : "decimal"}
+                inputMode={by === "reps" ? "text" : "decimal"}
                 placeholder={
-                  exercise?.measured_by === "time"
-                    ? "s"
-                    : exercise?.measured_by === "distance"
-                      ? "m"
-                      : "reps"
+                  by === "minutes" ? "min" : by === "time" ? "s" : by === "distance" ? "m" : "reps"
                 }
                 aria-label={`${spoken} ${measured}`}
                 value={set.amount}

@@ -123,6 +123,91 @@ describe("live workout rows", () => {
   });
 });
 
+describe("a ruck in a workout", () => {
+  const ruck = {
+    ...bench,
+    id: "ruck",
+    name: "Ruck",
+    measured_by: "distance",
+    seed_key: "ruck",
+  } as Exercise;
+  const row: Row = {
+    id: "r1",
+    exerciseId: "ruck",
+    warmUp: false,
+    nth: 1,
+    label: "1",
+    target: null,
+    set: null,
+    position: 400,
+  };
+  const none = { load: "", amount: "", range: false };
+
+  it("sends minutes and a pack weight, with no distance", () => {
+    const sent = setToSend(row, { load: "35", amount: "45" }, none, ruck, "us");
+    expect(sent).toMatchObject({
+      body: { duration_seconds: 2700, load: { value: "35", unit: "lb" } },
+    });
+    expect("body" in sent && sent.body.distance).toBeFalsy();
+    // Just the minutes is enough; the weight is optional.
+    expect(setToSend(row, { load: "", amount: "30" }, none, ruck, "us")).toMatchObject({
+      body: { duration_seconds: 1800 },
+    });
+    expect(setToSend(row, { load: "35", amount: "" }, none, ruck, "us")).toEqual({
+      ask: "amount",
+    });
+  });
+
+  it("reads a ticked ruck as its pack weight and minutes", () => {
+    const set = {
+      load_kg: "15.87573295",
+      reps: null,
+      duration_seconds: 2700,
+      distance_m: null,
+    };
+    expect(setText(recorded(set as never, ruck, "us"), ruck, "us")).toBe("35 lb × 45 min");
+  });
+});
+
+describe("a farmer's carry in a workout", () => {
+  const carry = {
+    ...bench,
+    id: "carry",
+    name: "Farmer's carry",
+    load_convention: "per_hand",
+    measured_by: "distance",
+    seed_key: "farmers_carry",
+  } as Exercise;
+  const planned: Row = {
+    id: "c1",
+    exerciseId: "carry",
+    warmUp: false,
+    nth: 1,
+    label: "1",
+    // 0.02 mi, planned with no load.
+    target: target("t", { reps_min: null, reps_max: null, distance_m: "32.18688", load_kg: null }),
+    set: null,
+    position: 200,
+  };
+
+  it("sends a time and a weight per hand, keeping the planned distance", () => {
+    const plan = shown(planned, undefined, carry, "us");
+    expect(plan.amount).toBe("");
+    expect(setToSend(planned, { load: "70", amount: "0:45" }, plan, carry, "us")).toMatchObject({
+      body: {
+        duration_seconds: 45,
+        distance: { value: "32.18688", unit: "m" },
+        load: { value: "70", unit: "lb" },
+      },
+    });
+    // With nothing planned, a time and weight are enough.
+    const added = { ...planned, target: null };
+    const sent = setToSend(added, { load: "70", amount: "60" }, plan, carry, "us");
+    expect(sent).toMatchObject({ body: { duration_seconds: 60 } });
+    expect("body" in sent && sent.body.distance).toBeFalsy();
+  });
+});
+
 describe("live workout text", () => {
   it("reads a set with its units and at most one decimal", () => {
     expect(setText({ load: "220.46", amount: "5" }, bench, "us")).toBe("220.5 lb × 5");

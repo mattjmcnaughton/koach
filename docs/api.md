@@ -468,7 +468,9 @@ units, kg for metric). An exercise has a `load_convention` (`total`, `per_hand`,
 `bodyweight_plus`), a `unit` (`lb`, `kg`) and a `measured_by` (`reps`, `time`,
 `distance`); a seeded one has a `seed_key`, such as `run` or `ruck`, that a
 rename keeps. A ruck is a `ruck` session with one set of the Ruck exercise: its
-pack weight as the load, its time and, optionally, its distance. Exercises
+pack weight as the load, its time and, optionally, its distance; a ruck or a
+carry inside a lifting session is a set of its time and load the same way,
+its distance optional. Exercises
 can't be removed in R1.
 
 A training session is an entry: `GET /api/entries` lists it as

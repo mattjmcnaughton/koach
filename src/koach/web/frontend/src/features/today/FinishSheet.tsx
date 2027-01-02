@@ -18,6 +18,7 @@ import {
   changedLoad,
   changedReps,
   distanceText,
+  doneAmount,
   isSegments,
   missLine,
   offPace,
@@ -428,7 +429,7 @@ function ExerciseRows({
                     return (
                       <span key={s.set_target_id ?? i}>
                         {i > 0 && ", "}
-                        <Honey on={changedReps(s, target)}>{s.reps ?? "–"}</Honey>
+                        <Honey on={changedReps(s, target)}>{doneAmount(s, exercise, units)}</Honey>
                       </span>
                     );
                   })}

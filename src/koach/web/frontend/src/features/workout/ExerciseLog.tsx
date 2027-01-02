@@ -1,7 +1,7 @@
 import type { Goal } from "@/features/season/format";
 import { shortDate } from "@/features/season/format";
 import { FormCues } from "@/features/training/FormCues";
-import type { Exercise, Units } from "@/features/training/training";
+import { type Exercise, type Units, amountBy, carriesLoad } from "@/features/training/training";
 import { Icon, card, ghostButton, inputClass } from "@/ui";
 import { useEffect, useState } from "react";
 import { ExerciseHistory } from "./ExerciseHistory";
@@ -118,20 +118,23 @@ export function ExerciseLog({
   // The row whose menu is open, or "exercise" for the header's.
   const [menu, setMenu] = useState<string | null>(null);
   const name = exercise?.name ?? "Exercise";
-  const measured = exercise?.measured_by ?? "reps";
-  const loads = measured === "reps";
+  const measured = amountBy(exercise);
+  // A carry or ruck takes a load too: a ruck is its pack weight and minutes.
+  const loads = carriesLoad(exercise);
   const loadHead =
     exercise?.load_convention === "bodyweight_plus"
       ? `+${exercise.unit}`
       : (exercise?.unit ?? "kg");
   const amountHead =
-    measured === "time"
-      ? "Time"
-      : measured === "distance"
-        ? units === "us"
-          ? "mi"
-          : "km"
-        : "Reps";
+    measured === "minutes"
+      ? "Min"
+      : measured === "time"
+        ? "Time"
+        : measured === "distance"
+          ? units === "us"
+            ? "mi"
+            : "km"
+          : "Reps";
   const label = (row: Row) => `${name} ${row.warmUp ? `warm-up ${row.nth}` : `set ${row.label}`}`;
   const askedRow = block.rows.find((r) => asking?.startsWith(`${r.id}:`));
   const asked = askedRow && asking ? asking.slice(askedRow.id.length + 1) : null;

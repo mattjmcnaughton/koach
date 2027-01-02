@@ -11,6 +11,7 @@ import {
   type SetDraft,
   type Units,
   activityLabel,
+  amountBy,
   amountLabel,
   displayDistance,
   displayLoad,
@@ -377,7 +378,8 @@ function ExerciseBlock({
   onRemove: () => void;
 }) {
   const name = exercise?.name ?? `exercise ${index + 1}`;
-  const measured = amountLabel(exercise?.measured_by ?? "reps");
+  const by = amountBy(exercise);
+  const measured = amountLabel(by);
   const bodyweight = exercise?.load_convention === "bodyweight_plus";
   const unit = exercise?.unit ?? "kg";
   let working = 0;
@@ -436,14 +438,10 @@ function ExerciseBlock({
                 {label}
               </button>
               <input
-                inputMode={exercise?.measured_by === "reps" ? "numeric" : "decimal"}
+                inputMode={by === "reps" ? "numeric" : "decimal"}
                 autoComplete="off"
                 placeholder={
-                  exercise?.measured_by === "time"
-                    ? "s"
-                    : exercise?.measured_by === "distance"
-                      ? "m"
-                      : "reps"
+                  by === "minutes" ? "min" : by === "time" ? "s" : by === "distance" ? "m" : "reps"
                 }
                 aria-label={`${spoken} ${measured}`}
                 value={set.amount}
